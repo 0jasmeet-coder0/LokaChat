@@ -260,28 +260,19 @@
   document.addEventListener("mouseout", (e) => { if (hov && !hov.contains(e.relatedTarget)) stopPreview(); });
 
   // ============================================================ Home hub
-  const TABS = [["recommended", "Recommended"], ["following", "Following"], ["community", "Community Posts"]];
-  const PILLS = [["all", "All"], ["video", "Videos"], ["photo", "Photos"], ["clip", "Reels"], ["popular", "Popular"], ["new", "Newest"]];
+  const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
-  const loadFeed = (tab, force) => App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if (S.homeTab === tab && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
+  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if (S.homeTab === tab && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
   App.prefetchHome = () => { ["recommended", "following", "community"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); };
 
-  const applyPill = (posts) => {
-    const pill = S.homePill;
-    if (pill === "all") return posts;
-    if (pill === "popular") return posts.slice().sort((a, b) => (b.views || 0) - (a.views || 0));
-    if (pill === "new") return posts.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    return posts.filter((p) => p.type === pill);
-  };
   App.paintFeed = () => {
     const box = $("#feed"); if (!box) return;
     const tab = S.homeTab, posts = App.cacheGet("feed:" + tab);
     $$("#home-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    $("#home-pills").hidden = tab === "community";
-    $$("#home-pills button").forEach((b) => b.classList.toggle("on", b.dataset.pill === S.homePill));
+    if (tab === "live") { stopPreview(); box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
     if (!posts) { box.innerHTML = '<div class="spinner"></div>'; return; }
     stopPreview();
-    const list = tab === "community" ? posts : applyPill(posts);
+    const list = posts;
     if (tab === "community") {
       box.innerHTML = `<div class="community">${list.length ? list.map(ccard).join("") : App.emptyBox("users", "No community posts yet", "Share an update, a poll idea or a photo with your followers.", `<button class="btn primary" data-action="create-type" data-type="community">Write a post</button>`)}</div>`;
       return;
@@ -295,7 +286,7 @@
     mount(pane) {
       pane.innerHTML = `<div class="page"><div class="story-bar hscroll" id="story-bar"></div>
         <div class="sticky-tabs"><div class="subtabs hscroll" id="home-tabs">${TABS.map(([k, l]) => `<button data-action="home-tab" data-tab="${k}">${l}</button>`).join("")}</div>
-        <div class="pills hscroll" id="home-pills">${PILLS.map(([k, l]) => `<button data-action="home-pill" data-pill="${k}">${l}</button>`).join("")}</div></div>
+        <button class="dock-plus" data-action="create-type" data-type="post" aria-label="Create">+</button></div>
         <div id="feed"></div></div>`;
     },
     async show(ctx) {
@@ -308,7 +299,6 @@
     },
   };
   App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(); loadFeed(S.homeTab).catch(fail); };
-  App.actions["home-pill"] = (el) => { S.homePill = el.dataset.pill; App.paintFeed(); };
 
   // ============================================================ Create
   const TYPES = [["video", "Video"], ["clip", "Reel"], ["photo", "Photo"], ["story", "Story"], ["community", "Community"]];

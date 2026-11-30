@@ -109,9 +109,24 @@
     channel = null;
   }
 
+  /** v9: ephemeral Realtime broadcast room (typing indicator). Returns { send, close } or null. */
+  function room(name, onData) {
+    if (!sb) return null;
+    const client = sb;
+    try {
+      const ch = client.channel(name, { config: { broadcast: { self: false } } });
+      ch.on("broadcast", { event: "typing" }, (m) => onData(m.payload || {})).subscribe();
+      return {
+        send: (payload) => { try { ch.send({ type: "broadcast", event: "typing", payload }); } catch (e) { /* ignore */ } },
+        close: () => { try { client.removeChannel(ch); } catch (e) { /* ignore */ } },
+      };
+    } catch (e) { return null; }
+  }
+
   buildClient();
 
   window.LokaApi = {
+    room,
     configured, ApiError, request, setToken, upload, removeFiles, publicUrl, subscribe, unsubscribe,
     hasToken: () => !!token,
     getToken: () => token,   // v7: the account switcher stores each account's session token

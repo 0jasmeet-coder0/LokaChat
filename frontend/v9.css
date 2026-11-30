@@ -1,0 +1,114 @@
+/* =====================================================================
+   LokaChat - v9.css  (loaded after style.css)
+   Dual-colour palette, 5-tab nav, per-page headers, underlined Home tabs,
+   DM shared cards / typing bubble / note composer, gesture + speed tweaks.
+   ===================================================================== */
+:root {
+  --accent-pink: #FF3B6B;
+  --brand-gradient: linear-gradient(135deg, #38BDF8 0%, #FF3B6B 100%);
+}
+
+/* ---------- palette ---------- */
+.wordmark .w2 { background: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.ring { background: var(--brand-gradient); }
+.ring.seen { background: var(--ring-seen); }
+.story-add .plus, .notif-btn .dot, .badge, .rail-item .badge, .pill-badge, .unread, .live-pill, .ad-cta { background: var(--brand-gradient); color: #fff; }
+.btn.primary, .btn.primary:hover { background: var(--brand-gradient); border-color: transparent; color: #fff; }
+.btn.primary:hover { filter: brightness(1.08); }
+.live-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
+.conv[data-theme="dual"] { --c-bubble: linear-gradient(135deg, #38BDF8, #FF3B6B); --c-bubble-fg: #fff; --c-accent: #FF3B6B; }
+
+/* ---------- Home: clean underlined Home | Follow | Live | More ---------- */
+.sticky-tabs { display: flex; align-items: center; gap: 8px; transition: top .26s ease; }
+.sticky-tabs .subtabs { position: relative; flex: 1; margin: 0; border: 0; gap: 0; }
+.subtabs button { border: 0; position: relative; }
+.subtabs button.on { border: 0; }
+.subtabs .ind { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; border-radius: 3px; background: var(--brand-gradient); transition: transform .24s ease, width .24s ease; pointer-events: none; }
+.dock-plus { display: none; font-size: 30px; font-weight: 300; line-height: 1; width: 44px; height: 44px; flex: none; }
+
+/* ---------- top-bar extras (mobile only) ---------- */
+.tb-m { display: none; }
+
+@media (max-width: 767px) {
+  /* 5-tab bottom nav */
+  #bottomnav { grid-template-columns: repeat(5, 1fr); }
+  #bottomnav a.active .ic { stroke: var(--accent-pink); }
+  body.chrome-hidden #bottomnav { transform: translateY(100%); }
+  body.in-chat #bottomnav { display: none; }
+
+  /* Home: tabs dock at the very top once the main bar has slid away */
+  body.chrome-hidden .sticky-tabs { top: 0; padding-top: env(safe-area-inset-top); }
+  body.chrome-hidden .sticky-tabs .dock-plus { display: block; }
+
+  /* header: flatten both groups so every item can be ordered per route */
+  #topbar { justify-content: flex-start; gap: 4px; padding-left: 8px; padding-right: 8px; }
+  #topbar .tb-left, #topbar .tb-right { display: contents; }
+  #topbar .tb-left > .wordmark { order: 1; margin-left: 6px; }
+  #topbar .tb-page { order: 2; flex: 1; }
+  #topbar .tb-m.tb-search { order: 3; }
+  #topbar .menu-root { order: 4; }
+  #topbar .create-btn { background: transparent; border: 0; padding: 0; width: 44px; font-size: 28px; font-weight: 300; }
+  #topbar .notif-btn { order: 6; }
+  #topbar .tb-m.tb-gear { order: 7; }
+  #topbar #acct-trigger { display: none; }
+
+  body[data-route="home"] #topbar .tb-left > .wordmark { display: inline; }
+  body[data-route="home"] #topbar .tb-page { visibility: hidden; }
+  body[data-route="home"] #topbar .tb-m.tb-search { display: inline-grid; }
+
+  body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar { border-bottom: 0; background: #000; backdrop-filter: none; }
+  body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar .menu-root { order: 0; }
+  body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar .menu { left: 0; right: auto; }
+  body[data-route="reels"] #topbar .tb-page { text-align: center; max-width: none; }
+  body:is([data-route="messages"], [data-route="you"]) #topbar .tb-page { display: none; }
+  body:is([data-route="messages"], [data-route="you"]) #topbar #acct-trigger:not([hidden]) { display: inline-flex; order: 2; margin: 0 auto; max-width: 60vw; }
+  body[data-route="you"] #topbar .tb-m.tb-gear { display: inline-grid; }
+  .chat-head .acct-trigger, .ph-tools { display: none; }
+
+  /* Reels: transparent overlay bar + visible bottom nav */
+  body[data-route="reels"] #topbar { display: flex; background: transparent; text-shadow: 0 1px 6px #000; }
+  body[data-route="reels"] #bottomnav { display: grid; }
+  body[data-route="reels"] .reel-info { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); }
+  body[data-route="reels"] .reel-side { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 80px); }
+
+  /* swipe up / down on the playing video must reach the app, not the page scroller */
+  .w-stage .vplayer:not(.mini) { touch-action: pan-x pinch-zoom; }
+  .vplayer.mini.v9-float.v9-tall { width: 130px; aspect-ratio: 9 / 16; }
+}
+.vplayer.mini.v9-tall { aspect-ratio: 9 / 16; width: 180px; }
+
+/* ---------- DM: shared reel / video cards ---------- */
+.m-share { min-width: 0; width: 260px; max-width: min(260px, 66vw); padding: 8px; gap: 6px; background: var(--bg-elevated); border-radius: 18px; color: var(--text-main); }
+.m-share.m-reel { width: 220px; max-width: min(220px, 60vw); }
+.ms-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ms-media { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #000; }
+.m-reel .ms-media { aspect-ratio: 9 / 16; }
+.ms-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ms-play { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+.ms-play .ic { fill: #fff; stroke: #fff; }
+.m-share .ms-t { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------- DM: typing bubble ---------- */
+.typing { flex: none; align-self: flex-start; display: flex; gap: 5px; margin: 0 16px 8px; padding: 12px 14px; border-radius: 20px 20px 20px 6px; background: var(--bg-elevated); }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); animation: sp-pulse 1s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; }
+.typing i:nth-child(3) { animation-delay: .3s; }
+
+/* ---------- DM: chat info drawer ---------- */
+.ci-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.ci-acts button { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; font-size: 12px; }
+.ci-media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.ci-media > * { aspect-ratio: 1; width: 100%; object-fit: cover; background: var(--bg-elevated); }
+.ci-link { display: block; padding: 8px 4px; font-size: 13px; color: var(--accent-blue); overflow-wrap: anywhere; }
+
+/* ---------- full-screen note composer ---------- */
+.modal.note9 { max-width: 520px; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; background: #000; display: flex; flex-direction: column; }
+.modal.note9 form { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+.note9 .n9-bubble { width: min(260px, 80%); border-radius: 22px; background: var(--bg-elevated); text-align: center; }
+.note9 .n9-icons { display: flex; gap: 18px; }
+.note9 .n9-icons button { width: 48px; height: 48px; border-radius: 50%; background: var(--bg-elevated); display: grid; place-items: center; font-size: 20px; }
+.note9 .n9-share { width: 100%; border-radius: 999px; margin-top: auto; }
+
+/* ---------- speed ---------- */
+.grid > .vcard, .community > .ccard { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+@media (prefers-reduced-motion: reduce) { .subtabs .ind, .sticky-tabs { transition: none; } .typing i { animation: none; } }

@@ -634,9 +634,9 @@
   App.actions["ex-filter"] = (el) => { ex.f = el.dataset.f; if (ex.q.length >= 2) runSearch(); paintExplore(); };
 
   // ============================================================ mobile horizontal swipe navigation (< 768px)
-  const SECTIONS = ["home", "reels", "messages", "you"];
+  const SECTIONS = ["home", "reels", "search", "messages", "you"];
   const SUBS = {
-    home: () => ({ keys: ["recommended", "following", "community"], cur: S.homeTab, set: (k) => { App.actions["home-tab"]({ dataset: { tab: k } }); }, anim: "#feed" }),
+    home: () => ({ keys: ["recommended", "following", "live", "community"], cur: S.homeTab, set: (k) => { App.actions["home-tab"]({ dataset: { tab: k } }); }, anim: "#feed" }),
     messages: () => ({ keys: ["chats", "stories", "channels"], cur: S.msgTab, set: (k) => { App.actions["msg-tab"]({ dataset: { tab: k } }); }, anim: "#chat-scroll" }),
     you: () => ({ keys: ["posts", "reels", "saved", "liked", "likedreels", "audios"], cur: S.youTab, set: (k) => { App.actions["you-tab"]({ dataset: { tab: k } }); }, anim: "#you-grid" }),
   };

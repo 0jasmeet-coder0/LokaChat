@@ -226,3 +226,11 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - `frontend/service-worker.js` `VERSION` bumped to `lokachat-shell-v8`.
 - Status: frontend passes `node --check`; **Python is not installed in this environment**, so `backend/` is reviewed by reading, not compiled.
 
+## v9 specification (frontend only)
+- New files `frontend/v9.css` (after `style.css`) and `frontend/v9.js` (after `app.js`, loaded last). `--brand-gradient` #38BDF8 -> #FF3B6B.
+- Bottom nav: Home | Reels | Search | Chat | You (also on Reels; `display:none` in a chat). Mobile top bar is re-ordered per route in `v9.css`.
+- Home tabs: Home | Follow | Live | More (keys `recommended|following|live|community`). Filter pills removed. Live is an empty state (no streaming backend).
+- DM: typing indicator over Realtime broadcast `typing:<conversation_id>` (`LokaApi.room`, public channel, carries only user id + on/off); 9:16 / 16:9 share cards; new Details drawer. Mute + nicknames are `localStorage` only. Disappearing messages is NOT built.
+- Video swipe down: `player.float()` moves the player to `body`, keeps playing over other routes; `App.closeFloat()` ends it.
+- Service worker `lokachat-shell-v9`. v9 is not yet syntax-checked or tested in a browser/Android.
+

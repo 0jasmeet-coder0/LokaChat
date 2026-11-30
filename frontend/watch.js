@@ -167,12 +167,13 @@
           <button class="vp-b" data-p="pip" aria-label="Picture in picture">${icon("pip")}</button>
           <button class="vp-b" data-p="full" aria-label="Fullscreen">${icon("full")}</button></div></div></div>`;
     const root = $(".vplayer", box), v = $("video", root), seek = $(".vp-seek", root), vol = $(".vp-vol", root), time = $(".vp-time", root);
-    let dragging = false, idleT = 0, clickT = 0, lastSent = 0, counted = false, docked = false, dismissed = false, releasedFromDrag = 0;
+    let dragging = false, idleT = 0, clickT = 0, lastSent = 0, counted = false, docked = false, dismissed = false, releasedFromDrag = 0, floated = false;
     const scaler = App.attachScaler(root, v, ({ q, effective }) => { const l = $("[data-m=quality]", root); if (l) l.textContent = q === "Auto" ? "Auto" + (effective ? " · " + effective + "p" : "") : q; });
     const cc = App.attachCC(root, v);
     const undock = () => { docked = false; root.classList.remove("mini"); box.style.minHeight = ""; };
     // v8: swipe-down collapses the stage into the floating miniplayer, swipe-up goes fullscreen
     const dockTo = (want) => {
+      if (floated) return;
       if (!want) dismissed = false;
       const on = want && !dismissed && (v.currentTime > 0 || !v.paused);
       if (on === docked) return;
@@ -232,7 +233,9 @@
       else if (k === "gear") { const s = $(".vp-sheet", root); if (s) s.hidden = !s.hidden; }
       else if (k === "sheet-close") { const s = $(".vp-sheet", root); if (s) s.hidden = true; }
       else if (k === "mini-play") toggle();
+      else if (k === "mini-close" && floated) { App.closeFloat(); }
       else if (k === "mini-close") { dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock(); }
+      else if (k === "mini-max" && floated) { if (Date.now() - releasedFromDrag >= 350) App.go("/watch/" + p.id); }
       else if (k === "mini-max") { if (Date.now() - releasedFromDrag < 350) return; undock(); box.scrollIntoView({ behavior: "smooth", block: "center" }); }
       else if (k === "pip") {
         if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
@@ -252,7 +255,10 @@
       if (!sdrag || e.pointerId !== sdrag.id) return;
       const dy = e.clientY - sdrag.y, dx = e.clientX - sdrag.x; sdrag = null;
       if (Math.abs(dy) < 60 || Math.abs(dy) <= Math.abs(dx) * 1.4) return;   // vertical swipe only
-      dy < 0 ? toggleFull() : dockTo(true);
+      if (dy < 0) toggleFull();
+      else if (document.fullscreenElement) document.exitFullscreen();
+      else if (opts.onDown) opts.onDown();
+      else dockTo(true);
     });
     root.addEventListener("pointercancel", () => { sdrag = null; });
     // ---- miniplayer: drag to any corner (pointer events cover mouse + touch), tap to maximize ----
@@ -325,13 +331,35 @@
       el: root, video: v, toggle,
       /** Dock into the floating miniplayer when the stage scrolls out of view (only once playback has started). */
       dock: dockTo,
+      /** v9: lift the playing video out of the page so it keeps playing over other routes. */
+      float() {
+        if (floated) return true;
+        if (!(v.currentTime > 0 || !v.paused)) return false;
+        floated = docked = true;
+        root.classList.remove("dragging", "dragged");
+        root.classList.add("mini", "v9-float");
+        if (box.classList.contains("tall")) root.classList.add("v9-tall");
+        root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+        box.style.minHeight = "";
+        document.body.appendChild(root);           // moved synchronously, so playback continues
+        return true;
+      },
+      unfloat(host) {
+        floated = docked = dismissed = false;
+        root.classList.remove("mini", "v9-float", "v9-tall", "dragging", "dragged");
+        root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+        host.appendChild(root);
+        box = host;
+      },
+      isFloating: () => floated,
       destroy() { scaler.destroy(); cc.destroy(); document.removeEventListener("keydown", key); clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick); if (adNode) { adNode.remove(); adNode = null; } try { v.pause(); } catch (e) { /* ignore */ } if (counted) send(false); v.removeAttribute("src"); v.load(); },
     };
   }
   App.makePlayer = makePlayer;
 
   // ============================================================ Watch page
-  let player = null, stageIO = null;
+  let player = null, stageIO = null, floating = null;   // floating = { player, id }
+  App.closeFloat = () => { if (!floating) return; const f = floating; floating = null; f.player.destroy(); f.player.el.remove(); };
   const disliked = new Set((() => { try { return JSON.parse(localStorage.getItem("loka_disliked") || "[]"); } catch (e) { return []; } })());
   const upNext = (cur) => {
     const pool = (App.cacheGet("feed:recommended") || []).filter((x) => x.id !== cur.id && x.type !== "community");
@@ -358,7 +386,12 @@
     const stage = $("#w-stage", pane);
     if (stageIO) { stageIO.disconnect(); stageIO = null; }
     if (vid) {
-      player = makePlayer(stage, p);
+      if (floating && floating.id === p.id) { player = floating.player; floating = null; player.unfloat(stage); }
+      else {
+        App.closeFloat();
+        const mine = makePlayer(stage, p, { onDown: () => { if (mine.float()) floating = { player: mine, id: p.id }; App.go("/home"); } });
+        player = mine;
+      }
       if ("IntersectionObserver" in window) { stageIO = new IntersectionObserver((es) => { if (player) player.dock(!es[0].isIntersecting); }, { threshold: 0.05 }); stageIO.observe(stage); }
     }
     else if (p.media_url) { stage.innerHTML = `<img class="w-img" src="${esc(p.media_url)}" alt="${esc(p.title)}" data-dbl="like-post" data-id="${esc(p.id)}">`; api.post("/posts/view", { post_id: p.id, count: true }).catch(() => {}); }
@@ -392,7 +425,7 @@
   };
   App.routes.watch = {
     fresh: true,
-    hide() { if (stageIO) { stageIO.disconnect(); stageIO = null; } if (player) { player.destroy(); player = null; } if (App.stopChip) App.stopChip(); },
+    hide() { if (stageIO) { stageIO.disconnect(); stageIO = null; } if (player) { if (!player.isFloating()) player.destroy(); player = null; } if (App.stopChip) App.stopChip(); },
     async show(ctx) {
       const id = ctx.args[0];
       let p = S.postCache.get(id);
@@ -473,6 +506,7 @@
     },
     hide() { reelVideos().forEach((v) => v.pause()); App.stopClip(); },
     async show(ctx) {
+      App.closeFloat();
       const target = ctx.args[0] || null;
       const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels") paintReels(d); }, { fresh: 30000 });
       if (ctx.stale()) return;

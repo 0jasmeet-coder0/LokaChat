@@ -135,6 +135,7 @@
     App.stopNotifPolling();
     if (App.lockVault) App.lockVault();
     if (App.resetChat) App.resetChat();
+    if (App.closeFloat) App.closeFloat();
     App.closeAllModals(); App.closeDrawers();
     Object.assign(S, { user: null, chats: [], unread: {}, cache: {}, following: new Set(), route: null });
     S.postCache.clear();
@@ -160,7 +161,7 @@
   // v7: YouTube/Instagram style "hide-on-scroll" chrome state (top bar + bottom nav)
   let chromeY = 0, chromeAcc = 0;
   const setChrome = (hidden) => document.body.classList.toggle("chrome-hidden", hidden);
-  const PAGE_TITLE = { home: "Home", search: "Search", messages: "Chats", you: "You" };
+  const PAGE_TITLE = { home: "Home", reels: "Reels", search: "Search", messages: "Chats", you: "You" };
   App.onRouted = (name) => {
     const pill = $("#msg-pill-wrap");
     if (pill) pill.classList.toggle("gone", name === "messages");
@@ -175,7 +176,7 @@
    * scrollers (.chat-scroll, .msgs) drive the same behaviour as the window.
    */
   function initHideOnScroll() {
-    const ROUTES = { home: 1, search: 1, messages: 1, you: 1 };
+    const ROUTES = { home: 1, reels: 1, search: 1, messages: 1, you: 1 };
     const isMobile = () => window.matchMedia("(max-width: 767px)").matches;
     const onScroll = (ev) => {
       const t = ev.target;
@@ -188,7 +189,13 @@
       if (chromeAcc > 18) { setChrome(true); chromeAcc = 0; }        // scrolling down steadily -> hide
       else if (chromeAcc < -14) { setChrome(false); chromeAcc = 0; } // scrolling up -> reveal
     };
-    document.addEventListener("scroll", onScroll, true);
+    // v9: at most one measurement per animation frame
+    let queued = null;
+    document.addEventListener("scroll", (ev) => {
+      const first = !queued;
+      queued = { target: ev.target };
+      if (first) requestAnimationFrame(() => { const q = queued; queued = null; onScroll(q); });
+    }, { capture: true, passive: true });
     window.addEventListener("orientationchange", () => { chromeY = 0; chromeAcc = 0; setChrome(false); });
   }
 

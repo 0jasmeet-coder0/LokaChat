@@ -35,7 +35,10 @@
 
   // ---------- helpers ----------
   const other = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
-  const titleOf = (chat) => (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
+  // v9: per-device chat preferences (nickname, mute) kept in localStorage
+  const pref = (key, id) => { try { return localStorage.getItem("loka_" + key + ":" + id) || ""; } catch (e) { return ""; } };
+  const setPref = (key, id, val) => { try { val ? localStorage.setItem("loka_" + key + ":" + id, val) : localStorage.removeItem("loka_" + key + ":" + id); } catch (e) { /* ignore */ } };
+  const titleOf = (chat) => pref("nick", chat.id) || (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
   const avatarOf = (chat, size) => (chat.type === "direct" ? avatar(other(chat), size || "m")
     : `<span class="avatar av-${size || "m"}">${chat.type === "channel" ? icon("hash") : icon("users")}</span>`);
   const find = (id) => S.chats.find((c) => c.id === id);
@@ -356,19 +359,75 @@
   };
 
   // ---------- chat theme + details panel ----------
-  const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"]];
+  const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
   const themeKey = (id) => "loka_chat_theme:" + id;
   function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "sky"; } catch (e) { return "sky"; } }
   App.actions["chat-info"] = (el) => {
     const chat = find(el.dataset.id); if (!chat) return;
     const cur = getTheme(chat.id), isDirect = chat.type === "direct", o = other(chat);
     const members = chat.type === "group" ? `<div class="sec-title"><h3>Members</h3></div><div class="list-card">${chat.members.map((u) => `<div class="user-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "s")}<div class="grow"><b>${esc(u.display_name)}</b><div class="muted small">@${esc(u.username)}</div></div></div>`).join("")}</div>` : "";
+    const muted = !!pref("mute", chat.id), id = esc(chat.id);
+    const row = (act, ic, label, extra) => `<button class="set-row" data-action="${act}" data-id="${id}" ${extra || ""}>${icon(ic)}<span class="grow">${label}</span></button>`;
+    const list = msgStore.get(chat.id) || [];
+    const media = list.map((m) => {
+      const pl = m.payload || {}, url = m.localUrl || attCache.get(pl.p);
+      if (pl.k === "image" && url) return `<img src="${esc(url)}" alt="">`;
+      if (pl.k === "video" && url) return `<video src="${esc(url)}" muted preload="metadata"></video>`;
+      if (pl.k === "share" && /^https:\/\//.test(pl.th || "")) return `<img src="${esc(pl.th)}" alt="" data-action="open-shared" data-pid="${esc(pl.pid || "")}" data-fmt="${esc(pl.fmt || "")}" data-ty="${esc(pl.ty || "")}">`;
+      return "";
+    }).filter(Boolean).reverse().slice(0, 30);
+    const links = list.flatMap((m) => (m.payload && m.payload.k === "text" && m.payload.t ? m.payload.t.match(/https?:\/\/[^\s<>"']+/g) || [] : [])).reverse().slice(0, 20);
     App.drawer(`<h3 class="d-title">Details</h3><div class="d-body">
       <div class="info-head">${avatarOf(chat, "xl")}<b>${esc(titleOf(chat))}</b>${isDirect ? `<span class="muted small">@${esc(o.username || "")}</span>` : ""}</div>
-      <div class="sec-title"><h3>Chat theme</h3></div>
+      <div class="ci-acts">
+        ${isDirect ? `<button data-action="open-profile" data-user="${esc(o.username || "")}">${icon("user")}Profile</button>` : ""}
+        <button data-action="ci-search" data-id="${id}">${icon("search")}Search</button>
+        <button data-action="ci-mute" data-id="${id}">${icon(muted ? "mute" : "bell")}<span>${muted ? "Unmute" : "Mute"}</span></button>
+        <button data-action="ci-options">${icon("menu")}Options</button></div>
+      <div class="sec-title"><h3>Customize (Theme &amp; Dual-Color Palette)</h3></div>
       <div class="theme-grid" data-chat="${esc(chat.id)}">${THEMES.map(([k, name, bg]) => `<button class="theme-opt ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(chat.id)}"><span class="sw" style="background:${bg}"></span><span>${esc(name)}</span></button>`).join("")}</div>
+      ${row("ci-disappear", "clock", "Disappearing messages")}
+      ${row("ci-privacy", "shield", "Privacy &amp; safety")}
+      ${row("ci-nick", "edit", "Nicknames")}
+      ${row("new-group", "users", "Create a group chat")}
       ${members}
-      <button class="btn danger block" style="margin-top:18px" data-action="leave-chat" data-id="${esc(chat.id)}">${icon("logout")}Leave conversation</button></div>`, { cls: "info" });
+      <div class="sec-title"><h3>Shared Media / Links</h3></div>
+      ${media.length ? `<div class="ci-media">${media.join("")}</div>` : ""}
+      ${links.map((u) => `<a class="ci-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join("")}
+      ${media.length || links.length ? "" : '<p class="muted small">Nothing shared yet.</p>'}
+      <div id="ci-options" hidden><button class="btn danger block" style="margin-top:18px" data-action="leave-chat" data-id="${id}">${icon("logout")}Leave conversation</button></div></div>`, { cls: "info" });
+  };
+  App.actions["ci-options"] = () => { const box = $("#ci-options"); if (box) { box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: "end" }); } };
+  App.actions["ci-mute"] = (el) => {
+    const on = !pref("mute", el.dataset.id);
+    setPref("mute", el.dataset.id, on ? "1" : "");
+    $("span", el).textContent = on ? "Unmute" : "Mute";
+    toast(on ? "Muted on this device" : "Unmuted");
+  };
+  App.actions["ci-disappear"] = () => toast("Disappearing messages aren't available yet - they need server support.");
+  App.actions["ci-nick"] = (el) => {
+    const chat = find(el.dataset.id); if (!chat) return;
+    const val = window.prompt("Nickname for this chat (only you see it, empty to remove)", pref("nick", chat.id));
+    if (val === null) return;
+    setPref("nick", chat.id, val.trim().slice(0, 40));
+    App.closeDrawers(); paintList(); if (openId === chat.id) openConv(chat);
+  };
+  App.actions["ci-privacy"] = (el) => {
+    const chat = find(el.dataset.id); if (!chat) return;
+    const o = other(chat);
+    modal(`<h3>Privacy &amp; safety</h3><p class="muted small">${chat.type === "channel" ? "Channel posts are public and not encrypted." : "Messages in this chat are end-to-end encrypted."}</p>
+      ${chat.type === "direct" ? `<div class="modal-actions"><button class="btn" data-action="report" data-type="user" data-id="${esc(o.id)}" data-label="@${esc(o.username)}">Report</button><button class="btn danger" data-action="block" data-user="${esc(o.username)}">Block</button></div>` : ""}`);
+  };
+  App.actions["ci-search"] = (el) => {
+    const list = msgStore.get(el.dataset.id) || [];
+    const m = modal(`<h3>Search this chat</h3><input type="search" placeholder="Search loaded messages" autocomplete="off"><div class="list-card" data-hits></div>`);
+    const hits = $("[data-hits]", m.el);
+    $("input", m.el).addEventListener("input", App.debounce((e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const found = q ? list.filter((x) => x.payload && x.payload.k === "text" && (x.payload.t || "").toLowerCase().includes(q)).slice(-30).reverse() : [];
+      hits.innerHTML = found.map((x) => `<div class="user-row" data-hit="${esc(x.id)}"><div class="grow">${esc(x.payload.t.slice(0, 120))}<div class="muted small">${App.timeAgo(x.created_at)}</div></div></div>`).join("") || (q ? '<p class="muted small">No matches.</p>' : "");
+    }, 150));
+    hits.addEventListener("click", (e) => { const r = e.target.closest("[data-hit]"); if (!r) return; m.close(); App.closeDrawers(); App.actions["m-jump"]({ dataset: { mid: r.dataset.hit } }); });
   };
   App.actions["set-theme"] = (el) => {
     const id = el.dataset.chat, t = el.dataset.theme;
@@ -491,6 +550,16 @@
     m.reactions.forEach((r) => { (g[r.emoji] = g[r.emoji] || []).push(r.user_id); });
     return `<span class="reacts">${Object.entries(g).map(([e, us]) => `<button class="rx ${us.includes(S.user.id) ? "mine" : ""}" data-action="m-react" data-mid="${esc(m.id)}" data-emoji="${esc(e)}">${esc(e)}${us.length > 1 ? `<i>${us.length}</i>` : ""}</button>`).join("")}</span>`;
   };
+  // v9: compact shared cards - reels 9:16, videos 16:9, with the creator header when known
+  function shareCard(pl) {
+    const reel = pl.fmt === "reel" || pl.ty === "clip", post = S.postCache.get(pl.pid), a = (post && post.author) || {};
+    const https = (u) => (/^https:\/\//.test(u || "") ? u : "");
+    const au = pl.au || a.username, av = https(pl.av || a.avatar_url), th = https(pl.th);
+    return `<div class="m-share ${reel ? "m-reel" : "m-video"}" data-action="open-shared" data-pid="${esc(pl.pid || "")}" data-fmt="${esc(pl.fmt || "")}" data-ty="${esc(pl.ty || "")}">
+      ${au ? `<span class="ms-h">${avatar({ username: au, avatar_url: av }, "xs")}<b>@${esc(au)}</b></span>` : ""}
+      <span class="ms-media">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : ""}<i class="ms-play">${icon("play")}</i></span>
+      <b class="ms-t">${esc(pl.t || "Shared post")}</b><span class="muted small">Open in ${reel ? "Reels" : "Theater"} player</span></div>`;
+  }
   function msgHtml(chat, m) {
     const mine = m.sender_id === S.user.id, pl = m.payload;
     const who = !mine && chat.type !== "direct" ? chat.members.find((x) => x.id === m.sender_id) : null;
@@ -498,7 +567,7 @@
     if (m.locked) body = `<span class="undec">${icon("lock")} Locked · this device has no key for this message</span>`;
     else if (m.failed) body = `<span class="undec">Message from an earlier session</span>`;
     else if (pl.k === "music") body = musicCard(pl);
-    else if (pl.k === "share") { const reel = pl.fmt === "reel" || pl.ty === "clip"; body = `<div class="m-share" data-action="open-shared" data-pid="${esc(pl.pid || "")}" data-fmt="${esc(pl.fmt || "")}" data-ty="${esc(pl.ty || "")}">${pl.th && /^https:\/\//.test(pl.th) ? `<img class="att-img" src="${esc(pl.th)}" alt="" loading="lazy">` : ""}<b>${esc(pl.t || "Shared post")}</b><span class="muted small">${icon(reel ? "clips" : "play")} Open in ${reel ? "Reels" : "Theater"} player</span></div>`; }
+    else if (pl.k === "share") body = shareCard(pl);
     else if (pl.k === "gif") body = pl.u ? `<img class="gif" src="${esc(pl.u)}" alt="${esc(pl.t || "GIF")}" loading="lazy">` : `<span class="sticker">${esc(pl.t)}</span>`;
     else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
     else body = `<span class="txt">${esc(pl.t)}</span>`;
@@ -506,7 +575,7 @@
     const status = m.pending ? "Sending..." : m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>` : App.clock(m.created_at);
     return `<div class="mrow ${mine ? "mine" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
       ${!mine && chat.type !== "direct" ? `<span class="m-av">${avatar(who, "xs")}</span>` : ""}
-      <div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+      <div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" || pl.k === "share" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
         ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? '<span class="muted small" style="display:block">↪ Forwarded</span>' : ""}${reply}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m)}</div>
       ${m.id.startsWith("tmp-") ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
   }
@@ -952,7 +1021,7 @@
       const viewing = S.route === "messages" && openId === chat.id;
       if (msgStore.has(chat.id) || viewing) appendMessage(chat, m);
       App.cacheDrop("msgs:" + chat.id);
-      if (!viewing && !mine) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
+      if (!viewing && !mine && !pref("mute", chat.id)) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
       paintList();
     },
     /** Realtime UPDATE: a message was edited by its sender. */
