@@ -23,7 +23,7 @@
   App.routes.you = {
     mount(pane) {
       pane.innerHTML = `<div class="page profile-page"><div id="you-head"></div>
-        <div class="sec-title row"><h3 class="grow">Watch history</h3></div><div class="hscroll hist" id="you-hist"></div>
+        <div class="sec-title row"><h3 class="grow">History</h3><button class="btn sm" data-action="more-history">View all</button></div><div class="hscroll hist" id="you-hist"></div>
         <div class="tabs prof-tabs hscroll" id="you-tabs">${[["posts", "Posts", "image"], ["reels", "Reels", "clips"], ["saved", "Saved", "bookmark"], ["liked", "Liked Videos", "heart"], ["likedreels", "Liked Reels", "heart"], ["audios", "Saved Audios", "music"]].map(([k, l, ic]) => `<button data-action="you-tab" data-tab="${k}">${icon(ic)}${l}</button>`).join("")}</div>
         <div id="you-grid"></div></div>`;
     },
@@ -112,7 +112,7 @@
         ${row("edit-profile", "edit", "Edit profile", "Name, bio and photo")}
         ${row("open-privacy", "lock", "Privacy", "Visibility and encryption")}</div>
       ${sec("Activity")}
-      <div class="set-list">${row("more-history", "clock", "Watch history", "Videos you watched")}
+      <div class="set-list">${row("more-history", "clock", "History", "Reels and videos you watched")}
         ${row("more-saved", "bookmark", "Saved", "Posts you saved")}
         ${row("more-liked", "heart", "Liked videos", "Videos you liked")}</div>
       ${sec("Security")}

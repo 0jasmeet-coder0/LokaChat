@@ -359,7 +359,7 @@
   };
 
   // ---------- chat theme + details panel ----------
-  const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
+  const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["amber", "Amber Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["forest", "Forest Green", "linear-gradient(135deg,#047857,#10B981)"], ["teal", "Ocean Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"], ["neon", "Neon Punch", "linear-gradient(135deg,#22D3EE,#E879F9)"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
   const themeKey = (id) => "loka_chat_theme:" + id;
   function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "sky"; } catch (e) { return "sky"; } }
   App.actions["chat-info"] = (el) => {

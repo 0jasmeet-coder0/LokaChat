@@ -866,8 +866,8 @@ def view(body: ViewIn, user: dict = Depends(current_user)):
 
 
 @app.get("/history")
-def history(user: dict = Depends(current_user)):
-    h = rows(table("watch_history").select("*").eq("user_id", user["id"]).order("watched_at", desc=True).limit(60))
+def history(limit: int = Query(60, ge=1, le=200), user: dict = Depends(current_user)):
+    h = rows(table("watch_history").select("*").eq("user_id", user["id"]).order("watched_at", desc=True).limit(limit))
     if not h:
         return {"items": []}
     followed = set(following_ids(user["id"]))
