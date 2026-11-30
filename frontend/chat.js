@@ -92,7 +92,10 @@
     if (convKeys.has(ck)) return convKeys.get(ck);
     if (!device) await ensureDevice();
     const st = await keyState(chat);
-    const w = st.wraps.find((x) => x.epoch === epoch && x.device_id === device.id);
+    const mineIn = (s) => s.wraps.find((x) => x.epoch === epoch && x.device_id === device.id);
+    let w = mineIn(st);
+    // v11: the cached key state can be older than this message (another device just rotated) - refetch before giving up
+    if (!w && (st.epoch < epoch || Date.now() - st.at > 1500)) w = mineIn(await keyState(chat, true));
     if (!w) return null;
     try {
       const key = await C.importRawKey(await C.unwrapKey(device.privateKey, w.eph_pub, w.wrapped));
@@ -177,12 +180,28 @@
     return k || C.fallbackConversationKey(chat.id);
   }
 
+  /** v11: plaintext of MY OWN sent messages, kept on this device so they never need decrypting again.
+   *  An entry only matches while the iv matches, so an edit made elsewhere is still picked up. */
+  const ownKey = () => "loka_own_msgs:" + S.user.id;
+  const ownAll = () => { try { return JSON.parse(localStorage.getItem(ownKey()) || "{}"); } catch (e) { return {}; } };
+  function rememberOwn(id, iv, payload) {
+    const all = ownAll(), { _file, ...p } = payload;
+    all[id] = { iv, p };
+    const ids = Object.keys(all);
+    ids.slice(0, Math.max(0, ids.length - 500)).forEach((k) => delete all[k]);
+    try { localStorage.setItem(ownKey(), JSON.stringify(all)); } catch (e) { /* storage full: decrypt as usual */ }
+  }
+
   /** Decode one message: legacy (epoch 0) with the derived key, otherwise this epoch's wrapped key.
    *  v11: if the epoch key can't open it (older/cross-device key), retry with the deterministic fallback
    *  so zero new messages ever get stuck or show "Message from earlier session". */
   async function decode(chat, m) {
     const base = { ...m, failed: false, reactions: m.reactions || [], key_epoch: m.key_epoch || 0 };
     if (!m.encrypted) return { ...base, payload: { k: "text", t: m.ciphertext } };
+    if (m.sender_id === S.user.id) {
+      const hit = ownAll()[m.id];
+      if (hit && hit.iv === m.iv) return { ...base, payload: hit.p };
+    }
     try {
       const key = await keyForEpoch(chat, m.key_epoch);
       return { ...base, payload: parsePayload(await C.decryptText(key, m.ciphertext, ivOf(m.iv))) };
@@ -692,6 +711,7 @@
       const oldId = tmp.id;
       Object.assign(tmp, { id: sent.id, created_at: sent.created_at, pending: false, failedSend: false, failed: false, locked: false, key_epoch: body.key_epoch || 0, __oldId: oldId });
       repaintMsg(chat, tmp); delete tmp.__oldId;
+      if (chat.type !== "channel") rememberOwn(sent.id, body.iv, tmp.payload);
       const note = openId === chat.id && $("#msgs .e2e-banner span"); if (note) note.textContent = bannerText(msgStore.get(chat.id) || []);
       chat.last_message = sent; chat.last_message_at = sent.created_at;
     } catch (e) {
@@ -859,7 +879,7 @@
     try {
       let body;
       if (chat.type === "channel") body = { message_id: mid, ciphertext: text, iv: "" };
-      else { const sealed = await C.encryptText(await keyForEpoch(chat, m.key_epoch), JSON.stringify({ v: 1, ...m.payload })); body = { message_id: mid, ciphertext: sealed.ciphertext, iv: sealed.iv }; }
+      else { const sealed = await C.encryptText(await keyForEpoch(chat, m.key_epoch), JSON.stringify({ v: 1, ...m.payload })); rememberOwn(mid, sealed.iv, m.payload); body = { message_id: mid, ciphertext: sealed.ciphertext, iv: sealed.iv }; }
       await api.post("/chats/edit", body); App.cacheDrop("msgs:" + chat.id);
       previews.set(chat.id, previewMsg(chat, (msgStore.get(chat.id) || []).slice(-1)[0] || m)); paintList();
     } catch (e) { m.payload = old; m.edited_at = oldAt; repaintMsg(chat, m); fail(e, "Couldn't edit"); }
@@ -1050,7 +1070,7 @@
       if (!chat) { try { await loadChats(true); } catch (e) { return; } chat = find(raw.conversation_id); if (!chat) return; }
       const mine = raw.sender_id === S.user.id;
       if (mine && (msgStore.get(chat.id) || []).some((x) => x.pending || x.id === raw.id)) return; // our own optimistic send handles itself
-      const m = await decode(chat, { id: raw.id, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
+      const m = await decode(chat, { id: raw.id, key_epoch: raw.key_epoch || 0, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
       chat.last_message = raw; chat.last_message_at = raw.created_at;
       previews.set(chat.id, previewMsg(chat, m));
       S.chats.sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
@@ -1064,7 +1084,7 @@
     async onEdit(raw) {
       const chat = find(raw.conversation_id), list = chat && msgStore.get(chat.id), m = list && list.find((x) => x.id === raw.id);
       if (!m || m.pending) return;
-      const d = await decode(chat, { id: raw.id, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
+      const d = await decode(chat, { id: raw.id, key_epoch: raw.key_epoch || 0, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
       m.payload = d.payload; m.failed = d.failed; m.edited_at = raw.edited_at || new Date().toISOString();
       App.cacheDrop("msgs:" + chat.id);
       if (openId === chat.id) repaintMsg(chat, m);

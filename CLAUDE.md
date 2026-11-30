@@ -246,3 +246,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - **Splash** (`v10.js`): fetches `assets/LokaChat · Mobile|Desktop splash.json`, validates it as a Lottie export and plays it (`#splash.has-lottie`) over the CSS splash; any failure (offline, blocked CDN, non-Lottie json, reduced motion) leaves the CSS animation.
 - Status: all `frontend/*.js` pass `node --check`. `v10.css` / `v10.js` / `you.js` / `backend/main.py` were authored by the prior session; this session only hooked v10 into `index.html` + `service-worker.js` and expanded the chat theme grid. Not yet tested in a real browser / Android build.
 
+## v11 specification
+- Deploy order: run `backend/migrations/v11.sql` (`notes.color`, `note_likes`), then deploy backend + frontend. `POST /notes/like`; `PUT /users/me/note` accepts `color`.
+- New `frontend/v11.js` + `v11.css`, loaded last. Service worker `lokachat-shell-v11-final`.
+- **Encryption (supersedes v8 guards):** if a member has no usable device key or WebCrypto fails, new messages use the conversation-id-derived key at `key_epoch=0`. This is NOT end-to-end; the chat banner says so. The server accepts epoch 0.
+- Own sent plaintext is cached in `localStorage loka_own_msgs:<user>` (500 max, cleared on Log out). Realtime rows must pass `key_epoch` to `decode`.
+- Device-only: wallpapers (`loka_chat_wall:<id>`), Restrict (mutes alerts), profile highlights. Settings rows marked "Soon" are placeholders.
+- Music: Audius (full songs) with iTunes 30 s fallback; clip up to 600 s. JioSaavn is not used.
+- Splash waits for the Lottie `complete` event (min 2.8 s, 8 s safety cap). Live tab has no streaming; it shows the boxed feed with a notice.
+

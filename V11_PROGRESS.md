@@ -1,13 +1,16 @@
 # LokaChat v11 Progress
 
 ## "Complete Polish" spec (current; supersedes the unticked items further down)
-- [ ] `frontend/chat.js` — send fallback, default Dual-Color, wallpaper hook, honest banner, Audius hosts
-- [ ] `frontend/v11.js` + `v11.css` — wallpapers, Options menu, note sheets, profile, settings
-- [ ] `frontend/v10.js` — free-length trimmer, boxed Home/Follow/Live, splash signal
-- [ ] `frontend/v9.js`, `v6.js`, `you.js`, `app.js` — note colour, search tabs, profile/settings hooks, splash wait
-- [ ] `frontend/index.html`, `service-worker.js` — load v11, bump cache
-- [ ] `backend/main.py`, `models.py`, `social.py`, `migrations/v11.sql`
-- [ ] `CLAUDE.md`
+- [x] `frontend/chat.js` — send fallback, own-message plaintext cache, realtime `key_epoch` fix, honest banner
+- [x] `frontend/v11.js` + `v11.css` — carousels, Options menu, note sheets, profile, settings, top bars, boxed cards
+- [x] `frontend/v10.js` — free-length trimmer, boxed Home/Follow/Live, splash signal
+- [x] `frontend/v9.js`, `v6.js`, `you.js`, `app.js` — note colour, search tabs, hooks, splash wait
+- [x] `frontend/index.html`, `service-worker.js` — load v11, `lokachat-shell-v11-final`
+- [x] `backend/main.py`, `models.py`, `social.py`, `migrations/v11.sql` (SQL still to be run in Supabase)
+- [x] `CLAUDE.md`
+- [ ] Manual check on real phones against live Supabase
+
+The sections below are from an earlier pass and are superseded.
 
 Tracking each file/changes for the v11 specification.
 

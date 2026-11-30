@@ -159,7 +159,7 @@
     if (message) toast(message, "err");
   }
   App.actions.logout = async () => {
-    if (await App.confirm("Log out?", "You'll need your password and a code to sign back in.", "Log out", true)) logout();
+    if (await App.confirm("Log out?", "You'll need your password and a code to sign back in.", "Log out", true)) { try { localStorage.removeItem("loka_own_msgs:" + App.S.user.id); } catch (e) { /* ignore */ } logout(); }
   };
   App.session = { reset: resetSession, enter: enterApp, start: startSession };   // v7: used by the account switcher
   // v11: a stray 401 can be transient (token refresh / clock skew / a background poll). Verify the session
@@ -214,7 +214,7 @@
 
   // ============================================================ boot
   async function boot() {
-    const splashDone = new Promise((r) => setTimeout(r, 1800));
+    const splashDone = new Promise((r) => setTimeout(r, 2800));   // v11: minimum splash time
     let next = "auth", user = null, err = null, oauth = null;
 
     const missing = [];
@@ -240,6 +240,8 @@
     }
     await splashDone;
     await window.LokaSplash;     // v11 (set by v10.js): let the Lottie splash finish one full cycle
+    $("#splash").classList.add("out");
+    await new Promise((r) => setTimeout(r, 300));
     $("#splash").hidden = true;
     if (next === "setup") {
       $("#setup-missing").innerHTML = missing.map((m) => `<li>${esc(m)}</li>`).join("");

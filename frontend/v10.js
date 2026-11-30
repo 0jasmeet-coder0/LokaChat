@@ -67,9 +67,12 @@
 
     let html = ads.length ? adCard(ads.shift()) : "";
     html += reelShelf(reels.splice(0, 4));
+    const tunes = [];
+    main.concat(clipFeed).forEach((p) => { const t = App.parseMusic(p.music); if (t && t.url && !tunes.some((x) => x.url === t.url)) tunes.push(t); });
+    if (tunes.length) html += `<section><h3 class="x-h">${icon("music")}Music</h3><div class="x-carousel hscroll">${tunes.slice(0, 6).map((t) => `<div class="x-tune"><b class="ellipsis">${esc(t.title)}</b><span class="muted small ellipsis">${esc(t.artist || "")}</span>${App.audioChip(t.url, { start: t.start, len: t.len })}</div>`).join("")}</div></section>`;
     if (comm.length) html += `<section><h3 class="x-h">${icon("users")}Communities</h3><div class="x-carousel hscroll">${comm.map((p, i) => commSlide(p, i, comm.length)).join("")}</div></section>`;
     for (let i = 0, block = 0; i < rest.length; i += 3, block++) {
-      html += `<div class="grid">${rest.slice(i, i + 3).map(App.vcard).join("")}</div>`;
+      html += `<div class="grid">${rest.slice(i, i + 3).map((p) => `<div class="x-vbox">${App.vcard(p)}<button type="button" class="x-more" data-action="share" data-id="${esc(p.id)}" aria-label="More">⋮</button></div>`).join("")}</div>`;
       if (block % 2 === 0) html += reelShelf(reels.splice(0, 2));
       else if (ads.length) html += adCard(ads.shift());
     }
