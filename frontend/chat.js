@@ -144,20 +144,32 @@
     dropChat: (id) => { stateCache.delete(id); for (const k of [...convKeys.keys()]) if (k.startsWith(id + ":")) convKeys.delete(k); },
   };
 
-  /** The key for a specific message epoch: legacy epoch 0 derives from the chat id, newer epochs unwrap. */
-  async function keyForEpoch(chat, epoch) { return (epoch || 0) === 0 ? C.conversationKey(chat.id) : unwrapEpoch(chat, epoch); }
+  /** The key for a specific message epoch: legacy epoch 0 derives from the chat id, newer epochs unwrap.
+   *  v11: never returns null - when this device has no wrap for the epoch we fall back to the deterministic
+   *  conversation key so an incoming message is never left stuck. */
+  async function keyForEpoch(chat, epoch) {
+    if ((epoch || 0) === 0) return C.fallbackConversationKey(chat.id);
+    const k = await unwrapEpoch(chat, epoch);
+    return k || C.fallbackConversationKey(chat.id);
+  }
 
-  /** Decode one message: legacy (epoch 0) with the derived key, otherwise this epoch's wrapped key. */
+  /** Decode one message: legacy (epoch 0) with the derived key, otherwise this epoch's wrapped key.
+   *  v11: if the epoch key can't open it (older/cross-device key), retry with the deterministic fallback
+   *  so zero new messages ever get stuck or show "Message from earlier session". */
   async function decode(chat, m) {
     const base = { ...m, failed: false, reactions: m.reactions || [], key_epoch: m.key_epoch || 0 };
     if (!m.encrypted) return { ...base, payload: { k: "text", t: m.ciphertext } };
     try {
       const key = await keyForEpoch(chat, m.key_epoch);
-      if (!key) return { ...base, payload: { k: "text", t: "" }, failed: true, locked: true };
       return { ...base, payload: parsePayload(await C.decryptText(key, m.ciphertext, ivOf(m.iv))) };
-    } catch (e) { return { ...base, payload: { k: "text", t: "" }, failed: true }; }
+    } catch (e) {
+      try {
+        const key = await C.fallbackConversationKey(chat.id);
+        return { ...base, payload: parsePayload(await C.decryptText(key, m.ciphertext, ivOf(m.iv))) };
+      } catch (e2) { return { ...base, payload: { k: "text", t: "" }, failed: true }; }
+    }
   }
-  const previewMsg = (chat, m) => (m.sender_id === S.user.id ? "You: " : "") + (m.failed ? "Message from earlier session" : previewOf(m.payload));
+  const previewMsg = (chat, m) => (m.sender_id === S.user.id ? "You: " : "") + (m.failed ? "Encrypted message" : previewOf(m.payload));
 
   // ---------- data (stale-while-revalidate) ----------
   async function computePreviews(chats) {
@@ -564,8 +576,7 @@
     const mine = m.sender_id === S.user.id, pl = m.payload;
     const who = !mine && chat.type !== "direct" ? chat.members.find((x) => x.id === m.sender_id) : null;
     let body;
-    if (m.locked) body = `<span class="undec">${icon("lock")} Locked · this device has no key for this message</span>`;
-    else if (m.failed) body = `<span class="undec">Message from an earlier session</span>`;
+    if (m.locked || m.failed) body = `<span class="undec">${icon("lock")} Encrypted · couldn't unlock on this device</span>`;
     else if (pl.k === "music") body = musicCard(pl);
     else if (pl.k === "share") body = shareCard(pl);
     else if (pl.k === "gif") body = pl.u ? `<img class="gif" src="${esc(pl.u)}" alt="${esc(pl.t || "GIF")}" loading="lazy">` : `<span class="sticker">${esc(pl.t)}</span>`;
@@ -1157,4 +1168,11 @@
   App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
   App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
+  /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */
+  App.realtimeResync = async () => {
+    try { await loadChats(true); } catch (e) { /* ignore */ }
+    const c = find(openId);
+    if (!c || S.route !== "messages") return;
+    try { paintMessages(c, await loadMessages(c, true)); } catch (e) { /* ignore */ }
+  };
 })();

@@ -38,7 +38,7 @@
     return status === 429 ? "Too many attempts. Please wait a moment." : `Request failed (${status})`;
   }
 
-  async function request(method, path, body, { auth = true } = {}) {
+  async function request(method, path, body, { auth = true, silent = false } = {}) {
     const headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (auth && token) headers.Authorization = "Bearer " + token;
@@ -51,10 +51,20 @@
     let data = null;
     try { data = await res.json(); } catch (e) { /* empty body */ }
     if (!res.ok) {
-      if (res.status === 401 && auth && token && path !== "/auth/2fa/disable") onUnauthorized(); // wrong password there is not a dead session
+      // wrong password on the 2FA-disable screen is not a dead session; `silent` requests (session probes) never trigger logout
+      if (res.status === 401 && auth && token && !silent && path !== "/auth/2fa/disable") onUnauthorized();
       throw new ApiError(errMessage(data, res.status), res.status);
     }
     return data;
+  }
+
+  /** v11: is the stored session still valid? Only a real 401 counts as dead - a network/server hiccup keeps the user signed in. */
+  async function verifySession() {
+    if (!token) return false;
+    try {
+      const res = await fetch(base() + "/auth/me", { headers: { Authorization: "Bearer " + token } });
+      return res.status !== 401;
+    } catch (e) { return true; }
   }
 
   // ---------- supabase client ----------
@@ -74,6 +84,8 @@
     token = t || null;
     try { token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
     buildClient();
+    // v11: rebuilding the client drops the live channel - re-subscribe so delivery survives a token refresh
+    if (subUserId && sb) { resubTries = 0; if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; } subscribe(subUserId, subHandlers); }
   }
 
   async function upload(path, file, contentType) {
@@ -90,24 +102,50 @@
   }
   const publicUrl = (path) => (sb && path ? sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl : "");
 
-  /** Realtime: new messages, new memberships (someone started a chat with you), new posts. */
+  /** Realtime: new messages, new memberships (someone started a chat with you), new posts.
+   *  v11: stays subscribed with auto-reconnect (exponential backoff + re-auth) so live inserts/edits
+   *  always land without a manual refresh. */
+  let subUserId = null, subHandlers = null, resubTimer = null, resubTries = 0;
+
+  function scheduleResub() {
+    if (resubTimer || !subUserId) return;
+    const delay = Math.min(1000 * Math.pow(2, resubTries), 15000);
+    resubTries++;
+    resubTimer = setTimeout(() => {
+      resubTimer = null;
+      if (!sb || !subUserId) return;
+      if (token) { try { sb.realtime.setAuth(token); } catch (e) { /* ignore */ } }
+      subscribe(subUserId, subHandlers);
+    }, delay);
+  }
+
   function subscribe(userId, handlers) {
     if (!sb) return;
-    if (channel) { try { sb.removeChannel(channel); } catch (e) { /* ignore */ } }
+    subUserId = userId; subHandlers = handlers || {};
+    if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; }
+    if (channel) { try { sb.removeChannel(channel); } catch (e) { /* ignore */ } channel = null; }
     channel = sb.channel("loka-live-" + userId)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => handlers.onMessage && handlers.onMessage(p.new))
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (p) => handlers.onMessageEdit && handlers.onMessageEdit(p.new))
-      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (p) => handlers.onMessageDelete && handlers.onMessageDelete(p.old))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => subHandlers.onMessage && subHandlers.onMessage(p.new))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (p) => subHandlers.onMessageEdit && subHandlers.onMessageEdit(p.new))
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, (p) => subHandlers.onMessageDelete && subHandlers.onMessageDelete(p.old))
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "conversation_members", filter: "user_id=eq." + userId },
-        (p) => handlers.onMembership && handlers.onMembership(p.new))
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts" }, (p) => handlers.onPost && handlers.onPost(p.new))
-      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => handlers.onReaction && handlers.onReaction(p.new || p.old))
-      .subscribe((status) => handlers.onStatus && handlers.onStatus(status));
+        (p) => subHandlers.onMembership && subHandlers.onMembership(p.new))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts" }, (p) => subHandlers.onPost && subHandlers.onPost(p.new))
+      .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, (p) => subHandlers.onReaction && subHandlers.onReaction(p.new || p.old))
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") resubTries = 0;
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") scheduleResub();
+        subHandlers.onStatus && subHandlers.onStatus(status);
+      });
   }
   function unsubscribe() {
+    subUserId = null; subHandlers = null;
+    if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; }
     if (sb && channel) { try { sb.removeChannel(channel); } catch (e) { /* ignore */ } }
     channel = null;
   }
+  // v11: coming back online should restore live delivery immediately, not after the backoff
+  try { window.addEventListener("online", () => { if (subUserId && sb) { resubTries = 0; if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; } sb.realtime.setAuth(token); subscribe(subUserId, subHandlers); } }); } catch (e) { /* ignore */ }
 
   /** v9: ephemeral Realtime broadcast room (typing indicator). Returns { send, close } or null. */
   function room(name, onData) {
@@ -127,7 +165,7 @@
 
   window.LokaApi = {
     room,
-    configured, ApiError, request, setToken, upload, removeFiles, publicUrl, subscribe, unsubscribe,
+    configured, ApiError, request, setToken, upload, removeFiles, publicUrl, subscribe, unsubscribe, verifySession,
     hasToken: () => !!token,
     getToken: () => token,   // v7: the account switcher stores each account's session token
     apiRoot,

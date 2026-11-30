@@ -101,18 +101,39 @@
   const SCISSORS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>';
   const cache = new Map();
 
-  /** iTunes search that keeps the song duration; falls back to App.itunesSearch (no duration). */
+  /** v11: full-length sources. Audius (free streaming, no key, whole songs) is tried first, then the
+   *  iTunes Search API (30 s previews) as a fallback, so a search always returns something playable. */
+  let audiusOk = true;
+  async function audiusSearch(q) {
+    if (!audiusOk) throw new Error("audius off");
+    let res;
+    try { res = await fetch("https://api.audius.co/v1/tracks/search?app_name=LokaChat&limit=14&query=" + encodeURIComponent(q)); }
+    catch (e) { audiusOk = false; throw e; }
+    if (!res.ok) throw new Error("search failed");
+    const data = (await res.json()).data || [];
+    return data.map((r) => {
+      const t = App.safeTrack({
+        title: r.title, artist: (r.user && r.user.name) || "",
+        url: "https://api.audius.co/v1/tracks/" + r.id + "/stream?app_name=LokaChat",
+        cover: (r.artwork && (r.artwork["480x480"] || r.artwork["150x150"])) || "",
+      });
+      return t && Object.assign(t, { dur: Number(r.duration) || 0 });   // full track length (e.g. 188 s)
+    }).filter(Boolean);
+  }
+  async function itunesTracks(q) {
+    const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q));
+    if (!res.ok) throw new Error("search failed");
+    return (await res.json()).results.map((r) => {
+      const t = App.safeTrack({ title: r.trackName, artist: r.artistName, url: r.previewUrl, cover: r.artworkUrl100 });
+      return t && Object.assign(t, { dur: (r.trackTimeMillis || 0) / 1000 });
+    }).filter(Boolean);
+  }
+  /** Multi-source full-length search: Audius -> iTunes. */
   async function search(q) {
     if (cache.has(q)) return cache.get(q);
-    let out;
-    try {
-      const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q));
-      if (!res.ok) throw new Error("search failed");
-      out = (await res.json()).results.map((r) => {
-        const t = App.safeTrack({ title: r.trackName, artist: r.artistName, url: r.previewUrl, cover: r.artworkUrl100 });
-        return t && Object.assign(t, { dur: (r.trackTimeMillis || 0) / 1000 });
-      }).filter(Boolean);
-    } catch (e) { out = await App.itunesSearch(q); }
+    let out = [];
+    try { out = await audiusSearch(q); } catch (e) { out = []; }
+    if (!out.length) { try { out = await itunesTracks(q); } catch (e) { out = await App.itunesSearch(q); } }
     if (out.length) cache.set(q, out);
     return out;
   }
@@ -136,7 +157,7 @@
       const d = buf.getChannelData(0), step = Math.floor(d.length / n), out = [];
       for (let i = 0; i < n; i++) { let m = 0; for (let j = 0; j < step; j += 200) m = Math.max(m, Math.abs(d[i * step + j] || 0)); out.push(m); }
       const mx = Math.max(...out) || 1;
-      return { bars: out.map((x) => Math.max(0.12, x / mx)), dur: Math.min(30, buf.duration || 30) };
+      return { bars: out.map((x) => Math.max(0.12, x / mx)), dur: buf.duration || 30 };   // v11: full song length, not 30 s
     } catch (e) { return { bars: Array.from({ length: n }, (_, i) => 0.25 + 0.6 * Math.abs(Math.sin(i * 1.7) * Math.cos(i / 5))), dur: 30 }; }
   }
 
@@ -197,10 +218,11 @@
       layout();
     };
     const at = (e) => { const r = wave.getBoundingClientRect(); return Math.max(0, Math.min(dur, ((e.clientX - r.left) / r.width) * dur)); };
+    const WIN = 30;   // v11: the clip window stays 30 s, but it can sit anywhere across the whole song
     const drag = (e) => {
       const x = at(e), end = start + len, min = Math.min(5, dur);
-      if (mode === "l") { start = Math.max(0, Math.min(x, end - min)); len = end - start; }
-      else if (mode === "r") { len = Math.max(min, Math.min(x, dur) - start); }
+      if (mode === "l") { start = Math.max(0, Math.min(x, end - min)); len = Math.min(WIN, end - start); }
+      else if (mode === "r") { len = Math.min(WIN, Math.max(min, Math.min(x, dur) - start)); }
       else start = Math.max(0, Math.min(dur - len, x - grab));
       layout();
     };
@@ -250,16 +272,41 @@
     return m;
   };
 
-  // ============================================================ Note composer: Music / Location / GIF
-  // Notes only store text + a track, so the GIF button adds a sticker (animated GIFs would need a new column).
+  // ============================================================ Note composer: Music / Location / GIF / colour
+  // Notes store text + a track + a bubble colour (the GIF button adds a sticker; animated GIFs would need a new column).
+  const NOTE_COLORS = {
+    grey: "#1C202B", magenta: "#9F1239", sky: "#0369A1", violet: "#5B21B6",
+    emerald: "#065F46", amber: "#9A3412",
+    dual: "linear-gradient(135deg,#0369A1 0%,#FB7185 100%)",
+  };
+  App.NOTE_COLORS = NOTE_COLORS;
+  /** Shared with the note bubbles in Messages: colour key -> CSS background (empty when unknown). */
+  App.noteBg = (key) => NOTE_COLORS[key] || "";
   const noteMenu = App.actions["note-menu"];
   App.actions["note-menu"] = async function () {
     await noteMenu.apply(this, arguments);
     const box = $(".modal.note9"), row = box && $(".n9-icons", box);
-    if (!row || $(".n10-gif", row)) return;
-    const prompt = $('[data-action="n9-prompt"], .n9-prompt', row); if (prompt) prompt.remove();
-    row.insertAdjacentHTML("beforeend", '<button type="button" class="n10-gif" aria-label="Add GIF sticker"><b>GIF</b></button>');
-    row.insertAdjacentHTML("afterend", `<div class="n10-stk" hidden>${(App.STICKERS || []).slice(0, 24).map(([e]) => `<button type="button" data-n10="${esc(e)}">${esc(e)}</button>`).join("")}</div>`);
+    if (!box) return;
+    // v11: colour palette badge on the bottom-right of the avatar + a hidden color field for the form
+    const form = $("form[data-form=note9]", box), av = form && $(".avatar.av-xl", form), bubble = $(".n9-bubble", box);
+    const mine = (App.cacheGet("notes") || []).find((n) => n.user.id === S.user.id);
+    const start = mine && NOTE_COLORS[mine.color] ? mine.color : "";
+    if (form && !$('input[name="color"]', form)) {
+      form.insertAdjacentHTML("afterbegin", `<input type="hidden" name="color" value="${esc(start)}">`);
+      const colorsRow = `<div class="n9-colors" hidden>${Object.keys(NOTE_COLORS).map((k) => `<button type="button" class="n9-sw ${k}${k === start ? " on" : ""}" data-action="n9-color" data-nc="${k}" aria-label="${k} note colour"></button>`).join("")}</div>`;
+      if (av) {
+        const wrap = document.createElement("div"); wrap.className = "n9-avwrap";
+        av.parentNode.insertBefore(wrap, av); wrap.appendChild(av);
+        wrap.insertAdjacentHTML("beforeend", `<button type="button" class="n9-pal" data-action="n9-palette" aria-label="Note colour" aria-expanded="false">🎨</button>`);
+        wrap.insertAdjacentHTML("afterend", colorsRow);
+      } else if (bubble) bubble.insertAdjacentHTML("afterend", colorsRow);
+    }
+    if (bubble && start) { bubble.style.background = NOTE_COLORS[start]; bubble.style.borderColor = "transparent"; }
+    if (row && !$(".n10-gif", row)) {
+      const prompt = $('[data-action="n9-prompt"], .n9-prompt', row); if (prompt) prompt.remove();
+      row.insertAdjacentHTML("beforeend", '<button type="button" class="n10-gif" aria-label="Add GIF sticker"><b>GIF</b></button>');
+      row.insertAdjacentHTML("afterend", `<div class="n10-stk" hidden>${(App.STICKERS || []).slice(0, 24).map(([e]) => `<button type="button" data-n10="${esc(e)}">${esc(e)}</button>`).join("")}</div>`);
+    }
     box.addEventListener("click", (e) => {
       const stk = $(".n10-stk", box), pick = e.target.closest("[data-n10]");
       if (e.target.closest(".n10-gif")) { stk.hidden = !stk.hidden; return; }
@@ -270,13 +317,28 @@
       stk.hidden = true;
     });
   };
+  // v11: tapping the palette badge reveals the swatches; tapping a swatch live-updates the bubble preview + the form value
+  App.actions["n9-palette"] = (el) => {
+    const box = el.closest(".modal.note9"); if (!box) return;
+    const row = $(".n9-colors", box); if (!row) return;
+    row.hidden = !row.hidden; el.setAttribute("aria-expanded", String(!row.hidden));
+  };
+  App.actions["n9-color"] = (el) => {
+    const box = el.closest(".modal.note9"); if (!box) return;
+    const key = el.dataset.nc, hidden = $('input[name="color"]', box), bubble = $(".n9-bubble", box);
+    const val = hidden && hidden.value === key ? "" : key;   // tapping the active swatch again clears the colour
+    if (hidden) hidden.value = val;
+    const bg = NOTE_COLORS[val];
+    if (bubble) { bubble.style.background = bg || ""; bubble.style.borderColor = bg ? "transparent" : ""; }
+    $$("[data-nc]", box).forEach((b) => b.classList.toggle("on", b.dataset.nc === val));
+  };
 
   // ============================================================ Search tab labels
   const searchMount = App.routes.search.mount;
   App.routes.search.mount = function (pane) {
     searchMount.apply(this, arguments);
     const label = (f, text) => { const b = $(`#ex-filters [data-f="${f}"]`, pane); if (b) b.textContent = text; };
-    label("videos", "Video"); label("audios", "Audio");
+    label("audios", "Audio");   // v11: Search tabs are All | Users | Reels | Audio
     const q = $("#q", pane); if (q) q.placeholder = "Search";
   };
 

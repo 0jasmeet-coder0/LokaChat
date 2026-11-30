@@ -113,6 +113,8 @@
     // paint the shell first (instant), then load the data
     if (!location.hash || location.hash === "#") location.hash = "#/home";
     App.route();
+    // v11: track realtime health so a dropped channel (sleep/wifi blip) silently catches up on reconnect
+    let liveDropped = false;
     api.subscribe(user.id, {
       onMessage: (m) => App.chatRealtime.onMessage(m),
       onMembership: () => App.chatRealtime.onMembership(),
@@ -120,6 +122,11 @@
       onMessageEdit: (m) => App.chatRealtime.onEdit && App.chatRealtime.onEdit(m),
       onMessageDelete: (m) => App.chatRealtime.onDelete && App.chatRealtime.onDelete(m),
       onPost: (p) => { if (p.author_id !== S.user.id) { App.cacheDrop("feed:recommended", "feed:clips"); } },
+      onStatus: (status) => {
+        if (status === "SUBSCRIBED") {
+          if (liveDropped) { liveDropped = false; if (App.realtimeResync) App.realtimeResync(); }
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") liveDropped = true;
+      },
     });
     // prefetch everything so tab switches never wait on the network
     api.get("/users/following").then((r) => { S.following = new Set(r.users.map((u) => u.username)); }).catch(() => {});
@@ -155,7 +162,13 @@
     if (await App.confirm("Log out?", "You'll need your password and a code to sign back in.", "Log out", true)) logout();
   };
   App.session = { reset: resetSession, enter: enterApp, start: startSession };   // v7: used by the account switcher
-  api.onUnauthorized(() => { if (S.user) logout("Your session expired - please sign in again."); });
+  // v11: a stray 401 can be transient (token refresh / clock skew / a background poll). Verify the session
+  // against the server before locking the user out, so an active chat is never randomly dropped.
+  api.onUnauthorized(async () => {
+    if (!S.user) return;
+    if (await api.verifySession()) { api.setToken(api.getToken()); return; }
+    logout("Your session expired - please sign in again.");
+  });
 
   // ---------- header / shell wiring ----------
   // v7: YouTube/Instagram style "hide-on-scroll" chrome state (top bar + bottom nav)

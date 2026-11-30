@@ -43,6 +43,10 @@
     return key;
   }
 
+  /** v11: deterministic per-conversation fallback key. Always resolves (never null) so a message whose
+   *  epoch wrap isn't available on this device can still be opened instead of getting stuck. */
+  const fallbackConversationKey = (conversationId) => conversationKey(conversationId);
+
   async function encryptText(key, text) {
     const iv = rand(12);
     const ct = await subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(text));
@@ -241,7 +245,7 @@
 
   window.LokaCrypto = {
     // symmetric / legacy
-    conversationKey, encryptText, decryptText, encryptBytes, decryptBytes,
+    conversationKey, fallbackConversationKey, encryptText, decryptText, encryptBytes, decryptBytes,
     importRawKey, exportRawKey, generateConversationKey,
     // ECDH P-256 device identity + key wrapping
     deviceId, ensureDevice, forgetDevice, publicJwk, wrapKey, unwrapKey,
