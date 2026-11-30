@@ -116,7 +116,7 @@
   App.forms.note9 = async (form, data) => {
     const text = (data.text || "").trim();
     if (!text && !track) throw new Error("Write something or pick a song");
-    await api.put("/users/me/note", { text, music: "", track });
+    await api.put("/users/me/note", { text, music: "", track, color: data.color || "" });
     App.closeAllModals(); App.stopClip();
     App.cacheDrop("notes");
     await App.loadNotes();

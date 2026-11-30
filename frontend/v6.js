@@ -621,7 +621,7 @@
     mount(pane) {
       pane.innerHTML = `<div class="page explore-page"><div class="page-head"><h2>Search</h2></div>
         <input id="q" type="search" placeholder="Search people, reels, videos and audio" autocomplete="off">
-        <div class="ex-filters hscroll" id="ex-filters">${[["all", "All"], ["users", "Users"], ["reels", "Reels"], ["videos", "Videos"], ["audios", "Audios"]].map(([k, l]) => `<button data-action="ex-filter" data-f="${k}" class="${k === ex.f ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="ex-filters hscroll" id="ex-filters">${[["all", "All"], ["users", "Users"], ["reels", "Reels"], ["audios", "Audio"]].map(([k, l]) => `<button data-action="ex-filter" data-f="${k}" class="${k === ex.f ? "on" : ""}">${l}</button>`).join("")}</div>
         <div id="results"></div></div>`;
       $("#q", pane).addEventListener("input", App.debounce((e) => { ex.q = e.target.value.trim(); runSearch(); }, 280));
     },

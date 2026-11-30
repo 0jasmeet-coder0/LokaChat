@@ -50,10 +50,13 @@
   }
 
   function paintMixed() {
-    const box = $("#feed"), main = App.cacheGet("feed:recommended");
+    const tab = S.homeTab, key = tab === "following" ? "following" : "recommended";
+    const box = $("#feed"), main = App.cacheGet("feed:" + key);
     if (!box || !main) return;
-    const clipFeed = App.cacheGet("feed:clips") || [];
-    const comm = (App.cacheGet("feed:community") || []).slice(0, 3);
+    const followed = new Set(main.map((p) => p.author && p.author.id));
+    const mineOnly = (list) => (tab === "following" ? list.filter((p) => followed.has(p.author && p.author.id)) : list);
+    const clipFeed = mineOnly(App.cacheGet("feed:clips") || []);
+    const comm = mineOnly(App.cacheGet("feed:community") || []).slice(0, 3);
     const seen = new Set();
     const uniq = (list) => list.filter((p) => !seen.has(p.id) && seen.add(p.id));
     const ads = uniq(main.concat(clipFeed).filter((p) => p.is_sponsored));
@@ -71,12 +74,13 @@
       else if (ads.length) html += adCard(ads.shift());
     }
     html += reelShelf(reels.splice(0, 2)) + ads.slice(0, 1).map(adCard).join("");
-    box.innerHTML = `<div class="x-feed">${html}</div>`;
+    const live = tab === "live" ? '<p class="muted center x-live">No one is live right now. Here is what to watch meanwhile.</p>' : "";
+    box.innerHTML = `<div class="x-feed">${live}${html}</div>`;
     watchAds(box);
   }
 
   const prevPaint = App.paintFeed;
-  App.paintFeed = function () { prevPaint.apply(this, arguments); if (S.homeTab === "recommended") paintMixed(); };
+  App.paintFeed = function () { prevPaint.apply(this, arguments); if (["recommended", "following", "live"].includes(S.homeTab)) paintMixed(); };
   const homeShow = App.routes.home.show;
   App.routes.home.show = function (ctx) { loadExtras(); return homeShow.call(this, ctx); };
 
@@ -158,7 +162,7 @@
       for (let i = 0; i < n; i++) { let m = 0; for (let j = 0; j < step; j += 200) m = Math.max(m, Math.abs(d[i * step + j] || 0)); out.push(m); }
       const mx = Math.max(...out) || 1;
       return { bars: out.map((x) => Math.max(0.12, x / mx)), dur: buf.duration || 30 };   // v11: full song length, not 30 s
-    } catch (e) { return { bars: Array.from({ length: n }, (_, i) => 0.25 + 0.6 * Math.abs(Math.sin(i * 1.7) * Math.cos(i / 5))), dur: 30 }; }
+    } catch (e) { return { bars: Array.from({ length: n }, (_, i) => 0.25 + 0.6 * Math.abs(Math.sin(i * 1.7) * Math.cos(i / 5))), dur: 0 }; }
   }
 
   App.musicLibrary = (opts) => {
@@ -213,12 +217,13 @@
       wave.innerHTML = '<div class="spinner"></div>';
       const p = await peaks(url, 48);
       if (!sel || sel.url !== url) return;
-      waveUrl = url; dur = Math.max(5, p.dur); len = Math.min(len, dur); start = Math.min(start, dur - len);
+      // undecodable: Audius streams are whole songs, iTunes URLs are 30 s previews
+      waveUrl = url; dur = Math.max(5, p.dur || (url.includes("audius.co") && sel.dur) || 30); len = Math.min(len, dur); start = Math.min(start, dur - len);
       wave.innerHTML = p.bars.map((b) => `<i style="height:${Math.round(b * 100)}%"></i>`).join("") + '<div class="win"><u class="h l"></u><u class="h r"></u></div>';
       layout();
     };
     const at = (e) => { const r = wave.getBoundingClientRect(); return Math.max(0, Math.min(dur, ((e.clientX - r.left) / r.width) * dur)); };
-    const WIN = 30;   // v11: the clip window stays 30 s, but it can sit anywhere across the whole song
+    const WIN = 600;  // v11: both handles move freely; 600 s matches the server's clip limit
     const drag = (e) => {
       const x = at(e), end = start + len, min = Math.min(5, dur);
       if (mode === "l") { start = Math.max(0, Math.min(x, end - min)); len = Math.min(WIN, end - start); }
@@ -228,7 +233,7 @@
     };
     wave.addEventListener("pointerdown", (e) => {
       if (waveUrl !== (sel && sel.url)) return;
-      const x = at(e), edge = dur * 0.07;
+      const x = at(e), edge = Math.min(dur * 0.07, len / 3);
       mode = Math.abs(x - start) < edge ? "l" : Math.abs(x - start - len) < edge ? "r" : "move";
       grab = x > start && x < start + len ? x - start : len / 2;
       try { wave.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
@@ -407,7 +412,7 @@
   App.actions["more-history"] = () => { App.closeMenus(); App.go("/history"); };
 
   // ============================================================ splash: Figma-exported animation, CSS fallback
-  (async function splash() {
+  window.LokaSplash = (async function splash() {
     const host = $("#splash");
     if (!host || host.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const name = "LokaChat · " + (window.matchMedia("(max-width: 767px)").matches ? "Mobile" : "Desktop") + " splash.json";
@@ -425,6 +430,8 @@
       const el = document.createElement("div"); el.className = "sp-lottie"; host.appendChild(el);
       const anim = window.lottie.loadAnimation({ container: el, renderer: "svg", loop: false, autoplay: true, animationData: data, rendererSettings: { preserveAspectRatio: "xMidYMid slice" } });
       anim.addEventListener("DOMLoaded", () => host.classList.add("has-lottie"));
+      // resolve after one full cycle (8 s safety net so a broken file can't trap the user on the splash)
+      await new Promise((done) => { anim.addEventListener("complete", done); anim.addEventListener("data_failed", done); setTimeout(done, 8000); });
     } catch (e) { /* offline or blocked: CSS splash stays */ }
   })();
 })();

@@ -1,5 +1,14 @@
 # LokaChat v11 Progress
 
+## "Complete Polish" spec (current; supersedes the unticked items further down)
+- [ ] `frontend/chat.js` — send fallback, default Dual-Color, wallpaper hook, honest banner, Audius hosts
+- [ ] `frontend/v11.js` + `v11.css` — wallpapers, Options menu, note sheets, profile, settings
+- [ ] `frontend/v10.js` — free-length trimmer, boxed Home/Follow/Live, splash signal
+- [ ] `frontend/v9.js`, `v6.js`, `you.js`, `app.js` — note colour, search tabs, profile/settings hooks, splash wait
+- [ ] `frontend/index.html`, `service-worker.js` — load v11, bump cache
+- [ ] `backend/main.py`, `models.py`, `social.py`, `migrations/v11.sql`
+- [ ] `CLAUDE.md`
+
 Tracking each file/changes for the v11 specification.
 
 ## Fix 1 — Instant Real-Time Chat Delivery & Session Lockouts

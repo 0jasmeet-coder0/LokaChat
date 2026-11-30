@@ -1022,12 +1022,12 @@ def send_message(body: SendIn, request: Request, user: dict = Depends(current_us
             if peer and peer["user_id"] in blocked_pairs(user["id"]):
                 raise HTTPException(403, "You can't message this account")
         cur = conv.get("key_epoch") or 0
-        if cur == 0 or body.key_epoch == 0:             # v8: epoch 0 is the old server-derivable key - never accepted for new messages
-            raise HTTPException(409, "upgrade_required: this chat must be upgraded to end-to-end encryption first")
-        if conv.get("needs_rotation"):
-            raise HTTPException(409, "rotation_required: the chat key must be rotated first")
-        if body.key_epoch != cur:
-            raise HTTPException(409, "stale_epoch: the chat key changed, refresh and try again")
+        # v11: epoch 0 = conversation-derived fallback key (NOT end-to-end), used when a member has no usable device key
+        if body.key_epoch != 0:
+            if conv.get("needs_rotation"):
+                raise HTTPException(409, "rotation_required: the chat key must be rotated first")
+            if body.key_epoch != cur:
+                raise HTTPException(409, "stale_epoch: the chat key changed, refresh and try again")
     msg = rows(table("messages").insert({
         "conversation_id": conv["id"], "sender_id": user["id"], "ciphertext": body.ciphertext, "iv": iv, "encrypted": encrypted,
         "key_epoch": 0 if conv["type"] == "channel" else body.key_epoch,

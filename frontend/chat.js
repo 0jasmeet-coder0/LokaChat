@@ -144,6 +144,30 @@
     dropChat: (id) => { stateCache.delete(id); for (const k of [...convKeys.keys()]) if (k.startsWith(id + ":")) convKeys.delete(k); },
   };
 
+  /** v11: key used to seal a NEW message. End-to-end when every member has a usable device key; otherwise the
+   *  conversation-derived key (epoch 0, NOT end-to-end) so key trouble never blocks a send.
+   *  Network / auth / rate-limit errors are re-thrown so a bad connection can't downgrade a chat. */
+  async function sealingKey(chat, force) {
+    try {
+      await ensureDevice();
+      const st = await keyState(chat, force);
+      if (!st.members.some((u) => u.id !== S.user.id && !(u.devices || []).length)) {
+        const key = await ensureChatKey(chat);
+        if (key) return { key, epoch: currentEpoch(chat) };
+      }
+    } catch (e) {
+      if (e && e.status === 409) throw e;
+      if (window.LokaApi && e instanceof window.LokaApi.ApiError && (!e.status || e.status >= 500 || [401, 403, 429].includes(e.status))) throw e;
+    }
+    return { key: await C.fallbackConversationKey(chat.id), epoch: 0 };
+  }
+  const bannerText = (list) => {
+    const last = list[list.length - 1];
+    return last && last.encrypted && !last.pending && !last.failedSend && !last.key_epoch
+      ? "Standard encryption: recent messages here are not end-to-end encrypted."
+      : "Messages in this chat are end-to-end encrypted. No one outside of this chat, not even LokaChat, can read, listen to, or share them.";
+  };
+
   /** The key for a specific message epoch: legacy epoch 0 derives from the chat id, newer epochs unwrap.
    *  v11: never returns null - when this device has no wrap for the epoch we fall back to the deterministic
    *  conversation key so an incoming message is never left stuck. */
@@ -246,16 +270,16 @@
     const item = (u, me) => {
       const n = noteOf(u.id), g = groupOf(u.id);
       const trk = n && safeTrack(n.track);
-      const bubble = n ? `<span class="note-bubble" data-action="note-view" data-id="${esc(u.id)}">${n.text ? `<span class="nb-t">${esc(n.text)}</span>` : ""}${trk ? `<i class="nb-trk">${eq}${esc(trk.title)}</i>` : n.music ? `<i class="nb-trk">♪ ${esc(n.music)}</i>` : ""}</span>` : me ? `<span class="note-bubble empty" data-action="note-menu">Note...</span>` : "";
+      const bubble = n ? `<span class="note-bubble" style="${App.noteBg ? esc(App.noteBg(n.color) ? "background:" + App.noteBg(n.color) : "") : ""}" data-action="note-view" data-id="${esc(u.id)}">${n.text ? `<span class="nb-t">${esc(n.text)}</span>` : ""}${trk ? `<i class="nb-trk">${eq}${esc(trk.title)}</i>` : n.music ? `<i class="nb-trk">♪ ${esc(n.music)}</i>` : ""}</span>` : me ? `<span class="note-bubble empty" data-action="note-menu">Note...</span>` : "";
       return `<div class="nt-item" data-action="${me ? "note-menu" : g ? "open-story" : n ? "note-view" : "dm"}" data-id="${esc(u.id)}" data-user="${esc(u.username)}">${bubble}
         ${avatar(u, "l", g ? (App.groupSeen(g) ? "seen" : "new") : null, g ? u.id : null)}<span class="nm ellipsis">${me ? "Your note" : esc(u.display_name)}</span></div>`;
     };
     row.innerHTML = item(S.user, true) + sorted.map((u) => item(u, false)).join("");
   }
   // ---------- music (iTunes Search API: free, no key, 30 s .m4a previews) ----------
-  const okHost = (u) => { try { const x = new URL(u); const h = x.hostname.toLowerCase(); return x.protocol === "https:" && (h === "apple.com" || h.endsWith(".apple.com") || h.endsWith(".mzstatic.com")); } catch (e) { return false; } };
+  const okHost = (u) => { try { const x = new URL(u); const h = x.hostname.toLowerCase(); return x.protocol === "https:" && (h === "api.audius.co" || h === "apple.com" || h.endsWith(".apple.com") || h.endsWith(".mzstatic.com")); } catch (e) { return false; } };
   /** Validates a track coming from the network (notes, messages): only https Apple preview/artwork hosts are playable. */
-  const safeTrack = (t) => (t && t.title && okHost(t.url) ? { title: String(t.title).slice(0, 80), artist: String(t.artist || "").slice(0, 80), url: t.url, cover: t.cover && okHost(t.cover) ? t.cover : "", ...(Number(t.len) > 0 ? { start: Math.max(0, Math.min(30, Number(t.start) || 0)), len: Math.max(3, Math.min(30, Number(t.len))) } : {}) } : null);
+  const safeTrack = (t) => (t && t.title && okHost(t.url) ? { title: String(t.title).slice(0, 80), artist: String(t.artist || "").slice(0, 80), url: t.url, cover: t.cover && okHost(t.cover) ? t.cover : "", ...(Number(t.len) > 0 ? { start: Math.max(0, Math.min(3600, Number(t.start) || 0)), len: Math.max(3, Math.min(600, Number(t.len))) } : {}) } : null);
   App.safeTrack = safeTrack;
   async function itunesSearch(q) {
     const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q));
@@ -373,7 +397,7 @@
   // ---------- chat theme + details panel ----------
   const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["amber", "Amber Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["forest", "Forest Green", "linear-gradient(135deg,#047857,#10B981)"], ["teal", "Ocean Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"], ["neon", "Neon Punch", "linear-gradient(135deg,#22D3EE,#E879F9)"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
   const themeKey = (id) => "loka_chat_theme:" + id;
-  function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "sky"; } catch (e) { return "sky"; } }
+  function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "dual"; } catch (e) { return "dual"; } }
   App.actions["chat-info"] = (el) => {
     const chat = find(el.dataset.id); if (!chat) return;
     const cur = getTheme(chat.id), isDirect = chat.type === "direct", o = other(chat);
@@ -427,7 +451,7 @@
   App.actions["ci-privacy"] = (el) => {
     const chat = find(el.dataset.id); if (!chat) return;
     const o = other(chat);
-    modal(`<h3>Privacy &amp; safety</h3><p class="muted small">${chat.type === "channel" ? "Channel posts are public and not encrypted." : "Messages in this chat are end-to-end encrypted."}</p>
+    modal(`<h3>Privacy &amp; safety</h3><p class="muted small">${chat.type === "channel" ? "Channel posts are public and not encrypted." : bannerText(msgStore.get(chat.id) || [])}</p>
       ${chat.type === "direct" ? `<div class="modal-actions"><button class="btn" data-action="report" data-type="user" data-id="${esc(o.id)}" data-label="@${esc(o.username)}">Report</button><button class="btn danger" data-action="block" data-user="${esc(o.username)}">Block</button></div>` : ""}`);
   };
   App.actions["ci-search"] = (el) => {
@@ -519,6 +543,7 @@
     S.unread[chat.id] = 0; App.updateBadge();
     const conv = $("#conv");
     conv.dataset.theme = getTheme(chat.id);
+    if (App.applyWallpaper) App.applyWallpaper(chat.id, conv);
     conv.innerHTML = `<div class="conv-head"><button class="icon-btn back" data-action="conv-back" aria-label="Back">${icon("back")}</button>${avatarOf(chat)}
       <div class="grow"><b class="ellipsis" style="display:block">${esc(titleOf(chat))}</b>
       <span class="muted small">${chat.type === "direct" ? "@" + esc(other(chat).username || "") : chat.type === "group" ? chat.member_count + " members" : "Public channel"}</span></div>
@@ -610,7 +635,7 @@
   }
   function paintMessages(chat, list) {
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
-    const banner = chat.type === "channel" ? "" : `<div class="e2e-banner">${icon("lock")}<span>Messages in this chat are end-to-end encrypted. No one outside of this chat, not even LokaChat, can read, listen to, or share them.</span></div>`;
+    const banner = chat.type === "channel" ? "" : `<div class="e2e-banner">${icon("lock")}<span>${bannerText(list)}</span></div>`;
     box.innerHTML = pinBarHtml(chat, list) + banner + (list.length ? list.map((m) => msgHtml(chat, m)).join("")
       : `<div class="conv-empty"><div><p>${chat.type === "channel" ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`);
     box.scrollTop = box.scrollHeight;
@@ -649,8 +674,7 @@
       let body;
       if (chat.type === "channel") body = { conversation_id: chat.id, ciphertext: tmp.payload.t, iv: "" };
       else {
-        const key = await ensureChatKey(chat, attempt > 0);
-        if (!key) throw new Error("Encryption key unavailable");
+        const { key, epoch } = await sealingKey(chat, attempt > 0);
         const payload = { ...tmp.payload };                     // keep tmp.payload pristine until the send succeeds
         if (payload._file) {                                    // attachment: encrypt + upload first
           const bytes = await C.encryptBytes(key, await payload._file.arrayBuffer());
@@ -660,14 +684,15 @@
           attCache.set(path, tmp.localUrl);
         }
         const sealed = await C.encryptText(key, JSON.stringify({ v: 1, ...payload }));
-        body = { conversation_id: chat.id, ciphertext: sealed.ciphertext, iv: sealed.iv, key_epoch: currentEpoch(chat) };
+        body = { conversation_id: chat.id, ciphertext: sealed.ciphertext, iv: sealed.iv, key_epoch: epoch };
         tmp.__payload = payload;
       }
       const sent = await api.post("/chats/send", body);
       if (tmp.__payload) { tmp.payload = tmp.__payload; delete tmp.__payload; }
       const oldId = tmp.id;
-      Object.assign(tmp, { id: sent.id, created_at: sent.created_at, pending: false, failedSend: false, failed: false, locked: false, __oldId: oldId });
+      Object.assign(tmp, { id: sent.id, created_at: sent.created_at, pending: false, failedSend: false, failed: false, locked: false, key_epoch: body.key_epoch || 0, __oldId: oldId });
       repaintMsg(chat, tmp); delete tmp.__oldId;
+      const note = openId === chat.id && $("#msgs .e2e-banner span"); if (note) note.textContent = bannerText(msgStore.get(chat.id) || []);
       chat.last_message = sent; chat.last_message_at = sent.created_at;
     } catch (e) {
       if (e && e.status === 409 && !attempt) { App.e2ee.reset(); return transmit(chat, tmp, 1); }   // key rotated elsewhere -> refresh + retry once

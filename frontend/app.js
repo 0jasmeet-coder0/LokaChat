@@ -239,6 +239,7 @@
       }
     }
     await splashDone;
+    await window.LokaSplash;     // v11 (set by v10.js): let the Lottie splash finish one full cycle
     $("#splash").hidden = true;
     if (next === "setup") {
       $("#setup-missing").innerHTML = missing.map((m) => `<li>${esc(m)}</li>`).join("");

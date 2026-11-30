@@ -404,7 +404,7 @@ def _safe_media_url(v) -> str:
     from urllib.parse import urlparse
     u = urlparse(str(v or ""))
     host = (u.hostname or "").lower()
-    ok = u.scheme == "https" and (host == "apple.com" or host.endswith(".apple.com") or host.endswith(".mzstatic.com"))
+    ok = u.scheme == "https" and (host == "api.audius.co" or host == "apple.com" or host.endswith(".apple.com") or host.endswith(".mzstatic.com"))
     if not ok or len(str(v)) > 400:
         raise ValueError("Unsupported music link")
     return str(v)
@@ -427,8 +427,8 @@ def clean_track(t) -> Optional[dict]:
     except (TypeError, ValueError):
         start, length = 0.0, 0.0
     if length > 0:
-        out["start"] = round(min(max(start, 0.0), 30.0), 1)
-        out["len"] = round(min(max(length, 3.0), 30.0), 1)
+        out["start"] = round(min(max(start, 0.0), 3600.0), 1)
+        out["len"] = round(min(max(length, 3.0), 600.0), 1)
     return out
 
 
@@ -448,11 +448,17 @@ def clean_music(v: str) -> str:
 class NoteIn(BaseModel):
     text: str = Field(default="", max_length=60)
     music: str = Field(default="", max_length=60)
-    track: Optional[dict] = None   # {title, artist, url (30s preview), cover} from the iTunes Search API
+    track: Optional[dict] = None   # {title, artist, url, cover, start, len} from Audius or iTunes
+    color: Literal["", "grey", "magenta", "sky", "violet", "emerald", "amber", "dual"] = ""
 
     @field_validator("track")
     @classmethod
     def _track(cls, v): return clean_track(v)
+
+
+class NoteLikeIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    like: bool = True
 
 
 class PinCommentIn(BaseModel):

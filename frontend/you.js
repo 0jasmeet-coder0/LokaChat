@@ -23,9 +23,9 @@
   App.routes.you = {
     mount(pane) {
       pane.innerHTML = `<div class="page profile-page"><div id="you-head"></div>
-        <div class="sec-title row"><h3 class="grow">History</h3><button class="btn sm" data-action="more-history">View all</button></div><div class="hscroll hist" id="you-hist"></div>
         <div class="tabs prof-tabs hscroll" id="you-tabs">${[["posts", "Posts", "image"], ["reels", "Reels", "clips"], ["saved", "Saved", "bookmark"], ["liked", "Liked Videos", "heart"], ["likedreels", "Liked Reels", "heart"], ["audios", "Saved Audios", "music"]].map(([k, l, ic]) => `<button data-action="you-tab" data-tab="${k}">${icon(ic)}${l}</button>`).join("")}</div>
-        <div id="you-grid"></div></div>`;
+        <div id="you-grid"></div>
+        <div class="sec-title row"><h3 class="grow">History</h3><button class="btn sm" data-action="more-history">View all</button></div><div class="hscroll hist" id="you-hist"></div></div>`;
     },
     async show(ctx) {
       paintHead(); paintHistory(); paintGrid();
@@ -40,6 +40,7 @@
 
   function paintHead() {
     const box = $("#you-head"); if (!box) return;
+    if (App.paintProfileHead) return App.paintProfileHead(box);   // v11.js
     const u = S.user;
     const switcher = App.acctBtn ? App.acctBtn() : "";
     box.innerHTML = `<div class="profile-head" style="position:relative"><div class="ph-tools">${switcher}<button class="icon-btn set-mobile" data-action="open-settings" aria-label="Settings & Activity">${icon("gear")}</button></div>${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><div class="muted">@${esc(u.username)}</div>
@@ -101,6 +102,7 @@
   };
   function paintSettings() {
     const box = $("#set-page"); if (!box) return;
+    if (App.paintSettings11) return App.paintSettings11(box);     // v11.js
     const u = S.user, on = (u.totp_enabled ? "On" : "Off");
     const row = (act, ic, label, sub, dataset) => `<button class="set-row" data-action="${act}"${dataset || ""}>${icon(ic)}<span class="grow"><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span><svg class="ic chev" style="width:16px;height:16px"><use href="#i-arrow-right"/></svg></button>`;
     const sec = (t) => `<div class="set-sec">${esc(t)}</div>`;

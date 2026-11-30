@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from models import AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, PinCommentIn, PinMessageIn, ReactIn, SaveIn, check_uuid
+from models import AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, SaveIn, check_uuid
 
 
 def vid(value: str) -> str:
@@ -129,7 +129,14 @@ def build_router(h):
             track = json.loads(n.get("track") or "null")
         except ValueError:
             track = None
-        return {"user": h.pub(u), "text": n["text"], "music": n.get("music") or "", "track": track, "created_at": n["created_at"]}
+        return {"user": h.pub(u), "text": n["text"], "music": n.get("music") or "", "track": track, "color": n.get("color") or "",
+                "created_at": n["created_at"]}
+
+    def note_likes(owner_ids: list) -> list:
+        try:                                    # table comes from migrations/v11.sql
+            return h.rows(h.table("note_likes").select("*").in_("note_user_id", owner_ids)) if owner_ids else []
+        except Exception:
+            return []
 
     @r.put("/users/me/note")
     def set_note(body: NoteIn, user: dict = me):
@@ -138,8 +145,28 @@ def build_router(h):
                "created_at": h.iso(h.now()), "expires_at": h.iso(h.now() + timedelta(hours=24))}
         if not row["text"] and not body.track:
             raise HTTPException(422, "Note can't be empty")
-        h.table("notes").upsert(row, on_conflict="user_id").execute()
+        try:
+            h.table("notes").upsert({**row, "color": body.color}, on_conflict="user_id").execute()
+            row["color"] = body.color
+        except Exception:                       # v11.sql not run yet: save without the colour
+            h.table("notes").upsert(row, on_conflict="user_id").execute()
+        try:                                    # a new note starts with no likes
+            h.table("note_likes").delete().eq("note_user_id", user["id"]).execute()
+        except Exception:
+            pass
         return note_shape(row, user)
+
+    @r.post("/notes/like")
+    def like_note(body: NoteLikeIn, user: dict = me):
+        found = h.rows(h.table("users").select("id").eq("username", body.username.lower().lstrip("@")))
+        owner = found[0]["id"] if found else None
+        if not owner or owner not in h.following_ids(user["id"]):
+            raise HTTPException(404, "Note not found")
+        if body.like:
+            h.table("note_likes").upsert({"note_user_id": owner, "user_id": user["id"]}, on_conflict="note_user_id,user_id").execute()
+        else:
+            h.table("note_likes").delete().eq("note_user_id", owner).eq("user_id", user["id"]).execute()
+        return {"liked": body.like}
 
     @r.delete("/users/me/note")
     def clear_note(user: dict = me):
@@ -151,7 +178,19 @@ def build_router(h):
         ids = h.following_ids(user["id"]) + [user["id"]]
         live = [n for n in h.rows(h.table("notes").select("*").in_("user_id", ids)) if n["expires_at"] > h.iso(h.now())]
         people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", [n["user_id"] for n in live]))} if live else {}
-        return {"notes": [note_shape(n, people[n["user_id"]]) for n in live if n["user_id"] in people]}
+        likes = note_likes([n["user_id"] for n in live])
+        fans = [x["user_id"] for x in likes if x["note_user_id"] == user["id"]]
+        fan_rows = h.rows(h.table("users").select("*").in_("id", fans)) if fans else []
+        out = []
+        for n in live:
+            if n["user_id"] not in people:
+                continue
+            item = note_shape(n, people[n["user_id"]])
+            item["liked"] = any(x["note_user_id"] == n["user_id"] and x["user_id"] == user["id"] for x in likes)
+            if n["user_id"] == user["id"]:      # only the author sees who liked it
+                item["likers"] = [h.pub(u) for u in fan_rows]
+            out.append(item)
+        return {"notes": out}
 
     # -------------------------------------------------------------- reactions
     @r.post("/chats/react")
