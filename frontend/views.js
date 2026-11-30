@@ -18,7 +18,8 @@
   App.followBtn = (u, cls) => u.is_me || u.id === S.user.id ? "" :
     `<button class="${cls || "btn sm"} ${isFollowing(u) ? "" : "primary"}" data-action="follow" data-user="${esc(u.username)}" data-following="${isFollowing(u) ? 1 : 0}">${isFollowing(u) ? "Following" : "Follow"}</button>`;
   const paintFollow = (username, on) => $$(`[data-action="follow"][data-user="${username}"]`).forEach((b) => {
-    b.dataset.following = on ? "1" : "0"; b.textContent = on ? "Following" : "Follow"; b.classList.toggle("primary", !on);
+    const [off, yes] = (b.dataset.labels || "Follow|Following").split("|");
+    b.dataset.following = on ? "1" : "0"; b.textContent = on ? yes : off; b.classList.toggle("primary", !on);
   });
   App.actions.follow = async (el, ev) => {
     ev.stopPropagation();

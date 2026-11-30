@@ -255,3 +255,9 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Music: Audius (full songs) with iTunes 30 s fallback; clip up to 600 s. JioSaavn is not used.
 - Splash waits for the Lottie `complete` event (min 2.8 s, 8 s safety cap). Live tab has no streaming; it shows the boxed feed with a notice.
 
+## Page 1 (Home + Watch + Miniplayer) - page-by-page polish
+- `frontend/page1.js` + `page1.css`, loaded last. Hooks: `App.paintPage1` (v10 paintMixed), `App.enhancePlayer` / `App.layoutWatch1` / `App.paintCommentPreview` (watch.js). Service worker `lokachat-page1-home`.
+- Reel shelves are always 2 or 4. Inline autoplay: IntersectionObserver 0.65, one muted video.
+- Device-only: `loka_fewer_reels`, `loka_hidden_posts`, `loka_autoplay`. Reel feedback is sent through `/users/report` (reason other, `[Feedback]` prefix).
+- Audio Track shows "Original" only; Transcript needs caption cues in the video.
+

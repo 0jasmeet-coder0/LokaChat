@@ -30,18 +30,20 @@
   }
   function paintComments(id) {
     const all = list(id), post = postOf(id);
-    const tops = all.filter((c) => !c.parent_id).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)), kids = (pid) => all.filter((c) => c.parent_id === pid).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const newest = App.commentSort === "new";
+    const tops = all.filter((c) => !c.parent_id).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (newest ? 0 : (b.likes || 0) - (a.likes || 0)) || new Date(b.created_at) - new Date(a.created_at)), kids = (pid) => all.filter((c) => c.parent_id === pid).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     $$(`[data-comments="${id}"]`).forEach((box) => {
       const body = $(".cm-list", box); if (!body) return;
       body.innerHTML = tops.length ? tops.map((c) => commentHtml(c, kids(c.id), post)).join("") : `<p class="muted small center" style="padding:18px 0">No comments yet. Be the first.</p>`;
       const h = $(".cm-count", box); if (h) h.textContent = all.length + (all.length === 1 ? " Comment" : " Comments");
     });
     $$(`[data-ccount="${id}"]`).forEach((n) => { n.textContent = App.num(all.length); });
+    if (App.paintCommentPreview) App.paintCommentPreview(id);
   }
   /** Mount the comments UI for a post into `box` (renders cached comments instantly, then refreshes). */
   App.mountComments = (box, id) => {
     box.dataset.comments = id;
-    box.innerHTML = `<div class="cm-head"><b class="cm-count">Comments</b></div>
+    box.innerHTML = `<div class="cm-head"><b class="cm-count">Comments</b><span class="cm-sort">${[["top", "Top"], ["new", "Newest"]].map(([k, l]) => `<button type="button" class="${(App.commentSort || "top") === k ? "on" : ""}" data-action="c-sort" data-sort="${k}" data-pid="${esc(id)}">${l}</button>`).join("")}</span></div>
       <form class="cm-form" data-form="comment"><input type="hidden" name="post_id" value="${esc(id)}"><input type="hidden" name="parent_id" value="">
         <div class="cm-reply-chip" hidden><span></span><button type="button" data-action="c-reply-cancel" aria-label="Cancel reply">${icon("close")}</button></div>
         <input type="hidden" name="gif_url" value="">
@@ -62,6 +64,11 @@
     App.mountComments($("#d-comments", d.el), id);
   };
   App.actions.comments = (el, ev) => { ev.stopPropagation(); App.openComments(el.dataset.id); };
+  App.actions["c-sort"] = (el) => {
+    App.commentSort = el.dataset.sort;
+    $$("button", el.parentNode).forEach((b) => b.classList.toggle("on", b === el));
+    paintComments(el.dataset.pid);
+  };
 
   App.forms.comment = async (form, data) => {
     const id = data.post_id, body = (data.body || "").trim(), gifUrl = data.gif_url || "";
@@ -391,11 +398,13 @@
         App.closeFloat();
         const mine = makePlayer(stage, p, { onDown: () => { if (mine.float()) floating = { player: mine, id: p.id }; App.go("/home"); } });
         player = mine;
+        if (App.enhancePlayer) App.enhancePlayer(mine, p, () => { if (mine.float()) floating = { player: mine, id: p.id }; App.go("/home"); });   // page1.js
       }
       if ("IntersectionObserver" in window) { stageIO = new IntersectionObserver((es) => { if (player) player.dock(!es[0].isIntersecting); }, { threshold: 0.05 }); stageIO.observe(stage); }
     }
     else if (p.media_url) { stage.innerHTML = `<img class="w-img" src="${esc(p.media_url)}" alt="${esc(p.title)}" data-dbl="like-post" data-id="${esc(p.id)}">`; api.post("/posts/view", { post_id: p.id, count: true }).catch(() => {}); }
-    App.mountComments($("#w-comments", pane), p.id);
+    if (App.layoutWatch1) App.layoutWatch1(pane, p);          // page1.js: preview box + description sheet
+    else App.mountComments($("#w-comments", pane), p.id);
   }
   /** Download the video file - only offered when the creator allowed downloads. */
   App.actions["download-post"] = async (el) => {

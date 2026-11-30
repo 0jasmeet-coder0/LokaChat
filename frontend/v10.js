@@ -50,6 +50,7 @@
   }
 
   function paintMixed() {
+    if (App.paintPage1) return App.paintPage1();      // page1.js owns the Home / Follow / Live layout
     const tab = S.homeTab, key = tab === "following" ? "following" : "recommended";
     const box = $("#feed"), main = App.cacheGet("feed:" + key);
     if (!box || !main) return;
