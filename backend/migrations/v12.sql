@@ -87,3 +87,23 @@ create policy messages_insert on public.messages for insert to authenticated
 
 -- only these columns; update and delete stay API-only
 grant insert (id, conversation_id, sender_id, ciphertext, iv, encrypted, key_epoch) on public.messages to authenticated;
+
+-- =====================================================================
+-- v12 part B: hybrid profile types, AI controls, cached video summaries
+-- =====================================================================
+alter table public.users add column if not exists profile_type text not null default 'private';
+alter table public.users drop constraint if exists users_profile_type_check;
+alter table public.users add constraint users_profile_type_check check (profile_type in ('private', 'creator', 'business'));
+alter table public.users add column if not exists ai_summaries_allowed boolean not null default true;
+alter table public.users add column if not exists ai_auto_reply boolean not null default false;
+alter table public.users add column if not exists ai_comment_rules text not null default '';
+alter table public.users add column if not exists ai_knowledge_base text not null default '';
+alter table public.users add column if not exists keyword_filters text not null default '';
+
+create table if not exists public.video_summaries (
+  post_id uuid primary key references public.posts(id) on delete cascade,
+  summary text not null,
+  created_at timestamptz not null default now()
+);
+-- RLS on with no policies: only the API (service_role) reads or writes summaries.
+alter table public.video_summaries enable row level security;

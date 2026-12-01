@@ -141,6 +141,13 @@ class ProfileUpdate(BaseModel):
     account_privacy: Optional[Literal["public", "private"]] = None
     who_can_message: Optional[Literal["everyone", "followers", "nobody"]] = None
     who_can_comment: Optional[Literal["everyone", "followers", "nobody"]] = None
+    # v12: hybrid profile + AI controls
+    profile_type: Optional[Literal["private", "creator", "business"]] = None
+    ai_summaries_allowed: Optional[bool] = None
+    ai_auto_reply: Optional[bool] = None
+    ai_comment_rules: Optional[str] = Field(default=None, max_length=1000)
+    ai_knowledge_base: Optional[str] = Field(default=None, max_length=8000)
+    keyword_filters: Optional[str] = Field(default=None, max_length=1000)
 
 
 class KeyIn(BaseModel):

@@ -108,6 +108,13 @@ def me_shape(u: dict) -> dict:
         "account_privacy": u.get("account_privacy") or "public",
         "who_can_message": u.get("who_can_message") or "everyone",
         "who_can_comment": u.get("who_can_comment") or "everyone",
+        # v12: hybrid profile + AI controls
+        "profile_type": u.get("profile_type") or "private",
+        "ai_summaries_allowed": u.get("ai_summaries_allowed") is not False,
+        "ai_auto_reply": bool(u.get("ai_auto_reply")),
+        "ai_comment_rules": u.get("ai_comment_rules") or "",
+        "ai_knowledge_base": u.get("ai_knowledge_base") or "",
+        "keyword_filters": u.get("keyword_filters") or "",
         "followers": count(rows(table("follows").select("follower_id").eq("following_id", uid))),
         "following": count(rows(table("follows").select("following_id").eq("follower_id", uid))),
         "posts": count(rows(table("posts").select("id").eq("author_id", uid))),
@@ -676,6 +683,7 @@ def shape_posts(posts: list, user: dict) -> list:
         "ad_placement": p.get("ad_placement") or "none",
         **({"ad_budget": float(p.get("ad_budget") or 0)} if p["author_id"] == user["id"] else {}),   # budget is private to the creator
         "pinned_comment_id": p.get("pinned_comment_id"),
+        "ai_summaries_allowed": (authors.get(p["author_id"]) or {}).get("ai_summaries_allowed") is not False,
         "created_at": p["created_at"], "expires_at": p.get("expires_at"), "author": pub(authors.get(p["author_id"])),
     } for p in posts]
 
@@ -1090,3 +1098,7 @@ app.include_router(social.build_router(_helpers))
 import e2ee_safety  # noqa: E402  (v8: E2EE key management, blocks, reports, follow requests, group members)
 
 app.include_router(e2ee_safety.build_router(_helpers))
+
+import ai_service  # noqa: E402  (v12: Gemini-backed /ai/* endpoints)
+
+app.include_router(ai_service.build_router(_helpers))

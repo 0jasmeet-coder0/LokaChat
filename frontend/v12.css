@@ -1,0 +1,42 @@
+/* LokaChat v12 (loaded after page1.css) */
+
+/* following pill: dark grey, bell + chevron */
+.v12-ic { width: 18px; height: 18px; flex: none; }
+.v12-pill { display: inline-flex !important; align-items: center; gap: 2px; background: #1E222B !important; color: #fff !important; border: 0 !important; border-radius: 999px; padding: 7px 12px; min-width: 56px; justify-content: center; }
+.v12-sheet .p1-ic { display: grid; place-items: center; width: 28px; }
+.v12-sheet .v12-ic { width: 24px; height: 24px; }
+
+/* miniplayer: hardware-accelerated moves, tracks the bottom nav */
+.vplayer { transition: transform .3s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+.vplayer.v12-follow { transition: none; }
+.vplayer.mini { backface-visibility: hidden; }
+@media (max-width: 767px) {
+  body .vplayer.vplayer.mini { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); transition: width .12s, left .2s, right .2s, top .3s cubic-bezier(0.22, 1, 0.36, 1), bottom .3s cubic-bezier(0.22, 1, 0.36, 1), transform .28s cubic-bezier(0.22, 1, 0.36, 1); }
+  body.chrome-hidden .vplayer.vplayer.mini { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  body.in-chat .vplayer.vplayer.mini { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  body .vplayer.vplayer.mini.dragging { transition: none; }
+}
+
+/* AI */
+.v12-ai-row, .v12-sum-bar { display: flex; padding: 8px 0; flex: none; }
+.v12-sum-bar { padding: 6px 12px; }
+.v12-ai-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #2A2F3A; border-radius: 999px; background: #1E222B; color: #fff; padding: 8px 14px; font-weight: 600; }
+.v12-sum { margin: 0 0 10px; line-height: 1.5; white-space: pre-wrap; }
+.v12-bullets { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 8px; }
+.v12-enh { display: grid; gap: 8px; }
+.v12-enh-btn { justify-self: start; }
+.v12-enh-out { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: #181B22; }
+.v12-chip { text-align: left; border: 1px solid #2A2F3A; border-radius: 12px; background: #0F1115; color: #fff; padding: 10px 12px; }
+.v12-desc { white-space: pre-wrap; font-size: 14px; max-height: 160px; overflow-y: auto; }
+.v12-tag { display: inline-block; margin: 2px 6px 2px 0; padding: 3px 9px; border-radius: 999px; background: #222630; font-size: 12px; }
+
+/* settings + dialogs */
+.v12-types { display: grid; gap: 10px; margin-top: 10px; }
+.v12-type { display: grid; gap: 4px; text-align: left; border: 2px solid #222630; border-radius: 14px; background: #12151C; color: #fff; padding: 12px 14px; }
+.v12-type.on { border-color: #38BDF8; }
+.v12-type small { color: #8E95A5; }
+.v12-code { font: 600 18px/1.7 ui-monospace, monospace; letter-spacing: 1px; text-align: center; padding: 14px; border-radius: 12px; background: #12151C; overflow-wrap: anywhere; }
+.v12-ta { width: 100%; min-height: 140px; resize: vertical; }
+.v12-an-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.v12-an-b { display: grid; gap: 2px; padding: 14px; border-radius: 12px; background: #12151C; }
+.v12-an-b b { font-size: 22px; }

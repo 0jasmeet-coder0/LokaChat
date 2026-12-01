@@ -410,7 +410,7 @@
       pdrag.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
       if (pdrag.trail.length > 12) pdrag.trail.shift();
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
-      if (!pdrag.moved && Math.hypot(dx, dy) < 10) return;    // a small wobble is still a tap
+      if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); }
       const pos = clampXY(pdrag.ox + dx, pdrag.oy + dy);
       place(pos.x, pos.y);
