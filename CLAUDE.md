@@ -260,4 +260,6 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Reel shelves are always 2 or 4. Inline autoplay: IntersectionObserver 0.65, one muted video.
 - Device-only: `loka_fewer_reels`, `loka_hidden_posts`, `loka_autoplay`. Reel feedback is sent through `/users/report` (reason other, `[Feedback]` prefix).
 - Audio Track shows "Original" only; Transcript needs caption cues in the video.
+- v3 (`lokachat-page1-v3`): run `backend/migrations/v12.sql`. Exception to "browser DB access is read-only": `messages` are inserted directly (RLS + `guard_browser_message` trigger; keep its checks in step with `send_message`). `api.js insertMessage` falls back to `POST /chats/send` if the rule is missing.
+- Comments nest two levels (reply, sub-reply). The Creator Heart is the creator's comment like.
 

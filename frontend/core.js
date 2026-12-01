@@ -272,6 +272,7 @@
   const likeCount = (p) => App.num(p.likes);
   /** Update every like button for a post from the canonical object. */
   App.paintLike = (p) => {
+    $$(`[data-likes="${p.id}"]`).forEach((n) => { n.textContent = likeCount(p); });
     $$(`[data-like="${p.id}"]`).forEach((b) => {
       b.classList.toggle("liked", !!p.liked);
       const n = b.querySelector(".n"); if (n) n.textContent = likeCount(p);

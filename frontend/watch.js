@@ -22,11 +22,16 @@
     try { localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300))); } catch (e) { /* ignore */ }
     return set.has(id);
   };
-  function commentHtml(c, replies, post) {
+  function commentHtml(c, replies, post, kids) {
     const a = c.author || {}, tmp = c.id.startsWith("tmp-");
     const by = (post && post.author) || null;
     const ids = `data-cid="${esc(c.id)}" data-pid="${esc(c.post_id)}"`;
     const open = openThreads.has(c.id);
+    // Creator Heart: the creator can heart any comment (it is their like); everyone else sees the badge
+    const owner = !!(by && by.id === S.user.id);
+    const badge = by ? `<span class="cm-heart" title="Liked by the creator">${avatar(by, "xs")}${icon("heart")}</span>` : "";
+    const heart = owner && !tmp ? `<button type="button" data-action="c-like" ${ids} aria-label="Creator heart" aria-pressed="${!!c.liked}">${c.liked ? badge : icon("heart")}</button>`
+      : (!owner && c.creator_liked ? badge : "");
     const gif = c.gif_url ? (c.gif_url.startsWith("sticker:") ? `<div class="cm-sticker">${esc(c.gif_url.slice(8))}</div>` : `<img class="cm-gif" src="${esc(c.gif_url)}" alt="GIF" loading="lazy">`) : "";
     return `<div class="cm ${tmp ? "pending" : ""} ${c.pinned ? "is-pinned" : ""}" data-cid="${esc(c.id)}">${avatar(a, "s")}<div class="grow">
       ${c.pinned ? `<div class="cm-pinned">${icon("pin")}Pinned by @${esc((by && by.username) || "creator")}</div>` : ""}
@@ -34,11 +39,11 @@
       ${c.body ? `<div class="cm-b">${esc(c.body)}</div>` : ""}${gif}
       <div class="cm-a"><button type="button" class="${c.liked ? "on" : ""}" data-action="c-like" ${ids} aria-label="Like">${icon("thumbup")}<span>${c.likes ? App.num(c.likes) : ""}</span></button>
         <button type="button" class="${cDisliked.has(c.id) ? "on" : ""}" data-action="c-dislike" ${ids} aria-label="Dislike">${icon("thumbdown")}</button>
-        <button type="button" data-action="c-reply" data-cid="${esc(c.parent_id || c.id)}" data-user="${esc(a.username)}">Reply</button>
-        ${c.creator_liked && by ? `<span class="cm-heart" title="Liked by the creator">${avatar(by, "xs")}${icon("heart")}</span>` : ""}
+        ${heart}
+        ${tmp ? "" : `<button type="button" data-action="c-reply" data-cid="${esc(c.id)}" data-user="${esc(a.username)}">Reply</button>`}
         ${tmp ? "" : `<button type="button" class="cm-more" data-action="c-more" ${ids} aria-label="Comment options">${icon("more")}</button>`}</div>
       ${replies.length ? `<button type="button" class="cm-toggle" data-action="c-replies" ${ids} aria-expanded="${open}">${replies.length} ${replies.length === 1 ? "reply" : "replies"}${icon("chevron-down")}</button>
-      <div class="cm-replies" ${open ? "" : "hidden"}>${replies.map((r) => commentHtml(r, [], post)).join("")}</div>` : ""}</div></div>`;
+      <div class="cm-replies" ${open ? "" : "hidden"}>${replies.map((r) => commentHtml(r, kids(r.id), post, kids)).join("")}</div>` : ""}</div></div>`;
   }
   App.actions["c-replies"] = (el) => {
     const cid = el.dataset.cid;
@@ -69,11 +74,34 @@
     const tops = all.filter((c) => !c.parent_id).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (newest ? 0 : (b.likes || 0) - (a.likes || 0)) || new Date(b.created_at) - new Date(a.created_at)), kids = (pid) => all.filter((c) => c.parent_id === pid).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     $$(`[data-comments="${id}"]`).forEach((box) => {
       const body = $(".cm-list", box); if (!body) return;
-      body.innerHTML = tops.length ? tops.map((c) => commentHtml(c, kids(c.id), post)).join("") : `<p class="muted small center" style="padding:18px 0">No comments yet. Be the first.</p>`;
+      body.innerHTML = tops.length ? tops.map((c) => commentHtml(c, kids(c.id), post, kids)).join("") : `<p class="muted small center" style="padding:18px 0">No comments yet. Be the first.</p>`;
+      watchLines(body);
       const h = $(".cm-count", box); if (h) h.textContent = all.length + (all.length === 1 ? " Comment" : " Comments");
     });
     $$(`[data-ccount="${id}"]`).forEach((n) => { n.textContent = App.num(all.length); });
     if (App.paintCommentPreview) App.paintCommentPreview(id);
+  }
+  /** Connector lines: from the bottom of a parent's picture to each reply's picture. */
+  function drawLines(body) {
+    $$(".cm-line", body).forEach((x) => x.remove());
+    $$(".cm-replies:not([hidden])", body).forEach((wrap) => {
+      const cm = wrap.parentElement.parentElement, base = cm.getBoundingClientRect(), pa = cm.firstElementChild.getBoundingClientRect();
+      if (!pa.height) return;
+      const x = pa.left + pa.width / 2;
+      Array.from(wrap.children).forEach((kid) => {
+        const a = kid.firstElementChild.getBoundingClientRect(), line = document.createElement("i");
+        line.className = "cm-line";
+        line.style.cssText = `left:${x - base.left - 0.75}px;top:${pa.bottom - base.top}px;width:${a.left - x + 0.75}px;height:${a.top + a.height / 2 - pa.bottom}px`;
+        cm.appendChild(line);
+      });
+    });
+  }
+  function watchLines(body) {
+    if (body.p1Lines) body.p1Lines.disconnect();
+    drawLines(body);
+    if (!window.ResizeObserver) return;
+    body.p1Lines = new ResizeObserver(() => drawLines(body));      // GIFs and fonts change heights after paint
+    $$(".cm", body).forEach((c) => body.p1Lines.observe(c));
   }
   /** Mount the comments UI for a post into `box` (renders cached comments instantly, then refreshes). */
   App.mountComments = (box, id) => {
@@ -110,7 +138,7 @@
     const tmp = { id: "tmp-" + crypto.randomUUID(), post_id: id, parent_id: data.parent_id || null, body, gif_url: gifUrl, likes: 0, liked: false, created_at: new Date().toISOString(), author: { id: S.user.id, username: S.user.username, display_name: S.user.display_name, avatar_url: S.user.avatar_url } };
     const all = list(id); all.unshift(tmp); App.cacheSet(ckey(id), all);
     const p = postOf(id); if (p) p.comments = (p.comments || 0) + 1;
-    if (tmp.parent_id) openThreads.add(tmp.parent_id);
+    for (let up = tmp.parent_id; up; up = (list(id).find((c) => c.id === up) || {}).parent_id) openThreads.add(up);
     resetReply(form); paintComments(id);
     try {
       const r = await api.post("/posts/comment", { post_id: id, body, parent_id: tmp.parent_id || undefined, gif_url: gifUrl || undefined });
@@ -170,8 +198,9 @@
   App.actions["c-del"] = async (el) => {
     const id = el.dataset.pid, before = list(id).slice();
     if (!(await App.confirm("Delete comment?", "Replies to it are removed too.", "Delete", true))) return;
-    const gone = el.dataset.cid;
-    App.cacheSet(ckey(id), before.filter((c) => c.id !== gone && c.parent_id !== gone)); paintComments(id);
+    const gone = el.dataset.cid, dead = new Set([gone]);
+    for (let n = 0; n < 3; n++) before.forEach((c) => { if (dead.has(c.parent_id)) dead.add(c.id); });
+    App.cacheSet(ckey(id), before.filter((c) => !dead.has(c.id))); paintComments(id);
     try { const r = await api.del("/comments/" + gone); const p = postOf(id); if (p) p.comments = r.comments; paintComments(id); }
     catch (e) { App.cacheSet(ckey(id), before); paintComments(id); fail(e); }
   };
@@ -184,7 +213,7 @@
     opts = opts || {};
     box.innerHTML = `<div class="vplayer" tabindex="0" data-dbl="like-post" data-id="${esc(p.id)}">
       <video preload="metadata" playsinline ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} src="${esc(p.media_url)}"></video>
-      <div class="vp-center">${icon("play")}</div><div class="vp-cc"></div>
+      <div class="vp-center">${icon("play")}</div><div class="vp-cc"></div><div class="p1-bar0" aria-hidden="true"><b></b></div>
       <div class="p1-center" data-nodbl><button type="button" data-p="prev" aria-label="Previous video">${icon("prev")}</button><button type="button" data-p="center" aria-label="Play or pause">${icon("play")}</button><button type="button" data-p="next" aria-label="Next video">${icon("next")}</button></div>
       <button type="button" class="p1-unmute" data-p="unmute" data-nodbl hidden>${icon("mute")}Tap to unmute</button>
       <div class="vp-top" data-nodbl><button class="vp-gear" type="button" data-p="gear" aria-label="Quality, speed and captions" title="Settings">${icon("gear")}</button></div>
@@ -268,6 +297,7 @@
     const paintTime = () => {
       const d = v.duration || p.duration || 0;
       time.textContent = fmt(v.currentTime) + " / " + fmt(d);
+      $(".p1-bar0 b", root).style.width = (d ? Math.min(100, (v.currentTime / d) * 100) : 0) + "%";
       if (!dragging) { const f = d ? v.currentTime / d : 0; seek.value = String(Math.round(f * 1000)); setFill(seek, f); }
     };
     const toggle = () => { if (!preDone) { startPreRoll(); return; } v.paused ? v.play().catch(() => {}) : v.pause(); };
@@ -275,7 +305,12 @@
       .then((r) => { if (count && r && typeof r.views === "number") p.views = r.views; }).catch(() => {});
     v.addEventListener("play", () => { paintPlay(); if (!counted) { counted = true; send(true); } });
     v.addEventListener("pause", paintPlay);
-    v.addEventListener("playing", () => { clearTimeout(idleT); idleT = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 2500); });
+    // controls: "idle" = hidden. They fade after 3 s without activity while playing; a tap on the video toggles them.
+    const arm = () => { clearTimeout(idleT); if (!v.paused) idleT = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 3000); };
+    const showCtl = () => { root.classList.remove("idle"); arm(); };
+    const hideCtl = () => { clearTimeout(idleT); root.classList.add("idle"); };
+    v.addEventListener("playing", arm);
+    v.addEventListener("pause", showCtl);
     v.addEventListener("ended", () => { paintPlay(); send(false); });
     v.addEventListener("loadedmetadata", paintTime);
     v.addEventListener("timeupdate", () => {
@@ -285,16 +320,23 @@
     });
     v.addEventListener("volumechange", () => { if (!v.muted) $(".p1-unmute", root).hidden = true; $("[data-p=mute]", root).innerHTML = icon(v.muted || v.volume === 0 ? "mute" : "volume"); });
     v.addEventListener("error", () => toast("This video couldn't be played", "err"));
-    seek.addEventListener("input", () => { dragging = true; const d = v.duration || 0; if (d) v.currentTime = (seek.value / 1000) * d; setFill(seek, seek.value / 1000); });
+    seek.addEventListener("input", () => { arm(); dragging = true; const d = v.duration || 0; if (d) v.currentTime = (seek.value / 1000) * d; setFill(seek, seek.value / 1000); });
     seek.addEventListener("change", () => { dragging = false; });
     vol.addEventListener("input", () => { v.volume = Number(vol.value); v.muted = v.volume === 0; setFill(vol, Number(vol.value)); });
     setFill(vol, 1);
     // single click toggles play, double click likes (delay tells them apart)
     $(".vp-center", root).addEventListener("click", () => { clearTimeout(clickT); clickT = setTimeout(toggle, 230); });
-    // touch: a tap only reveals the controls (the center button plays / pauses); mouse: click toggles
-    v.addEventListener("click", () => { clearTimeout(clickT); if (preDone && window.matchMedia("(hover: none)").matches) return; clickT = setTimeout(toggle, 230); });
+    // touch: a tap on the video shows / hides the controls (the center button plays / pauses); mouse: click plays / pauses
+    let ptype = "";
+    root.addEventListener("pointerdown", (e) => { ptype = e.pointerType; if (e.target.closest("button, input")) arm(); }, true);
+    root.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showCtl(); });
+    root.addEventListener("click", (e) => {
+      if (root.classList.contains("mini") || e.target.closest("button, input, a, .vp-pop, .vp-sheet, .mini-ctl, .ad-layer, .p1-lock")) return;
+      clearTimeout(clickT);
+      if (ptype === "mouse") { showCtl(); clickT = setTimeout(toggle, 230); return; }
+      root.classList.contains("idle") ? showCtl() : hideCtl();
+    });
     root.addEventListener("dblclick", () => clearTimeout(clickT), true);
-    root.addEventListener("mousemove", () => { root.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 2500); });
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-p]"); if (!b) return;
       e.stopPropagation();
@@ -314,7 +356,7 @@
       else if (k === "mini-close" && floated) { App.closeFloat(); }
       else if (k === "mini-close") { dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock(); }
       else if (k === "mini-max" && floated) { if (Date.now() - releasedFromDrag >= 350) App.go("/watch/" + p.id); }
-      else if (k === "mini-max") { if (Date.now() - releasedFromDrag < 350) return; undock(); box.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      else if (k === "mini-max") { if (Date.now() - releasedFromDrag < 350) return; undock(); box.scrollIntoView({ behavior: "smooth", block: "start" }); showCtl(); }
       else if (k === "pip") {
         if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
         else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => toast("Picture-in-picture isn't available here", "err"));
@@ -357,6 +399,7 @@
       if (!root.classList.contains("mini")) return;
       if (e.button && e.button !== 0) return;
       if (e.target.closest("button")) return;                 // let the play / close buttons work
+      if (root.matches(".p1-tuck-l, .p1-tuck-r")) return;     // a tucked tab is only tapped
       const r = root.getBoundingClientRect();
       pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
       try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
@@ -367,29 +410,36 @@
       pdrag.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
       if (pdrag.trail.length > 12) pdrag.trail.shift();
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
-      if (!pdrag.moved && Math.hypot(dx, dy) < 6) return;     // a small wobble is still a tap
+      if (!pdrag.moved && Math.hypot(dx, dy) < 10) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); }
       const pos = clampXY(pdrag.ox + dx, pdrag.oy + dy);
       place(pos.x, pos.y);
     });
     const endDrag = (e) => {
       if (!pdrag || (e && e.pointerId !== pdrag.id)) return;
-      const moved = pdrag.moved, trail = pdrag.trail; pdrag = null;
+      const moved = pdrag.moved, trail = pdrag.trail, startY = pdrag.oy; pdrag = null;
       root.classList.remove("dragging");
       if (!moved) return;                                     // a tap -> the click handler maximizes
       releasedFromDrag = Date.now();                          // suppress the click that follows the drag
+      // two vertical resting places: top corner and bottom corner (above the tab bar)
+      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
+      const box2 = root.getBoundingClientRect();
+      const startedTop = startY + h / 2 < window.innerHeight / 2;
+      let toTop = box2.top + h / 2 < window.innerHeight / 2;
       // flick: speed over the last 120 ms, in px per ms
       const from = e && e.type === "pointerup" && trail.find((s) => e.timeStamp - s.t <= 120);
       if (from) {
         const dt = Math.max(16, e.timeStamp - from.t), vx = (e.clientX - from.x) / dt, vy = (e.clientY - from.y) / dt;
-        if (vy > 0.55 && vy > Math.abs(vx)) { closeDown(); return; }
-        if (Math.abs(vx) > 0.55 && Math.abs(vx) > Math.abs(vy) && root.p1Tuck) { root.p1Tuck(vx < 0 ? "l" : "r"); return; }
+        if (Math.abs(vx) > 0.5 && Math.abs(vx) > Math.abs(vy) && root.p1Tuck) { root.p1Tuck(vx < 0 ? "l" : "r"); return; }
+        if (Math.abs(vy) > 0.4 && Math.abs(vy) > Math.abs(vx)) {
+          if (vy > 0 && !startedTop) { closeDown(); return; }   // second downward flick closes
+          toTop = vy < 0;
+        }
       }
-      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
-      const box2 = root.getBoundingClientRect();
+      const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
+      const topY = br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : pad;
       const x = box2.left + w / 2 < window.innerWidth / 2 ? pad : window.innerWidth - w - pad;
-      const y = box2.top + h / 2 < window.innerHeight / 2 ? pad : window.innerHeight - h - pad - App.navClear();
-      place(x, y);                                            // snap to the nearest corner
+      place(x, toTop ? topY : window.innerHeight - h - pad - App.navClear());
     };
     ctl.addEventListener("pointerup", endDrag);
     ctl.addEventListener("pointercancel", endDrag);
@@ -446,6 +496,7 @@
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         host.appendChild(root);
         box = host;
+        showCtl();
       },
       isFloating: () => floated,
       /** Start right away; if the browser blocks sound, start muted and offer an unmute button. */

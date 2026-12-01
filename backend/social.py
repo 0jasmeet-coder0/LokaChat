@@ -64,7 +64,12 @@ def build_router(h):
             parent = h.first(h.table("comments").select("*").eq("id", parent_id).eq("post_id", post["id"]))
             if not parent:
                 raise HTTPException(404, "Comment not found")
-            parent_id = parent.get("parent_id") or parent["id"]  # one level of replies, like YouTube
+            parent_id = parent["id"]
+            up = parent.get("parent_id")            # two levels: reply and sub-reply; anything deeper joins level two
+            if up:
+                above = h.first(h.table("comments").select("*").eq("id", up))
+                if above and above.get("parent_id"):
+                    parent_id = up
         c = h.rows(h.table("comments").insert({"post_id": post["id"], "author_id": user["id"], "parent_id": parent_id, "body": body.body.strip(), "gif_url": body.gif_url}))[0]
         total = count_rows("comments", "post_id", post["id"])
         h.table("posts").update({"comments": total}).eq("id", post["id"]).execute()

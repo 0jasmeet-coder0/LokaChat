@@ -88,6 +88,24 @@
     if (subUserId && sb) { resubTries = 0; if (resubTimer) { clearTimeout(resubTimer); resubTimer = null; } subscribe(subUserId, subHandlers); }
   }
 
+  /** Direct message insert (RLS + trigger in migrations/v12.sql). Resolves to the stored row, or null when the
+   *  caller should use POST /chats/send instead - only for errors where nothing was written. */
+  let noDirectInsert = false;
+  async function insertMessage(row) {
+    if (!sb || noDirectInsert) return null;
+    const { data, error } = await sb.from("messages").insert(row).select().single();
+    if (!error) return data;
+    const code = error.code || "", msg = error.message || "";
+    if (code === "42501") { noDirectInsert = true; return null; }   // v12.sql not run yet
+    if (code === "PGRST301") return null;                             // expired token: the API call signs out
+    if (code === "23505") {                                           // a retry of a message that did arrive
+      const found = await sb.from("messages").select().eq("id", row.id).single();
+      if (found.data) return found.data;
+    }
+    if (code === "P0001") throw new ApiError(msg, /^(stale_epoch|rotation_required)/.test(msg) ? 409 : /^rate_limited/.test(msg) ? 429 : 403);
+    throw new ApiError(msg || "Couldn't send the message", 0);
+  }
+
   async function upload(path, file, contentType) {
     if (!sb) throw new ApiError("Storage is not configured", 0);
     const { error } = await sb.storage.from(BUCKET).upload(path, file, {
@@ -164,7 +182,7 @@
   buildClient();
 
   window.LokaApi = {
-    room,
+    room, insertMessage,
     configured, ApiError, request, setToken, upload, removeFiles, publicUrl, subscribe, unsubscribe, verifySession,
     hasToken: () => !!token,
     getToken: () => token,   // v7: the account switcher stores each account's session token

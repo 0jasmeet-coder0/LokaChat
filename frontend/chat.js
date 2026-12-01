@@ -165,8 +165,9 @@
       }).finally(() => { if (keyFlights.get(chat.id) === flight) keyFlights.delete(chat.id); });
       keyFlights.set(chat.id, flight);
     }
-    // an older end-to-end key is used at once and refreshed behind; the epoch 0 fallback is re-checked first
-    if (hit && hit.epoch > 0) { flight.catch(() => {}); return Promise.resolve(hit); }
+    // an older key is used at once and refreshed behind, so a send never waits on the server. The epoch 0 fallback
+    // is only reused for 5 minutes, so a chat moves to end-to-end soon after the other person gets a device key.
+    if (hit && (hit.epoch > 0 || Date.now() - hit.at < 300000)) { flight.catch(() => {}); return Promise.resolve(hit); }
     return flight;
   }
 
@@ -651,7 +652,8 @@
     else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
     else body = `<span class="txt">${esc(pl.t)}</span>`;
     const reply = pl.r ? `<div class="m-quote" data-action="m-jump" data-mid="${esc(pl.r.id)}"><b>${esc(pl.r.n || "")}</b><span>${esc(pl.r.p || "")}</span></div>` : "";
-    const status = m.pending ? "Sending..." : m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>` : App.clock(m.created_at);
+    const status = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
+      : (m.pending ? "" : App.clock(m.created_at)) + (mine ? `<span class="tk" role="img" aria-label="${m.pending ? "Sending" : "Sent"}">${icon(m.pending ? "clock" : "check")}</span>` : "");
     return `<div class="mrow ${mine ? "mine" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
       ${!mine && chat.type !== "direct" ? `<span class="m-av">${avatar(who, "xs")}</span>` : ""}
       <div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" || pl.k === "share" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
@@ -730,7 +732,9 @@
         body = { conversation_id: chat.id, ciphertext: sealed.ciphertext, iv: sealed.iv, key_epoch: epoch };
         tmp.__payload = payload;
       }
-      const sent = await api.post("/chats/send", body);
+      tmp.cid = tmp.cid || crypto.randomUUID();             // same id on retry, so a message can't be stored twice
+      const sent = await api.insertMessage({ id: tmp.cid, conversation_id: chat.id, sender_id: S.user.id, ciphertext: body.ciphertext, iv: body.iv, encrypted: chat.type !== "channel", key_epoch: body.key_epoch || 0 })
+        || await api.post("/chats/send", body);
       if (tmp.__payload) { tmp.payload = tmp.__payload; delete tmp.__payload; }
       const oldId = tmp.id;
       Object.assign(tmp, { id: sent.id, created_at: sent.created_at, pending: false, failedSend: false, failed: false, locked: false, key_epoch: body.key_epoch || 0, __oldId: oldId });
@@ -1093,7 +1097,7 @@
       let chat = find(raw.conversation_id);
       if (!chat) { try { await loadChats(true); } catch (e) { return; } chat = find(raw.conversation_id); if (!chat) return; }
       const mine = raw.sender_id === S.user.id;
-      if (mine && (msgStore.get(chat.id) || []).some((x) => x.pending || x.id === raw.id)) return; // our own optimistic send handles itself
+      if (mine && (msgStore.get(chat.id) || []).some((x) => x.pending || x.id === raw.id || x.cid === raw.id)) return; // our own optimistic send handles itself
       const m = await decode(chat, { id: raw.id, key_epoch: raw.key_epoch || 0, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
       chat.last_message = raw; chat.last_message_at = raw.created_at;
       previews.set(chat.id, previewMsg(chat, m));

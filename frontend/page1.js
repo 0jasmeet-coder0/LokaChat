@@ -230,8 +230,7 @@
     const old = $(".w-desc", pane), comments = $("#w-comments", pane), meta = $(".w-meta", pane), acts = $(".w-actions", pane);
     const follow = $('[data-action="follow"]', meta);
     if (follow) {
-      follow.dataset.labels = "Subscribe|Subscribed";
-      follow.textContent = follow.dataset.following === "1" ? "Subscribed" : "Subscribe";
+      follow.classList.remove("btn"); follow.classList.add("pill-follow", "p1-follow");
     }
     // row order: Like, Dislike, Share, Save, ••• (the rest sits behind •••)
     const extra = $$('[data-action="download-post"], [data-action="delete-post"]', acts);
@@ -241,13 +240,15 @@
     extra.forEach((b) => tray.appendChild(b));
     tray.insertAdjacentHTML("beforeend", `<button type="button" class="chip-btn" data-action="report" data-type="post" data-id="${esc(p.id)}" data-label="this video">${icon("flag")}<span class="n">Report</span></button>`);
     more.addEventListener("click", () => { tray.hidden = !tray.hidden; });
-    acts.appendChild(more); acts.classList.add("p1-actrow"); meta.after(acts); acts.after(tray);
-    const desc = (p.caption || "").replace(/\s+/g, " ").trim();
-    meta.insertAdjacentHTML("beforebegin", `<div class="p1-sub muted small">${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span><span class="ellipsis grow">${esc(desc)}</span><button type="button" data-action="p1-desc" data-id="${esc(p.id)}">...more</button></div>`);
+    const like = $('[data-action="like"] .ic use', acts);
+    if (like) like.setAttribute("href", "#i-thumbup");
+    // one row: avatar + Follow on the left, plain icons on the right
+    acts.appendChild(more); acts.classList.add("p1-actrow"); meta.appendChild(acts); meta.classList.add("p1-creator"); meta.after(tray);
+    meta.insertAdjacentHTML("beforebegin", `<div class="p1-sub"><span class="p1-handle" data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</span><span><span data-likes="${esc(p.id)}">${App.num(p.likes)}</span> likes</span><span>${App.num(p.views)} views</span><span>${App.timeAgo(p.created_at)}</span><button type="button" data-action="p1-desc" data-id="${esc(p.id)}">...more</button></div>`);
     if (old) old.remove();
     comments.className = "w-card p1-cprev";
     comments.dataset.cprev = p.id;
-    comments.innerHTML = `<button type="button" data-action="comments" data-id="${esc(p.id)}"><span><b>Comments</b> <span class="muted p1-cprev-n">${App.num(p.comments)}</span></span><span class="p1-cprev-b muted">Loading...</span></button>`;
+    comments.innerHTML = `<button type="button" class="p1-card0" data-action="comments" data-id="${esc(p.id)}"><span><b>Comments</b> <span class="muted p1-cprev-n">${App.num(p.comments)}</span></span><span class="p1-cprev-b muted">Loading...</span></button>`;
     App.swr(commentsKey(p.id), async () => (await api.get(`/posts/${p.id}/comments`)).comments, () => App.paintCommentPreview(p.id), { fresh: 8000 })
       .then(() => App.paintCommentPreview(p.id)).catch(() => {});
   };
@@ -277,8 +278,8 @@
   // ============================================================ player: top controls, settings sheet, lock
   App.enhancePlayer = (player, p, minimize) => {
     const root = player.el, v = player.video;
-    if (root.dataset.p1) return;
-    root.dataset.p1 = "1";
+    if (root.dataset.p1on) return;
+    root.dataset.p1on = "1";   // not data-p1: the click handler's closest("[data-p1]") would match the root and swallow every tap
     const top = $(".vp-top", root), gear = $(".vp-gear", root);
     gear.removeAttribute("data-p"); gear.dataset.p1 = "settings";
     let auto = !!read("loka_autoplay", true);
@@ -317,10 +318,6 @@
       else if (k === "auto") { auto = !auto; write("loka_autoplay", auto); b.classList.toggle("on", auto); b.setAttribute("aria-checked", String(auto)); toast("Autoplay next " + (auto ? "on" : "off")); }
     }, true);
     ["pointerdown", "pointerup", "dblclick"].forEach((type) => root.addEventListener(type, (e) => { if (root.classList.contains("p1-locked")) e.stopPropagation(); }, true));
-    // touch devices have no mousemove: a tap brings the controls back, then they fade
-    let idle = 0;
-    root.addEventListener("pointerup", () => { root.classList.remove("idle"); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 3000); });
-
     v.addEventListener("ended", () => {
       if (!auto || v.loop || S.route !== "watch" || root.classList.contains("v9-float")) return;
       const next = (App.cacheGet("feed:recommended") || []).find((x) => x.id !== p.id && isVid(x) && !isReel(x) && !x.is_sponsored);
@@ -332,7 +329,7 @@
   // ============================================================ miniplayer: progress line, edge tuck, pinch resize
   function miniplayer(root, v) {
     const ctl = $(".mini-ctl", root);
-    ctl.insertAdjacentHTML("beforeend", '<i class="p1-prog"><b></b></i><span class="p1-arrow" aria-label="Show player"></span>');
+    ctl.insertAdjacentHTML("beforeend", '<i class="p1-prog"><b></b></i><span class="p1-arrow" role="button" aria-label="Show player"><svg class="ic"><use href="#i-chevron-down"/></svg></span>');
     v.addEventListener("timeupdate", () => { $(".p1-prog b", ctl).style.width = (v.duration ? (v.currentTime / v.duration) * 100 : 0) + "%"; });
 
     const tucked = () => root.classList.contains("p1-tuck-l") || root.classList.contains("p1-tuck-r");
@@ -341,6 +338,7 @@
     function tuck(side) {
       const top = Math.max(8, Math.min(root.getBoundingClientRect().top, window.innerHeight - 120 - App.navClear()));
       swallow = Date.now();                       // ignore the click that follows a flick
+      v.pause();                                  // nothing plays while it's tucked away
       reset(); clearPos(); root.style.top = top + "px"; root.style.bottom = "auto";
       root.classList.add("p1-tuck-" + side);
     }
@@ -351,6 +349,7 @@
       root.style.left = (left ? 10 : window.innerWidth - w - 10) + "px";
       root.style.top = Math.min(top, window.innerHeight - (root.offsetHeight || 124) - 10 - App.navClear()) + "px";
       root.style.right = root.style.bottom = "auto";
+      v.play().catch(() => {});
     }
 
     root.p1Tuck = tuck;                           // flick left / right (watch.js)
