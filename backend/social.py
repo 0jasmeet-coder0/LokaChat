@@ -48,6 +48,10 @@ def build_router(h):
         cs = h.rows(h.table("comments").select("*").eq("post_id", post["id"]).order("created_at", desc=True).limit(300))
         pinned = post.get("pinned_comment_id")
         shaped = shape_comments(cs, user, pinned)
+        hearted = {x["comment_id"] for x in h.rows(h.table("comment_likes").select("comment_id").eq("user_id", post["author_id"])
+                                                   .in_("comment_id", [c["id"] for c in cs]))} if cs else set()
+        for c in shaped:
+            c["creator_liked"] = c["id"] in hearted      # Creator Heart badge
         shaped.sort(key=lambda c: not c["pinned"])        # pinned comment first (stable: newest-first otherwise)
         return {"comments": shaped, "pinned_comment_id": pinned}
 

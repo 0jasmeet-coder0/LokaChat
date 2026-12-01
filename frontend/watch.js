@@ -14,20 +14,55 @@
   const list = (id) => App.cacheGet(ckey(id)) || [];
   const postOf = (id) => S.postCache.get(id);
 
+  const openThreads = new Set();
+  const readSet = (k) => { try { return new Set(JSON.parse(localStorage.getItem(k) || "[]")); } catch (e) { return new Set(); } };
+  const cDisliked = readSet("loka_disliked_c"), cSaved = readSet("loka_saved_c");   // device-only
+  const flip1 = (set, key, id) => {
+    set.has(id) ? set.delete(id) : set.add(id);
+    try { localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300))); } catch (e) { /* ignore */ }
+    return set.has(id);
+  };
   function commentHtml(c, replies, post) {
-    const mine = c.author && c.author.id === S.user.id, canDel = mine || (post && post.author.id === S.user.id);
-    const a = c.author || {}, owner = !!(post && post.author.id === S.user.id), tmp = c.id.startsWith("tmp-");
+    const a = c.author || {}, tmp = c.id.startsWith("tmp-");
+    const by = (post && post.author) || null;
+    const ids = `data-cid="${esc(c.id)}" data-pid="${esc(c.post_id)}"`;
+    const open = openThreads.has(c.id);
     const gif = c.gif_url ? (c.gif_url.startsWith("sticker:") ? `<div class="cm-sticker">${esc(c.gif_url.slice(8))}</div>` : `<img class="cm-gif" src="${esc(c.gif_url)}" alt="GIF" loading="lazy">`) : "";
     return `<div class="cm ${tmp ? "pending" : ""} ${c.pinned ? "is-pinned" : ""}" data-cid="${esc(c.id)}">${avatar(a, "s")}<div class="grow">
-      ${c.pinned ? '<div class="cm-pinned">\u{1F4CC} Pinned by creator</div>' : ""}
-      <div class="cm-h"><b data-action="open-profile" data-user="${esc(a.username)}">@${esc(a.username)}</b> <span class="muted small">${App.timeAgo(c.created_at)}</span></div>
+      ${c.pinned ? `<div class="cm-pinned">${icon("pin")}Pinned by @${esc((by && by.username) || "creator")}</div>` : ""}
+      <div class="cm-h"><b class="${c.pinned ? "cm-pill" : ""}" data-action="open-profile" data-user="${esc(a.username)}">@${esc(a.username)}</b> <span class="muted small">${App.timeAgo(c.created_at)}</span></div>
       ${c.body ? `<div class="cm-b">${esc(c.body)}</div>` : ""}${gif}
-      <div class="cm-a"><button class="chip-btn ${c.liked ? "liked" : ""}" data-action="c-like" data-cid="${esc(c.id)}" data-pid="${esc(c.post_id)}">${icon("heart")}<span class="n">${c.likes ? App.num(c.likes) : ""}</span></button>
-        <button class="link-btn small" data-action="c-reply" data-cid="${esc(c.parent_id || c.id)}" data-user="${esc(a.username)}">Reply</button>
-        ${owner && !c.parent_id && !tmp ? `<button class="link-btn small" data-action="c-pin" data-cid="${esc(c.id)}" data-pid="${esc(c.post_id)}">${c.pinned ? "Unpin" : "\u{1F4CC} Pin"}</button>` : ""}
-        ${canDel && !c.id.startsWith("tmp-") ? `<button class="link-btn small danger-t" data-action="c-del" data-cid="${esc(c.id)}" data-pid="${esc(c.post_id)}">Delete</button>` : ""}</div>
-      ${replies.length ? `<div class="cm-replies">${replies.map((r) => commentHtml(r, [], post)).join("")}</div>` : ""}</div></div>`;
+      <div class="cm-a"><button type="button" class="${c.liked ? "on" : ""}" data-action="c-like" ${ids} aria-label="Like">${icon("thumbup")}<span>${c.likes ? App.num(c.likes) : ""}</span></button>
+        <button type="button" class="${cDisliked.has(c.id) ? "on" : ""}" data-action="c-dislike" ${ids} aria-label="Dislike">${icon("thumbdown")}</button>
+        <button type="button" data-action="c-reply" data-cid="${esc(c.parent_id || c.id)}" data-user="${esc(a.username)}">Reply</button>
+        ${c.creator_liked && by ? `<span class="cm-heart" title="Liked by the creator">${avatar(by, "xs")}${icon("heart")}</span>` : ""}
+        ${tmp ? "" : `<button type="button" class="cm-more" data-action="c-more" ${ids} aria-label="Comment options">${icon("more")}</button>`}</div>
+      ${replies.length ? `<button type="button" class="cm-toggle" data-action="c-replies" ${ids} aria-expanded="${open}">${replies.length} ${replies.length === 1 ? "reply" : "replies"}${icon("chevron-down")}</button>
+      <div class="cm-replies" ${open ? "" : "hidden"}>${replies.map((r) => commentHtml(r, [], post)).join("")}</div>` : ""}</div></div>`;
   }
+  App.actions["c-replies"] = (el) => {
+    const cid = el.dataset.cid;
+    openThreads.has(cid) ? openThreads.delete(cid) : openThreads.add(cid);
+    paintComments(el.dataset.pid);
+  };
+  App.actions["c-dislike"] = (el) => { flip1(cDisliked, "loka_disliked_c", el.dataset.cid); paintComments(el.dataset.pid); };
+  App.actions["c-more"] = (el) => {
+    const pid = el.dataset.pid, c = list(pid).find((x) => x.id === el.dataset.cid), post = postOf(pid);
+    if (!c) return;
+    const a = c.author || {}, owner = !!(post && post.author.id === S.user.id), ref = { dataset: { cid: c.id, pid } };
+    const rows = [
+      [icon("share"), "Share", async () => {
+        const text = `@${a.username}: ${c.body || "GIF"}\n${location.origin + location.pathname}#/watch/${pid}`;
+        try { if (navigator.share && !App.isDesktop()) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast("Copied"); } }
+        catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share", "err"); }
+      }],
+      [icon("flag"), "Report", () => App.actions.report({ dataset: { type: "comment", id: c.id, label: "this comment" } })],
+      [icon("bookmark"), cSaved.has(c.id) ? "Unsave" : "Save", () => toast(flip1(cSaved, "loka_saved_c", c.id) ? "Saved on this device" : "Removed")],
+    ];
+    if (owner && !c.parent_id) rows.push([icon("pin"), c.pinned ? "Unpin" : "Pin", () => App.actions["c-pin"](ref)]);
+    if (owner || a.id === S.user.id) rows.push([icon("trash"), "Delete", () => App.actions["c-del"](ref)]);
+    App.p1Menu(rows);
+  };
   function paintComments(id) {
     const all = list(id), post = postOf(id);
     const newest = App.commentSort === "new";
@@ -43,25 +78,22 @@
   /** Mount the comments UI for a post into `box` (renders cached comments instantly, then refreshes). */
   App.mountComments = (box, id) => {
     box.dataset.comments = id;
-    box.innerHTML = `<div class="cm-head"><b class="cm-count">Comments</b><span class="cm-sort">${[["top", "Top"], ["new", "Newest"]].map(([k, l]) => `<button type="button" class="${(App.commentSort || "top") === k ? "on" : ""}" data-action="c-sort" data-sort="${k}" data-pid="${esc(id)}">${l}</button>`).join("")}</span></div>
+    box.innerHTML = `<div class="cm-sort">${[["top", "Top"], ["new", "Newest"]].map(([k, l]) => `<button type="button" class="${(App.commentSort || "top") === k ? "on" : ""}" data-action="c-sort" data-sort="${k}" data-pid="${esc(id)}">${l}</button>`).join("")}</div>
+      <div class="cm-list"><div class="spinner"></div></div>
       <form class="cm-form" data-form="comment"><input type="hidden" name="post_id" value="${esc(id)}"><input type="hidden" name="parent_id" value="">
         <div class="cm-reply-chip" hidden><span></span><button type="button" data-action="c-reply-cancel" aria-label="Cancel reply">${icon("close")}</button></div>
         <input type="hidden" name="gif_url" value="">
-        <div class="row">${avatar(S.user, "s")}<input name="body" maxlength="500" placeholder="Add a comment..." autocomplete="off">
+        <div class="row">${avatar(S.user, "s")}<input name="body" maxlength="500" placeholder="Comment..." autocomplete="off">
         <button class="gif-btn" type="button" data-action="c-gif" aria-label="Add a GIF or sticker">GIF</button>
-        <button class="btn primary sm cm-send" type="submit" aria-label="Send comment" title="Send">➤</button></div>
-        <div class="cm-gifchip" hidden></div><div class="cm-pick-host"></div></form>
-      <div class="cm-list"><div class="spinner"></div></div>`;
+        <button class="cm-send" type="submit" aria-label="Send comment" title="Send">${icon("send")}</button></div>
+        <div class="cm-gifchip" hidden></div><div class="cm-pick-host"></div></form>`;
     if (App.cacheGet(ckey(id))) paintComments(id);
     App.swr(ckey(id), async () => (await api.get(`/posts/${id}/comments`)).comments, () => paintComments(id), { fresh: 8000 })
       .catch((e) => { const l = $(".cm-list", box); if (l && !App.cacheGet(ckey(id))) l.innerHTML = `<p class="muted small center">${esc(App.errText(e))}</p>`; });
   };
   App.openComments = (id) => {
-    const p = postOf(id);
-    const d = App.drawer(`<h3 class="d-title">Comments</h3>
-      ${p ? `<div class="d-post row">${avatar(p.author, "s")}<div class="grow"><b>@${esc(p.author.username)}</b><div class="muted small ellipsis">${esc(p.title || p.caption || "")}</div></div></div>` : ""}
-      <div class="d-body" id="d-comments"></div>`, { cls: "comments sheet" });
-    App.mountComments($("#d-comments", d.el), id);
+    const s = App.p1Sheet({ title: "Comments", cls: "p1-comments", info: "Comments are public and not encrypted. Dislikes and saved comments stay on this device." });
+    App.mountComments(s.body, id);
   };
   App.actions.comments = (el, ev) => { ev.stopPropagation(); App.openComments(el.dataset.id); };
   App.actions["c-sort"] = (el) => {
@@ -78,6 +110,7 @@
     const tmp = { id: "tmp-" + crypto.randomUUID(), post_id: id, parent_id: data.parent_id || null, body, gif_url: gifUrl, likes: 0, liked: false, created_at: new Date().toISOString(), author: { id: S.user.id, username: S.user.username, display_name: S.user.display_name, avatar_url: S.user.avatar_url } };
     const all = list(id); all.unshift(tmp); App.cacheSet(ckey(id), all);
     const p = postOf(id); if (p) p.comments = (p.comments || 0) + 1;
+    if (tmp.parent_id) openThreads.add(tmp.parent_id);
     resetReply(form); paintComments(id);
     try {
       const r = await api.post("/posts/comment", { post_id: id, body, parent_id: tmp.parent_id || undefined, gif_url: gifUrl || undefined });
@@ -128,9 +161,10 @@
   App.actions["c-like"] = async (el) => {
     const id = el.dataset.pid, c = list(id).find((x) => x.id === el.dataset.cid);
     if (!c || c.id.startsWith("tmp-")) return;
-    const was = { liked: c.liked, likes: c.likes };
-    c.liked = !c.liked; c.likes = Math.max(0, c.likes + (c.liked ? 1 : -1)); paintComments(id);
-    try { const r = await api.post("/comments/like", { comment_id: c.id }); c.liked = r.liked; c.likes = r.likes; paintComments(id); }
+    const was = { liked: c.liked, likes: c.likes, creator_liked: c.creator_liked };
+    const post = postOf(id), byCreator = !!(post && post.author.id === S.user.id);
+    c.liked = !c.liked; c.likes = Math.max(0, c.likes + (c.liked ? 1 : -1)); if (byCreator) c.creator_liked = c.liked; paintComments(id);
+    try { const r = await api.post("/comments/like", { comment_id: c.id }); c.liked = r.liked; c.likes = r.likes; if (byCreator) c.creator_liked = r.liked; paintComments(id); }
     catch (e) { Object.assign(c, was); paintComments(id); fail(e); }
   };
   App.actions["c-del"] = async (el) => {
@@ -151,6 +185,8 @@
     box.innerHTML = `<div class="vplayer" tabindex="0" data-dbl="like-post" data-id="${esc(p.id)}">
       <video preload="metadata" playsinline ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} src="${esc(p.media_url)}"></video>
       <div class="vp-center">${icon("play")}</div><div class="vp-cc"></div>
+      <div class="p1-center" data-nodbl><button type="button" data-p="prev" aria-label="Previous video">${icon("prev")}</button><button type="button" data-p="center" aria-label="Play or pause">${icon("play")}</button><button type="button" data-p="next" aria-label="Next video">${icon("next")}</button></div>
+      <button type="button" class="p1-unmute" data-p="unmute" data-nodbl hidden>${icon("mute")}Tap to unmute</button>
       <div class="vp-top" data-nodbl><button class="vp-gear" type="button" data-p="gear" aria-label="Quality, speed and captions" title="Settings">${icon("gear")}</button></div>
       <div class="vp-sheet" data-nodbl hidden>
         <div class="vp-sec"><h4>Quality</h4><div class="vp-opts">${QUALITIES.map((q) => `<button type="button" data-p="q" data-q="${q}" class="${q === "Auto" ? "on" : ""}">${q}</button>`).join("")}</div></div>
@@ -184,11 +220,40 @@
       if (!want) dismissed = false;
       const on = want && !dismissed && (v.currentTime > 0 || !v.paused);
       if (on === docked) return;
+      const from = root.getBoundingClientRect();
+      root.style.transform = "";
       if (on) box.style.minHeight = box.getBoundingClientRect().height + "px";
       docked = on; root.classList.toggle("mini", on);
       root.classList.remove("dragging", "dragged");
       root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       if (!on) box.style.minHeight = "";
+      else flip(from);
+    };
+    const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+    /** Animate from the old rectangle into wherever the player is now. */
+    const flip = (from) => {
+      const to = root.getBoundingClientRect();
+      if (!root.animate || !to.width || !from.width) return;
+      root.animate([{ transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transformOrigin: "0 0", transform: "none" }], { duration: 280, easing: EASE });
+    };
+    /** Flick down on the miniplayer: slide it off screen and stop the video. */
+    const closeDown = () => {
+      const done = () => {
+        if (floated) { App.closeFloat(); return; }
+        dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock();
+        root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+      };
+      if (!root.animate) { done(); return; }
+      const a = root.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${window.innerHeight - root.getBoundingClientRect().top + 20}px)`, opacity: 0 }],
+        { duration: 280, easing: EASE, fill: "forwards" });
+      a.onfinish = () => { done(); a.cancel(); };
+    };
+    const step = (dir) => {
+      const pool = (App.cacheGet("feed:recommended") || []).filter((x) => isVideo(x) && x.type !== "clip" && x.type !== "community" && !x.is_sponsored);
+      const i = pool.findIndex((x) => x.id === p.id), n = i < 0 ? (dir > 0 ? pool[0] : null) : pool[i + dir];
+      if (!n) { toast(dir > 0 ? "No next video" : "No previous video"); return; }
+      App.go("/watch/" + n.id);
     };
     const toggleFull = () => { document.fullscreenElement ? document.exitFullscreen() : (root.requestFullscreen ? root.requestFullscreen().catch(() => {}) : v.webkitEnterFullscreen && v.webkitEnterFullscreen()); };
     const fmt = (s) => App.dur(isFinite(s) ? s : 0);
@@ -198,6 +263,7 @@
       root.classList.toggle("paused", paused);
       $("[data-p=play]", root).innerHTML = icon(paused ? "play" : "pause");
       $("[data-p=mini-play]", root).innerHTML = icon(paused ? "play" : "pause");
+      $("[data-p=center]", root).innerHTML = icon(paused ? "play" : "pause");
     };
     const paintTime = () => {
       const d = v.duration || p.duration || 0;
@@ -209,6 +275,7 @@
       .then((r) => { if (count && r && typeof r.views === "number") p.views = r.views; }).catch(() => {});
     v.addEventListener("play", () => { paintPlay(); if (!counted) { counted = true; send(true); } });
     v.addEventListener("pause", paintPlay);
+    v.addEventListener("playing", () => { clearTimeout(idleT); idleT = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 2500); });
     v.addEventListener("ended", () => { paintPlay(); send(false); });
     v.addEventListener("loadedmetadata", paintTime);
     v.addEventListener("timeupdate", () => {
@@ -216,7 +283,7 @@
       if (!midDone && AD_PLACE === "midroll" && isFinite(v.duration) && v.duration && v.currentTime / v.duration >= 0.5) { midDone = true; try { v.pause(); } catch (er) { /* ignore */ } runAd(() => v.play().catch(() => {})); }
       if (Date.now() - lastSent > 10000) { lastSent = Date.now(); send(false); }
     });
-    v.addEventListener("volumechange", () => { $("[data-p=mute]", root).innerHTML = icon(v.muted || v.volume === 0 ? "mute" : "volume"); });
+    v.addEventListener("volumechange", () => { if (!v.muted) $(".p1-unmute", root).hidden = true; $("[data-p=mute]", root).innerHTML = icon(v.muted || v.volume === 0 ? "mute" : "volume"); });
     v.addEventListener("error", () => toast("This video couldn't be played", "err"));
     seek.addEventListener("input", () => { dragging = true; const d = v.duration || 0; if (d) v.currentTime = (seek.value / 1000) * d; setFill(seek, seek.value / 1000); });
     seek.addEventListener("change", () => { dragging = false; });
@@ -224,14 +291,18 @@
     setFill(vol, 1);
     // single click toggles play, double click likes (delay tells them apart)
     $(".vp-center", root).addEventListener("click", () => { clearTimeout(clickT); clickT = setTimeout(toggle, 230); });
-    v.addEventListener("click", () => { clearTimeout(clickT); clickT = setTimeout(toggle, 230); });
+    // touch: a tap only reveals the controls (the center button plays / pauses); mouse: click toggles
+    v.addEventListener("click", () => { clearTimeout(clickT); if (preDone && window.matchMedia("(hover: none)").matches) return; clickT = setTimeout(toggle, 230); });
     root.addEventListener("dblclick", () => clearTimeout(clickT), true);
     root.addEventListener("mousemove", () => { root.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(() => { if (!v.paused) root.classList.add("idle"); }, 2500); });
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-p]"); if (!b) return;
       e.stopPropagation();
       const k = b.dataset.p;
-      if (k === "play") toggle();
+      if (k === "play" || k === "center") toggle();
+      else if (k === "prev") step(-1);
+      else if (k === "next") step(1);
+      else if (k === "unmute") { v.muted = false; b.hidden = true; v.play().catch(() => {}); }
       else if (k === "mute") { v.muted = !v.muted; }
       else if (k === "menu") { const pop = b.closest(".vp-pop"), open = !pop.classList.contains("open"); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); pop.classList.toggle("open", open); }
       else if (k === "speed") { v.playbackRate = Number(b.dataset.s); $("[data-m=speed]", root).textContent = b.dataset.s === "1" ? "1x" : b.dataset.s + "x"; $$("[data-p=speed]", root).forEach((x) => x.classList.toggle("on", x === b)); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); }
@@ -258,22 +329,28 @@
       if (e.target.closest("button, input, .vp-pop, .vp-sheet, .vp-bar, .vp-top, .mini-ctl")) return;
       sdrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
+    root.addEventListener("pointermove", (e) => {      // the player follows the finger on the way down
+      if (!sdrag || e.pointerId !== sdrag.id || document.fullscreenElement) return;
+      const dy = e.clientY - sdrag.y;
+      root.style.transform = dy > 12 && dy > Math.abs(e.clientX - sdrag.x) * 1.4 ? `translateY(${dy}px)` : "";
+    });
     root.addEventListener("pointerup", (e) => {
       if (!sdrag || e.pointerId !== sdrag.id) return;
       const dy = e.clientY - sdrag.y, dx = e.clientX - sdrag.x; sdrag = null;
-      if (Math.abs(dy) < 60 || Math.abs(dy) <= Math.abs(dx) * 1.4) return;   // vertical swipe only
+      if (Math.abs(dy) < 60 || Math.abs(dy) <= Math.abs(dx) * 1.4) { root.style.transform = ""; return; }   // vertical swipe only
       if (dy < 0) toggleFull();
       else if (document.fullscreenElement) document.exitFullscreen();
       else if (opts.onDown) opts.onDown();
       else dockTo(true);
+      root.style.transform = "";
     });
-    root.addEventListener("pointercancel", () => { sdrag = null; });
+    root.addEventListener("pointercancel", () => { sdrag = null; root.style.transform = ""; });
     // ---- miniplayer: drag to any corner (pointer events cover mouse + touch), tap to maximize ----
     const ctl = $(".mini-ctl", root);
     let pdrag = null;
     const clampXY = (x, y) => {
       const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 8;
-      return { x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)), y: Math.min(Math.max(pad, y), Math.max(pad, window.innerHeight - h - pad)) };
+      return { x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)), y: Math.min(Math.max(pad, y), Math.max(pad, window.innerHeight - h - pad - App.navClear())) };
     };
     const place = (x, y) => { root.style.left = x + "px"; root.style.top = y + "px"; root.style.right = "auto"; root.style.bottom = "auto"; };
     ctl.addEventListener("pointerdown", (e) => {
@@ -281,12 +358,14 @@
       if (e.button && e.button !== 0) return;
       if (e.target.closest("button")) return;                 // let the play / close buttons work
       const r = root.getBoundingClientRect();
-      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false };
+      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
       try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
       e.preventDefault();
     });
     ctl.addEventListener("pointermove", (e) => {
       if (!pdrag || e.pointerId !== pdrag.id) return;
+      pdrag.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+      if (pdrag.trail.length > 12) pdrag.trail.shift();
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 6) return;     // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); }
@@ -295,14 +374,21 @@
     });
     const endDrag = (e) => {
       if (!pdrag || (e && e.pointerId !== pdrag.id)) return;
-      const moved = pdrag.moved; pdrag = null;
+      const moved = pdrag.moved, trail = pdrag.trail; pdrag = null;
       root.classList.remove("dragging");
       if (!moved) return;                                     // a tap -> the click handler maximizes
       releasedFromDrag = Date.now();                          // suppress the click that follows the drag
+      // flick: speed over the last 120 ms, in px per ms
+      const from = e && e.type === "pointerup" && trail.find((s) => e.timeStamp - s.t <= 120);
+      if (from) {
+        const dt = Math.max(16, e.timeStamp - from.t), vx = (e.clientX - from.x) / dt, vy = (e.clientY - from.y) / dt;
+        if (vy > 0.55 && vy > Math.abs(vx)) { closeDown(); return; }
+        if (Math.abs(vx) > 0.55 && Math.abs(vx) > Math.abs(vy) && root.p1Tuck) { root.p1Tuck(vx < 0 ? "l" : "r"); return; }
+      }
       const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
       const box2 = root.getBoundingClientRect();
       const x = box2.left + w / 2 < window.innerWidth / 2 ? pad : window.innerWidth - w - pad;
-      const y = box2.top + h / 2 < window.innerHeight / 2 ? pad : window.innerHeight - h - pad;
+      const y = box2.top + h / 2 < window.innerHeight / 2 ? pad : window.innerHeight - h - pad - App.navClear();
       place(x, y);                                            // snap to the nearest corner
     };
     ctl.addEventListener("pointerup", endDrag);
@@ -343,12 +429,15 @@
         if (floated) return true;
         if (!(v.currentTime > 0 || !v.paused)) return false;
         floated = docked = true;
+        const from = root.getBoundingClientRect();
+        root.style.transform = "";
         root.classList.remove("dragging", "dragged");
         root.classList.add("mini", "v9-float");
         if (box.classList.contains("tall")) root.classList.add("v9-tall");
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         box.style.minHeight = "";
         document.body.appendChild(root);           // moved synchronously, so playback continues
+        flip(from);
         return true;
       },
       unfloat(host) {
@@ -359,10 +448,24 @@
         box = host;
       },
       isFloating: () => floated,
+      /** Start right away; if the browser blocks sound, start muted and offer an unmute button. */
+      autoplay() {
+        if (!preDone) { startPreRoll(); return; }
+        v.play().catch((e) => {
+          if (!e || e.name !== "NotAllowedError") return;
+          v.muted = true;
+          v.play().then(() => { $(".p1-unmute", root).hidden = false; }).catch(() => {});
+        });
+      },
       destroy() { scaler.destroy(); cc.destroy(); document.removeEventListener("keydown", key); clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick); if (adNode) { adNode.remove(); adNode = null; } try { v.pause(); } catch (e) { /* ignore */ } if (counted) send(false); v.removeAttribute("src"); v.load(); },
     };
   }
   App.makePlayer = makePlayer;
+  /** Height the bottom tab bar currently covers (0 when hidden or on desktop). */
+  App.navClear = () => {
+    const n = document.getElementById("bottomnav"), r = n && n.getBoundingClientRect();
+    return r && r.height && r.top < window.innerHeight ? window.innerHeight - r.top : 0;
+  };
 
   // ============================================================ Watch page
   let player = null, stageIO = null, floating = null;   // floating = { player, id }
@@ -371,7 +474,7 @@
   const upNext = (cur) => {
     const pool = (App.cacheGet("feed:recommended") || []).filter((x) => x.id !== cur.id && x.type !== "community");
     return pool.map((x) => `<div class="next-item" data-action="open-post" data-id="${esc(x.id)}"><div class="thumb">${App.postThumb(x) ? `<img src="${esc(App.postThumb(x))}" alt="" loading="lazy">` : ""}${x.duration ? `<span class="dur">${App.dur(x.duration)}</span>` : ""}</div>
-      <div class="grow"><div class="vtitle">${esc(x.title)}</div><div class="muted small">${esc(x.author.display_name)}<br>${App.num(x.views)} views · ${App.timeAgo(x.created_at)}</div></div></div>`).join("")
+      <div class="grow"><div class="vtitle">${esc(x.title)}</div><div class="muted small">${esc(x.author.display_name)}<br>${icon("eye", "p1-eye")} ${App.num(x.views)} · ${App.timeAgo(x.created_at)}</div></div></div>`).join("")
       || `<p class="muted small">Nothing else to watch yet.</p>`;
   };
   function paintWatch(pane, p) {
@@ -387,7 +490,7 @@
           <button class="chip-btn" data-action="share" data-id="${esc(p.id)}">${icon("share")}<span class="n">Share</span></button>${App.saveBtn(p)}
           ${vid && p.allow_download !== false ? `<button class="chip-btn" data-action="download-post" data-id="${esc(p.id)}">${icon("download")}<span class="n">Download</span></button>` : ""}
           ${p.author.id === S.user.id ? `<button class="chip-btn" data-action="delete-post" data-id="${esc(p.id)}">${icon("trash")}</button>` : ""}</div></div>
-      <div class="w-desc w-card"><b>${App.num(p.views)} views · ${App.timeAgo(p.created_at)}</b>${p.music ? `<div class="muted small">♪ ${esc(App.musicLabel(p.music))}</div>${(() => { const mt = App.parseMusic(p.music); return mt && mt.url ? App.audioChip(mt.url, { start: mt.start, len: mt.len, label: "clip" }) : ""; })()}` : ""}<p>${p.caption ? esc(p.caption) : '<span class="muted">No description.</span>'}</p></div>
+      <div class="w-desc w-card"><b>${icon("eye", "p1-eye")} ${App.num(p.views)} · ${App.timeAgo(p.created_at)}</b>${p.music ? `<div class="muted small">${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music))}</div>${(() => { const mt = App.parseMusic(p.music); return mt && mt.url ? App.audioChip(mt.url, { start: mt.start, len: mt.len, label: "clip" }) : ""; })()}` : ""}<p>${p.caption ? esc(p.caption) : '<span class="muted">No description.</span>'}</p></div>
       <section class="w-comments w-card" id="w-comments"></section></div>
       <aside class="w-next"><h3>Up next</h3>${upNext(p)}</aside></div>`;
     const stage = $("#w-stage", pane);
@@ -399,6 +502,7 @@
         const mine = makePlayer(stage, p, { onDown: () => { if (mine.float()) floating = { player: mine, id: p.id }; App.go("/home"); } });
         player = mine;
         if (App.enhancePlayer) App.enhancePlayer(mine, p, () => { if (mine.float()) floating = { player: mine, id: p.id }; App.go("/home"); });   // page1.js
+        mine.autoplay();
       }
       if ("IntersectionObserver" in window) { stageIO = new IntersectionObserver((es) => { if (player) player.dock(!es[0].isIntersecting); }, { threshold: 0.05 }); stageIO.observe(stage); }
     }
@@ -465,7 +569,7 @@
       <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${App.followBtn(p.author, "pill-follow")}</div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
-      <div class="ticker"><span>♪ ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ♪ ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div></div></section>`;
+      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div></div></section>`;
 
   let reelIO = null, reelLoadIO = null, activeReel = null;
   const reelVideos = () => $$("#reels video");

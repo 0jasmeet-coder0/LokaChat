@@ -170,7 +170,7 @@
         ${p.duration ? `<span class="dur">${App.dur(p.duration)}</span>` : ""}</div>
       <div class="vmeta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
         <div class="grow"><div class="vtitle">${esc(p.title)}</div>
-        <div class="muted small">${esc(p.author.display_name)} · ${App.num(p.views)} views · ${App.timeAgo(p.created_at)}</div>${App.adCta(p)}</div></div></article>`;
+        <div class="muted small ellipsis">${esc(p.author.display_name)} · ${icon("eye", "p1-eye")} ${App.num(p.views)} · ${App.timeAgo(p.created_at)}</div>${App.adCta(p)}</div></div></article>`;
   }
   App.vcard = vcard;
 

@@ -51,7 +51,7 @@
     if (typeof text === "string" && text.charAt(0) === "{") { const o = safeJson(text); if (o && o.v === 1 && o.k) return o; }
     return { k: "text", t: text };
   };
-  const previewOf = (pl) => ({ share: "\u{1F517} Shared a post", text: pl.t, music: "🎵 " + (pl.t || "Music"), gif: "GIF", sticker: "Sticker", image: "📷 Photo", video: "🎥 Video", audio: "🎵 Music clip", voice: "🎤 Voice message" }[pl.k] || pl.t || "");
+  const previewOf = (pl) => ({ share: "Shared a post", text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message" }[pl.k] || pl.t || "");
 
   // ---------- v8 E2EE: per-device ECDH P-256 identity + AES-256-GCM key epochs ----------
   const ivOf = (iv) => (typeof iv === "string" && iv.charAt(0) === "f" && iv.charAt(1) === "." ? iv.slice(2) : iv);   // legacy "f." marker
@@ -143,9 +143,32 @@
   App.e2ee = {
     ensureDevice, ensureChatKey, keyState,
     deviceId: () => (device ? device.id : null),
-    reset: () => { stateCache.clear(); convKeys.clear(); },
-    dropChat: (id) => { stateCache.delete(id); for (const k of [...convKeys.keys()]) if (k.startsWith(id + ":")) convKeys.delete(k); },
+    reset: () => { stateCache.clear(); convKeys.clear(); sessionKeyCache.clear(); keyFlights.clear(); keyGen++; },
+    dropChat: (id) => { sessionKeyCache.delete(id); keyFlights.delete(id); keyGen++; stateCache.delete(id); for (const k of [...convKeys.keys()]) if (k.startsWith(id + ":")) convKeys.delete(k); },
   };
+
+  // Sealing key per conversation, so a send never waits on /api/keys. The server's 409 still rejects a stale epoch.
+  const sessionKeyCache = new Map(); // chatId -> { key, epoch, at }
+  const keyFlights = new Map();      // chatId -> pending lookup
+  let keyGen = 0;                    // bumped on reset, so an old lookup can't repopulate the cache
+  function sessionKey(chat, force) {
+    const hit = !force && sessionKeyCache.get(chat.id);
+    const fresh = hit && Date.now() - hit.at < 20000;
+    if (fresh) return Promise.resolve(hit);
+    let flight = !force && keyFlights.get(chat.id);
+    if (!flight) {
+      const gen = keyGen;
+      flight = sealingKey(chat, force).then((r) => {
+        const entry = { key: r.key, epoch: r.epoch, at: Date.now() };
+        if (gen === keyGen) sessionKeyCache.set(chat.id, entry);
+        return entry;
+      }).finally(() => { if (keyFlights.get(chat.id) === flight) keyFlights.delete(chat.id); });
+      keyFlights.set(chat.id, flight);
+    }
+    // an older end-to-end key is used at once and refreshed behind; the epoch 0 fallback is re-checked first
+    if (hit && hit.epoch > 0) { flight.catch(() => {}); return Promise.resolve(hit); }
+    return flight;
+  }
 
   /** v11: key used to seal a NEW message. End-to-end when every member has a usable device key; otherwise the
    *  conversation-derived key (epoch 0, NOT end-to-end) so key trouble never blocks a send.
@@ -311,7 +334,7 @@
   const coverHtml = (t) => (t.cover ? `<img class="trk-cover" src="${esc(t.cover)}" alt="" loading="lazy">` : `<span class="trk-cover ph">${icon("music")}</span>`);
   function musicCard(pl) {
     const t = safeTrack({ title: pl.t, artist: pl.a, url: pl.u, cover: pl.c });
-    if (!t) return `<span class="txt">🎵 ${esc(pl.t || "Music")}</span>`;
+    if (!t) return `<span class="txt">${icon("music")} ${esc(pl.t || "Music")}</span>`;
     return `<div class="mus-card">${coverHtml(t)}<div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { start: t.start, len: t.len, label: "30s" })}</div></div>`;
   }
 
@@ -574,6 +597,7 @@
     const cached = msgStore.get(chat.id);
     if (cached) paintMessages(chat, cached); else $("#msgs").innerHTML = '<div class="spinner"></div>';
     wireSwipe(chat); wireCtx(chat);
+    if (chat.type !== "channel" && canPost(chat)) sessionKey(chat).catch(() => {});   // warm the key before the first send
     loadMessages(chat).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
       .catch((e) => { if (openId === chat.id && !cached) $("#msgs").innerHTML = `<div class="conv-empty"><div>${esc(App.errText(e))}<br><button class="btn" data-action="reload-view">Try again</button></div></div>`; });
     if (App.isDesktop()) { const inp = $(".composer input[name=text]"); if (inp) inp.focus(); }
@@ -599,7 +623,7 @@
   };
   const mediaTag = (k, url, pl) => k === "image" ? `<img class="att-img" src="${esc(url)}" alt="${esc(pl.n || "Photo")}" loading="lazy">`
     : k === "video" ? `<video class="att-vid" src="${esc(url)}" controls playsinline preload="metadata"></video>`
-    : `<div class="att-aud">${k === "voice" ? "🎤 Voice message" : "🎵 " + esc(pl.n || "Music clip")}${App.audioChip(url, { label: pl.d ? App.dur(pl.d) : "" })}</div>`;
+    : `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc(pl.n || "Music clip")}${App.audioChip(url, { label: pl.d ? App.dur(pl.d) : "" })}</div>`;
   const reactHtml = (m) => {
     if (!m.reactions || !m.reactions.length) return "";
     const g = {};
@@ -693,7 +717,7 @@
       let body;
       if (chat.type === "channel") body = { conversation_id: chat.id, ciphertext: tmp.payload.t, iv: "" };
       else {
-        const { key, epoch } = await sealingKey(chat, attempt > 0);
+        const { key, epoch } = await sessionKey(chat, attempt > 0);
         const payload = { ...tmp.payload };                     // keep tmp.payload pristine until the send succeeds
         if (payload._file) {                                    // attachment: encrypt + upload first
           const bytes = await C.encryptBytes(key, await payload._file.arrayBuffer());

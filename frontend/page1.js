@@ -23,6 +23,63 @@
     return m;
   }
 
+  App.p1Menu = (rows) => sheet("", rows);
+  const eyeViews = (n) => `<span class="p1-views">${icon("eye")}${App.num(n)}</span>`;
+
+  // ---------- bottom sheet under the video: slides up, drag down to dismiss ----------
+  let openSheet = null;
+  App.p1Sheet = ({ title, html, info, cls }) => {
+    if (openSheet) openSheet.close(true);
+    const el = document.createElement("section"), hash = location.hash, vv = window.visualViewport;
+    el.className = "p1-bs " + (cls || "");
+    el.setAttribute("role", "dialog"); el.setAttribute("aria-label", title); el.setAttribute("data-noswipe", "");
+    el.innerHTML = `<header class="p1-bs-h"><i class="p1-grab"></i><b class="grow">${esc(title)}</b>${info ? `<button type="button" data-bs="info" aria-label="About">${icon("info")}</button>` : ""}<button type="button" data-bs="close" aria-label="Close">${icon("close")}</button></header><div class="p1-bs-b">${html || ""}</div>`;
+    const stage = S.route === "watch" && $("#w-stage"), r = stage && stage.getBoundingClientRect(), vh = window.innerHeight;
+    if (r && r.bottom > 80 && r.bottom < vh * 0.65) Object.assign(el.style, { top: r.bottom + "px", left: r.left + "px", width: r.width + "px", right: "auto", margin: "0", maxWidth: "none" });
+    else el.style.top = vh * 0.3 + "px";
+    const head = $(".p1-bs-h", el), body = $(".p1-bs-b", el);
+    const kb = () => { el.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; };   // stay above the keyboard
+    const onHash = () => { if (location.hash !== hash) close(true); };
+    const onKey = (e) => { if (e.key === "Escape" && !App.topModal()) close(); };
+    function close(now) {
+      if (openSheet && openSheet.el === el) openSheet = null;
+      window.removeEventListener("hashchange", onHash); document.removeEventListener("keydown", onKey);
+      if (vv) vv.removeEventListener("resize", kb);
+      el.classList.remove("open");
+      if (now) el.remove(); else setTimeout(() => el.remove(), 300);
+    }
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-bs]"); if (!b) return;
+      if (b.dataset.bs === "close") close();
+      else modal(`<h3>${esc(title)}</h3><p class="muted">${esc(info)}</p>`, { noFocus: true });
+    });
+    let y0 = null, dy = 0;
+    const start = (y) => { y0 = y; dy = 0; };
+    const move = (y) => { dy = Math.max(0, y - y0); el.style.transition = "none"; el.style.transform = `translateY(${dy}px)`; };
+    const end = () => { if (y0 === null) return; y0 = null; el.style.transition = el.style.transform = ""; if (dy > 90) close(); dy = 0; };
+    head.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; start(e.clientY); try { head.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } });
+    head.addEventListener("pointermove", (e) => { if (y0 !== null) move(e.clientY); });
+    head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
+    // the content drags the sheet too, but only when it is already scrolled to the top
+    body.addEventListener("touchstart", (e) => {
+      const sc = e.target.closest(".cm-list, .p1-bs-b");
+      if (!e.target.closest("form, input") && sc && sc.scrollTop <= 0) start(e.touches[0].clientY);
+    }, { passive: true });
+    body.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      const y = e.touches[0].clientY;
+      if (y <= y0 && !dy) { y0 = null; return; }
+      e.preventDefault(); move(y);
+    }, { passive: false });
+    body.addEventListener("touchend", end); body.addEventListener("touchcancel", end);
+    window.addEventListener("hashchange", onHash); document.addEventListener("keydown", onKey);
+    if (vv) vv.addEventListener("resize", kb);
+    document.body.appendChild(el);
+    void el.offsetHeight; el.classList.add("open");
+    openSheet = { el, body, close };
+    return openSheet;
+  };
+
   // ============================================================ feed
   const adCard = (p) => `<article class="p1-ad x-ad">
     <div class="p1-media" data-action="open-post" data-id="${esc(p.id)}">${isVid(p)
@@ -44,19 +101,19 @@
     ${isVid(p) ? pills() : ""}
     <div class="p1-meta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
       <div class="grow" data-action="open-post" data-id="${esc(p.id)}"><b>${esc(p.title || p.caption || "Untitled")}</b>
-        <div class="muted small">${esc(p.author.display_name)} · ${App.num(p.views)} views · ${App.timeAgo(p.created_at)}</div></div></div>
-    <div class="p1-acts">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
-      ${App.saveBtn(p)}<span class="grow"></span><button class="chip-btn" data-action="share" data-id="${esc(p.id)}" aria-label="More">•••</button></div></article>`;
+        <div class="muted small p1-line"><span class="ellipsis">${esc(p.author.display_name)}</span>${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span></div></div>
+      <div class="p1-acts">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button>
+        ${App.saveBtn(p)}<button class="chip-btn" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="More">${icon("more")}</button></div></div></article>`;
 
   const reelCard = (p) => `<div class="p1-reel" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata"></video>`}
-    <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">•••</button>
-    <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b><span>${App.num(p.views)} views</span></div></div>`;
+    <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${icon("more")}</button>
+    <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b>${eyeViews(p.views)}</div></div>`;
 
   /** Takes an EVEN number of reels (max `want`) off the list - never 1 or 3. */
   function reelShelf(list, want) {
     const n = Math.min(want, list.length - (list.length % 2));
     if (!n) return "";
-    return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">•••</button></div>
+    return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">${icon("more")}</button></div>
       <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;
   }
 
@@ -143,20 +200,20 @@
   App.actions["p1-shelf-menu"] = (el, ev) => {
     if (ev) ev.stopPropagation();
     const fewer = !!read("loka_fewer_reels", false);
-    sheet("", [["🚫", fewer ? "Show more Reels" : "Show fewer Reels", () => { write("loka_fewer_reels", !fewer); App.paintPage1(); toast(fewer ? "Showing more Reels" : "You'll see fewer Reels"); }]]);
+    sheet("", [[icon("ban"), fewer ? "Show more Reels" : "Show fewer Reels", () => { write("loka_fewer_reels", !fewer); App.paintPage1(); toast(fewer ? "Showing more Reels" : "You'll see fewer Reels"); }]]);
   };
   App.actions["p1-reel-menu"] = (el, ev) => {
     if (ev) ev.stopPropagation();
     const id = el.dataset.id, p = postOf(id);
     sheet("", [
-      [icon("send"), "Share", () => App.actions.share({ dataset: { id } })],
-      ["🚫", "Not interested", () => { write("loka_hidden_posts", read("loka_hidden_posts", []).concat(id).slice(-300)); App.paintPage1(); toast("Hidden from your feed"); }],
-      ["💬", "Send feedback", async () => {
-        const text = (window.prompt("Your feedback about this reel (sent to moderators)") || "").trim(); if (!text) return;
+      [icon("share"), "Share", () => App.actions.share({ dataset: { id }, closest: () => null }, { stopPropagation() {}, preventDefault() {} })],
+      [icon("ban"), "Not interested", () => { write("loka_hidden_posts", read("loka_hidden_posts", []).concat(id).slice(-300)); App.paintPage1(); toast("Hidden from your feed"); }],
+      [icon("comment"), "Send feedback", async () => {
+        const text = (window.prompt("Your feedback about this post (sent to moderators)") || "").trim(); if (!text) return;
         try { await api.post("/users/report", { target_type: "post", target_id: id, reason: "other", details: "[Feedback] " + text.slice(0, 900) }); toast("Feedback sent"); }
         catch (e) { fail(e, "Couldn't send feedback"); }
       }],
-      ["🚩", "Report", () => App.actions.report({ dataset: { type: "post", id, label: (p && p.title) || "this reel" } })],
+      [icon("flag"), "Report", () => App.actions.report({ dataset: { type: "post", id, label: (p && p.title) || "this post" } })],
     ]);
   };
 
@@ -176,15 +233,17 @@
       follow.dataset.labels = "Subscribe|Subscribed";
       follow.textContent = follow.dataset.following === "1" ? "Subscribed" : "Subscribe";
     }
-    // secondary actions move behind •••
-    const extra = $$('[data-action="save-post"], [data-action="download-post"], [data-action="delete-post"]', acts);
+    // row order: Like, Dislike, Share, Save, ••• (the rest sits behind •••)
+    const extra = $$('[data-action="download-post"], [data-action="delete-post"]', acts);
     const more = document.createElement("button");
-    more.type = "button"; more.className = "chip-btn"; more.textContent = "•••"; more.setAttribute("aria-label", "More");
+    more.type = "button"; more.className = "chip-btn"; more.innerHTML = icon("more"); more.setAttribute("aria-label", "More");
     const tray = document.createElement("div"); tray.className = "p1-tray"; tray.hidden = true;
     extra.forEach((b) => tray.appendChild(b));
+    tray.insertAdjacentHTML("beforeend", `<button type="button" class="chip-btn" data-action="report" data-type="post" data-id="${esc(p.id)}" data-label="this video">${icon("flag")}<span class="n">Report</span></button>`);
     more.addEventListener("click", () => { tray.hidden = !tray.hidden; });
-    acts.appendChild(more); meta.after(tray);
-    meta.insertAdjacentHTML("beforebegin", `<div class="p1-sub muted small">${App.num(p.views)} views · ${App.timeAgo(p.created_at)} <button type="button" data-action="p1-desc" data-id="${esc(p.id)}">...more</button></div>`);
+    acts.appendChild(more); acts.classList.add("p1-actrow"); meta.after(acts); acts.after(tray);
+    const desc = (p.caption || "").replace(/\s+/g, " ").trim();
+    meta.insertAdjacentHTML("beforebegin", `<div class="p1-sub muted small">${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span><span class="ellipsis grow">${esc(desc)}</span><button type="button" data-action="p1-desc" data-id="${esc(p.id)}">...more</button></div>`);
     if (old) old.remove();
     comments.className = "w-card p1-cprev";
     comments.dataset.cprev = p.id;
@@ -197,13 +256,13 @@
     const p = postOf(el.dataset.id); if (!p) return;
     const date = new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
     const box = (v, l) => `<div><b>${esc(String(v))}</b><span class="muted small">${l}</span></div>`;
-    const m = modal(`<div class="p1-sheet"><h3>Description</h3><b>${esc(p.title || "Untitled")}</b>
+    const m = App.p1Sheet({ title: "Description", html: `<div class="p1-sheet"><b>${esc(p.title || "Untitled")}</b>
       <div class="p1-stats">${box(App.num(p.likes), "Likes")}${box(App.num(p.views), "Views")}${box(date, "Date")}</div>
       <div class="p1-desc clamp">${p.caption ? esc(p.caption) : '<span class="muted">No description.</span>'}</div>
       ${p.caption && p.caption.length > 140 ? '<button type="button" class="link-btn" data-more>See more</button>' : ""}
-      ${p.music ? `<div class="muted small">♪ ${esc(App.musicLabel(p.music))}</div>` : ""}
+      ${p.music ? `<div class="muted small p1-views">${icon("music")}${esc(App.musicLabel(p.music))}</div>` : ""}
       <button type="button" class="btn block" data-transcript>Transcript</button><div class="p1-transcript muted small" hidden></div>
-      <div class="row">${avatar(p.author, "s")}<b class="grow">${esc(p.author.display_name)}</b><button type="button" class="btn sm" data-action="open-profile" data-user="${esc(p.author.username)}">View channel</button></div></div>`, { cls: "sheet11", noFocus: true });
+      <div class="row">${avatar(p.author, "s")}<b class="grow">${esc(p.author.display_name)}</b><button type="button" class="btn sm" data-action="open-profile" data-user="${esc(p.author.username)}">View channel</button></div></div>` });
     const more = $("[data-more]", m.el);
     if (more) more.addEventListener("click", () => { more.textContent = $(".p1-desc", m.el).classList.toggle("clamp") ? "See more" : "Show less"; });
     $("[data-transcript]", m.el).addEventListener("click", () => {
@@ -227,22 +286,22 @@
       <button type="button" class="p1-auto ${auto ? "on" : ""}" data-p1="auto" role="switch" aria-checked="${auto}" aria-label="Autoplay next"><i></i></button>
       <button type="button" class="p1-tb" data-p="pip" aria-label="Picture in picture">${icon("pip")}</button>
       <button type="button" class="p1-tb" data-p="cc" aria-label="Captions">CC</button>`);
-    root.insertAdjacentHTML("beforeend", '<div class="p1-lock" data-nodbl hidden><button type="button" data-p1="unlock">🔒 Tap to unlock</button></div>');
+    root.insertAdjacentHTML("beforeend", `<div class="p1-lock" data-nodbl hidden><button type="button" data-p1="unlock">${icon("lock")} Tap to unlock</button></div>`);
     const lock = $(".p1-lock", root);
 
     const press = (sel) => { const b = $(sel, root); if (b) b.click(); };
     const host = () => (document.fullscreenElement === root ? root : null);
-    const choose = (title, items) => sheet(title, items.map(([label, sel, on]) => [on ? "✓" : "", label, () => press(sel)]), host());
+    const choose = (title, items) => sheet(title, items.map(([label, sel, on]) => [on ? icon("check") : "", label, () => press(sel)]), host());
     const settings = () => sheet("", [
-      ["⚙️", "Quality", () => choose("Quality", $$(".vp-menu [data-p=q]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-q="${b.dataset.q}"]`, b.classList.contains("on")]))],
-      ["⏩", "Playback speed", () => choose("Playback speed", $$(".vp-menu [data-p=speed]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-s="${b.dataset.s}"]`, b.classList.contains("on")])), v.playbackRate + "x"],
+      [icon("gear"), "Quality", () => choose("Quality", $$(".vp-menu [data-p=q]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-q="${b.dataset.q}"]`, b.classList.contains("on")]))],
+      [icon("speed"), "Playback speed", () => choose("Playback speed", $$(".vp-menu [data-p=speed]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-s="${b.dataset.s}"]`, b.classList.contains("on")])), v.playbackRate + "x"],
       ["CC", "Captions", () => press('.vp-top [data-p="cc"]')],
-      ["🎧", "Audio Track", () => toast("This video has one audio track"), "Original"],
-      ["🔒", "Lock screen", () => { lock.hidden = false; root.classList.add("p1-locked"); }],
-      ["•••", "More", () => sheet("More", [
+      [icon("headphones"), "Audio Track", () => toast("This video has one audio track"), "Original"],
+      [icon("lock"), "Lock screen", () => { lock.hidden = false; root.classList.add("p1-locked"); }],
+      [icon("more"), "More", () => sheet("More", [
         [icon(v.muted ? "mute" : "volume"), v.muted ? "Unmute" : "Mute", () => { v.muted = !v.muted; }],
-        ["🔁", v.loop ? "Turn loop off" : "Loop video", () => { v.loop = !v.loop; }],
-        ["🚩", "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: p.title || "this video" } })],
+        [icon("loop"), v.loop ? "Turn loop off" : "Loop video", () => { v.loop = !v.loop; }],
+        [icon("flag"), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: p.title || "this video" } })],
       ], host())],
     ], host());
 
@@ -280,8 +339,9 @@
     const reset = () => { root.classList.remove("p1-tuck-l", "p1-tuck-r"); };
     const clearPos = () => { root.style.left = root.style.right = root.style.top = root.style.bottom = ""; };
     function tuck(side) {
-      const top = Math.max(8, Math.min(root.getBoundingClientRect().top, window.innerHeight - 120));
-      clearPos(); root.style.top = top + "px"; root.style.bottom = "auto";
+      const top = Math.max(8, Math.min(root.getBoundingClientRect().top, window.innerHeight - 120 - App.navClear()));
+      swallow = Date.now();                       // ignore the click that follows a flick
+      reset(); clearPos(); root.style.top = top + "px"; root.style.bottom = "auto";
       root.classList.add("p1-tuck-" + side);
     }
     function untuck() {
@@ -289,10 +349,11 @@
       reset(); clearPos();
       const w = root.offsetWidth || 220;
       root.style.left = (left ? 10 : window.innerWidth - w - 10) + "px";
-      root.style.top = Math.min(top, window.innerHeight - (root.offsetHeight || 124) - 10) + "px";
+      root.style.top = Math.min(top, window.innerHeight - (root.offsetHeight || 124) - 10 - App.navClear()) + "px";
       root.style.right = root.style.bottom = "auto";
     }
 
+    root.p1Tuck = tuck;                           // flick left / right (watch.js)
     // drag past an edge -> tuck (the player's own handler clamps on screen; we read where the finger meant to go)
     let start = null, pinch = null, swallow = 0;
     ctl.addEventListener("pointerdown", (e) => {
@@ -329,7 +390,7 @@
       root.style.width = Math.max(min, Math.min(max, pinch.w * (spread(e.touches) / pinch.d))) + "px";
       const r = root.getBoundingClientRect();
       root.style.left = Math.max(4, Math.min(r.left, window.innerWidth - r.width - 4)) + "px";
-      root.style.top = Math.max(4, Math.min(r.top, window.innerHeight - r.height - 4)) + "px";
+      root.style.top = Math.max(4, Math.min(r.top, window.innerHeight - r.height - 4 - App.navClear())) + "px";
       root.style.right = root.style.bottom = "auto";
     }, { passive: false });
     const endPinch = (e) => { if (pinch && e.touches.length < 2) { pinch = null; swallow = Date.now(); root.classList.remove("dragging"); } };
