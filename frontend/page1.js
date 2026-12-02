@@ -233,13 +233,26 @@
       follow.classList.remove("btn"); follow.classList.add("pill-follow", "p1-follow");
     }
     // row order: Like, Dislike, Share, Save, ••• (the rest sits behind •••)
-    const extra = $$('[data-action="download-post"], [data-action="delete-post"]', acts);
+    const download = $('[data-action="download-post"]', acts), del = $('[data-action="delete-post"]', acts);
+    const save = $('[data-action*="save"]', acts);
+    if (download) download.remove();
     const more = document.createElement("button");
     more.type = "button"; more.className = "chip-btn"; more.innerHTML = icon("more"); more.setAttribute("aria-label", "More");
     const tray = document.createElement("div"); tray.className = "p1-tray"; tray.hidden = true;
-    extra.forEach((b) => tray.appendChild(b));
-    tray.insertAdjacentHTML("beforeend", `<button type="button" class="chip-btn" data-action="report" data-type="post" data-id="${esc(p.id)}" data-label="this video">${icon("flag")}<span class="n">Report</span></button>`);
-    more.addEventListener("click", () => { tray.hidden = !tray.hidden; });
+    if (del) tray.appendChild(del);          // stays hidden; clicked from the sheet so delegation still sees it
+    // v14: ••• slides up a monochrome sheet
+    const svg = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round">${d}</svg>`;
+    more.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const rows = [
+        [svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'), "Download", () => App.actions["download-post"]({ dataset: { id: p.id } })],
+        [svg('<path d="M6 3h12v18l-6-4-6 4z"/>'), "Save", () => { if (save) save.click(); }],
+        [svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>'), "Thanks", () => toast("Thanks (tips) isn't available yet")],
+        [svg('<path d="M5 21V4h12l-2 4 2 4H5"/>'), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: "this video" } })],
+      ];
+      if (del) rows.push([icon("trash"), "Delete", () => del.click()]);
+      sheet("", rows);
+    });
     const like = $('[data-action="like"] .ic use', acts);
     if (like) like.setAttribute("href", "#i-thumbup");
     // one row: avatar + Follow on the left, plain icons on the right

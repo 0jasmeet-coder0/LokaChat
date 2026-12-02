@@ -609,16 +609,17 @@
   // ============================================================ Reels
   const reelHtml = (p) => `<section class="reel" data-id="${esc(p.id)}">
     <div class="reel-stage" data-dbl="like-post" data-id="${esc(p.id)}"><video data-src="${esc(p.media_url)}" ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} loop playsinline preload="none"></video>
-      <div class="reel-pause">${icon("play")}</div></div>
+      <div class="reel-pause">${icon("play")}</div>
+      <button type="button" class="v14-lens" data-nodbl data-action="v13-lens" data-id="${esc(p.id)}" aria-label="Lens: look up what is on screen">${icon("search")}<span>Lens</span></button></div>
+    <div class="v14-top">
+      <button type="button" class="v14-tbtn" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
+      <button type="button" class="v13-more v14-tbtn" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button></div>
     <div class="reel-side">
       ${App.likeBtn(p, "stack")}
       <button class="chip-btn stack" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
-      <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}</button>
       ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack')}
-      <button class="chip-btn stack" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
-      <button class="v13-lens" data-action="v13-lens" data-id="${esc(p.id)}" aria-label="Lens: look up what is on screen">${icon("search")}<span>Lens</span></button>
-      <span class="v13-disc" aria-hidden="true">${avatar(p.author, "xs")}</span>
-      <button class="v13-more" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button></div>
+      <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}</button>
+      <span class="v13-disc" aria-hidden="true">${avatar(p.author, "xs")}</span></div>
     <div class="reel-info"><div class="row"><span class="v13-av"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? "✓" : "+"}</button>`}</span>
       <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b></div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}

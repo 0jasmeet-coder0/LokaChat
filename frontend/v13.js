@@ -93,6 +93,33 @@
     } catch (e) { return null; }   // cross-origin tainted canvas - fall back cleanly
   }
 
+  /** v14: playback video has no CORS mode (its canvas is tainted), so read the paused frame from a second CORS copy. */
+  function corsFrame(v) {
+    const src = v.currentSrc || v.src, at = v.currentTime || 0.01;
+    if (!src) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const x = document.createElement("video");
+      let done = false;
+      const finish = (out) => {
+        if (done) return;
+        done = true; clearTimeout(timer); x.removeAttribute("src"); x.load(); resolve(out);
+      };
+      const timer = setTimeout(() => finish(null), 8000);
+      x.crossOrigin = "anonymous"; x.muted = true; x.playsInline = true; x.preload = "auto";
+      x.addEventListener("loadedmetadata", () => { x.currentTime = at; });
+      x.addEventListener("seeked", () => finish(grabFrame(x)));
+      x.addEventListener("error", () => finish(null));
+      x.src = src.startsWith("blob:") ? src : src + (src.includes("?") ? "&" : "?") + "lens=1";   // skip the cached non-CORS copy
+    });
+  }
+
+  /** data: URL -> File (synchronous, so the tap still counts as a user gesture for sharing). */
+  function frameFile(dataUrl) {
+    const bin = atob(dataUrl.split(",")[1]), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], "lokachat-frame.jpg", { type: "image/jpeg" });
+  }
+
   const tile = (p) => `<div class="gtile" data-action="open-post" data-id="${esc(p.id)}">
     ${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<span class="c-ph">${esc((p.caption || p.title || "").slice(0, 70))}</span>`}
     <span class="gk">${icon(p.type === "clip" ? "clips" : p.type === "photo" ? "image" : p.type === "community" ? "users" : "play")}</span>
@@ -103,8 +130,9 @@
     const id = el.dataset.id, p = postOf(id) || {};
     const sec = el.closest ? el.closest(".reel") : null;
     const v = sec ? $("video", sec) : null;
-    const frame = v ? grabFrame(v) : null;
-    const img = frame || p.poster_url || p.thumb_url || "";
+    let frame = v ? grabFrame(v) : null;
+    const cover = p.poster_url || p.thumb_url || "";
+    const img = frame || cover;
     const d = App.drawer(`<div class="v13-lens-w">
       <div class="v13-lens-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="muted small">Frame preview isn't available for this reel</span>`}</div>
       <button type="button" class="btn primary block" data-lens="visual">${icon("search")} Search with Google Lens</button>
@@ -116,10 +144,16 @@
     d.el.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-lens]"); if (!b) return;
       if (b.dataset.lens === "visual") {
-        const url = p.media_url || img;
-        if (!url) { toast("Nothing to search for", "err"); return; }
-        try { window.open("https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(url), "_blank", "noopener"); }
-        catch (er) { toast("Couldn't open Google Lens", "err"); }
+        // Google Lens cannot be handed a data: URL, so share the frame file; otherwise search the cover image
+        if (frame && navigator.canShare) {
+          const files = [frameFile(frame)];
+          if (navigator.canShare({ files })) {
+            try { await navigator.share({ files }); return; }
+            catch (er) { if (er && er.name === "AbortError") return; }
+          }
+        }
+        if (!cover) { toast("No image is available to search", "err"); return; }
+        window.open("https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(cover), "_blank", "noopener");
       } else if (b.dataset.lens === "ai") {
         out.innerHTML = '<div class="spinner"></div>';
         try { const r = await api.post("/ai/video-summary", { post_id: id }); out.textContent = r.summary; }
@@ -134,8 +168,28 @@
         } catch (er) { out.textContent = App.errText(er); }
       }
     });
-    if (!frame) out.textContent = "Frame pixels couldn't be read (cross-origin video). Use the buttons above.";
+    if (!frame && v) {
+      out.textContent = "Capturing the paused frame…";
+      corsFrame(v).then((shot) => {
+        if (!shot) { out.textContent = cover ? "Couldn't read the frame, showing the cover image." : "Couldn't read the frame."; return; }
+        frame = shot; out.textContent = "";
+        $(".v13-lens-img", d.el).innerHTML = `<img src="${shot}" alt="Paused frame">`;
+      });
+    }
   };
+
+  // v14: Lens shows only while paused, and the right stack stays clear of the bottom nav
+  function fitReels() {
+    const w = $("#reels"), n = $("#bottomnav"); if (!w) return;
+    const r = w.getBoundingClientRect(), nr = n && n.getBoundingClientRect();
+    const over = nr && nr.height ? Math.max(0, Math.min(r.bottom, window.innerHeight) - nr.top) : 0;
+    w.style.setProperty("--v14-nav", Math.round(over) + "px");
+  }
+  document.addEventListener("play", (e) => {
+    const st = e.target.closest && e.target.closest(".reel-stage");
+    if (st) { st.classList.remove("paused"); fitReels(); }
+  }, true);
+  window.addEventListener("resize", fitReels);
 
   // ---------- Reel settings sheet (dark monochrome, bold outline icons) ----------
   function reelCC(id) {
@@ -245,6 +299,7 @@
   App.onRouted = (name) => {
     if (typeof onRouted0 === "function") onRouted0(name);
     if (name !== "reels") { clearLock(); document.body.classList.remove("v13-clear"); }
+    else requestAnimationFrame(fitReels);
   };
 
   // ============================================================ B. Watch (Feature 2)
@@ -276,13 +331,14 @@
     card.classList.add("v13-card");
     const flip = document.createElement("div"); flip.className = "v13-flip";
     const f = document.createElement("div"); f.className = "v13-face v13-front";
+    card.insertBefore(flip, front);          // v14: insert first - `front` must still be a child of the card here
     flip.appendChild(f); f.appendChild(front);
+    card.setAttribute("data-noswipe", "");
     const back = document.createElement("div"); back.className = "v13-face v13-back";
     back.innerHTML = `<div class="v13-ask-h">${SPARK}<span>Ask</span></div>
       <div class="v13-ask-sub">Get answers, explore topics, and more</div>
       <button type="button" class="v13-sum" data-action="v13-ask" data-id="${esc(p.id)}">Summarize the video</button>`;
     flip.appendChild(back);
-    card.insertBefore(flip, front);
     card.insertAdjacentHTML("afterbegin", `<span class="v13-dots"><i class="on"></i><i></i></span>`);
 
     const dots = $$(".v13-dots i", card);
