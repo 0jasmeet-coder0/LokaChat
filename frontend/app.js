@@ -103,10 +103,12 @@
     await enterApp(res.user);
   }
 
-  async function enterApp(user) {
+  async function enterApp(user, opts) {
     S.user = user;
     if (App.accounts) App.accounts.sync(user);   // v7: remember this account for the switcher
-    show("#app");
+    // v13: during boot the app renders underneath the splash so it is ready when the splash fades
+    if (opts && opts.behindSplash) { $("#setup").hidden = true; $("#auth").hidden = true; $("#app").hidden = false; }
+    else show("#app");
     App.applyPin();
     App.setRailAvatar();
     document.body.classList.add("in-app");
@@ -131,7 +133,7 @@
     // prefetch everything so tab switches never wait on the network
     api.get("/users/following").then((r) => { S.following = new Set(r.users.map((u) => u.username)); }).catch(() => {});
     App.prefetchHome(); if (App.prefetchReels) App.prefetchReels();
-    App.loadChats().catch(() => {}); App.loadNotes().catch(() => {});
+    App.preload = Promise.allSettled([App.loadChats().then(() => App.prefetchMessages && App.prefetchMessages(5)), App.loadNotes()]);
     App.startNotifPolling();
   }
 
@@ -189,7 +191,7 @@
    * scrollers (.chat-scroll, .msgs) drive the same behaviour as the window.
    */
   function initHideOnScroll() {
-    const ROUTES = { home: 1, reels: 1, search: 1, messages: 1, you: 1 };
+    const ROUTES = { home: 1, search: 1, messages: 1, you: 1 };
     const isMobile = () => window.matchMedia("(max-width: 767px)").matches;
     const onScroll = (ev) => {
       const t = ev.target;
@@ -238,15 +240,21 @@
         else err = e.message;
       }
     }
+    let entered = false;
+    if (next === "app") {   // v13: fetch Home, Reels and chats in parallel while the splash is still playing
+      entered = true;
+      await enterApp(user, { behindSplash: true }).catch((e) => { entered = false; console.error(e); });
+    }
     await splashDone;
     await window.LokaSplash;     // v11 (set by v10.js): let the Lottie splash finish one full cycle
+    if (entered) await Promise.race([App.preload, new Promise((r) => setTimeout(r, 800))]);
     $("#splash").classList.add("out");
     await new Promise((r) => setTimeout(r, 300));
     $("#splash").hidden = true;
     if (next === "setup") {
       $("#setup-missing").innerHTML = missing.map((m) => `<li>${esc(m)}</li>`).join("");
       show("#setup");
-    } else if (next === "app") { await enterApp(user); if (err) toast(err, "err"); }
+    } else if (next === "app") { if (!entered) await enterApp(user); if (err) toast(err, "err"); }
     else if (next === "oauth") {
       if (oauth.token) await startSession(oauth);
       else { show("#auth"); App.authResume(oauth); }          // 2FA code or new-user onboarding

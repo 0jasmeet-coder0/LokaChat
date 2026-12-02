@@ -33,7 +33,7 @@
     const heart = owner && !tmp ? `<button type="button" data-action="c-like" ${ids} aria-label="Creator heart" aria-pressed="${!!c.liked}">${c.liked ? badge : icon("heart")}</button>`
       : (!owner && c.creator_liked ? badge : "");
     const gif = c.gif_url ? (c.gif_url.startsWith("sticker:") ? `<div class="cm-sticker">${esc(c.gif_url.slice(8))}</div>` : `<img class="cm-gif" src="${esc(c.gif_url)}" alt="GIF" loading="lazy">`) : "";
-    return `<div class="cm ${tmp ? "pending" : ""} ${c.pinned ? "is-pinned" : ""}" data-cid="${esc(c.id)}">${avatar(a, "s")}<div class="grow">
+    return `<div class="cm ${tmp ? "pending" : ""} ${c.pinned ? "is-pinned" : ""}" data-cid="${esc(c.id)}"><span data-action="open-profile" data-user="${esc(a.username || "")}">${avatar(a, "s")}</span><div class="grow">
       ${c.pinned ? `<div class="cm-pinned">${icon("pin")}Pinned by @${esc((by && by.username) || "creator")}</div>` : ""}
       <div class="cm-h"><b class="${c.pinned ? "cm-pill" : ""}" data-action="open-profile" data-user="${esc(a.username)}">@${esc(a.username)}</b> <span class="muted small">${App.timeAgo(c.created_at)}</span></div>
       ${c.body ? `<div class="cm-b">${esc(c.body)}</div>` : ""}${gif}
@@ -615,9 +615,12 @@
       <button class="chip-btn stack" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
       <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}</button>
       ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack')}
-      <button class="chip-btn stack" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button></div>
-    <div class="reel-info"><div class="row"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
-      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${App.followBtn(p.author, "pill-follow")}</div>
+      <button class="chip-btn stack" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
+      <button class="v13-lens" data-action="v13-lens" data-id="${esc(p.id)}" aria-label="Lens: look up what is on screen">${icon("search")}<span>Lens</span></button>
+      <span class="v13-disc" aria-hidden="true">${avatar(p.author, "xs")}</span>
+      <button class="v13-more" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button></div>
+    <div class="reel-info"><div class="row"><span class="v13-av"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? "✓" : "+"}</button>`}</span>
+      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b></div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
       <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div></div></section>`;
@@ -651,8 +654,17 @@
   /** Scroll the Reels player to a specific clip (used when a shared reel is opened from a chat). */
   function focusReel(id) {
     const wrap = $("#reels"); if (!wrap || !id) return;
-    const el = $(`.reel[data-id="${id}"]`, wrap); if (!el) { toast("That reel is no longer available"); return; }
+    const el = $(`.reel[data-id="${id}"]`, wrap); if (!el) return;
     wrap.scrollTop = el.offsetTop;
+  }
+  /** v13: the requested reel always goes first, even when the ranked feed does not contain it. */
+  const withTarget = (posts, tp) => (tp ? [tp].concat(posts.filter((p) => p.id !== tp.id)) : posts);
+  async function targetPost(id) {
+    if (!id) return null;
+    const hit = S.postCache.get(id);
+    if (hit) return hit;
+    try { return App.remember([await api.get("/posts/" + encodeURIComponent(id))])[0]; }
+    catch (e) { toast("That reel is no longer available"); return null; }
   }
   const syncMute = () => $$("#reels .mute-ic").forEach((m) => { m.innerHTML = icon(S.muted ? "mute" : "volume"); });
   App.actions["reel-mute"] = () => { S.muted = !S.muted; reelVideos().forEach((v) => { v.muted = S.muted; }); if (App.muteClip) App.muteClip(S.muted); syncMute(); };
@@ -672,11 +684,14 @@
     async show(ctx) {
       App.closeFloat();
       const target = ctx.args[0] || null;
-      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels") paintReels(d); }, { fresh: 30000 });
+      const tp = await targetPost(target);
       if (ctx.stale()) return;
-      if (!$("#reels .reel") || !activeReel || !document.body.contains(activeReel)) paintReels(posts);
-      else { const v = $("video", activeReel); if (v) { v.muted = S.muted; v.play().catch(() => {}); } }
-      if (target) focusReel(target);
+      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale()) paintReels(withTarget(d, tp)); }, { fresh: 30000 });
+      if (ctx.stale()) return;
+      const wrap = $("#reels");
+      if (tp && !(activeReel && document.body.contains(activeReel) && activeReel.dataset.id === tp.id)) { paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; }
+      else if (!$("#reels .reel") || !activeReel || !document.body.contains(activeReel)) paintReels(withTarget(posts, tp));
+      else { const v = $("video", activeReel); if (v) { v.muted = S.muted; v.play().catch(() => {}); } if (tp) focusReel(tp.id); }
     },
   };
   // make the clips feed prefetch with the rest

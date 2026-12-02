@@ -344,11 +344,17 @@
     }
     function untuck() {
       const left = root.classList.contains("p1-tuck-l"), top = parseFloat(root.style.top) || 80;
+      // v13: measure with transitions off, otherwise the width is still the 46px tab and it lands half off screen
+      root.style.transition = "none";
       reset(); clearPos();
-      const w = root.offsetWidth || 220;
-      root.style.left = (left ? 10 : window.innerWidth - w - 10) + "px";
-      root.style.top = Math.min(top, window.innerHeight - (root.offsetHeight || 124) - 10 - App.navClear()) + "px";
+      void root.offsetWidth;
+      const w = root.offsetWidth || 220, h = root.offsetHeight || 124;
+      const x = left ? 12 : window.innerWidth - w - 12;
+      root.style.left = Math.max(12, Math.min(x, window.innerWidth - w - 12)) + "px";
+      root.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 10 - App.navClear())) + "px";
       root.style.right = root.style.bottom = "auto";
+      void root.offsetWidth;
+      root.style.transition = "";
       v.play().catch(() => {});
     }
 

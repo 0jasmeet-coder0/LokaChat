@@ -456,20 +456,11 @@
     } catch (e) { toast("That post is no longer available", "err"); }
   };
 
-  // ============================================================ Profile modal (other people)
-  async function openProfile(username) {
-    if (username === S.user.username) { App.closeAllModals(); App.closeDrawers(); App.go("/you"); return; }
-    try {
-      const [u, f] = await Promise.all([api.get("/users/" + encodeURIComponent(username)), api.get("/posts/feed?tab=user&limit=24&username=" + encodeURIComponent(username))]);
-      App.remember(f.posts);
-      if (u.is_following) S.following.add(u.username); else S.following.delete(u.username);
-      modal(`<div class="profile-head">${avatar(u, "xl")}<div class="grow"><h3 style="padding:0">${esc(u.display_name)}</h3><div class="muted">@${esc(u.username)}</div>
-        <div class="stats"><div><b>${u.posts != null ? u.posts : f.posts.length}</b><span class="muted small">posts</span></div><div><b>${u.followers}</b><span class="muted small">followers</span></div><div><b>${u.following}</b><span class="muted small">following</span></div></div>
-        <div class="row">${App.followBtn(u)}<button class="btn sm" data-action="dm" data-user="${esc(u.username)}">Message</button><button class="btn sm" data-action="report" data-type="user" data-id="${esc(u.id)}" data-label="@${esc(u.username)}">Report</button><button class="btn sm danger" data-action="block" data-user="${esc(u.username)}">Block</button></div></div></div>
-        ${u.bio ? `<p style="white-space:pre-wrap">${esc(u.bio)}</p>` : ""}
-        ${f.posts.length ? `<div class="mini-grid">${f.posts.map((p) => `<div class="vcard" data-action="open-post" data-id="${esc(p.id)}"><div class="thumb sq">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<span class="c-ph">${esc((p.caption || p.title || "").slice(0, 60))}</span>`}</div></div>`).join("")}</div>`
-          : App.emptyBox("play", "No posts yet", "")}`, { cls: "wide", noFocus: true });
-    } catch (e) { fail(e); }
+  // ============================================================ Profiles (v13: always a full page, route defined in v13.js)
+  function openProfile(username) {
+    if (!username) return;
+    App.closeAllModals(); App.closeDrawers();
+    App.go(username === S.user.username ? "/you" : "/u/" + encodeURIComponent(username));
   }
   App.openProfile = openProfile;
 
