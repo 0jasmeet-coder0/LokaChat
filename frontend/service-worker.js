@@ -1,7 +1,7 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v14";
+const VERSION = "lokachat-v15";
 const SHELL = ["./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css", "v9.js", "v10.js", "v11.js", "page1.js", "v12.js", "v13.js", "config.js", "crypto.js", "api.js", "core.js", "views.js", "watch.js", "chat.js", "you.js", "v6.js", "auth.js", "app.js", "manifest.json", "assets/icon-192.png", "assets/icon-512.png"];
 
 self.addEventListener("install", (e) => {

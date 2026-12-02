@@ -607,29 +607,60 @@
   };
 
   // ============================================================ Reels
-  const reelHtml = (p) => `<section class="reel" data-id="${esc(p.id)}">
+  const isMine = (p) => !!(p.author.is_me || p.author.id === S.user.id);
+  const reelDisc = (p) => { const t = App.parseMusic(p.music); return t && t.cover ? `<span class="avatar av-xs"><img src="${esc(t.cover)}" alt=""></span>` : avatar(p.author, "xs"); };
+  const REMIX = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+  const reelHtml = (p) => `<section class="reel ${isMine(p) ? "v15-mine" : ""}" data-id="${esc(p.id)}">
     <div class="reel-stage" data-dbl="like-post" data-id="${esc(p.id)}"><video data-src="${esc(p.media_url)}" ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} loop playsinline preload="none"></video>
       <div class="reel-pause">${icon("play")}</div>
       <button type="button" class="v14-lens" data-nodbl data-action="v13-lens" data-id="${esc(p.id)}" aria-label="Lens: look up what is on screen">${icon("search")}<span>Lens</span></button></div>
-    <div class="v14-top">
-      <button type="button" class="v14-tbtn" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
-      <button type="button" class="v13-more v14-tbtn" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button></div>
     <div class="reel-side">
       ${App.likeBtn(p, "stack")}
       <button class="chip-btn stack" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
-      ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack')}
-      <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}</button>
-      <span class="v13-disc" aria-hidden="true">${avatar(p.author, "xs")}</span></div>
-    <div class="reel-info"><div class="row"><span class="v13-av"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? "✓" : "+"}</button>`}</span>
+      ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack').replace("</button>", '<span class="n">Save</span></button>')}
+      <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}<span class="n">Share</span></button>
+      <button class="chip-btn stack" data-action="v15-remix" aria-label="Remix">${REMIX}<span class="n">Remix</span></button>
+      <button type="button" class="v13-more" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button>
+      <span class="v13-disc" aria-hidden="true">${reelDisc(p)}</span></div>
+    <div class="reel-info">${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button><button type="button" class="v15-pill v15-right" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button></div>` : ""}<div class="row"><span class="v13-av"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
       <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b></div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
-      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div></div></section>`;
+      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</div>` : ""}</div>
+    ${isMine(p) ? `<button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button>` : ""}</section>`;
 
   let reelIO = null, reelLoadIO = null, activeReel = null;
   const reelVideos = () => $$("#reels video");
+  // v15: top-bar chips filter the loaded reels on this device
+  let reelChip = "", lastReels = [];
+  const byChip = (posts) => (reelChip === "subs" ? posts.filter((p) => App.isFollowing(p.author)) : reelChip === "trends" ? posts.slice().sort((a, b) => (b.views || 0) - (a.views || 0)) : posts);
+  const paintChips = () => $$("[data-action=v15-chip]").forEach((b) => b.classList.toggle("on", b.dataset.chip === reelChip));
+  App.actions["v15-chip"] = (el) => {
+    const k = el.dataset.chip;
+    if (k === "live") { toast("No one is live right now"); return; }
+    const next = reelChip === k ? "" : k;
+    if (next === "subs" && !lastReels.some((p) => App.isFollowing(p.author))) { toast("No reels from people you follow yet"); return; }
+    reelChip = next; paintChips();
+    reelVideos().forEach((v) => v.pause()); activeReel = null;
+    const wrap = $("#reels"); if (wrap) wrap.scrollTop = 0;
+    paintReels(lastReels);
+    if (wrap) wrap.scrollTop = 0;
+  };
+  App.actions["v15-back"] = () => { if (history.length > 1) history.back(); else App.go("/home"); };
+  App.actions["v15-search"] = () => App.go("/search");
+  App.actions["v15-top-more"] = () => { if (activeReel && document.body.contains(activeReel)) App.actions["v13-reel-menu"]({ dataset: { id: activeReel.dataset.id } }); };
+  App.actions["v15-remix"] = () => toast("Remix isn't available yet");
+  App.actions["v15-promote"] = () => toast("Promoting an existing post isn't available yet");
+  App.actions["v15-analytics"] = (el) => {
+    const p = postOf(el.dataset.id); if (!p) return;
+    const box = (v, l) => `<div><b>${App.num(v)}</b><span class="muted small">${l}</span></div>`;
+    App.p1Sheet({ title: "Analytics", html: `<div class="p1-stats">${box(p.views, "Views")}${box(p.likes, "Likes")}${box(p.comments, "Comments")}</div>` });
+  };
   function paintReels(posts) {
     const wrap = $("#reels"); if (!wrap) return;
+    lastReels = posts;
+    posts = byChip(posts);
+    if (!posts.length && reelChip) { reelChip = ""; paintChips(); posts = lastReels; }
     if (!posts.length) { wrap.innerHTML = App.emptyBox("clips", "No reels yet", "Short vertical videos appear here.", `<button class="btn primary" data-action="create-type" data-type="clip">Post a reel</button>`); return; }
     const prevScroll = wrap.scrollTop;
     wrap.innerHTML = posts.map(reelHtml).join("");
@@ -667,13 +698,19 @@
     try { return App.remember([await api.get("/posts/" + encodeURIComponent(id))])[0]; }
     catch (e) { toast("That reel is no longer available"); return null; }
   }
-  const syncMute = () => $$("#reels .mute-ic").forEach((m) => { m.innerHTML = icon(S.muted ? "mute" : "volume"); });
+  const syncMute = () => $$('[data-pane="reels"] .mute-ic').forEach((m) => { m.innerHTML = icon(S.muted ? "mute" : "volume"); });
   App.actions["reel-mute"] = () => { S.muted = !S.muted; reelVideos().forEach((v) => { v.muted = S.muted; }); if (App.muteClip) App.muteClip(S.muted); syncMute(); };
 
   let reelClick = 0;
   App.routes.reels = {
     mount(pane) {
-      pane.innerHTML = `<div class="reels" id="reels" data-keep><div class="spinner"></div></div>`;
+      pane.innerHTML = `<div class="reels" id="reels" data-keep><div class="spinner"></div></div>
+        <div class="v15-top" data-noswipe><div class="v15-bar">
+          <button type="button" data-action="v15-back" aria-label="Back">${icon("back")}</button><b>Reels</b><span class="grow"></span>
+          <button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
+          <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button>
+          <button type="button" data-action="v15-top-more" aria-label="More">${icon("more")}</button></div>
+          <div class="v15-chips">${[["subs", "Subscriptions"], ["live", "Live"], ["trends", "Trends"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
       $("#reels", pane).addEventListener("click", (e) => {
         const st = e.target.closest(".reel-stage"); if (!st || e.target.closest("button")) return;
         clearTimeout(reelClick);
@@ -685,6 +722,8 @@
     async show(ctx) {
       App.closeFloat();
       const target = ctx.args[0] || null;
+      if (target) { reelChip = ""; paintChips(); }
+      syncMute();
       const tp = await targetPost(target);
       if (ctx.stale()) return;
       const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale()) paintReels(withTarget(d, tp)); }, { fresh: 30000 });

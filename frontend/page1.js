@@ -242,6 +242,12 @@
     if (del) tray.appendChild(del);          // stays hidden; clicked from the sheet so delegation still sees it
     // v14: ••• slides up a monochrome sheet
     const svg = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round">${d}</svg>`;
+    // v15: row is Like, Dislike (viewer), Share, Promote (owner), ••• - Save lives in the sheet
+    if (save) tray.appendChild(save);
+    if (p.author.is_me || p.author.id === S.user.id) {
+      const dislike = $('[data-action="dislike"]', acts); if (dislike) dislike.remove();
+      acts.insertAdjacentHTML("beforeend", `<button type="button" class="chip-btn" data-action="v15-promote" aria-label="Promote">${svg('<path d="M3 10v4h4l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6M7 14l1 6h3"/>')}</button>`);
+    }
     more.addEventListener("click", (ev) => {
       ev.stopPropagation();
       const rows = [

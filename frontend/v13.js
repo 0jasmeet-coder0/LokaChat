@@ -42,7 +42,7 @@
   function paintBadges(name, on) {
     $$(`[data-action="v13-follow"][data-user="${CSS.escape(name)}"]`).forEach((b) => {
       b.classList.toggle("on", on);
-      b.textContent = on ? "✓" : "+";
+      b.innerHTML = on ? icon("check") : "+";
       b.setAttribute("aria-label", on ? "Following" : "Follow");
     });
   }
@@ -307,16 +307,6 @@
   App.layoutWatch1 = function (pane, p) {
     if (layout0) layout0.apply(this, arguments);
     try {
-      const acts = $(".p1-actrow", pane);
-      if (acts && p && p.id) {
-        const more = $('[aria-label="More"]', acts);
-        const spark = document.createElement("button");
-        spark.type = "button"; spark.className = "chip-btn v13-spark";
-        spark.setAttribute("data-action", "v13-ask"); spark.dataset.id = p.id;
-        spark.setAttribute("aria-label", "Ask about this video");
-        spark.innerHTML = SPARK;
-        acts.insertBefore(spark, more || null);
-      }
       setupFlip(pane, p);
     } catch (e) { /* optional */ }
   };
@@ -335,11 +325,10 @@
     flip.appendChild(f); f.appendChild(front);
     card.setAttribute("data-noswipe", "");
     const back = document.createElement("div"); back.className = "v13-face v13-back";
-    back.innerHTML = `<div class="v13-ask-h">${SPARK}<span>Ask</span></div>
-      <div class="v13-ask-sub">Get answers, explore topics, and more</div>
-      <button type="button" class="v13-sum" data-action="v13-ask" data-id="${esc(p.id)}">Summarize the video</button>`;
+    back.innerHTML = `<div class="v13-ask-h"><span>Ask</span></div>
+      <button type="button" class="v13-sum" data-action="v13-ask" data-id="${esc(p.id)}">${SPARK}<span>Summarize the video</span></button>`;
     flip.appendChild(back);
-    card.insertAdjacentHTML("afterbegin", `<span class="v13-dots"><i class="on"></i><i></i></span>`);
+    card.insertAdjacentHTML("afterbegin", `<button type="button" class="v13-dots" aria-label="Flip card"><i class="on"></i><i></i></button>`);
 
     const dots = $$(".v13-dots i", card);
     const setFlipped = (on) => {
@@ -347,14 +336,16 @@
       if (dots[0]) dots[0].classList.toggle("on", !on);
       if (dots[1]) dots[1].classList.toggle("on", on);
     };
-    // horizontal swipe flips between Comments <-> Ask
+    // v15: a swipe up or down (or a tap on the dots) flips between Comments <-> Ask
+    const toggleCard = () => setFlipped(!card.classList.contains("v13-flipped"));
+    $(".v13-dots", card).addEventListener("click", (e) => { e.stopPropagation(); toggleCard(); });
     let x0 = null, y0 = null;
     card.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; });
     card.addEventListener("pointerup", (e) => {
       if (x0 === null) return;
       const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
-      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
-        setFlipped(dx < 0);
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
+        toggleCard();
         card.dataset.v13swipe = "1";
         setTimeout(() => delete card.dataset.v13swipe, 380);
       }

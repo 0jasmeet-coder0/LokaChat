@@ -72,7 +72,8 @@
 .p1-creator > .row { flex: none; }
 .p1-creator > .row > span:not(.avatar), .p1-creator > .grow { display: none; }
 .p1-creator > .row > .avatar { width: 34px; height: 34px; }
-.pill-follow.p1-follow { flex: none; border-radius: 999px; padding: 6px 14px; }
+.pill-follow.p1-follow { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 999px; padding: 0 14px; font-weight: 700; font-size: 13px; }
+.pill-follow.p1-follow[data-following="0"] { background: #fff; color: #000; }
 .p1-creator .w-actions.p1-actrow { display: flex; flex-wrap: nowrap; gap: 0; margin: 0 0 0 auto; padding: 0; background: none; border-radius: 0; }
 .p1-actrow .chip-btn, .p1-tray .chip-btn { background: none; border: 0; box-shadow: none; color: #fff; padding: 7px; min-width: 0; }
 .p1-actrow .chip-btn .ic { width: 21px; height: 21px; }

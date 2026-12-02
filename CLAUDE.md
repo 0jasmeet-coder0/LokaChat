@@ -289,3 +289,10 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Google Lens takes no data: URL: the frame is shared as a file (Web Share), else the cover image URL is searched.
 - Watch: fixed the `setupFlip` insert order that removed the Comments preview card. `•••` opens a sheet: Download, Save, Thanks (placeholder, no payments), Report, plus Delete for the owner.
 - v14 was NOT syntax-checked or run in a browser.
+
+## v15 specification (supersedes the v13/v14 layout where they differ)
+- `VERSION` `lokachat-v15`.
+- Watch: no sparkle in the action row. Viewer row: Like, Dislike, Share, `•••`; owner row: Like, Share, Promote, `•••`. Save is in the `•••` sheet. The 80px Comments/Ask card flips vertically (swipe up/down or tap the dots). The v12 `AI Summary` pill above the card is unchanged.
+- Reels: pinned top bar (`.v15-top`: back, mute, search, more) and chips (Subscriptions = followed authors, Trends = by views, filtered on device; Live = toast). Right stack: Like, Comment, Save, Share, Remix, settings, music disc. Own reels (`.v15-mine`) get Promote, Analytics (views/likes/comments), visibility line and Share button.
+- Placeholders (no backend): Remix, Promote, Thanks.
+- v15 was NOT syntax-checked or run in a browser.
