@@ -51,7 +51,7 @@
     if (typeof text === "string" && text.charAt(0) === "{") { const o = safeJson(text); if (o && o.v === 1 && o.k) return o; }
     return { k: "text", t: text };
   };
-  const previewOf = (pl) => ({ share: "Shared a post", text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message" }[pl.k] || pl.t || "");
+  const previewOf = (pl) => ({ share: pl.fmt === "reel" || pl.ty === "clip" ? "Sent a reel" : pl.fmt === "video" ? "Sent a video" : "Sent a post", text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message" }[pl.k] || pl.t || "");
 
   // ---------- v8 E2EE: per-device ECDH P-256 identity + AES-256-GCM key epochs ----------
   const ivOf = (iv) => (typeof iv === "string" && iv.charAt(0) === "f" && iv.charAt(1) === "." ? iv.slice(2) : iv);   // legacy "f." marker

@@ -920,6 +920,18 @@ def list_chats(user: dict = Depends(current_user)):
     members = rows(table("conversation_members").select("*").in_("conversation_id", ids))
     uids = list({m["user_id"] for m in members} | {m["wrapped_by"] for m in mine if m.get("wrapped_by")})
     people = {u["id"]: u for u in rows(table("users").select("*").in_("id", uids))}
+    followed = set(following_ids(user["id"]))
+    last_rx: dict = {}  # v17: newest reaction by someone else to one of MY messages, per chat
+    try:
+        rxs = [x for x in rows(table("message_reactions").select("*").in_("conversation_id", ids).neq("user_id", user["id"])
+                               .order("updated_at", desc=True).limit(100)) if x.get("emoji")]
+        if rxs:
+            my_msgs = {r["id"] for r in rows(table("messages").select("id").in_("id", [x["message_id"] for x in rxs]).eq("sender_id", user["id"]))}
+            for x in rxs:
+                if x["message_id"] in my_msgs:
+                    last_rx.setdefault(x["conversation_id"], {"emoji": x["emoji"], "at": x["updated_at"]})
+    except Exception:
+        log.exception("latest reactions unavailable")
     out = []
     for m in mine:
         c = convs.get(m["conversation_id"])
@@ -928,7 +940,12 @@ def list_chats(user: dict = Depends(current_user)):
         cm = [x for x in members if x["conversation_id"] == c["id"]]
         shown = [x for x in cm if c["type"] != "channel" or x["role"] == "owner"]
         last = first(table("messages").select("*").eq("conversation_id", c["id"]).order("created_at", desc=True))
+        # v17: message request = a direct chat someone I don't follow started, which I haven't answered
+        is_request = bool(c["type"] == "direct" and last and c.get("creator_id") != user["id"]
+                          and not any(x["user_id"] in followed for x in cm)
+                          and not first(table("messages").select("id").eq("conversation_id", c["id"]).eq("sender_id", user["id"])))
         out.append({
+            "is_request": is_request, "last_reaction": last_rx.get(c["id"]),
             "id": c["id"], "type": c["type"], "title": c.get("title") or "", "description": c.get("description") or "",
             "created_at": c["created_at"], "last_message_at": c.get("last_message_at") or c["created_at"],
             "pinned_message_id": c.get("pinned_message_id"), "key_epoch": c.get("key_epoch") or 0,

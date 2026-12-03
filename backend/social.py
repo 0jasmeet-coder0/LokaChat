@@ -253,6 +253,21 @@ def build_router(h):
         h.table("conversations").update({"pinned_message_id": body.message_id}).eq("id", body.conversation_id).execute()
         return {"conversation_id": body.conversation_id, "pinned_message_id": body.message_id}
 
+    # ------------------------------------------------- v17: people to follow (friends of people I follow)
+    @r.get("/people/suggested")
+    def suggested_people(user: dict = me):
+        mine = set(h.following_ids(user["id"]))
+        if not mine:
+            return {"users": []}
+        skip = mine | h.blocked_pairs(user["id"]) | {user["id"]}
+        counts: dict = {}
+        for f in h.rows(h.table("follows").select("following_id").in_("follower_id", list(mine)).limit(1000)):
+            if f["following_id"] not in skip:
+                counts[f["following_id"]] = counts.get(f["following_id"], 0) + 1
+        top = sorted(counts, key=counts.get, reverse=True)[:30]
+        people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", top))} if top else {}
+        return {"users": [{**h.pub(people[i]), "mutuals": counts[i]} for i in top if i in people and people[i]["is_verified"]]}
+
     # ------------------------------------------------- Saved Audios + GIF favourites (v6)
     @r.get("/audios")
     def list_audios(user: dict = me):
