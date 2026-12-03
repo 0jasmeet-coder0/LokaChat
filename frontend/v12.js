@@ -185,27 +185,7 @@
     });
   }
 
-  // ---- AI Summary (watch page)
-  const layout0 = App.layoutWatch1;
-  App.layoutWatch1 = function (pane, p) {
-    if (layout0) layout0.apply(this, arguments);
-    try {
-      if (!aiOn() || p.visibility !== "public" || !["video", "clip"].includes(p.type) || p.ai_summaries_allowed === false) return;
-      const c = $("#w-comments", pane);
-      if (c) c.insertAdjacentHTML("beforebegin", `<div class="v12-ai-row"><button type="button" class="v12-ai-pill" data-action="v12-ai-summary" data-id="${esc(p.id)}">${I.spark}<span>AI Summary</span></button></div>`);
-    } catch (e) { /* optional */ }
-  };
-  App.actions["v12-ai-summary"] = (el) => {
-    const id = el.dataset.id, cache = read("loka_ai_summ", {});
-    const m = App.p1Sheet({ title: "AI Summary", html: '<div class="spinner"></div>', info: "Written by Google Gemini from the video's title and description. It can be wrong." });
-    const body = $(".p1-bs-b", m.el);
-    const show = (s) => { body.innerHTML = `<p class="v12-sum">${esc(s)}</p><p class="muted small">AI-generated from the title and description. May contain mistakes.</p>`; };
-    if (cache[id]) { show(cache[id]); return; }
-    api.post("/ai/video-summary", { post_id: id }).then((r) => {
-      const c = read("loka_ai_summ", {}); c[id] = r.summary; Object.keys(c).slice(0, Math.max(0, Object.keys(c).length - 30)).forEach((k) => delete c[k]); write("loka_ai_summ", c);
-      show(r.summary);
-    }).catch((e) => { body.innerHTML = `<p class="muted">${esc(App.errText(e))}</p>`; });
-  };
+  // v16: the standalone watch-page "AI Summary" pill was removed; summaries live on the Comments <-> Ask card (v13.js).
 
   // ---- Summarize Unread (private group chats)
   const snap = {};

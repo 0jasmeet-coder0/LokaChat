@@ -120,62 +120,55 @@
     return new File([bytes], "lokachat-frame.jpg", { type: "image/jpeg" });
   }
 
-  const tile = (p) => `<div class="gtile" data-action="open-post" data-id="${esc(p.id)}">
-    ${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<span class="c-ph">${esc((p.caption || p.title || "").slice(0, 70))}</span>`}
-    <span class="gk">${icon(p.type === "clip" ? "clips" : p.type === "photo" ? "image" : p.type === "community" ? "users" : "play")}</span>
-    ${p.type !== "community" ? `<span class="gv">${icon("eye")}${App.num(p.views)}</span>` : ""}</div>`;
-
-  App.actions["v13-lens"] = (el, ev) => {
+  /** v16: one tap goes straight to Google Lens. Lens needs a URL, so the frame is uploaded briefly to the viewer's own folder. */
+  let lensBusy = false;
+  App.actions["v13-lens"] = async (el, ev) => {
     if (ev) ev.stopPropagation();
-    const id = el.dataset.id, p = postOf(id) || {};
+    if (lensBusy) return;
+    lensBusy = true;
+    const p = postOf(el.dataset.id) || {};
     const sec = el.closest ? el.closest(".reel") : null;
     const v = sec ? $("video", sec) : null;
-    let frame = v ? grabFrame(v) : null;
-    const cover = p.poster_url || p.thumb_url || "";
-    const img = frame || cover;
-    const d = App.drawer(`<div class="v13-lens-w">
-      <div class="v13-lens-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span class="muted small">Frame preview isn't available for this reel</span>`}</div>
-      <button type="button" class="btn primary block" data-lens="visual">${icon("search")} Search with Google Lens</button>
-      <button type="button" class="btn block" data-lens="ai">${SPARK} Analyze this frame</button>
-      <div class="v13-lens-search"><input class="v13-lens-q field" placeholder="Search LokaChat for this..."><button type="button" class="btn" data-lens="go">Go</button></div>
-      <div class="v13-lens-out muted small"></div>
-    </div>`, { cls: "v13-lens-drawer" });
-    const out = $(".v13-lens-out", d.el), input = $(".v13-lens-q", d.el);
-    d.el.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-lens]"); if (!b) return;
-      if (b.dataset.lens === "visual") {
-        // Google Lens cannot be handed a data: URL, so share the frame file; otherwise search the cover image
-        if (frame && navigator.canShare) {
-          const files = [frameFile(frame)];
-          if (navigator.canShare({ files })) {
-            try { await navigator.share({ files }); return; }
-            catch (er) { if (er && er.name === "AbortError") return; }
-          }
-        }
-        if (!cover) { toast("No image is available to search", "err"); return; }
-        window.open("https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(cover), "_blank", "noopener");
-      } else if (b.dataset.lens === "ai") {
-        out.innerHTML = '<div class="spinner"></div>';
-        try { const r = await api.post("/ai/video-summary", { post_id: id }); out.textContent = r.summary; }
-        catch (er) { out.textContent = App.errText(er); }
-      } else if (b.dataset.lens === "go") {
-        const q = (input.value || "").trim(); if (!q) return;
-        out.innerHTML = '<div class="spinner"></div>';
+    const direct = v ? grabFrame(v) : null;
+    const capture = direct ? Promise.resolve(direct) : v ? corsFrame(v) : Promise.resolve(null);   // starts while the page is visible
+    const tab = window.open("", "_blank");                    // opened inside the tap so it isn't popup-blocked
+    if (tab) { try { tab.opener = null; tab.document.write('<title>Lens</title><body style="background:#000;color:#fff;font-family:sans-serif">Opening Google Lens...'); } catch (e) { /* ignore */ } }
+    try {
+      const frame = await capture;
+      let url = "";
+      if (frame) {
+        const path = `${S.user.id}/lens-${crypto.randomUUID()}/frame.jpg`;
         try {
-          const { posts } = await api.get("/posts/feed?tab=explore&limit=12&q=" + encodeURIComponent(q));
-          App.remember(posts);
-          out.innerHTML = posts.length ? `<div class="gridp" style="margin-top:6px">${posts.map(tile).join("")}</div>` : "No matches.";
-        } catch (er) { out.textContent = App.errText(er); }
+          await api.upload(path, frameFile(frame));
+          url = api.publicUrl(path);
+          setTimeout(() => api.removeFiles([path]), 120000);
+        } catch (e) { url = ""; }
       }
-    });
-    if (!frame && v) {
-      out.textContent = "Capturing the paused frame…";
-      corsFrame(v).then((shot) => {
-        if (!shot) { out.textContent = cover ? "Couldn't read the frame, showing the cover image." : "Couldn't read the frame."; return; }
-        frame = shot; out.textContent = "";
-        $(".v13-lens-img", d.el).innerHTML = `<img src="${shot}" alt="Paused frame">`;
-      });
-    }
+      if (!url) {
+        url = p.poster_url || p.thumb_url || "";
+        if (url) toast("Couldn't read the frame, searching the cover image");
+      }
+      if (!url) { if (tab) tab.close(); toast("No image is available to search", "err"); return; }
+      const target = "https://lens.google.com/uploadbyurl?url=" + encodeURIComponent(url);
+      if (tab) tab.location.replace(target); else window.location.assign(target);
+    } finally { lensBusy = false; }
+  };
+
+  // ---------- v16: double-tap on a reel -> like + dual-colour heart at the tap point ----------
+  let heartSeq = 0;
+  const likeDbl0 = App.dbl["like-post"];
+  App.dbl["like-post"] = (el, pt) => {
+    if (!el.classList.contains("reel-stage")) return likeDbl0(el, pt);
+    if (App.cancelReelTap) App.cancelReelTap();
+    const r = el.getBoundingClientRect(), gid = "v16hg" + ++heartSeq;
+    const h = document.createElement("div");
+    h.className = "v16-heart";
+    h.style.left = (pt ? pt.x - r.left : r.width / 2) + "px";
+    h.style.top = (pt ? pt.y - r.top : r.height / 2) + "px";
+    h.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#FF3B6B"/></linearGradient></defs><path fill="url(#${gid})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
+    el.appendChild(h);
+    setTimeout(() => h.remove(), 950);
+    App.toggleLike(el.dataset.id, "on");
   };
 
   // v14: Lens shows only while paused, and the right stack stays clear of the bottom nav
@@ -230,66 +223,79 @@
   }
   App.actions["v13-reel-menu"] = (el, ev) => { if (ev) ev.stopPropagation(); openReelSheet(el.dataset.id); };
 
-  // ---------- Reel gestures: 2x hold + lock, paused-hold settings ----------
+  // ---------- Reel gestures (v16): top 35% hold = 2x + slide-down lock; lower 65% or paused hold = settings ----------
   let lockV = null, hold = null;
 
-  function clearLock() {
-    const v = lockV; lockV = null; hold = null;
-    if (!v) return;
+  const resetRate = (v) => {
     try { v.playbackRate = 1; } catch (e) { /* ignore */ }
     const sec = v.closest(".reel");
     const pill = sec && $(".v13-speed", sec);
     if (pill) pill.remove();
+  };
+  function clearLock() {
+    const v = lockV; lockV = null;
+    if (v) resetRate(v);
   }
   function showSpeed(st, locked) {
     let pill = $(".v13-speed", st);
     if (!pill) { pill = document.createElement("span"); pill.className = "v13-speed"; st.appendChild(pill); }
-    pill.innerHTML = icon("speed") + "2x Speed";
+    pill.textContent = "2x Speed >>";
     pill.classList.toggle("locked", !!locked);
   }
 
+  let swallowUntil = 0;      // only the click that ends a hold (or releases a lock) is dropped
+  function endHold() {
+    const h = hold; hold = null;
+    if (!h) return;
+    clearTimeout(h.timer);
+    if (h.fired) swallowUntil = Date.now() + 400;
+    if (h.on && !h.locked) resetRate(h.v);
+  }
+
   document.addEventListener("pointerdown", (e) => {
+    swallowUntil = 0;                                // a new press is never blocked by an old hold
     const st = e.target.closest && e.target.closest(".reel-stage");
-    if (!st || (e.target.closest && e.target.closest("button, a, input, textarea"))) return;
-    const sec = st.closest(".reel"); const id = sec && sec.dataset.id;
+    if (!st || e.target.closest("button, a, input, textarea") || (e.button && e.button !== 0)) return;
+    endHold();
+    const sec = st.closest(".reel"), id = sec && sec.dataset.id;
     const v = $("video", st); if (!v) return;
-    if (lockV && lockV !== v) clearLock();          // a previous locked reel releases
-    if (v.dataset.v13lock === "1") clearLock();      // tap on a locked reel resets it
-    const playing = !v.paused;
-    const x0 = e.clientX, y0 = e.clientY;
-    st.dataset.v13down = "1"; hold = { st, v, x0, locked: false, on: false };
-    hold.timer = setTimeout(() => {
-      if (!st.dataset.v13down) return;
-      if (!v.paused) { v.playbackRate = 2; showSpeed(st, false); hold.on = true; st.dataset.v13held = "1"; }
-      else if (id) { openReelSheet(id); st.dataset.v13held = "1"; setTimeout(() => delete st.dataset.v13held, 700); }
-    }, playing ? 350 : 400);
+    if (lockV) {                                     // a tap releases locked 2x
+      const same = lockV === v;
+      clearLock();
+      if (same) { swallowUntil = Date.now() + 600; return; }
+    }
+    const h = (hold = { st, v, x0: e.clientX, y0: e.clientY, on: false, locked: false, fired: false });
+    h.timer = setTimeout(() => {
+      if (hold !== h) return;
+      h.fired = true;
+      if (!v.paused && h.y0 < window.innerHeight * 0.35) { h.on = true; v.playbackRate = 2.0; showSpeed(st, false); }
+      else if (id) openReelSheet(id);
+    }, 350);
   }, true);
 
   document.addEventListener("pointermove", (e) => {
-    if (!hold || !hold.on || hold.locked) return;
-    if (e.clientY - hold.y0 > 45) {                  // slide down while holding -> lock 2x hands-free
+    if (!hold) return;
+    if (!hold.fired) {                               // moved before the hold fired: it's a scroll or swipe
+      if (Math.hypot(e.clientX - hold.x0, e.clientY - hold.y0) > 10) endHold();
+      return;
+    }
+    if (hold.on && !hold.locked && e.clientY - hold.y0 > 45) {   // slide down while holding -> lock 2x
       hold.locked = true;
-      hold.v.dataset.v13lock = "1";
       lockV = hold.v;
       showSpeed(hold.st, true);
     }
   }, true);
 
-  document.addEventListener("pointerup", () => {
-    if (!hold) return;
-    clearTimeout(hold.timer);
-    const h = hold;
-    if (h.st) delete h.st.dataset.v13down;
-    if (h.on && !h.locked) { try { h.v.playbackRate = 1; } catch (e) { /* ignore */ } const pill = $(".v13-speed", h.st); if (pill) pill.remove(); }
-    if (h.on) setTimeout(() => { if (h.st) delete h.st.dataset.v13held; }, 700);
-    hold = null;
-  });
-  document.addEventListener("pointercancel", () => { if (hold) { clearTimeout(hold.timer); if (hold.on && !hold.locked) { try { hold.v.playbackRate = 1; } catch (e) { /* ignore */ } } hold = null; } });
-
-  // suppress the play/pause tap that would otherwise follow a hold
+  document.addEventListener("pointerup", endHold, true);
+  document.addEventListener("pointercancel", endHold, true);
+  // once a hold has fired the feed must not scroll, otherwise the browser cancels the pointer
+  document.addEventListener("touchmove", (e) => { if (hold && hold.fired && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
+  document.addEventListener("touchend", (e) => {
+    if (Date.now() < swallowUntil && e.target.closest && e.target.closest(".reel-stage")) { e.preventDefault(); e.stopPropagation(); }
+  }, { capture: true, passive: false });
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".reel-stage")) e.preventDefault(); }, true);
   document.addEventListener("click", (e) => {
-    const st = e.target.closest && e.target.closest(".reel-stage");
-    if (st && st.dataset.v13held === "1") { e.stopImmediatePropagation(); e.preventDefault(); }
+    if (Date.now() < swallowUntil) { swallowUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
   // release the lock when the reels feed scrolls to the next clip
   document.addEventListener("scroll", (e) => { if (lockV && e.target && e.target.id === "reels") clearLock(); }, true);

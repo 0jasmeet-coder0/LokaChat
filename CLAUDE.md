@@ -296,3 +296,13 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Reels: pinned top bar (`.v15-top`: back, mute, search, more) and chips (Subscriptions = followed authors, Trends = by views, filtered on device; Live = toast). Right stack: Like, Comment, Save, Share, Remix, settings, music disc. Own reels (`.v15-mine`) get Promote, Analytics (views/likes/comments), visibility line and Share button.
 - Placeholders (no backend): Remix, Promote, Thanks.
 - v15 was NOT syntax-checked or run in a browser.
+
+## v16 specification (supersedes v13-v15 where they differ)
+- `VERSION` `lokachat-v16`. Edited: `v12.js`, `watch.js`, `v13.js`, `v13.css`, `service-worker.js`.
+- Watch: the v12 `AI Summary` pill is removed; summaries are only on the Comments/Ask flip card.
+- Reels top bar: back, title, then mute + search (14px gap); no `...`. Chips are `Follow` (followed authors) and `Live` (toast), visible only while the reel is paused; `Trends` removed.
+- Reel info: 16px left padding; avatar + `+`/check in one grey pill. Own reels: Promote above the author row, Analytics beside the username, views line and Share button underneath.
+- Lens opens Google Lens directly: the frame is uploaded to `media/<user_id>/lens-<uuid>/frame.jpg` (public) and removed after 2 minutes if the page is still open; falls back to the cover image. No drawer (Analyze frame / in-app search removed).
+- Opening a reel by id repaints before any await, with the target first (`paintReels` skips an identical list).
+- Gestures: 350ms hold in the top 35% while playing = 2x (slide down >45px locks until tap/scroll); lower 65% or paused = settings sheet. Double-tap = like + `.v16-heart`; single-tap delay is 330ms.
+- v16 was NOT syntax-checked (`node --check` could not be run from the editing session) or run in a browser.

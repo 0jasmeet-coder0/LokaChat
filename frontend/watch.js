@@ -622,18 +622,22 @@
       <button class="chip-btn stack" data-action="v15-remix" aria-label="Remix">${REMIX}<span class="n">Remix</span></button>
       <button type="button" class="v13-more" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button>
       <span class="v13-disc" aria-hidden="true">${reelDisc(p)}</span></div>
-    <div class="reel-info">${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button><button type="button" class="v15-pill v15-right" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button></div>` : ""}<div class="row"><span class="v13-av"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
-      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b></div>
+    <div class="reel-info">${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button></div>` : ""}<div class="row v16-author"><span class="v13-av ${isMine(p) ? "" : "v16-pill"}"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
+      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${isMine(p) ? `<button type="button" class="v15-pill v16-analytics" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button>` : ""}</div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
-      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</div>` : ""}</div>
-    ${isMine(p) ? `<button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button>` : ""}</section>`;
+      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div></section>`;
 
   let reelIO = null, reelLoadIO = null, activeReel = null;
   const reelVideos = () => $$("#reels video");
   // v15: top-bar chips filter the loaded reels on this device
   let reelChip = "", lastReels = [];
-  const byChip = (posts) => (reelChip === "subs" ? posts.filter((p) => App.isFollowing(p.author)) : reelChip === "trends" ? posts.slice().sort((a, b) => (b.views || 0) - (a.views || 0)) : posts);
+  const byChip = (posts) => (reelChip === "subs" ? posts.filter((p) => App.isFollowing(p.author)) : posts);
+  /** v16: the Follow / Live chips show only while the reel on screen is paused by the viewer. */
+  function syncPaused() {
+    const top = $(".v15-top"); if (!top) return;
+    top.classList.toggle("paused", !!(activeReel && document.body.contains(activeReel) && $(".reel-stage.paused", activeReel)));
+  }
   const paintChips = () => $$("[data-action=v15-chip]").forEach((b) => b.classList.toggle("on", b.dataset.chip === reelChip));
   App.actions["v15-chip"] = (el) => {
     const k = el.dataset.chip;
@@ -648,7 +652,6 @@
   };
   App.actions["v15-back"] = () => { if (history.length > 1) history.back(); else App.go("/home"); };
   App.actions["v15-search"] = () => App.go("/search");
-  App.actions["v15-top-more"] = () => { if (activeReel && document.body.contains(activeReel)) App.actions["v13-reel-menu"]({ dataset: { id: activeReel.dataset.id } }); };
   App.actions["v15-remix"] = () => toast("Remix isn't available yet");
   App.actions["v15-promote"] = () => toast("Promoting an existing post isn't available yet");
   App.actions["v15-analytics"] = (el) => {
@@ -661,7 +664,10 @@
     lastReels = posts;
     posts = byChip(posts);
     if (!posts.length && reelChip) { reelChip = ""; paintChips(); posts = lastReels; }
-    if (!posts.length) { wrap.innerHTML = App.emptyBox("clips", "No reels yet", "Short vertical videos appear here.", `<button class="btn primary" data-action="create-type" data-type="clip">Post a reel</button>`); return; }
+    if (!posts.length) { wrap.dataset.key = ""; wrap.innerHTML = App.emptyBox("clips", "No reels yet", "Short vertical videos appear here.", `<button class="btn primary" data-action="create-type" data-type="clip">Post a reel</button>`); return; }
+    const key = posts.map((p) => p.id).join();
+    if (wrap.dataset.key === key && $(".reel", wrap)) return;   // same reels already on screen: don't restart them
+    wrap.dataset.key = key;
     const prevScroll = wrap.scrollTop;
     wrap.innerHTML = posts.map(reelHtml).join("");
     wrap.scrollTop = prevScroll;
@@ -672,6 +678,7 @@
       const vid = $("video", en.target);
       if (en.isIntersecting && en.intersectionRatio >= 0.6) {
         activeReel = en.target;
+        syncPaused();
         if (!vid.src) vid.src = vid.dataset.src;
         vid.muted = S.muted;
         vid.play().catch(() => { if (!vid.muted) { S.muted = true; vid.muted = true; vid.play().catch(() => {}); syncMute(); toast("Tap the speaker to turn sound on"); } });
@@ -707,33 +714,44 @@
       pane.innerHTML = `<div class="reels" id="reels" data-keep><div class="spinner"></div></div>
         <div class="v15-top" data-noswipe><div class="v15-bar">
           <button type="button" data-action="v15-back" aria-label="Back">${icon("back")}</button><b>Reels</b><span class="grow"></span>
-          <button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
-          <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button>
-          <button type="button" data-action="v15-top-more" aria-label="More">${icon("more")}</button></div>
-          <div class="v15-chips">${[["subs", "Subscriptions"], ["live", "Live"], ["trends", "Trends"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
+          <div class="v16-actions"><button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
+          <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button></div></div>
+          <div class="v15-chips">${[["subs", "Follow"], ["live", "Live"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
       $("#reels", pane).addEventListener("click", (e) => {
         const st = e.target.closest(".reel-stage"); if (!st || e.target.closest("button")) return;
         clearTimeout(reelClick);
-        reelClick = setTimeout(() => { const v = $("video", st); if (v.paused) { v.play().catch(() => {}); st.classList.remove("paused"); } else { v.pause(); st.classList.add("paused"); } }, 230);
+        reelClick = setTimeout(() => { const v = $("video", st); if (v.paused) { v.play().catch(() => {}); st.classList.remove("paused"); } else { v.pause(); st.classList.add("paused"); } }, 330);   // longer than the 320 ms double-tap window
       });
+      ["play", "pause"].forEach((t) => $("#reels", pane).addEventListener(t, () => requestAnimationFrame(syncPaused), true));
       $("#reels", pane).addEventListener("dblclick", () => clearTimeout(reelClick), true);
     },
     hide() { reelVideos().forEach((v) => v.pause()); App.stopClip(); },
     async show(ctx) {
       App.closeFloat();
       const target = ctx.args[0] || null;
-      if (target) { reelChip = ""; paintChips(); }
+      if (target) {
+        // v16: replace the old feed before any await, so the tapped reel is the first thing seen
+        reelChip = ""; paintChips();
+        reelVideos().forEach((v) => v.pause()); activeReel = null; syncPaused();
+        const w = $("#reels", ctx.pane), hit = S.postCache.get(target);
+        if (w) {
+          delete w.dataset.key; w.scrollTop = 0;
+          if (hit) { paintReels(withTarget(App.cacheGet("feed:clips") || [], hit)); w.scrollTop = 0; }
+          else w.innerHTML = '<div class="spinner"></div>';
+        }
+      }
       syncMute();
       const tp = await targetPost(target);
       if (ctx.stale()) return;
       const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale()) paintReels(withTarget(d, tp)); }, { fresh: 30000 });
       if (ctx.stale()) return;
       const wrap = $("#reels");
-      if (tp && !(activeReel && document.body.contains(activeReel) && activeReel.dataset.id === tp.id)) { paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; }
-      else if (!$("#reels .reel") || !activeReel || !document.body.contains(activeReel)) paintReels(withTarget(posts, tp));
-      else { const v = $("video", activeReel); if (v) { v.muted = S.muted; v.play().catch(() => {}); } if (tp) focusReel(tp.id); }
+      if (tp) { if (!$(`.reel[data-id="${CSS.escape(tp.id)}"]`, wrap)) { wrap.scrollTop = 0; paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; } }
+      else if (!$("#reels .reel") || !activeReel || !document.body.contains(activeReel)) paintReels(posts);
+      else { const v = $("video", activeReel); if (v) { v.muted = S.muted; v.play().catch(() => {}); } }
     },
   };
+  App.cancelReelTap = () => clearTimeout(reelClick);   // v16: a double-tap must not also pause
   // make the clips feed prefetch with the rest
   App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, {}).catch(() => {});
 })();
