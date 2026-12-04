@@ -229,6 +229,7 @@
 
     // v7: returning from "Continue with Google" (?code=... in the URL)
     if (!missing.length && App.oauthPending && App.oauthPending()) {
+      App.oauthBusy = true;   // v18: no service-worker reload while the one-time code is being exchanged
       try { oauth = await App.oauthComplete(); } catch (e) { err = e.message || "Google sign-in failed"; }
     }
     if (missing.length) next = "setup";
@@ -258,7 +259,8 @@
     else if (next === "oauth") {
       if (oauth.token) await startSession(oauth);
       else { show("#auth"); App.authResume(oauth); }          // 2FA code or new-user onboarding
-    } else { show("#auth"); renderAuth(); if (err) toast(err, "err"); }
+    } else { show("#auth"); renderAuth(err); }   // v18: keep the reason on the card, not in a short toast
+    App.oauthBusy = false;
   }
 
   // PWA: register the service worker (skipped inside the Capacitor app and on non-https/localhost dev)
@@ -269,7 +271,7 @@
       const hadController = !!navigator.serviceWorker.controller;
       let reloaded = false;
       // a new service worker (new app version) just took over: reload once so the page runs the fresh JS
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+      navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded && !App.oauthBusy) { reloaded = true; location.reload(); } });
       window.addEventListener("load", () => navigator.serviceWorker.register("service-worker.js").catch(() => {}));
     } catch (e) { /* ignore */ }
   }

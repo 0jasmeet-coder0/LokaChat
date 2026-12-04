@@ -85,12 +85,13 @@
   App.oauthPending = () => {
     let t = 0;
     try { t = Number(localStorage.getItem(PENDING)) || 0; } catch (e) { /* ignore */ }
-    if (!t) return false;
-    if (Date.now() - t > 15 * 60 * 1000) { setPending(false); return false; }
+    const fresh = !!t && Date.now() - t <= 15 * 60 * 1000;
+    if (t && !fresh) setPending(false);
     const q = new URLSearchParams(location.search);
     const h = new URLSearchParams(location.hash.replace(/^#/, ""));
-    return q.has("code") || q.has("error") || q.has("error_description")
-        || h.has("access_token") || h.has("error") || h.has("error_description");
+    // v18: never ignore a ?code / error callback silently, even without our flag: the user must see why it failed.
+    if (q.has("code") || q.has("error") || q.has("error_description") || h.has("error") || h.has("error_description")) return true;
+    return fresh && h.has("access_token");   // a raw token is only accepted for a sign-in started here
   };
 
   /** Finish the OAuth redirect: PKCE (?code) is exchanged for a session; the implicit flow (#access_token) is read
@@ -111,7 +112,11 @@
     if (!accessToken && code) {
       const c = oauth();
       const { data, error } = await c.auth.exchangeCodeForSession(code);
-      if (error || !data || !data.session) throw new Error((error && error.message) || "Google sign-in failed");
+      if (error || !data || !data.session) {
+        const why = (error && error.message) || "Google sign-in failed";
+        if (/verifier/i.test(why)) throw new Error("Google sign-in must start and finish on the same address. You are now on " + location.origin + ". Add the address you started from to Supabase > Authentication > URL Configuration > Redirect URLs.");
+        throw new Error(why);
+      }
       accessToken = data.session.access_token;
       try { await c.auth.signOut({ scope: "local" }); } catch (e) { /* the token is only needed once */ }
     }
@@ -127,7 +132,7 @@
         setup_token: res.setup_token, username: res.suggested_username || "", display_name: res.display_name || "",
         avatar_url: res.avatar_url || null, destination: res.destination || "",
       });
-    }
+    } else App.auth.render("Google sign-in returned an unexpected reply from the server.");
   };
 
   // ============================================================ sign-in screen extras

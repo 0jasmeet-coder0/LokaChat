@@ -306,3 +306,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Opening a reel by id repaints before any await, with the target first (`paintReels` skips an identical list).
 - Gestures: 350ms hold in the top 35% while playing = 2x (slide down >45px locks until tap/scroll); lower 65% or paused = settings sheet. Double-tap = like + `.v16-heart`; single-tap delay is 330ms.
 - v16 was NOT syntax-checked (`node --check` could not be run from the editing session) or run in a browser.
+
+## v18 specification (frontend only; supersedes earlier You / profile / share / Ask behaviour)
+- New `frontend/v18.js` + `v18.css`, loaded last. Service worker `lokachat-v18`. Login fix is in `auth.js` / `app.js`.
+- Ask / Summarize: no backend AI call. Chrome `LanguageModel` if already available, else an on-device summary; "Continue in Gemini" copies the prompt and opens gemini.google.com/app. The creator's `ai_summaries_allowed` opt-out is NOT enforced by this flow.
+- Multi-select share sheet. Follow requests are hidden (CSS) for public accounts; no backend change.
+- Routes: `you` (hub), `channel` (View profile), `u` (other user), `history`, `lib/{later,liked,downloads,reels,pl/:id}`.
+- Library: Watch later = saved non-reels; playlists = v17 collections; Downloads = ids recorded on this device from v18 on.
+- Placeholders: Get Premium, banner (gradient only).
+- v18 was NOT syntax-checked or run in a browser.
