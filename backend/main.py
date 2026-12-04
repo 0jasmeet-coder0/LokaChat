@@ -36,6 +36,8 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("lokachat")
 
 app = FastAPI(title="LokaChat API", version="3.0.0")
+if hasattr(app, "_native_telemetry"):  # guard against the telemetry get_logger() TypeError seen on Vercel
+    app._native_telemetry = None
 
 
 class StripApiPrefix:

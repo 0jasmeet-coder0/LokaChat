@@ -1,6 +1,7 @@
 # Python dependencies for the FastAPI backend - installed automatically by Vercel (root of repo).
 # (uvicorn is not needed on Vercel; for local dev use: pip install uvicorn[standard])
-fastapi
+fastapi==0.115.6
+starlette==0.41.3
 supabase
 pyotp
 passlib[bcrypt]
