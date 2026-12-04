@@ -18,6 +18,7 @@ from typing import Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 # Make sibling modules (config, database, models, auth_2fa) importable however the runtime sets cwd.
@@ -64,6 +65,18 @@ bearer = HTTPBearer(auto_error=False)
 limiter = auth.limiter
 
 
+def error_tag(exc: Exception) -> str:
+    """Exception class + database error code only. Never the message, which can contain user data or secrets."""
+    code = getattr(exc, "code", None)
+    return f"{type(exc).__name__} {code}" if code else type(exc).__name__
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    log.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return JSONResponse({"detail": f"Server error ({error_tag(exc)})"}, status_code=500)
+
+
 # ================================================================= helpers
 def now() -> datetime:
     return datetime.now(timezone.utc)
@@ -84,7 +97,7 @@ def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
     """Whitelisted public profile - never leaks hashes, secrets or contact info."""
     if not u:
         return None
-    d = {"id": u["id"], "username": u["username"], "display_name": u["display_name"],
+    d = {"id": u["id"], "username": u.get("username") or "", "display_name": u.get("display_name") or u.get("username") or "",
          "bio": u.get("bio") or "",
          # own upload wins; Google users fall back to their Google picture until they upload one
          "avatar_url": public_url(u.get("avatar_path")) or u.get("oauth_avatar_url") or None}
@@ -95,6 +108,15 @@ def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
 
 def count(query_rows: list) -> int:
     return len(query_rows)
+
+
+def safe_count(tbl: str, col: str, uid: str) -> int:
+    """A profile counter must never break sign-in: log the problem and show 0."""
+    try:
+        return count(rows(table(tbl).select(col).eq(col, uid)))
+    except Exception:
+        log.exception("count failed for %s.%s", tbl, col)
+        return 0
 
 
 def me_shape(u: dict) -> dict:
@@ -115,9 +137,9 @@ def me_shape(u: dict) -> dict:
         "ai_comment_rules": u.get("ai_comment_rules") or "",
         "ai_knowledge_base": u.get("ai_knowledge_base") or "",
         "keyword_filters": u.get("keyword_filters") or "",
-        "followers": count(rows(table("follows").select("follower_id").eq("following_id", uid))),
-        "following": count(rows(table("follows").select("following_id").eq("follower_id", uid))),
-        "posts": count(rows(table("posts").select("id").eq("author_id", uid))),
+        "followers": safe_count("follows", "following_id", uid),
+        "following": safe_count("follows", "follower_id", uid),
+        "posts": safe_count("posts", "author_id", uid),
         "created_at": u.get("created_at"),
     })
     return d
@@ -237,6 +259,23 @@ def valid_path(path: Optional[str], user: dict) -> Optional[str]:
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "lokachat-api", "version": app.version}
+
+
+@app.get("/health/db")
+def health_db(request: Request):
+    """Diagnostics: which settings exist (never their values) and whether the columns sign-in needs can be read."""
+    limiter.hit(f"health-db:{client_ip(request)}", 20, 600)
+    out = {"env": {k: bool(getattr(settings, k)) for k in ("SUPABASE_URL", "SUPABASE_SERVICE_KEY", "SUPABASE_JWT_SECRET")}}
+    checks = {"users": "id,username,display_name,email,is_verified,google_sub,oauth_avatar_url,avatar_path,auth_provider,totp_enabled",
+              "follows": "follower_id,following_id", "posts": "id,author_id"}
+    for name, cols in checks.items():
+        try:
+            rows(table(name).select(cols).limit(1))
+            out[name] = "ok"
+        except Exception as e:
+            log.exception("health check failed for %s", name)
+            out[name] = error_tag(e)
+    return out
 
 
 # ============================================================== auth: sign up
@@ -1116,6 +1155,9 @@ import e2ee_safety  # noqa: E402  (v8: E2EE key management, blocks, reports, fol
 
 app.include_router(e2ee_safety.build_router(_helpers))
 
-import ai_service  # noqa: E402  (v12: Gemini-backed /ai/* endpoints)
+try:  # v12: Gemini-backed /ai/* endpoints. Optional: a failure here must never take sign-in down.
+    import ai_service  # noqa: E402
 
-app.include_router(ai_service.build_router(_helpers))
+    app.include_router(ai_service.build_router(_helpers))
+except Exception:
+    log.exception("AI endpoints disabled")
