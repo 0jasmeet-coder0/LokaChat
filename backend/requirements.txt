@@ -11,3 +11,4 @@ python-multipart
 pydantic
 python-dotenv
 httpx
+redis          # v19: only used when REDIS_URL is set

@@ -315,3 +315,10 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Library: Watch later = saved non-reels; playlists = v17 collections; Downloads = ids recorded on this device from v18 on.
 - Placeholders: Get Premium, banner (gradient only).
 - v18 was NOT syntax-checked or run in a browser.
+
+## v19 specification (AI subsystems)
+- Deploy: run `backend/migrations/v19_ai_vector.sql` after v12, set `GEMINI_API_KEY` (optional `GEMINI_EMBED_MODEL`, default `gemini-embedding-2` at 768 dims; `REDIS_URL`; `CLUSTER_THRESHOLD`), deploy. `text-embedding-004` is shut down. Service worker `lokachat-v19`.
+- `backend/ai_pipeline.py`: `/ai/ingest/{id}` (author; synchronous on Vercel), `/ai/video-index/{id}`, `/feed/recommended`, `/ai/video-chat`, `/ai/cluster-comments/{id}`, `/ai/comment-clusters/{id}`, `/ai/dub/{id}`, `/ai/tracks/{id}`.
+- `frontend/v19_ai.js` (loaded last). Ask falls back to the v18 on-device flow when a video is not indexed. Indexed videos send the question to Gemini.
+- Limitations: ingest is client-triggered after upload (a modified client can skip it); only videos are safety-checked; the media bucket stays public even for rejected posts; no perceptual hashing; no TTS (`synthesize_audio` hook); search history is not part of the interest vector; sessions are per serverless instance without Redis.
+- Verified: `node --check` on all frontend JS, backend endpoints against fakes, SQL on a scratch Postgres 16 + pgvector. NOT run against live Supabase/Gemini or in a browser.

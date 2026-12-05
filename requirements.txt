@@ -11,3 +11,4 @@ cryptography
 python-multipart
 pydantic
 httpx
+redis          # v19: only used when REDIS_URL is set

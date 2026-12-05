@@ -234,7 +234,8 @@ def filter_visible(posts: list, user: dict, followed=None) -> list:
     blocked = blocked_pairs(uid)
     priv = private_ids([p["author_id"] for p in others])
     return [p for p in posts if p["author_id"] == uid
-            or (p["author_id"] not in blocked and (p["author_id"] not in priv or p["author_id"] in fset))]
+            or (p.get("moderation_status") != "rejected"        # v19: safety-rejected posts are creator-only
+                and p["author_id"] not in blocked and (p["author_id"] not in priv or p["author_id"] in fset))]
 
 
 def dm_denied(sender: dict, target: dict) -> Optional[str]:
@@ -1163,3 +1164,12 @@ try:  # v12: Gemini-backed /ai/* endpoints. Optional: a failure here must never 
     app.include_router(ai_service.build_router(_helpers))
 except Exception:
     log.exception("AI endpoints disabled")
+
+try:  # v19: ingestion, recommendations, video chat, comment topics, dubbing hooks
+    import ai_pipeline  # noqa: E402
+
+    _helpers.filter_visible, _helpers.parse_ts = filter_visible, parse_ts
+    _helpers.sponsored_pool, _helpers.inject_ads = sponsored_pool, inject_ads
+    app.include_router(ai_pipeline.build_router(_helpers))
+except Exception:
+    log.exception("v19 AI endpoints disabled")

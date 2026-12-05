@@ -316,7 +316,7 @@
       [icon("gear"), "Quality", () => choose("Quality", $$(".vp-menu [data-p=q]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-q="${b.dataset.q}"]`, b.classList.contains("on")]))],
       [icon("speed"), "Playback speed", () => choose("Playback speed", $$(".vp-menu [data-p=speed]", root).map((b) => [b.textContent.trim(), `.vp-menu [data-s="${b.dataset.s}"]`, b.classList.contains("on")])), v.playbackRate + "x"],
       ["CC", "Captions", () => press('.vp-top [data-p="cc"]')],
-      [icon("headphones"), "Audio Track", () => toast("This video has one audio track"), "Original"],
+      [icon("headphones"), "Audio Track", () => (App.pickAudioTrack ? App.pickAudioTrack(p, host()) : toast("This video has one audio track")), "Original"],
       [icon("lock"), "Lock screen", () => { lock.hidden = false; root.classList.add("p1-locked"); }],
       [icon("more"), "More", () => sheet("More", [
         [icon(v.muted ? "mute" : "volume"), v.muted ? "Unmute" : "Mute", () => { v.muted = !v.muted; }],

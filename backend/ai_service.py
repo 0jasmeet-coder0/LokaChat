@@ -22,19 +22,20 @@ def _model() -> str:
     return os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
 
-def gemini(prompt: str, system: str = "", schema: Optional[dict] = None, max_tokens: int = 900) -> str:
+def gemini(prompt: str, system: str = "", schema: Optional[dict] = None, max_tokens: int = 900,
+           parts: Optional[list] = None, temperature: float = 0.6, timeout: int = 60) -> str:
     """One Gemini call. Raises HTTPException with a safe message; never logs prompt text."""
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
-    cfg = {"temperature": 0.6, "maxOutputTokens": max_tokens}
+    cfg = {"temperature": temperature, "maxOutputTokens": max_tokens}
     if schema:
         cfg.update({"responseMimeType": "application/json", "responseSchema": schema})
-    body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": cfg}
+    body = {"contents": [{"role": "user", "parts": (parts or []) + [{"text": prompt}]}], "generationConfig": cfg}  # v19: media parts
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     try:
-        res = httpx.post(GEMINI_URL.format(model=_model()), json=body, headers={"x-goog-api-key": key}, timeout=30)
+        res = httpx.post(GEMINI_URL.format(model=_model()), json=body, headers={"x-goog-api-key": key}, timeout=timeout)
     except httpx.HTTPError:
         raise HTTPException(502, "The AI service couldn't be reached. Try again.")
     if res.status_code == 429:
