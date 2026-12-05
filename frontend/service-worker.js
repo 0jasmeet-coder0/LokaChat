@@ -1,8 +1,8 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v20";
-const SHELL = ["./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css", "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v9.js", "v10.js", "v11.js", "page1.js", "v12.js", "v13.js", "config.js", "crypto.js", "api.js", "core.js", "views.js", "watch.js", "chat.js", "you.js", "v6.js", "auth.js", "app.js", "manifest.json", "assets/icon-192.png", "assets/icon-512.png"];
+const VERSION = "lokachat-v21";
+const SHELL = ["./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css", "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v21.css", "v21.js", "v9.js", "v10.js", "v11.js", "page1.js", "v12.js", "v13.js", "config.js", "crypto.js", "api.js", "core.js", "views.js", "watch.js", "chat.js", "you.js", "v6.js", "auth.js", "app.js", "manifest.json", "assets/icon-192.png", "assets/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
