@@ -257,16 +257,19 @@ def build_router(h):
     @r.get("/people/suggested")
     def suggested_people(user: dict = me):
         mine = set(h.following_ids(user["id"]))
-        if not mine:
-            return {"users": []}
         skip = mine | h.blocked_pairs(user["id"]) | {user["id"]}
         counts: dict = {}
-        for f in h.rows(h.table("follows").select("following_id").in_("follower_id", list(mine)).limit(1000)):
+        for f in (h.rows(h.table("follows").select("following_id").in_("follower_id", list(mine)).limit(1000)) if mine else []):
             if f["following_id"] not in skip:
                 counts[f["following_id"]] = counts.get(f["following_id"], 0) + 1
         top = sorted(counts, key=counts.get, reverse=True)[:30]
         people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", top))} if top else {}
-        return {"users": [{**h.pub(people[i]), "mutuals": counts[i]} for i in top if i in people and people[i]["is_verified"]]}
+        out = [{**h.pub(people[i]), "mutuals": counts[i]} for i in top if i in people and people[i]["is_verified"]]
+        if len(out) < 15:                       # v22: top up with the newest verified accounts
+            for u in h.rows(h.table("users").select("*").eq("is_verified", True).order("created_at", desc=True).limit(60)):
+                if u["id"] not in skip and u["id"] not in counts and len(out) < 30:
+                    out.append({**h.pub(u), "mutuals": 0})
+        return {"users": out}
 
     # ------------------------------------------------- Saved Audios + GIF favourites (v6)
     @r.get("/audios")

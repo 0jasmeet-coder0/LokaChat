@@ -332,3 +332,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - `frontend/v19_ai.js` (loaded last). Ask falls back to the v18 on-device flow when a video is not indexed. Indexed videos send the question to Gemini.
 - Limitations: ingest is client-triggered after upload (a modified client can skip it); only videos are safety-checked; the media bucket stays public even for rejected posts; no perceptual hashing; no TTS (`synthesize_audio` hook); search history is not part of the interest vector; sessions are per serverless instance without Redis.
 - Verified: `node --check` on all frontend JS, backend endpoints against fakes, SQL on a scratch Postgres 16 + pgvector. NOT run against live Supabase/Gemini or in a browser.
+
+## v22 specification (supersedes earlier Messages / note / share / call behaviour)
+- New `frontend/v22.js` + `v22.css`, loaded last. Service worker `lokachat-v22`.
+- Messages header keeps `@username` + square-pencil compose. `Accounts to follow` is painted by v22 into `#v17-list`; `GET /people/suggested` (`social.py`) now tops up with the newest verified accounts.
+- Compact 78px note items; note replies go through `App.sendToUser` with a quoted note; song dock has pause (restarts the clip window) and scissors.
+- Share sheet: grab handle, no close button, idle row swaps with message box + Send.
+- Calls: 1-on-1 WebRTC, Realtime broadcast on `call:<conversation_id>` (`call:offer|answer|ice|hangup`). STUN only by default (`LOKA_CONFIG.ICE_SERVERS` to add TURN). Rings only while the app is open. Signaling is on a public channel protected only by the unguessable conversation id. Muted / restricted chats don't ring.
+- Details drawer `Options` opens a bottom sheet (Restrict, Block, Report); Leave conversation stays in the drawer.
+- NOT syntax-checked or run (no shell on the project machine from this session).
