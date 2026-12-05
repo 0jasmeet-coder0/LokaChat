@@ -25,6 +25,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import auth_2fa as auth  # noqa: E402
+import platform_engine  # noqa: E402  (v20)
 from config import settings
 from database import first, public_url, remove_files, rows, table
 from models import (
@@ -103,6 +104,10 @@ def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
          "bio": u.get("bio") or "",
          # own upload wins; Google users fall back to their Google picture until they upload one
          "avatar_url": public_url(u.get("avatar_path")) or u.get("oauth_avatar_url") or None}
+    if u.get("creator_milestone_badge"):
+        d["creator_badge"] = True
+    if u.get("verified_business_badge"):
+        d["business_badge"] = True
     if key:
         d["public_key"] = u.get("public_key")
     return d
@@ -133,7 +138,9 @@ def me_shape(u: dict) -> dict:
         "who_can_message": u.get("who_can_message") or "everyone",
         "who_can_comment": u.get("who_can_comment") or "everyone",
         # v12: hybrid profile + AI controls
-        "profile_type": u.get("profile_type") or "private",
+        "profile_type": u.get("profile_type") or "personal",
+        "is_platform_premium": bool(u.get("is_platform_premium")),
+        "subscription_status": u.get("subscription_status") or "free",
         "ai_summaries_allowed": u.get("ai_summaries_allowed") is not False,
         "ai_auto_reply": bool(u.get("ai_auto_reply")),
         "ai_comment_rules": u.get("ai_comment_rules") or "",
@@ -233,9 +240,10 @@ def filter_visible(posts: list, user: dict, followed=None) -> list:
     fset = set(following_ids(uid) if followed is None else followed)
     blocked = blocked_pairs(uid)
     priv = private_ids([p["author_id"] for p in others])
-    return [p for p in posts if p["author_id"] == uid
+    seen = [p for p in posts if p["author_id"] == uid
             or (p.get("moderation_status") != "rejected"        # v19: safety-rejected posts are creator-only
                 and p["author_id"] not in blocked and (p["author_id"] not in priv or p["author_id"] in fset))]
+    return platform_engine.member_gate(_helpers, seen, uid, fset)   # v20: followers_only / member_only
 
 
 def dm_denied(sender: dict, target: dict) -> Optional[str]:
@@ -553,6 +561,8 @@ def twofa_disable(body: TwoFADisableIn, user: dict = Depends(current_user)):
 @app.patch("/users/me")
 def update_me(body: ProfileUpdate, user: dict = Depends(current_user)):
     changes = body.model_dump(exclude_none=True)
+    if changes.get("account_privacy") == "private" and user.get("profile_type") in ("creator", "business"):
+        raise HTTPException(400, "Creator and Business accounts are public. Switch to Personal to go private.")
     if "avatar_path" in changes:
         changes["avatar_path"] = valid_path(changes["avatar_path"], user)
     if changes:
@@ -725,6 +735,7 @@ def shape_posts(posts: list, user: dict) -> list:
         "ad_placement": p.get("ad_placement") or "none",
         **({"ad_budget": float(p.get("ad_budget") or 0)} if p["author_id"] == user["id"] else {}),   # budget is private to the creator
         "pinned_comment_id": p.get("pinned_comment_id"),
+        "is_ai_generated": bool(p.get("is_ai_generated")), "access_level": p.get("access_level") or "public",
         "ai_summaries_allowed": (authors.get(p["author_id"]) or {}).get("ai_summaries_allowed") is not False,
         "created_at": p["created_at"], "expires_at": p.get("expires_at"), "author": pub(authors.get(p["author_id"])),
     } for p in posts]
@@ -771,6 +782,12 @@ def create_post(body: PostCreate, user: dict = Depends(current_user)):
         "music": body.music.strip(),
         "expires_at": iso(now() + timedelta(hours=24)) if body.type == "story" else None,
     }
+    if body.is_ai_generated:                           # v20 columns are sent only when used
+        row["is_ai_generated"] = True
+    if body.access_level != "public":
+        if body.access_level == "member_only" and user.get("profile_type") not in ("creator", "business"):
+            raise HTTPException(403, "Only Creator and Business accounts can post for members")
+        row["access_level"] = body.access_level
     created = rows(table("posts").insert(row))[0]
     return shape_posts([created], user)[0]
 
@@ -845,7 +862,7 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
         if tab == "explore":
             return {"posts": shape_posts(organic, user)}
         ads = filter_visible(sponsored_pool(["video", "photo", "clip"] if tab == "recommended" else ["clip"], {p["id"] for p in organic}), user, set(followed))
-        if q.strip():
+        if q.strip() or user.get("is_platform_premium"):
             ads = []                                   # searches show only real matches
         return {"posts": shape_posts(inject_ads(organic, ads, 6 if tab == "recommended" else 5), user)}
     elif tab in ("liked", "liked_reels"):
@@ -1151,6 +1168,8 @@ _helpers = SimpleNamespace(
     current_user=current_user, pub=pub, rows=rows, first=first, table=table, now=now, iso=iso, limiter=limiter,
     following_ids=following_ids, viewable_post=viewable_post, shape_posts=shape_posts, membership=membership, valid_path=valid_path,
     blocked_pairs=blocked_pairs, get_user=get_user, get_user_by_name=get_user_by_name, dm_denied=dm_denied,
+    parse_ts=parse_ts, filter_visible=filter_visible, private_ids=private_ids, me_shape=me_shape,
+    sponsored_pool=sponsored_pool, inject_ads=inject_ads, refresh_interest=lambda uid: None,
 )
 app.include_router(social.build_router(_helpers))
 
@@ -1168,8 +1187,8 @@ except Exception:
 try:  # v19: ingestion, recommendations, video chat, comment topics, dubbing hooks
     import ai_pipeline  # noqa: E402
 
-    _helpers.filter_visible, _helpers.parse_ts = filter_visible, parse_ts
-    _helpers.sponsored_pool, _helpers.inject_ads = sponsored_pool, inject_ads
     app.include_router(ai_pipeline.build_router(_helpers))
 except Exception:
     log.exception("v19 AI endpoints disabled")
+
+app.include_router(platform_engine.build_router(_helpers))   # v20

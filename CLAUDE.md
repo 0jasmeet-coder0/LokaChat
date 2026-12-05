@@ -316,6 +316,16 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Placeholders: Get Premium, banner (gradient only).
 - v18 was NOT syntax-checked or run in a browser.
 
+## v20 specification (tiers, memberships, ranked feed, sponsor skip, ledger)
+- Deploy: run `backend/migrations/v20_unified_platform.sql` after v19, then deploy. Service worker `lokachat-v20`.
+- `backend/platform_engine.py`: `/account/switch-tier`, `/channel/{username}/tiers|tiers|join|membership`, `/feed/ranked`, `/playback/{id}` (+ `/impression`, `/watch`), member gating (inside `main.filter_visible`), ingest analysis, daily AI credits (20/100/500, video chat only).
+- `profile_type` is `personal|creator|business`; changed only via switch-tier. Creator/Business are always public. Privacy column is `account_privacy` (there is no `is_private`). Post vectors stay in `post_embeddings`.
+- Frontend: `v20.js` + `v20.css` (loaded last).
+- Env: `BILLING_DEV_MODE` (testing only: activates Business and paid memberships without payment), `AD_IMPRESSION_CENTS` (default 20).
+- No payment provider: `is_platform_premium` is set by hand in the database; ledger amounts are estimates. The `media` bucket is public, so member-only files are reachable by anyone who has the URL.
+- Videos indexed before v20 have no brand-safety / sponsor analysis. No UI to pick a specific tier per post.
+- NOT syntax-checked, tested or run (no shell on the project machine from this session).
+
 ## v19 specification (AI subsystems)
 - Deploy: run `backend/migrations/v19_ai_vector.sql` after v12, set `GEMINI_API_KEY` (optional `GEMINI_EMBED_MODEL`, default `gemini-embedding-2` at 768 dims; `REDIS_URL`; `CLUSTER_THRESHOLD`), deploy. `text-embedding-004` is shut down. Service worker `lokachat-v19`.
 - `backend/ai_pipeline.py`: `/ai/ingest/{id}` (author; synchronous on Vercel), `/ai/video-index/{id}`, `/feed/recommended`, `/ai/video-chat`, `/ai/cluster-comments/{id}`, `/ai/comment-clusters/{id}`, `/ai/dub/{id}`, `/ai/tracks/{id}`.

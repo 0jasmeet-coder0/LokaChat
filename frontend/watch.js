@@ -444,7 +444,7 @@
     ctl.addEventListener("pointerup", endDrag);
     ctl.addEventListener("pointercancel", endDrag);
     // ---- sponsored ads: skippable 5s pre-roll and mid-roll (only for sponsored videos) ----
-    const AD_PLACE = p.is_sponsored ? (p.ad_placement || "none") : "none";
+    const AD_PLACE = p.is_sponsored && !(S.user && S.user.is_platform_premium) ? (p.ad_placement || "none") : "none";   // v20: Premium is ad-free
     let preDone = AD_PLACE !== "preroll", midDone = false, adTick = 0, adNode = null;
     function runAd(done) {
       if (adNode) return;

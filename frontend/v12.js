@@ -224,7 +224,7 @@
   App.ai = { businessWebhook: (kind, text, postId) => api.post("/ai/business-webhook", { kind, text, post_id: postId || null }) };
 
   // ============================================================ B: profile type + categorized settings
-  const TYPE_LABEL = { private: "Private", creator: "Creator", business: "Business" };
+  const TYPE_LABEL = { personal: "Personal", creator: "Creator", business: "Business" };
   const TYPE_INFO = {
     private: "Personal use. Your posts follow your privacy setting. AI upload and business tools are off.",
     creator: "Public videos and reels, Enhance with AI at upload, AI Summaries on your videos, and analytics.",
@@ -242,7 +242,7 @@
     if (paint0) paint0.apply(this, arguments);
     const u = S.user, row = (act, ic, label, value) => `<button class="set-row" data-action="${act}">${icon(ic)}<span class="grow">${label}</span><small class="muted">${value || ""}</small>${icon("arrow-right", "chev")}</button>`;
     const sec = (t, rows) => `<div class="s11-sec v12-sec"><div class="set-sec">${t}</div>${rows}</div>`;
-    const html = sec("Account Type", row("v12-ptype", "user", "Switch Profile Type (Private ↔ Creator ↔ Business)", TYPE_LABEL[u.profile_type || "private"]) + row("v12-verify", "check", "Verification / Badge Request"))
+    const html = sec("Account Type", row("v12-ptype", "user", "Account type (Personal | Creator | Business)", TYPE_LABEL[u.profile_type || "personal"]) + row("v12-verify", "check", "Verification / Badge Request"))
       + sec("Privacy &amp; Encryption", row("open-privacy", "lock", "Account Privacy (Lock profile / Approve followers)", u.account_privacy === "private" ? "Private" : "Public") + row("v12-keys", "key", "Encryption Keys (View security code / Backup keys)") + row("open-privacy", "share", "Story &amp; Video Sharing permissions"))
       + sec("AI Controls &amp; Data", row("v12-ai-assist", "edit", "AI Content Assistant (Auto-titles/captions on upload)", onOff(read("loka_ai_assist", true) !== false)) + row("v12-ai-sum", "eye", "Allow AI Summaries on My Videos", onOff(u.ai_summaries_allowed !== false)) + row("v12-ai-clear", "trash", "Clear AI History"))
       + sec("Creator &amp; Business Tools", row("v12-rules", "comment", "Comment-to-DM Rules") + row("v12-kb", "info", "AI Knowledge Base") + row("v12-analytics", "clock", "Analytics Dashboard"))

@@ -142,7 +142,7 @@ class ProfileUpdate(BaseModel):
     who_can_message: Optional[Literal["everyone", "followers", "nobody"]] = None
     who_can_comment: Optional[Literal["everyone", "followers", "nobody"]] = None
     # v12: hybrid profile + AI controls
-    profile_type: Optional[Literal["private", "creator", "business"]] = None
+    # v20: profile_type changes only through POST /account/switch-tier
     ai_summaries_allowed: Optional[bool] = None
     ai_auto_reply: Optional[bool] = None
     ai_comment_rules: Optional[str] = Field(default=None, max_length=1000)
@@ -177,6 +177,8 @@ class PostCreate(BaseModel):
     allow_download: bool = True                                 # v7: creator can hide the Download button
     ad_placement: Literal["none", "feed", "preroll", "midroll"] = "none"   # v7: where the promoted post is shown
     ad_budget: float = Field(default=0, ge=0, le=1_000_000)     # v7: creator-declared budget (no payments are processed)
+    access_level: Literal["public", "followers_only", "member_only"] = "public"   # v20
+    is_ai_generated: bool = False                               # v20: creator's AI disclosure
 
     @field_validator("ad_budget")
     @classmethod

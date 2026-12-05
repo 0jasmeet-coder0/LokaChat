@@ -18,6 +18,7 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+import platform_engine
 from ai_service import gemini
 from database import get_db, public_url
 from models import check_uuid
@@ -196,7 +197,12 @@ def ingest(post_id: str) -> str:
         db.table("posts").update({"moderation_status": safety["verdict"],
                                   "moderation_labels": safety.get("labels", [])[:10]}).eq("id", post_id).execute()
         if safety["verdict"] != "approved":
+            try:
+                db.table("posts").update({"brand_safety_score": "demonetized"}).eq("id", post_id).execute()
+            except Exception:
+                log.warning("brand_safety_score not saved (v20 migration missing?)")
             return safety["verdict"]
+        platform_engine.analyze(post_id, media, meta, post.get("duration") or 0)
 
         chunks = json.loads(gemini(
             meta + "\n\nSplit the whole video into consecutive 30-second chunks starting at 0. For each give the spoken "
@@ -322,6 +328,8 @@ def build_router(h) -> APIRouter:
             h.table("user_interest_vectors").upsert({"user_id": uid, "embedding": unit(total), "embedding_model": _embed_model(),
                                                      "updated_at": h.iso(h.now())}, on_conflict="user_id").execute()
 
+    h.refresh_interest = refresh_interest           # v20: /feed/ranked uses the same interest vector
+
     def recommend(user: dict, limit: int) -> list:
         uid, followed = user["id"], set(h.following_ids(user["id"]))
         refresh_interest(uid)
@@ -388,7 +396,8 @@ def build_router(h) -> APIRouter:
     def video_chat(body: VideoChatIn, user: dict = me):
         h.limiter.hit(f"ai-vchat:{user['id']}", 40, 3600)
         post = ai_post(body.post_id, user)
-        now_sec = body.current_timestamp_sec if RELATIVE.search(body.question) else None
+        # v20: boost nearby chunks whenever the viewer is into the video, not only for "this" / "here"
+        now_sec = body.current_timestamp_sec if body.current_timestamp_sec or RELATIVE.search(body.question) else None
         if re.search(r"summar|overview|what is this video", body.question, re.I):
             found = chunks_of(post["id"], "start_sec,end_sec,combined_text")
             found = found[::max(1, math.ceil(len(found) / 40))]      # whole-video coverage, not top-k
@@ -399,6 +408,7 @@ def build_router(h) -> APIRouter:
         if not found:
             raise HTTPException(409, "This video hasn't been indexed yet")
         found.sort(key=lambda c: c["start_sec"])
+        platform_engine.consume_credit(user)
         context = "\n\n".join(f"[{mmss(c['start_sec'])}] to [{mmss(c['end_sec'])}]\n{c['combined_text'][:1500]}" for c in found)
         key = f"loka:vchat:{user['id']}:{post['id']}"
         turns = sessions.get(key)

@@ -14,7 +14,7 @@
     const m = /^\/posts\/feed\?(.*)$/.exec(path);
     const q = m && new URLSearchParams(m[1]);
     if (q && q.get("tab") === "recommended" && !q.get("q") && !q.get("before")) {
-      return get0("/feed/recommended?limit=" + (Number(q.get("limit")) || 30)).catch(() => get0(path));
+      return get0("/feed/ranked?limit=" + (Number(q.get("limit")) || 30)).catch(() => get0(path));
     }
     return get0(path);
   };
