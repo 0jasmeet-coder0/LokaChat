@@ -15,9 +15,9 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || req.headers.has("range")) return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;           // CDN, Supabase, iTunes...
-  if (url.pathname.startsWith("/api")) return;                // backend
-  if (req.mode === "navigate") {                              // network first, offline fallback
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api")) return;
+  if (req.mode === "navigate") {
     e.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(VERSION).then((c) => c.put("index.html", cp)); return r; }).catch(() => caches.match("index.html")));
     return;
   }
