@@ -1,0 +1,136 @@
+/* LokaChat v24 (loaded after v23.css): clean splash, draggable sheets, Instagram note composer + audio picker skin,
+   share sheet + New group, attached reply unit, You History row, uniform 9:16 reels grids. */
+
+/* ---------- 1. splash: ONLY the Figma Lottie. The old CSS droplet never renders. ---------- */
+#splash > .sp-drop, #splash > .sp-ripple { display: none !important; }
+#splash:not(.sp-fallback) > .sp-brand { display: none !important; }      /* shown only if the Lottie file can't be played */
+#splash.sp-fallback > .sp-brand { display: block; }
+#splash .sp-lottie { position: absolute; inset: 0; opacity: 0; }
+#splash.has-lottie .sp-lottie { opacity: 1; }
+
+/* ---------- 2. draggable bottom sheets ---------- */
+.v24-grab { position: sticky; top: 0; z-index: 6; flex: none; display: grid; place-items: center; height: 26px; width: 100%; touch-action: none; cursor: grab; background: inherit; -webkit-tap-highlight-color: transparent; }
+.v24-grab::before { content: ""; width: 36px; height: 4px; border-radius: 999px; background: #52525B; }
+body .modal.v21-share::before { display: none; }                         /* v22's old pill; v24 draws its own */
+.v22-grab { display: none; }
+.modal.v24-sheet > .x, .modal.v23-comp > .x, .modal.v23-viewer > .x, .modal.v24-music > .x { display: none !important; }
+.modal.sheet11.v24-full, .modal.v24-music.v24-full { height: calc(100dvh - 10px); max-height: calc(100dvh - 10px) !important; border-radius: 22px 22px 0 0; }
+.modal.sheet11 { transition: height .25s cubic-bezier(.22, 1, .36, 1); }
+.modal.v24-sheet { overscroll-behavior: contain; }
+
+/* ---------- 3. note composer ---------- */
+.modal.v23-comp { overflow-x: hidden !important; touch-action: pan-y; }
+.v23-head { padding: 2px 14px 6px; }
+.v23-head .v24-gear { opacity: .85; }
+.v23-comp .v23-stage { box-sizing: border-box; width: 100%; max-width: 100%; overflow: hidden; align-items: center; padding: 6px 18px 4px; gap: 8px; }
+.v23-comp .v23-bub.big { margin: 0 auto; width: min(270px, 100%); box-sizing: border-box; }
+.v24-pfp { position: relative; display: inline-block; line-height: 0; margin-top: 2px; }
+.v24-pfp .v23-me { margin: 0; display: block; }
+.v24-pfp .v23-av.l { width: 76px; height: 76px; }
+.v24-pal { position: absolute !important; bottom: -2px; right: -2px; width: 28px; height: 28px; border-radius: 50% !important; background: #2b2f3a !important; color: #fff; border: 2px solid #1C202B !important; display: grid !important; place-items: center; padding: 0 !important; line-height: 0; cursor: pointer; }
+.v24-pal svg { width: 15px; height: 15px; }
+.v24-pal.on { background: #fff !important; color: #000 !important; }
+.v23-comp .v23-count { color: rgba(255, 255, 255, .6); font-size: 13px; }
+.v23-comp .v23-tools { justify-content: center; gap: 10px; overflow: visible; padding: 8px 14px 4px; flex-wrap: nowrap; }
+.v23-comp .v23-tools button { height: 42px; min-width: 42px; }
+.v23-comp .v23-tools .aud { padding: 0 14px; gap: 6px; }
+.v24-chev { display: inline-grid; line-height: 0; }
+.v24-chev svg { width: 14px; height: 14px; }
+.v24-sharebar { display: flex; justify-content: center; padding: 10px 16px 4px; }
+.v24-sharebar .v23-go { width: 100%; max-width: 360px; height: 46px; font-size: 16px; }
+.v23-comp .v23-pills { position: static; border-top: 0; padding: 6px 14px 0; }
+
+/* ---------- 4. audio picker sheet (Instagram style) ---------- */
+body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 780px); max-height: none; margin: 0; border: 0; border-radius: 26px 26px 0 0; background: #1F2024; color: #fff; padding: 0 14px calc(10px + env(safe-area-inset-bottom)); overflow: hidden; }
+.v24-music .lib10-body { gap: 12px; padding-top: 2px; }
+.v24-music h3 { display: none; }
+.v24-music .lib10-q { border: 0; border-radius: 14px; background: #2A2D36 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%239AA3B2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") no-repeat 14px center; padding: 13px 14px 13px 44px; font-size: 17px; color: #fff; outline: none; }
+.v24-music .lib10-tabs { display: flex; gap: 8px; border: 0; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.v24-music .lib10-tabs button { flex: none; border: 0; border-radius: 999px; background: #2A2D36; color: #fff; opacity: 1; padding: 10px 18px; font-size: 15px; font-weight: 500; }
+.v24-music .lib10-tabs button.on { background: #fff; color: #111; }
+.v24-music .lib10-list { margin: 0 -14px; padding-bottom: 8px; }
+.v24-music .mlib-row { display: flex; align-items: center; gap: 12px; padding: 8px 14px; }
+.v24-music .mlib-row.playing { background: #2A2D36; }
+.v24-music .mlib-row .cv { width: 52px; height: 52px; border-radius: 6px; }
+.v24-music .mlib-row b { font-size: 16px; font-weight: 600; color: #fff; }
+.v24-music .mlib-row.playing b { color: #8CC8FF; }
+.v24-music .mlib-row .muted { color: #A0A5B1; font-size: 14px; }
+.v24-music .lib10-bm { width: 44px; height: 44px; color: #fff; }
+.v24-music .lib10-bm svg { width: 26px; height: 26px; }
+.v24-music .lib10-bm.on { color: #fff; }
+.v24-music .lib10-dock { background: transparent; padding: 0; }
+.v24-music .lib10-dock .lib10-now { background: #46463F; border-radius: 18px; padding: 10px 12px; }
+.v24-music .lib10-now .cv { width: 52px; height: 52px; border-radius: 8px; }
+.v24-music .lib10-now b { color: #fff; font-size: 16px; }
+.v24-music .lib10-now .muted { color: #CFCFC6; }
+.v24-music .lib10-now button, .v24-music .v22-cut { width: 44px; height: 44px; background: none; color: #fff; border: 0; display: grid; place-items: center; padding: 0; }
+.v24-music .lib10-now button.ok { background: none; color: #fff; }
+.v24-music .lib10-now button svg { width: 26px; height: 26px; }
+.v24-music .v22-pp { background: rgba(0, 0, 0, .38); }
+
+/* ---------- 5. messages tray: sleek dark note bubbles + "+" badge on your picture ---------- */
+.v23-bub { border-radius: 16px; }
+.t-default { background: #1C202B; }
+.v23-ring .v24-plus { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; background: #0A84FF; color: #fff; border: 2px solid #000; display: grid; place-items: center; line-height: 0; }
+.v23-ring .v24-plus svg { width: 11px; height: 11px; stroke-width: 3; }
+
+/* ---------- 6. share sheet + New group ---------- */
+.v23-share .v21-top { align-items: center; gap: 10px; }
+.v24-search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: #23262F; border-radius: 12px; padding: 0 12px; color: #9AA3B2; }
+.v24-search svg { width: 20px; height: 20px; flex: none; }
+.v24-search input, .v23-share .v24-search input { flex: 1; min-width: 0; background: none !important; border: 0 !important; border-radius: 0 !important; color: #fff; padding: 11px 0 !important; font-size: 16px; outline: none; }
+.v23-share .v21-top .v24-addgroup { flex: none; width: 44px; height: 44px; border-radius: 50%; background: #23262F; color: #fff; display: grid; place-items: center; padding: 0; }
+.v23-share .v21-top .v24-addgroup svg { width: 24px; height: 24px; }
+.v23-share .v21-acts { justify-content: center; gap: 34px; }
+.v23-share .v21-acts button > span:first-child { background: #262A33; color: #fff; }
+.v24-send { width: 100%; height: 48px; border: 0; border-radius: 12px; background: #0A84FF; color: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+.v24-send:disabled { opacity: .4; cursor: default; }
+.v23-share .v21-sendbox:not([hidden]) { animation: v24-up .24s cubic-bezier(.22, 1, .36, 1); }
+.v23-share .v21-sendbox .v21-send { width: 100%; height: 48px; border-radius: 12px; background: #0A84FF; color: #fff; border: 0; font-weight: 700; font-size: 16px; }
+@keyframes v24-up { from { transform: translate3d(0, 100%, 0); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.modal.v24-group { display: flex; flex-direction: column; gap: 10px; background: #12141A; color: #fff; padding-left: 14px; padding-right: 14px; }
+.v24-gh { display: flex; align-items: center; justify-content: space-between; flex: none; }
+.v24-gh b { font-size: 17px; }
+.v24-gh button { background: none; border: 0; color: #fff; padding: 8px; line-height: 0; cursor: pointer; }
+.v24-gh span { width: 36px; }
+.v24-gname { flex: none; width: 100%; box-sizing: border-box; border: 0; border-radius: 12px; background: #23262F; color: #fff; padding: 13px 14px; font-size: 16px; outline: none; }
+.v24-group .v24-search { flex: none; }
+.v24-gl-h { flex: none; font-size: 14px; font-weight: 700; color: #C9CDD6; padding-top: 4px; }
+.v24-glist { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; }
+.v24-gr { display: flex; align-items: center; gap: 12px; padding: 8px 2px; background: none; border: 0; color: #fff; text-align: left; width: 100%; cursor: pointer; }
+.v24-gr[hidden] { display: none; }
+.v24-gr .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.v24-gr b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v24-gr small { color: #8E95A5; font-size: 12px; }
+.v24-ck { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #4B5060; display: grid; place-items: center; color: transparent; line-height: 0; flex: none; }
+.v24-ck svg { width: 14px; height: 14px; stroke-width: 3; }
+.v24-gr.on .v24-ck { background: #0A84FF; border-color: #0A84FF; color: #fff; }
+.v24-gbar { flex: none; padding-top: 6px; }
+
+/* ---------- 7. attached reply unit: label + thread bar + thumbnail sit directly above the bubble ---------- */
+.m-unit { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(74%, 520px); }
+.mrow.mine .m-unit { align-items: flex-end; }
+.m-unit > .bubble { max-width: 100%; }
+.m-rep { display: flex; flex-direction: column; gap: 3px; max-width: 100%; min-width: 0; cursor: pointer; }
+.mrow.mine .m-rep { align-items: flex-end; }
+.m-rep-l { font-size: 11px; color: var(--text-muted, #8E95A5); }
+.m-rep-q { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.m-rep-bar { flex: none; width: 3px; align-self: stretch; min-height: 26px; border-radius: 3px; background: #5B6475; }
+.m-rep-q img { flex: none; width: 36px; height: 48px; border-radius: 6px; object-fit: cover; }
+.m-rep-t { font-size: 12.5px; color: #C9CDD6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+
+/* ---------- 8. You page: History row with a bold chevron ---------- */
+#v18-you .v18-h[data-to="/history"] { justify-content: flex-start; }
+#v18-you .v24-hist { display: inline-flex; align-items: center; gap: 4px; font-size: 20px; font-weight: 800; color: #fff; }
+#v18-you .v24-hist .v24-chev svg { width: 22px; height: 22px; stroke-width: 3.2; }
+
+/* ---------- 9. every profile Reels grid: identical 3-column 9:16 tiles ---------- */
+.gridp.v24-reels, .v18-grid { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 2px !important; padding: 0 !important; }
+.gridp.v24-reels .gtile { aspect-ratio: 9 / 16 !important; width: 100%; height: auto; }
+.gridp.v24-reels .gtile img { width: 100%; height: 100%; object-fit: cover; }
+.v18-grid .v18-card, .v18-grid .v18-card.reel { width: auto !important; min-width: 0; }
+.v18-grid .v18-card .th, .v18-grid .v18-card.reel .th { aspect-ratio: 9 / 16 !important; border-radius: 0; }
+.v18-grid .v18-card b, .v18-grid .v18-card small { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .modal.sheet11 { transition: none; } .v23-share .v21-sendbox:not([hidden]) { animation: none; } }

@@ -700,14 +700,16 @@
     else if (pl.k === "gif") body = pl.u ? `<img class="gif" src="${esc(pl.u)}" alt="${esc(pl.t || "GIF")}" loading="lazy">` : `<span class="sticker">${esc(pl.t)}</span>`;
     else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
     else body = `<span class="txt">${esc(pl.t)}</span>`;
-    const reply = pl.r ? `<div class="m-quote" data-action="m-jump" data-mid="${esc(pl.r.id)}"><b>${esc(pl.r.n || "")}</b><span>${esc(pl.r.p || "")}</span></div>` : "";
+    // v24: "Replied to @user" + thread bar + thumbnail form ONE unit directly above the bubble (gap 4px), not a block inside it
+    const rq = pl.r, rname = rq ? (rq.u ? "@" + rq.u : rq.n || "someone") : "";
+    const reply = rq ? `<div class="m-rep" data-action="m-jump" data-mid="${esc(rq.id)}"><span class="m-rep-l">Replied to ${esc(rname)}</span><span class="m-rep-q"><i class="m-rep-bar"></i>${/^https:\/\//i.test(rq.th || "") ? `<img src="${esc(rq.th)}" alt="" loading="lazy">` : ""}<span class="m-rep-t">${esc(rq.p || "")}</span></span></div>` : "";
     const status = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
       : (m.pending ? "" : App.clock(m.created_at));
     const snap = pl.ns && App.noteSnapshot ? App.noteSnapshot(pl.ns) : "";   // v23: Note Snapshot card on note replies
     return `<div class="mrow ${mine ? "mine" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
       ${!mine && chat.type !== "direct" ? `<span class="m-av" data-action="open-profile" data-user="${esc((who && who.username) || "")}">${avatar(who, "xs")}</span>` : ""}
-      <div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" || pl.k === "share" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
-        ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? '<span class="muted small" style="display:block">↪ Forwarded</span>' : ""}${snap}${reply}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m)}</div>
+      <div class="m-unit">${reply}<div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" || pl.k === "share" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+        ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? '<span class="muted small" style="display:block">↪ Forwarded</span>' : ""}${snap}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m)}</div></div>
       ${m.id.startsWith("tmp-") ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
   }
   function hydrate(chat, scope) {
@@ -817,7 +819,9 @@
   // ---------- reply ----------
   function setReply(m, chat) {
     const name = m.sender_id === S.user.id ? "yourself" : (chat.members.find((x) => x.id === m.sender_id) || {}).display_name || "them";
-    replyTo = { id: m.id, n: name, p: previewOf(m.payload).slice(0, 80) };
+    const sender = m.sender_id === S.user.id ? S.user : chat.members.find((x) => x.id === m.sender_id);
+    const rth = m.payload && (m.payload.th || m.payload.c);            // v24: thumbnail + @username travel with the reply
+    replyTo = { id: m.id, n: name, p: previewOf(m.payload).slice(0, 80), ...(sender && sender.username ? { u: sender.username } : {}), ...(typeof rth === "string" && /^https:\/\//i.test(rth) && rth.length < 400 ? { th: rth } : {}) };
     const bar = $("#reply-bar"); if (!bar) return;
     bar.hidden = false;
     bar.innerHTML = `<div class="reply-bar"><div class="grow"><b>Replying to ${esc(name)}</b><div class="muted small ellipsis">${esc(replyTo.p)}</div></div><button class="icon-btn" data-action="reply-cancel" aria-label="Cancel reply">${icon("close")}</button></div>`;
@@ -1042,6 +1046,16 @@
       let chat = S.chats.find((c) => c.type === "direct" && c.members.some((u) => u.username === username));
       if (!chat) { const res = await createChat("direct", "", "", [username]); await loadChats(true); chat = find(res.id); }
       if (!chat) throw new Error("Couldn't open that chat");
+      const tmp = await sendPayload(chat, payload);
+      return !tmp.failedSend;
+    } catch (e) { fail(e, "Couldn't send"); return false; }
+  };
+
+  /** v24: used by the Share sheet's "New group" screen: create a group chat, then send a payload into a chat by id. */
+  App.createGroup = async (title, usernames) => { const res = await createChat("group", title || "", "", usernames); await loadChats(true); return res; };
+  App.sendToChat = async (chatId, payload) => {
+    try {
+      const chat = find(chatId); if (!chat) throw new Error("Couldn't open that chat");
       const tmp = await sendPayload(chat, payload);
       return !tmp.failedSend;
     } catch (e) { fail(e, "Couldn't send"); return false; }

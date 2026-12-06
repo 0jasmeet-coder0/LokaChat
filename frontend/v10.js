@@ -418,24 +418,36 @@
   // ============================================================ splash: Figma-exported animation, CSS fallback
   window.LokaSplash = (async function splash() {
     const host = $("#splash");
-    if (!host || host.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!host || host.hidden) return;
+    const fallback = () => host.classList.add("sp-fallback");   // v24: only a static wordmark if the Lottie can't play (the CSS droplet is gone)
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { fallback(); return; }
     const name = "LokaChat · " + (window.matchMedia("(max-width: 767px)").matches ? "Mobile" : "Desktop") + " splash.json";
     try {
       const res = await fetch("assets/" + encodeURIComponent(name));
-      if (!res.ok) return;
+      if (!res.ok) { fallback(); return; }
       const data = await res.json();
-      if (!data || !data.v || !Array.isArray(data.layers)) return;   // not a Lottie export: keep the CSS splash
-      await new Promise((ok, no) => {
-        const s = document.createElement("script");
-        s.src = "https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js";
-        s.onload = ok; s.onerror = no; document.head.appendChild(s);
-      });
-      if (host.hidden || !window.lottie) return;
+      if (!data || !data.v || !Array.isArray(data.layers)) { fallback(); return; }   // not a Lottie export
+      if (!window.lottie) {                                              // index.html already loads lottie-web; only fetch it if that failed
+        await new Promise((ok, no) => {
+          const s = document.createElement("script");
+          s.src = "https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js";
+          s.onload = ok; s.onerror = no; document.head.appendChild(s);
+        });
+      }
+      if (host.hidden || !window.lottie) { fallback(); return; }
       const el = document.createElement("div"); el.className = "sp-lottie"; host.appendChild(el);
-      const anim = window.lottie.loadAnimation({ container: el, renderer: "svg", loop: false, autoplay: true, animationData: data, rendererSettings: { preserveAspectRatio: "xMidYMid slice" } });
-      anim.addEventListener("DOMLoaded", () => host.classList.add("has-lottie"));
-      // resolve after one full cycle (8 s safety net so a broken file can't trap the user on the splash)
-      await new Promise((done) => { anim.addEventListener("complete", done); anim.addEventListener("data_failed", done); setTimeout(done, 8000); });
-    } catch (e) { /* offline or blocked: CSS splash stays */ }
+      // v24: autoplay is OFF. The animation is revealed and started exactly once, from frame 0, when the SVG is ready.
+      const anim = window.lottie.loadAnimation({ container: el, renderer: "svg", loop: false, autoplay: false, animationData: data, rendererSettings: { preserveAspectRatio: "xMidYMid slice" } });
+      let started = false;
+      const start = () => { if (started) return; started = true; host.classList.add("has-lottie"); anim.goToAndPlay(0, true); };
+      // resolve after the single full cycle (safety net = animation length + 2 s, so a broken file can't trap the user on the splash)
+      await new Promise((done) => {
+        anim.addEventListener("DOMLoaded", start);
+        anim.addEventListener("complete", done);
+        anim.addEventListener("data_failed", () => { fallback(); done(); });
+        const ms = ((data.op - data.ip) / (data.fr || 30)) * 1000;
+        setTimeout(() => { if (!started) fallback(); done(); }, Number.isFinite(ms) ? Math.max(5000, ms + 2000) : 8000);
+      });
+    } catch (e) { fallback(); }
   })();
 })();

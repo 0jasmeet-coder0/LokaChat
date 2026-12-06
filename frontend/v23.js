@@ -33,6 +33,10 @@
     out: svg('<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>'),
     wa: svg('<path d="M4 20l1.4-4.2A8 8 0 1 1 8.3 18.7z"/><path d="M9 8.5c0 3.5 3 6.500 6.500 6.500l1-1.600-2.100-1-1 .9c-1-.4-2-1.400-2.400-2.400l.9-1-1-2.100z"/>'),
     search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+    music: svg('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'),
+    chevDown: svg('<path d="m6 9 6 6 6-6"/>'),
+    chevLeft: svg('<path d="m15 5-7 7 7 7"/>'),
+    groupPlus: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M19 8v6M16 11h6"/>'),
   };
 
   // ============================================================ 0. 1-tap: no double opens, no swallowed taps
@@ -79,7 +83,9 @@
     stopPreview();
     if (!t || !safeUrl(t.preview_url)) return;
     try { if (App.stopClip) App.stopClip(); } catch (e) { /* ignore */ }
-    playing = t.preview_url; player.src = t.preview_url; player.currentTime = 0;
+    playing = t.preview_url; player.src = t.preview_url;
+    const from = Math.max(0, (Number(t.start_ms) || 0) / 1000);          // v24: honour the clip window chosen with the scissors
+    if (from) player.addEventListener("loadedmetadata", () => { try { player.currentTime = from; } catch (e) { /* ignore */ } }, { once: true });
     player.play().catch(() => { stopPreview(); toast("Couldn't play this preview", "err"); });
     if (node) node.classList.add("v23-playing");
     stopTimer = setTimeout(stopPreview, 30000);
@@ -154,8 +160,8 @@
     const me = mine(), list = notes.filter((n) => n.user.id !== S.user.id);
     list.sort((a, b) => isSeen(a) - isSeen(b));                    // seen notes slide to the right; server score orders the rest
     const own = me
-      ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`
-      : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add">${I.plus}<span class="tx">Add note</span></span><span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`;
+      ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`
+      : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add">${I.plus}<span class="tx">Add note</span></span><span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`;
     return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
   }
   function paintTray() {
@@ -186,10 +192,12 @@
     const st = { text: old ? old.text : "", theme: old ? theme(old.theme_color) : "default", manual: !!old && old.theme_color !== "default",
       track: old && old.music_track ? old.music_track : null, prompt: old && old.prompt_id ? { id: old.prompt_id, q: old.prompt_question } : null,
       aud: old ? old.audience_type : "mutual_followers", custom: new Set(old && old.audience_usernames || []), loc: old ? old.location_tag : "", panel: "", people: null };
-    const m = modal(`<div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>
-      <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v23-me">${av(S.user, "l")}</div><small class="v23-count"></small></div>
-      <div class="v23-tools"><button type="button" data-k="theme" aria-label="Theme colour">${I.palette}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="music" aria-label="Music">${I.bookmark}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span></button><button type="button" data-k="set" aria-label="Note settings">${I.gear}</button></div>
-      <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>`, { cls: "v23-comp sheet11", noFocus: true });
+    // v24: one ✕ (top-left), bubble + PFP with the palette badge, icon row (Music / Prompt / Location / audience pill), Share pill BELOW the row
+    const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
+      <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
+      <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
+      <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>
+      <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
     const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el);
     let tracks = [], reqId = 0;
     const refresh = () => {
@@ -200,7 +208,7 @@
       const att = $(".v23-att", el); att.hidden = !st.track;
       att.innerHTML = st.track ? `${cover(st.track, "v23-cv s")}<span><b>${esc(st.track.title)}</b><small>${esc(st.track.artist)}</small></span><button type="button" data-k="unattach" aria-label="Remove song">${I.x}</button>` : "";
       $(".aud span", el).textContent = (AUD.find((a) => a[0] === st.aud) || AUD[0])[1];
-      $$(".v23-tools [data-k]", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
+      $$(".v23-tools [data-k], .v24-pal", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
     };
     const paintPills = () => {
       pills.innerHTML = tracks.slice(0, 5).map((t, i) => `<div class="v23-pill" role="button" tabindex="0" data-i="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="bm" data-bm="${i}" aria-label="Save song">${I.bookmark}</button></div>`).join("");
@@ -249,7 +257,13 @@
     const vv = window.visualViewport;
     const lift = () => { if (vv) el.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; };
     if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); lift(); }
-    const attach = (t) => { st.track = { track_id: t.track_id, title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: 0, end_ms: 30000 }; refresh(); };
+    const attach = (t) => { const s = Number(t.start_ms) || 0; st.track = { track_id: t.track_id || "", title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: s, end_ms: s + 30000 }; refresh(); };
+    /** v24: the Music button opens the full audio picker sheet (tabs, rows, docked mini-bar with scissors + check). */
+    const pickMusic = () => {
+      try { ta.blur(); } catch (e) { /* ignore */ }
+      stopPreview();
+      App.musicLibrary({ title: "Music", onPick: (t) => { attach({ title: t.title, artist: t.artist || "", cover_url: t.cover || "", preview_url: t.url, start_ms: Math.round((Number(t.start) || 0) * 1000) }); toast("Song added"); } });
+    };
 
     el.addEventListener("click", async (e) => {
       const b = e.target.closest("button, [role=button]"); if (!b || !el.contains(b)) return;
@@ -277,6 +291,7 @@
       else if (d.k === "unattach") { st.track = null; stopPreview(); refresh(); }
       else if (d.k === "set") openSettings();
       else if (d.k === "go") submit();
+      else if (d.k === "music") pickMusic();
       else if (d.k) open(d.k);
     });
     el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".v23-pill")) { e.preventDefault(); e.target.click(); } });
@@ -332,7 +347,7 @@
       <div class="v23-stage">${n.prompt_question ? `<div class="v23-q">${esc(n.prompt_question)}</div>` : ""}<div class="v23-bub big t-${theme(n.theme_color)} ${n.glow || n.user.is_verified ? "glow" : ""}">${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}
         ${t ? `<div class="v23-att" data-play>${cover(t, "v23-cv s")}<span><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="pp" data-k="play" aria-label="Play preview">${I.play}</button></div>` : ""}</div></div>
       ${own ? `<div class="v23-own">${(n.likers || []).length ? `<div class="v23-likers">${n.likers.slice(0, 8).map((u) => av(u, "xs")).join("")}<small>${n.likers.length} liked</small></div>` : '<small class="muted">No likes yet</small>'}<div class="v23-acts"><button type="button" data-k="new">${I.plus}<span>New note</span></button><button type="button" data-k="del">${I.trash}<span>Delete</span></button></div></div>`
-        : `<form class="v23-reply" data-form="v23-reply"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button><input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}..." autocomplete="off"><button type="submit" class="v23-sendbtn" aria-label="Send reply">${I.send}</button></form>`}</div>`, { cls: "v23-viewer sheet11", noFocus: true });
+        : `<form class="v23-reply" data-form="v23-reply"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button><input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}..." autocomplete="off"><button type="submit" class="v23-sendbtn" aria-label="Send reply">${I.send}</button></form>`}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
     if (t) setTimeout(() => preview(t, $(".v23-att", m.el)), 80);
     const form = $("form", m.el);
     if (form) form.addEventListener("submit", async (e) => {
@@ -378,12 +393,15 @@
     if (!p) { try { [p] = App.remember([await api.get("/posts/" + encodeURIComponent(id))]); } catch (e) { fail(e); return; } }
     if ($(".v21-share")) return;
     const url = location.origin + location.pathname + (isReel(p) ? "#/reels/" : "#/watch/") + id;
+    const payloadOf = () => ({ k: "share", t: (p.title || p.caption || "Post").slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" });
     const people = new Map(), picked = new Set(), cards = new Map();
     const act = (k, ic, label) => `<button type="button" data-s="${k}"><span>${ic}</span>${label}</button>`;
-    const m = modal(`<div class="v21-top"><input type="search" placeholder="Search" autocomplete="off" aria-label="Search people"><button type="button" data-s="group" aria-label="New group">${I.users}</button></div>
+    // v24: search bar + top-right Add Group button, contact grid, monochrome circles (Add to story / Copy link / Share), wide Send button
+    const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v21-top"><label class="v24-search">${I.search}<input type="search" placeholder="Search" autocomplete="off" aria-label="Search people"></label><button type="button" class="v24-addgroup" data-s="group" aria-label="Add group">${I.groupPlus}</button></div>
       <div class="v21-grid"></div>
       <div class="v21-sendbox" hidden><input class="v21-msg" maxlength="500" placeholder="Write a message..."><button type="button" class="v21-send" data-s="send">Send</button></div>
-      <div class="v21-idle"><div class="v21-acts">${act("story", I.story, "Add to story")}${act("ai", I.sparkle, "Ask AI")}${act("wa", I.wa, "WhatsApp")}${act("copy", I.link, "Copy link")}${act("more", I.out, "Share")}</div></div>`, { cls: "v21-share sheet11 v23-share", noFocus: true });
+      <div class="v21-idle"><div class="v21-acts">${act("story", I.story, "Add to story")}${act("copy", I.link, "Copy link")}${act("more", I.out, "Share")}</div></div>`, { cls: "v21-share sheet11 v23-share v24-sheet", noFocus: true });
+    m.el.dataset.v22 = "1";                                  // v22's older share-sheet decorator (WhatsApp Status, no Copy) must skip this sheet
     const grid = $(".v21-grid", m.el), q = $(".v21-top input", m.el), sendbox = $(".v21-sendbox", m.el), idle = $(".v21-idle", m.el);
     const card = (u) => {
       const b = document.createElement("button");
@@ -401,6 +419,54 @@
       try { const r = await api.get("/users/search?q=" + encodeURIComponent(t)); if (q.value.trim().toLowerCase() === t) r.users.filter((u) => !u.is_me).forEach(add); } catch (e) { /* local matches only */ }
     }, 300));
     const sync = () => { sendbox.hidden = !picked.size; idle.hidden = !!picked.size; };
+    /** v24: "New group" screen: Name group (optional), Search, Suggested list, bottom Send to group. */
+    const groupScreen = () => {
+      const sel = new Set(), rows = new Map(), note = $(".v21-msg", m.el).value.trim();
+      const g = modal(`<div class="v24-grab" data-noswipe></div><div class="v24-gh"><button type="button" data-g="back" aria-label="Back">${I.chevLeft}</button><b>New group</b><span></span></div>
+        <input class="v24-gname" maxlength="60" placeholder="Name group (optional)" aria-label="Group name" autocomplete="off">
+        <label class="v24-search">${I.search}<input class="v24-gq" type="search" placeholder="Search" autocomplete="off" aria-label="Search people"></label>
+        <div class="v24-gl-h">Suggested</div><div class="v24-glist"></div>
+        <div class="v24-gbar"><button type="button" class="v24-send" data-g="send" disabled>Send to group</button></div>`, { cls: "sheet11 v24-sheet v24-group v24-full", noFocus: true });
+      g.el.dataset.v22 = "1";
+      const list = $(".v24-glist", g.el), gq = $(".v24-gq", g.el), sendBtn = $(".v24-send", g.el);
+      const addRow = (u) => {
+        if (!u || !u.username || u.username === S.user.username || rows.has(u.username)) return;
+        const r = document.createElement("button");
+        r.type = "button"; r.className = "v24-gr"; r.dataset.u = u.username; r._t = (u.username + " " + (u.display_name || "")).toLowerCase();
+        r.innerHTML = `${av(u, "m")}<span class="grow"><b>${esc(u.display_name || u.username)}</b><small>@${esc(u.username)}</small></span><i class="v24-ck">${I.check}</i>`;
+        rows.set(u.username, r); list.appendChild(r);
+      };
+      const filter = () => { const t = gq.value.trim().toLowerCase(); rows.forEach((r) => { r.hidden = !!t && !r._t.includes(t); }); };
+      people.forEach(addRow);
+      gq.addEventListener("input", App.debounce(async () => {
+        filter(); const t = gq.value.trim().toLowerCase(); if (t.length < 2) return;
+        try { const r = await api.get("/users/search?q=" + encodeURIComponent(t)); if (gq.value.trim().toLowerCase() === t) { r.users.filter((u) => !u.is_me).forEach(addRow); filter(); } } catch (e) { /* local matches only */ }
+      }, 300));
+      let sent = false;
+      g.el.addEventListener("click", (e) => {
+        const r = e.target.closest(".v24-gr");
+        if (r) {
+          const on = !sel.has(r.dataset.u);
+          on ? sel.add(r.dataset.u) : sel.delete(r.dataset.u);
+          r.classList.toggle("on", on); sendBtn.disabled = !sel.size; sendBtn.textContent = sel.size ? "Send to group (" + sel.size + ")" : "Send to group";
+          return;
+        }
+        const b = e.target.closest("[data-g]"); if (!b) return;
+        if (b.dataset.g === "back") { slideClose(g); return; }
+        if (b.dataset.g !== "send" || !sel.size || sent) return;
+        sent = true;
+        const names = Array.from(sel), title = ($(".v24-gname", g.el).value.trim() || names.slice(0, 3).join(", ")).slice(0, 60), payload = payloadOf();
+        m.close(); slideClose(g); toast("Sent");
+        (async () => {
+          try {
+            const res = await App.createGroup(title, names);
+            const ok = await App.sendToChat(res.id, payload);
+            if (ok && note) await App.sendToChat(res.id, { k: "text", t: note });
+            if (!ok) toast("Couldn't send", "err");
+          } catch (er) { fail(er, "Couldn't create the group"); }
+        })();
+      });
+    };
     let slid = false;
     m.el.addEventListener("click", (e) => {
       const person = e.target.closest(".v21-p");
@@ -415,7 +481,7 @@
         if (slid) return; slid = true;
         const note = $(".v21-msg", m.el).value.trim(), names = Array.from(picked);
         slideClose(m); toast("Sent");
-        const payload = { k: "share", t: (p.title || p.caption || "Post").slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" };
+        const payload = payloadOf();
         Promise.all(names.map(async (name) => { const ok = await App.sendToUser(name, payload); if (ok && note) await App.sendToUser(name, { k: "text", t: note }); return ok; }))
           .then((r) => { if (!r.some(Boolean)) toast("Couldn't send", "err"); else if (r.some((x) => !x)) toast("Some people didn't get it", "err"); })
           .catch((er) => fail(er, "Couldn't send"));
@@ -424,7 +490,7 @@
       else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on LokaChat") + " " + url), "_blank", "noopener,noreferrer");
       else if (k === "copy") copyText(url);
       else if (k === "more") { (navigator.share ? navigator.share({ title: p.title || "LokaChat", url }) : Promise.reject()).catch((er) => { if (!er || er.name !== "AbortError") copyText(url); }); }
-      else if (k === "group") { m.close(); if (App.actions["new-group"]) App.actions["new-group"](b); }
+      else if (k === "group") groupScreen();
     });
   };
 
