@@ -520,12 +520,10 @@
   async function search(q) {
     if (cache.has(q)) return cache.get(q);
     const make = (t, dur) => { const s = App.safeTrack(t); return s && Object.assign(s, { dur }); };
-    let out = [];
-    try {   // Audius streams whole songs
-      const r = await fetch("https://api.audius.co/v1/tracks/search?app_name=LokaChat&limit=14&query=" + encodeURIComponent(q));
-      if (r.ok) out = ((await r.json()).data || []).map((x) => make({ title: x.title, artist: (x.user && x.user.name) || "", url: "https://api.audius.co/v1/tracks/" + x.id + "/stream?app_name=LokaChat", cover: (x.artwork && (x.artwork["480x480"] || x.artwork["150x150"])) || "" }, Number(x.duration) || 0)).filter(Boolean);
-    } catch (e) { out = []; }
-    if (!out.length) out = await App.itunesSearch(q);   // 30 s previews
+    // v25: iTunes Search API, 300x300 artwork, 30 s .m4a previews
+    const r = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=25&term=" + encodeURIComponent(q));
+    if (!r.ok) throw new Error("Song search failed");
+    const out = ((await r.json()).results || []).filter((x) => x.previewUrl).map((x) => make({ title: x.trackName, artist: x.artistName, url: x.previewUrl, cover: String(x.artworkUrl100 || "").replace("100x100", "300x300") }, (x.trackTimeMillis || 0) / 1000)).filter(Boolean);
     if (out.length) cache.set(q, out);
     return out;
   }
@@ -535,6 +533,10 @@
       const used = new Set();
       return (await api.get("/posts/feed?limit=40&tab=clips")).posts.map((p) => App.parseMusic(p.music)).filter((t) => t && t.url && !used.has(t.url) && used.add(t.url));
     }
+    try {   // v25: Deezer recommendations through our API; iTunes terms are the fallback
+      const d = (await api.get("/music/deezer?mode=" + tab)).tracks;
+      if (d.length) return d.map((t) => ({ ...t, dz: true }));
+    } catch (e) { /* fall back */ }
     const lists = await Promise.all(TERMS[tab].map((q) => search(q).catch(() => []))), out = [], used = new Set();
     for (let i = 0; i < 12; i++) lists.forEach((l) => { const t = l[i]; if (t && !used.has(t.url)) { used.add(t.url); out.push(t); } });
     return out;
@@ -559,7 +561,7 @@
     const paint = () => {
       const box = $(".lib10-list", m.el); if (!box) return;
       box.innerHTML = list.length ? list.map((t, i) => `<div class="mlib-row ${sel && sel.url === t.url ? "playing" : ""}" data-i="${i}"><span class="cv">${art(t)}<span class="eq"><i></i><i></i><i></i></span></span>
-        <div class="grow"><b class="ellipsis">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist || "")}${t.dur ? " · " + App.dur(t.dur) : ""}</div></div>
+        <div class="grow"><b class="ellipsis">${sel && sel.url === t.url ? '<span class="eq"><i></i><i></i><i></i></span>' : ""}${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist || "")}${t.dur ? " · " + App.dur(t.dur) : ""}</div></div>
         <button type="button" class="lib10-bm ${saved(t.url) ? "on" : ""}" data-bm aria-label="Save audio">${icon("bookmark")}</button></div>`).join("") : '<p class="muted small center">No songs found.</p>';
     };
     const load = async () => {
@@ -609,6 +611,17 @@
       const row = e.target.closest(".mlib-row");
       if (row) {
         const t = list[Number(row.dataset.i)]; if (!t) return;
+        if (t.dz) {   // Deezer links expire: swap in the iTunes preview before playing, saving or picking
+          const i = Number(row.dataset.i), bm = !!e.target.closest("[data-bm]");
+          search(t.title + " " + t.artist).then((found) => {
+            if (!found.length) { toast("No preview for this song", "err"); return; }
+            if (list[i] !== t) return;
+            list[i] = found[0]; paint();
+            const again = $(`.mlib-row[data-i="${i}"]`, m.el);
+            if (again) (bm ? $("[data-bm]", again) : again).click();
+          }).catch((er) => fail(er));
+          return;
+        }
         if (e.target.closest("[data-bm]")) { App.toggleAudio({ title: t.title, artist: t.artist, url: t.url, cover: t.cover }).then(paint); paint(); return; }
         sel = t; start = 0; len = CLIP; dur = t.dur || CLIP;
         const dock = $(".lib10-dock", m.el); dock.hidden = false;
@@ -682,6 +695,7 @@
       if (k === "share") nativeShare("@" + S.user.username + " on LokaChat", profileUrl());
       else if (k === "copy") copy(profileUrl());
       else if (k === "qr") { el.remove(); qr(); }
+      else if (k === "edit") { el.remove(); App.pickAvatar(); }
       else { el.remove(); App.actions["edit-profile"](b); }
     });
   }

@@ -353,3 +353,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - **You page (`v24.js youHub`):** header and profile row untouched. The row is `History` + bold SVG chevron (v21 had stripped the chevron); the strip shows one card per watched Reel/video, and each `open-post` opens that exact Reel. History page tab is now `Reels` (was `Shorts/Reels`). Library is unchanged (v18).
 - **Reels grids:** `.gridp.v24-reels` (set by `v24.js reelGrids` for the Reels tab on yours and others' profiles) and `.v18-grid` are 3 columns, 2px gap, `aspect-ratio 9/16`.
 - NOT run in a browser. `node --check` on all `frontend/*.js` only.
+
+## v25 specification (supersedes earlier call / music / sheet / note-view / channel behaviour)
+- Deploy: run `backend/migrations/v25.sql`, then deploy. Service worker `lokachat-v25`. New `frontend/v25.js` + `v25.css` (loaded last), `backend/v25_engine.py`; edited `v21.js`, `v22.js`, `v23.js`.
+- Rule: zero emojis in the UI. `v25.js` swaps glyphs for SVG at runtime (older source strings remain); emoji pickers and sticker grids are hidden; the GIF button is hidden without `GIPHY_KEY`.
+- Sheets never move above their open height; swipe down from anywhere when scrolled to top.
+- Calls: audio only to start; video via in-call toggle (`call:cam`). Speaker routing: Capacitor `AudioRoute` plugin (not written yet), else `setSinkId`, else Android labelled microphones.
+- Music: iTunes search; Deezer (`/music/deezer`) for For you / Trending, swapped to the iTunes preview on tap. Audius removed from the library.
+- Channels/groups: owner/admin set a cropped picture and post 24h stories (`channel_stories`).
+- NOT run in a browser or against live services; syntax checks only.

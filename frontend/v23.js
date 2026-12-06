@@ -153,7 +153,7 @@
   const leftText = (n) => Math.max(1, Math.ceil((new Date(n.expires_at) - Date.now()) / 3600000)) + "h left";
   function bubble(n, own) {
     const t = n.music_track, q = n.prompt_question;
-    return `<span class="v23-bub t-${theme(n.theme_color)}">${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m">${cover(t, "v23-cv s")}<b>${esc(t.title)}</b></span>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
+    return `<span class="v23-bub t-${theme(n.theme_color)}">${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 10v4M10 5v14M15 8v8M20 11v2"/></svg><b>${esc(t.title)}</b></span><small class="ar">${esc(t.artist || "")}</small>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
   }
   function trayHtml() {
     if (!S.user) return "";
@@ -343,11 +343,11 @@
   function openViewer(n) {
     mark(n); paintTray();
     const own = !!S.user && n.user.id === S.user.id, t = n.music_track;
-    const m = modal(`<div class="v23-view"><div class="v23-vh">${av(n.user, "l")}<span class="grow"><b>@${esc(n.user.username)}</b><small>${leftText(n)}${n.location_tag ? " · " + esc(n.location_tag) : ""}${n.close_friend ? " · Close Friends" : ""}</small></span><button type="button" data-k="x" aria-label="Close">${I.x}</button></div>
-      <div class="v23-stage">${n.prompt_question ? `<div class="v23-q">${esc(n.prompt_question)}</div>` : ""}<div class="v23-bub big t-${theme(n.theme_color)} ${n.glow || n.user.is_verified ? "glow" : ""}">${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}
-        ${t ? `<div class="v23-att" data-play>${cover(t, "v23-cv s")}<span><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="pp" data-k="play" aria-label="Play preview">${I.play}</button></div>` : ""}</div></div>
+    const m = modal(`<div class="v23-view"><div class="v25-nh"><b>${esc(n.user.username)}</b><small>${App.timeAgo ? esc(App.timeAgo(n.created_at)) : leftText(n)}${n.location_tag ? " · " + esc(n.location_tag) : ""}${n.close_friend ? " · Close Friends" : ""}</small></div>
+      <div class="v25-nrow">${av(n.user, "l")}${t ? `<div class="v23-att" data-play><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg><span><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="pp" data-k="play" aria-label="Play preview">${I.play}</button></div>` : ""}</div>
+      <div class="v25-cap">${n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : ""}${esc(n.text || "")}</div>
       ${own ? `<div class="v23-own">${(n.likers || []).length ? `<div class="v23-likers">${n.likers.slice(0, 8).map((u) => av(u, "xs")).join("")}<small>${n.likers.length} liked</small></div>` : '<small class="muted">No likes yet</small>'}<div class="v23-acts"><button type="button" data-k="new">${I.plus}<span>New note</span></button><button type="button" data-k="del">${I.trash}<span>Delete</span></button></div></div>`
-        : `<form class="v23-reply" data-form="v23-reply"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button><input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}..." autocomplete="off"><button type="submit" class="v23-sendbtn" aria-label="Send reply">${I.send}</button></form>`}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
+        : `<form class="v25-nreply" data-form="v23-reply"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" autocomplete="off"><button type="submit" aria-label="Send reply">${I.send}</button><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button></form>`}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
     if (t) setTimeout(() => preview(t, $(".v23-att", m.el)), 80);
     const form = $("form", m.el);
     if (form) form.addEventListener("submit", async (e) => {
@@ -400,7 +400,7 @@
     const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v21-top"><label class="v24-search">${I.search}<input type="search" placeholder="Search" autocomplete="off" aria-label="Search people"></label><button type="button" class="v24-addgroup" data-s="group" aria-label="Add group">${I.groupPlus}</button></div>
       <div class="v21-grid"></div>
       <div class="v21-sendbox" hidden><input class="v21-msg" maxlength="500" placeholder="Write a message..."><button type="button" class="v21-send" data-s="send">Send</button></div>
-      <div class="v21-idle"><div class="v21-acts">${act("story", I.story, "Add to story")}${act("copy", I.link, "Copy link")}${act("more", I.out, "Share")}</div></div>`, { cls: "v21-share sheet11 v23-share v24-sheet", noFocus: true });
+      <div class="v21-idle"><div class="v21-acts">${act("story", I.story, "Add to story")}${act("wa", I.wa, "WhatsApp")}${act("copy", I.link, "Copy link")}${act("more", I.out, "Share")}</div></div>`, { cls: "v21-share sheet11 v23-share v24-sheet", noFocus: true });
     m.el.dataset.v22 = "1";                                  // v22's older share-sheet decorator (WhatsApp Status, no Copy) must skip this sheet
     const grid = $(".v21-grid", m.el), q = $(".v21-top input", m.el), sendbox = $(".v21-sendbox", m.el), idle = $(".v21-idle", m.el);
     const card = (u) => {

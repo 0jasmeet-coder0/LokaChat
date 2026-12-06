@@ -122,14 +122,14 @@
     const canClip = !opts || opts.clip !== false;
     let open = false, paused = false;
     const cut = document.createElement("button");
-    cut.type = "button"; cut.className = "v22-cut"; cut.textContent = "✂️"; cut.hidden = !canClip;
+    cut.type = "button"; cut.className = "v22-cut"; cut.innerHTML = SVG('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'); cut.hidden = !canClip;
     cut.setAttribute("aria-label", "Trim to 30 seconds");
     now.insertBefore(cut, $("[data-ok]", now));
     const pauseButton = () => {
       const cv = $(".cv", now);
       let b = $(".v22-pp", cv);
       if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "v22-pp"; cv.appendChild(b); }
-      b.textContent = paused ? "▶" : "❚❚";
+      b.innerHTML = SVG(paused ? '<path d="m8 5 11 7-11 7z"/>' : '<path d="M9 5v14M15 5v14"/>');
       b.setAttribute("aria-label", paused ? "Play" : "Pause");
     };
     m.el.addEventListener("click", (e) => {     // runs after v21's own handler
@@ -155,7 +155,7 @@
     const id = shareId;
     const copy = $('[data-s="copy"]', acts); if (copy) copy.remove();
     const status = document.createElement("button");
-    status.type = "button"; status.innerHTML = "<span>◔</span>WhatsApp Status";
+    status.type = "button"; status.innerHTML = "<span>" + SVG('<circle cx="12" cy="12" r="9"/>') + "</span>WhatsApp Status";
     status.addEventListener("click", () => {
       const p = S.postCache.get(id) || {};
       const url = location.origin + location.pathname + (p.type === "clip" || p.format === "reel" ? "#/reels/" : "#/watch/") + id;
@@ -189,7 +189,7 @@
     wrap.className = "v22-actions";
     info.before(wrap);
     const chat = S.chats.find((c) => c.id === info.dataset.id);
-    calls.forEach((b) => { if (chat && chat.type === "direct") wrap.appendChild(b); else b.remove(); });
+    calls.forEach((b) => { if (chat && chat.type === "direct" && b.getAttribute("aria-label") !== "Video call") wrap.appendChild(b); else b.remove(); });   // v25: audio call only
     wrap.appendChild(info);
   }
 
@@ -214,7 +214,7 @@
     const c = client(); if (!c) return null;
     if (rooms.has(chatId)) return rooms.get(chatId);
     const ch = c.channel("call:" + chatId, { config: { broadcast: { self: false } } });
-    ["call:offer", "call:answer", "call:ice", "call:hangup"].forEach((ev) => ch.on("broadcast", { event: ev }, (m) => signal(chatId, ev, m.payload || {})));
+    ["call:offer", "call:answer", "call:ice", "call:hangup", "call:cam"].forEach((ev) => ch.on("broadcast", { event: ev }, (m) => signal(chatId, ev, m.payload || {})));
     const room = { ch };
     room.ready = new Promise((ok) => ch.subscribe((s) => { if (s === "SUBSCRIBED") ok(); }));
     rooms.set(chatId, room);
@@ -239,10 +239,11 @@
     const o = chat.members.find((u) => u.id !== S.user.id) || {};
     const el = document.createElement("div");
     el.className = "v22-call" + (video ? "" : " audio"); el.dataset.noswipe = "";
-    const b = (k, ic, label, cls) => `<button type="button" data-c="${k}" class="${cls || ""}"><span>${ic}</span>${label}</button>`;
-    el.innerHTML = `<video class="v22-remote" autoplay playsinline></video><video class="v22-local" autoplay playsinline muted></video>
+    const b = (k, d, label, cls) => `<button type="button" data-c="${k}" class="${cls || ""}" aria-label="${label}"><span>${SVG(d)}</span></button>`;
+    const PHONE = '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>';
+    el.innerHTML = `<video class="v22-remote" autoplay playsinline muted></video><audio class="v25-aud" autoplay></audio><video class="v22-local" autoplay playsinline muted></video>
       <div class="v22-who">${avatar(o, "xl")}<b>${esc(o.display_name || o.username || "")}</b><small data-status></small></div>
-      <div class="v22-ctl">${b("accept", "📞", "Accept", "yes")}${b("mute", "🎙️", "Mute")}${b("cam", "📹", "Camera")}${b("speaker", "🔊", "Speaker")}${b("end", "✖", "End", "end")}</div>`;
+      <div class="v22-ctl">${b("accept", PHONE, "Accept", "yes")}${b("mute", '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', "Mute")}${b("speaker", '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>', "Speaker")}${b("cam", '<rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3"/>', "Switch to video call")}${b("end", '<path d="M6 6l12 12M18 6 6 18"/>', "End call", "end")}</div>`;
     document.body.appendChild(el);
     el.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -250,47 +251,81 @@
       const k = btn.dataset.c;
       if (k === "end") finish(true);
       else if (k === "accept") accept();
-      else if (k === "mute" || k === "cam") {
-        const tracks = call.stream ? (k === "mute" ? call.stream.getAudioTracks() : call.stream.getVideoTracks()) : [];
+      else if (k === "mute") {
         const off = btn.classList.toggle("on");
-        tracks.forEach((t) => { t.enabled = !off; });
-      } else if (k === "speaker") speaker(btn);
+        if (call.stream) call.stream.getAudioTracks().forEach((t) => { t.enabled = !off; });
+      } else if (k === "cam") camera(btn);
+      else if (k === "speaker") speaker(btn);
     });
     return el;
   }
-  /** Browsers that allow it cycle the audio output; others toggle between loud and quiet. */
+  /** v25: really switch earpiece <-> loudspeaker. Returns false when the platform gives no way to do it.
+   *  Order: native plugin (if the app ships one), setSinkId outputs, then Android Chrome's labelled microphones
+   *  (choosing the "earpiece" or "speakerphone" input moves the output with it). */
+  async function route(mine, loud) {
+    const native = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AudioRoute;
+    if (native) { await native.setSpeakerphone({ on: loud }); return true; }
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const want = loud ? /speaker/i : /earpiece|receiver|handset/i;
+    const find = (kind) => devices.find((d) => d.kind === kind && want.test(d.label));
+    const el = $(".v25-aud", mine.el), out = find("audiooutput");
+    if (el.setSinkId && out) { await el.setSinkId(out.deviceId); return true; }
+    const mic = find("audioinput"), sender = mine.pc && mine.pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+    if (!mic || !sender) return false;
+    const fresh = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: mic.deviceId } }, video: false });
+    if (call !== mine) { fresh.getTracks().forEach((t) => t.stop()); return false; }
+    const next = fresh.getAudioTracks()[0], old = mine.stream.getAudioTracks()[0];
+    next.enabled = old.enabled;
+    await sender.replaceTrack(next);
+    mine.stream.removeTrack(old); old.stop(); mine.stream.addTrack(next);
+    return true;
+  }
   async function speaker(btn) {
-    const v = $(".v22-remote", call.el);
+    const mine = call, loud = !btn.classList.contains("on");
     try {
-      if (v.setSinkId) {
-        const outs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput");
-        if (outs.length > 1) {
-          call.sink = ((call.sink || 0) + 1) % outs.length;
-          await v.setSinkId(outs[call.sink].deviceId);
-          toast(outs[call.sink].label || "Audio output changed"); return;
-        }
-      }
-      v.volume = btn.classList.toggle("on") ? 0.3 : 1;
+      if (await route(mine, loud)) btn.classList.toggle("on", loud);
+      else toast("This browser can't switch the speaker. Use your phone's audio controls.", "err");
     } catch (e) { toast("Couldn't change the speaker", "err"); }
+  }
+  const videoUi = () => { if (call) call.el.classList.toggle("audio", !call.camTrack && !call.peerCam); };
+  async function camera(btn) {
+    const mine = call; if (!mine.pc || mine.camBusy) return;
+    const tx = mine.pc.getTransceivers().find((t) => t.receiver.track.kind === "video");
+    if (!tx) { toast("The other side needs to update the app for video", "err"); return; }
+    mine.camBusy = true;
+    try {
+      if (mine.camTrack) { await tx.sender.replaceTrack(null); mine.camTrack.stop(); mine.camTrack = null; }
+      else {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        if (call !== mine) { s.getTracks().forEach((t) => t.stop()); return; }
+        mine.camTrack = s.getVideoTracks()[0];
+        await tx.sender.replaceTrack(mine.camTrack);
+        $(".v22-local", mine.el).srcObject = s;
+      }
+      btn.classList.toggle("on", !!mine.camTrack);
+      send(mine.chatId, "call:cam", { id: mine.id, on: !!mine.camTrack });
+      videoUi();
+    } catch (e) { fail(e, "Couldn't use the camera"); } finally { mine.camBusy = false; }
   }
   const status = (text) => { if (call) $("[data-status]", call.el).textContent = text; };
   const show = (k, on) => { const b = call && $(`[data-c="${k}"]`, call.el); if (b) b.hidden = !on; };
 
   async function setup(mine) {
     if (!navigator.mediaDevices || !window.RTCPeerConnection) throw new Error("Calls aren't supported in this browser");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mine.video ? { facingMode: "user" } : false });
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) { /* Safari only */ }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     if (call !== mine) { stream.getTracks().forEach((t) => t.stop()); return null; }   // hung up while waiting for permission
     mine.stream = stream;
-    $(".v22-local", mine.el).srcObject = stream;
     const pc = new RTCPeerConnection({ iceServers: ice() });
     mine.pc = pc;
     stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-    pc.ontrack = (e) => { $(".v22-remote", mine.el).srcObject = e.streams[0]; };
+    pc.ontrack = (e) => { $(e.track.kind === "video" ? ".v22-remote" : ".v25-aud", mine.el).srcObject = new MediaStream([e.track]); };
     pc.onicecandidate = (e) => { if (e.candidate) send(mine.chatId, "call:ice", { id: mine.id, candidate: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => {
       if (call !== mine) return;
       if (pc.connectionState === "connected") {
         clearTimeout(mine.timeout); mine.el.classList.add("live");
+        if (!mine.routed) { mine.routed = true; route(mine, false).catch(() => {}); }   // start on the earpiece
         if (!mine.timer) { const t0 = Date.now(); mine.timer = setInterval(() => status(App.dur((Date.now() - t0) / 1000)), 1000); }
       } else if (pc.connectionState === "failed") { toast("The call couldn't connect on this network", "err"); finish(true); }
     };
@@ -303,9 +338,10 @@
     if (call) return;
     if (!join(chat.id)) { toast("Calls need a live connection", "err"); return; }
     const mine = (call = { id: crypto.randomUUID(), chatId: chat.id, video, queue: [], el: callUi(chat, video), out: true });
-    show("accept", false); show("cam", video); status("Calling...");
+    show("accept", false); status("Calling...");
     try {
       const pc = await setup(mine); if (!pc) return;
+      pc.addTransceiver("video", { direction: "sendrecv" });   // reserved so video can start without renegotiating
       await pc.setLocalDescription(await pc.createOffer());
       const ring = () => send(mine.chatId, "call:offer", { id: mine.id, video, sdp: pc.localDescription.sdp });
       ring(); mine.ring = setInterval(ring, 3000);
@@ -314,11 +350,12 @@
   }
   async function accept() {
     const mine = call; if (!mine || mine.out || mine.accepting) return;
-    mine.accepting = true; show("accept", false); show("mute", true); show("speaker", true); show("cam", mine.video);
+    mine.accepting = true; show("accept", false); show("mute", true); show("speaker", true); show("cam", true);
     mine.el.classList.remove("ringing"); status("Connecting...");
     try {
       const pc = await setup(mine); if (!pc) return;
       await pc.setRemoteDescription({ type: "offer", sdp: mine.sdp });
+      pc.getTransceivers().forEach((t) => { if (t.receiver.track.kind === "video") t.direction = "sendrecv"; });
       await pc.setLocalDescription(await pc.createAnswer());
       mine.remoteSet = true; flush();
       send(mine.chatId, "call:answer", { id: mine.id, to: mine.peerDev, sdp: pc.localDescription.sdp });
@@ -332,6 +369,7 @@
     clearInterval(c.ring); clearInterval(c.timer); clearTimeout(c.timeout);
     if (tell && S.user) send(c.chatId, "call:hangup", { id: c.id });
     if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+    if (c.camTrack) c.camTrack.stop();
     if (c.pc) c.pc.close();
     c.el.remove();
   }
@@ -359,6 +397,8 @@
       clearInterval(call.ring); status("Connecting...");
       try { await call.pc.setRemoteDescription({ type: "answer", sdp: p.sdp }); if (call && call.id === p.id) flush(); }
       catch (e) { fail(e, "Couldn't connect"); finish(true); }
+    } else if (ev === "call:cam") {
+      if (!own) { call.peerCam = !!p.on; videoUi(); }
     } else if (ev === "call:ice") {
       if (own) return;
       if (call.remoteSet && p.dev === call.peerDev) addIce(p.candidate); else call.queue.push(p);
@@ -372,7 +412,7 @@
   App.actions["v21-call"] = (el) => {
     const info = $('.conv-head [data-action="chat-info"]');
     const chat = info && S.chats.find((c) => c.id === info.dataset.id);
-    if (chat && chat.type === "direct") start(chat, el.getAttribute("aria-label") === "Video call");
+    if (chat && chat.type === "direct") start(chat, false);
   };
 
   // ============================================================ 4c. Details drawer -> Options sheet

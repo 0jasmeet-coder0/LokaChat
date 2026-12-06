@@ -1179,6 +1179,10 @@ import e2ee_safety  # noqa: E402  (v8: E2EE key management, blocks, reports, fol
 
 app.include_router(e2ee_safety.build_router(_helpers))
 
+import v25_engine  # noqa: E402  (v25: channel pictures, group stories, Deezer proxy)
+
+app.include_router(v25_engine.build_router(_helpers))
+
 try:  # v12: Gemini-backed /ai/* endpoints. Optional: a failure here must never take sign-in down.
     import ai_service  # noqa: E402
 

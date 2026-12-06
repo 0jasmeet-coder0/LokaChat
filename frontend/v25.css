@@ -1,0 +1,81 @@
+/* LokaChat v25 */
+svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
+.v25-i { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+.v25-i svg { width: 100%; height: 100%; }
+* { scrollbar-width: thin; }
+.hscroll, .att-menu, .mctx-pill, .mctx-menu, .v21-acts, .v21-acts *, .lib10-tabs, #v23-tray { scrollbar-width: none !important; }
+.hscroll::-webkit-scrollbar, .att-menu::-webkit-scrollbar, .mctx-pill::-webkit-scrollbar, .mctx-menu::-webkit-scrollbar,
+.v21-acts::-webkit-scrollbar, .lib10-tabs::-webkit-scrollbar, #v23-tray::-webkit-scrollbar { display: none; }
+
+/* emoji-only surfaces are removed */
+.mctx-pill .more, .mctx-more, .pk-quick, .pk-tabs [data-tab="emoji"], .stkgrid, .n10-gif, .n10-stk, .v21-stickers, [data-action="note-emoji"] { display: none !important; }
+
+/* header breathing room */
+.v17-head, .conv-head { padding-top: calc(env(safe-area-inset-top, 0px) + 12px) !important; padding-bottom: 12px !important; height: auto !important; }
+
+/* bottom sheets: fixed ceiling, own handle */
+#modal-root .modal.sheet11, #modal-root .modal.v25-sheet { max-height: 88dvh; overscroll-behavior: contain; }
+.v24-grab, .v22-grab { display: none !important; }
+.v25-grab { display: flex; justify-content: center; flex: none; padding: 6px 0 8px; color: #6b7280; cursor: grab; touch-action: none; }
+.v25-grab path { transition: d .18s ease; }
+
+/* notes tray + viewer */
+.v23-bub .m { justify-content: center; }
+.v23-bub .ar { display: block; font-size: 9px; color: #9ca3af; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v23-bub .m svg { width: 11px; height: 11px; flex: none; }
+.modal.v23-viewer { background: #0F1115 !important; }
+.v25-nh { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 14px; } .v25-nh small { color: #8E95A5; }
+.v25-nrow { display: flex; align-items: center; gap: 12px; }
+.v25-nrow .v23-av { width: 56px; height: 56px; flex: none; }
+.v25-nrow .v23-att { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: #181B22; border-radius: 999px; padding: 8px 12px; margin: 0; }
+.v25-nrow .v23-att > svg { width: 22px; height: 22px; flex: none; }
+.v25-nrow .v23-att span { flex: 1; min-width: 0; text-align: left; } .v25-nrow .v23-att b, .v25-nrow .v23-att small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v25-cap { margin: 12px 0 16px; }
+.v25-nreply { display: flex; align-items: center; gap: 6px; border: 1px solid #222630; border-radius: 999px; padding: 4px 8px 4px 16px; }
+.v25-nreply input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: #fff; min-height: 40px; }
+.v25-nreply button { background: none; border: 0; color: #fff; width: 40px; height: 40px; display: grid; place-items: center; }
+.v25-nreply button svg { width: 22px; height: 22px; }
+
+/* share sheet */
+.v23-share .v21-grid { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 14px 8px; align-content: start; }
+.v23-share .v24-addgroup { width: 42px; height: 42px; border-radius: 50%; flex: none; }
+.v23-share .v23-badge { background: #0a84ff; }
+.v23-share .v21-sendbox:not([hidden]) { display: flex; flex-direction: column; gap: 10px; animation: v25-up .18s ease; }
+.v23-share .v21-msg { width: 100%; box-sizing: border-box; }
+.v23-share .v21-send { width: 100%; border-radius: 999px; background: #0a84ff; color: #fff; min-height: 46px; }
+.v23-share .v21-idle:not([hidden]) { animation: v25-up .18s ease; }
+@keyframes v25-up { from { opacity: 0; transform: translateY(8px); } }
+
+/* channels */
+#v17-newch { display: none !important; }
+.v25-fab { position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); z-index: 30; width: 56px; height: 56px; border: 0; border-radius: 18px 18px 6px 18px; background: #38BDF8; color: #000; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.v25-fab[hidden] { display: none; } .v25-fab svg { width: 26px; height: 26px; }
+@media (min-width: 768px) { .v25-fab { bottom: 92px; right: 24px; } }
+.v25-pic { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.v25-ring { box-shadow: 0 0 0 2px #000, 0 0 0 4px #38BDF8; border-radius: 50%; }
+.v25-stories { display: flex; gap: 14px; overflow-x: auto; padding: 10px 14px; }
+.v25-stories button { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 66px; font-size: 11px; }
+.v25-stories span { width: 54px; height: 54px; background: #181B22; display: grid; place-items: center; overflow: hidden; }
+.v25-stories small { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v25-manage { display: flex; gap: 8px; justify-content: center; padding: 8px 12px; }
+.v25-full { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.v25-full > img, .v25-full > video { max-width: 100%; max-height: 100%; }
+.v25-x { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 12px); right: 12px; }
+.v25-round { width: 52px; height: 52px; border-radius: 50%; border: 0; background: #181B22; color: #fff; display: grid; place-items: center; }
+.v25-round svg { width: 24px; height: 24px; }
+
+/* cropper */
+.v25-crop { position: relative; width: min(86vw, 360px); aspect-ratio: 1; overflow: hidden; touch-action: none; }
+.v25-crop canvas { width: 100%; height: 100%; display: block; }
+.v25-crop::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgba(0,0,0,.65); border: 1px solid #fff; pointer-events: none; }
+.v25-full input[type=range] { width: min(80vw, 320px); margin: 22px 0; position: relative; z-index: 1; }
+.v25-cbar { display: flex; gap: 48px; position: relative; z-index: 1; }
+
+/* call controls */
+.v22-ctl button > span { display: grid; place-items: center; } .v22-ctl button svg { width: 26px; height: 26px; }
+
+/* music rows */
+.mlib-row .cv, .mlib-row .cv img { border-radius: 10px; }
+.mlib-row .cv .eq { display: none !important; }
+.mlib-row b .eq { display: inline-flex; margin-right: 6px; vertical-align: middle; position: static; }
+.v22-pp svg, .v22-cut svg { width: 20px; height: 20px; }
