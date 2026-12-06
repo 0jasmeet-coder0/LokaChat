@@ -1,7 +1,7 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v25-1";
+const VERSION = "lokachat-v25-3";
 const SHELL = ["./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css", "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v21.css", "v21.js", "v22.css", "v22.js", "v23.css", "v23.js", "v24.css", "v24.js", "v25.css", "v25.js", "v9.js", "v10.js", "v11.js", "page1.js", "v12.js", "v13.js", "config.js", "crypto.js", "api.js", "core.js", "views.js", "watch.js", "chat.js", "you.js", "v6.js", "auth.js", "app.js", "manifest.json", "assets/icon-192.png", "assets/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -15,9 +15,9 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || req.headers.has("range")) return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api")) return;
-  if (req.mode === "navigate") {
+  if (url.origin !== self.location.origin) return;           // CDN, Supabase, iTunes...
+  if (url.pathname.startsWith("/api")) return;                // backend
+  if (req.mode === "navigate") {                              // network first, offline fallback
     e.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(VERSION).then((c) => c.put("index.html", cp)); return r; }).catch(() => caches.match("index.html")));
     return;
   }

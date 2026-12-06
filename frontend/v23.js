@@ -353,10 +353,11 @@
       ${caption}<small>${n.close_friend ? "Shared with close friends" : "Shared with friends"} · ${when}</small>
       ${(n.likers || []).length ? `<div class="v23-likers">${n.likers.slice(0, 8).map((u) => av(u, "xs")).join("")}<small>${n.likers.length} liked</small></div>` : ""}
       <button type="button" class="v25-primary" data-k="new">Leave a new note</button><button type="button" class="v25-textbtn" data-k="del">Delete note</button></div>`;
-    const theirHtml = `<div class="v25-nh"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
-      <div class="v25-nrow">${av(n.user, "l")}${t ? `<div class="v23-att" data-k="play"><svg ${stroke}><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5.5 3.5-5.5 3.5z"/></svg><span><b>${esc(t.title)}</b> <small>· ${esc(t.artist)}</small></span></div>` : ""}</div>
-      ${caption}
-      <form class="v25-nreply" data-form="v23-reply"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button></form>`;
+    // v25.3: someone else's note, rebuilt (handle -> centred header -> PFP + song pill -> caption -> reply row). No close button.
+    const theirHtml = `<div class="v253-note"><div class="v253-head"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
+      <div class="v253-row">${av(n.user, "l")}${t ? `<div class="v23-att v253-song" data-k="play"><svg ${stroke}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="m10.6 8 5 4-5 4z" fill="currentColor" stroke="none"/></svg><span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}</div>
+      <div class="v253-cap">${n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : ""}${esc(n.text || "")}</div>
+      <form class="v253-reply" data-form="v23-reply"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button></form></div>`;
     const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
     if (t) setTimeout(() => preview(t, $(".v23-att", m.el)), 80);
     const form = $("form", m.el);

@@ -77,7 +77,7 @@
   function wire(el) {
     if (el._v25 || !isSheet(el)) return;
     el._v25 = 1; el.classList.add("v25-sheet");
-    if (el.matches(".v21-share, .v18-share")) $$(":scope > .x", el).forEach((x) => x.remove());   // share closes by swipe or backdrop
+    $$(":scope > .x", el).forEach((x) => x.remove());   // v25.3: every sheet closes by swipe or backdrop only
     const grab = document.createElement("div");
     grab.className = "v25-grab"; grab.dataset.noswipe = "";
     grab.innerHTML = `<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FLAT}"/></svg>`;
@@ -279,6 +279,130 @@
     return r;
   };
 
+  // ============================================================ 6. chat PFP preview + picture cropper (v25.3 #3)
+  const P_PROFILE = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>');
+  const P_MESSAGE = svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
+  const P_SHARE = svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>');
+  const P_COPY = svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
+  const P_PENCIL = svg('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
+  const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
+  const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
+  const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
+  const canEditChat = (c) => !!(c && c.type !== "direct" && (c.my_role === "owner" || c.my_role === "admin"));
+  const subjectFor = (av) => {
+    const conv = av.closest(".conv-head");
+    if (conv) { const info = conv.querySelector('[data-action="chat-info"]'); const chat = info && chatOf(info.dataset.id); if (chat) return { chat }; }
+    const row = av.closest(".chat-item");
+    if (row) { if (row.dataset.id) { const chat = chatOf(row.dataset.id); if (chat) return { chat }; } return row.dataset.user ? { user: row.dataset.user } : null; }
+    const who = av.closest("[data-user]");
+    return who ? { user: who.dataset.user } : null;
+  };
+  async function setChatPicture(id, file, circle) {
+    try {
+      const blob = await App.cropImage(file); if (!blob) return;
+      if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+      const path = `${S.user.id}/channel-${Date.now()}.jpg`;
+      await api.upload(path, blob, "image/jpeg");
+      const r = await api.put(`/v25/channels/${id}/avatar`, { path });
+      if (circle && r && r.avatar_url) { const edit = $(".v25-pfp-edit", circle); circle.innerHTML = `<img src="${esc(r.avatar_url)}" alt="">`; if (edit) circle.appendChild(edit); }
+      toast("Picture updated"); loadMeta(true);
+    } catch (e) { fail(e, "Couldn't update the picture"); }
+  }
+  function openChatInfo(id) {
+    const find = () => document.querySelector('.conv-head [data-action="chat-info"][data-id="' + CSS.escape(id) + '"]');
+    const fire = (b) => { if (App.actions["chat-info"]) App.actions["chat-info"](b, { stopPropagation() {} }); };
+    const hit = find(); if (hit) { fire(hit); return; }
+    App.go("/messages/" + id);
+    let n = 0;
+    const t = setInterval(() => { const b = find(); if (b) { clearInterval(t); fire(b); } else if (++n > 20) clearInterval(t); }, 60);
+  }
+  let pfpEl = null;
+  const closePfp = () => { if (pfpEl) { pfpEl.remove(); pfpEl = null; } };
+  function openPfp(sub) {
+    closePfp();
+    const chat = sub.chat, direct = chat && chat.type === "direct" ? otherOf(chat) : null;
+    const person = sub.user ? (typeof sub.user === "string" ? { username: sub.user } : sub.user) : direct;
+    const c = chat && chat.type !== "direct" ? chat : null;
+    const url = person ? location.origin + location.pathname + "#/u/" + encodeURIComponent(person.username || "")
+      : c ? location.origin + location.pathname + "#/messages/" + c.id : location.origin + location.pathname;
+    let inner;
+    if (person) inner = `<span class="avatar">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(((person.display_name || person.username || "?").trim().charAt(0) || "?").toUpperCase())}</span>`;
+    else { const m = c && meta.get(c.id); inner = m && m.avatar_url ? `<img src="${esc(m.avatar_url)}" alt="">` : svg(CH_ICON[c.type] || CH_ICON.group); }
+    const name = person ? person.display_name || person.username || "" : c ? c.title || "" : "";
+    const el = document.createElement("div");
+    el.className = "v25-pfp"; el.dataset.noswipe = "";
+    el.innerHTML = `<div class="v25-pfp-circle">${inner}${canEditChat(c) ? `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>` : ""}</div>
+      ${name ? `<div class="v25-pfp-name">${esc(name)}</div>` : ""}
+      <div class="v25-pfp-acts">
+        <button type="button" data-k="profile">${P_PROFILE}<span>Profile</span></button>
+        <button type="button" data-k="message">${P_MESSAGE}<span>Message</span></button>
+        <button type="button" data-k="share">${P_SHARE}<span>Share</span></button>
+        <button type="button" data-k="copy">${P_COPY}<span>Copy link</span></button></div>`;
+    const copy = () => navigator.clipboard.writeText(url).then(() => toast("Link copied")).catch(() => toast("Couldn't copy the link", "err"));
+    el.addEventListener("click", (ev) => {
+      if (ev.target === el) { closePfp(); return; }
+      const b = ev.target.closest("[data-k]"); if (!b) return;
+      const k = b.dataset.k;
+      if (k === "edit") { pickFile("image/*", (f) => setChatPicture(c.id, f, $(".v25-pfp-circle", el))); return; }
+      closePfp();
+      if (k === "copy") { copy(); return; }
+      if (k === "share") { if (navigator.share && !App.isDesktop()) navigator.share({ title: name || "LokaChat", url }).catch(() => {}); else copy(); return; }
+      if (k === "message") {
+        if (chat) App.go("/messages/" + chat.id);
+        else if (person) { const btn = document.createElement("button"); btn.dataset.user = person.username; App.actions.dm(btn, { stopPropagation() {} }); }
+        return;
+      }
+      if (person) App.openProfile(person.username);
+      else if (c) openChatInfo(c.id);
+    });
+    document.body.appendChild(el); pfpEl = el;
+  }
+  // capture-phase so the row's own data-action never fires for the PFP tap
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".v25-pfp")) return;
+    const av = e.target.closest(".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar");
+    if (!av) return;
+    const sub = subjectFor(av); if (!sub) return;
+    e.stopPropagation(); e.preventDefault();
+    openPfp(sub);
+  }, true);
+
+  // ============================================================ 7. home feed inline autoplay controls (v25.3 #4)
+  function dressVideo(media) {
+    if (media._v25v) return;
+    const v = media.querySelector("video[data-auto]"); if (!v) return;
+    media._v25v = 1;
+    const bar = document.createElement("div");
+    bar.className = "v25-vprog"; bar.dataset.noswipe = ""; bar.innerHTML = "<b></b><i></i>";
+    media.appendChild(bar);
+    const fill = bar.children[0], dot = bar.children[1], dur = media.querySelector(".p1-dur");
+    const paint = () => {
+      const f = v.duration ? Math.max(0, Math.min(1, v.currentTime / v.duration)) : 0;
+      fill.style.width = f * 100 + "%"; dot.style.left = f * 100 + "%";
+      if (dur && v.duration) dur.textContent = "-" + App.dur(Math.max(0, v.duration - v.currentTime));
+    };
+    const seek = (e) => {
+      if (!v.duration) return;
+      const r = bar.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      v.currentTime = f * v.duration; paint();
+    };
+    bar.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); bar.classList.add("drag"); try { bar.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } seek(e); });
+    bar.addEventListener("pointermove", (e) => { if (bar.classList.contains("drag")) seek(e); });
+    bar.addEventListener("pointerup", (e) => { e.stopPropagation(); bar.classList.remove("drag"); });
+    bar.addEventListener("pointercancel", () => bar.classList.remove("drag"));
+    ["touchstart", "touchend", "click"].forEach((n) => bar.addEventListener(n, (e) => e.stopPropagation(), { passive: true }));
+    v.addEventListener("timeupdate", paint);
+    v.addEventListener("loadedmetadata", paint);
+    paint();
+  }
+
+  // ============================================================ 8. reels sit above the measured bottom nav (v25.3 #5)
+  function fitReelBox() {
+    const w = document.getElementById("reels"); if (!w) return;
+    w.style.setProperty("--v25-navh", (App.navClear ? App.navClear() : 0) + "px");
+  }
+  window.addEventListener("resize", fitReelBox);
+
   // ============================================================ 5. sync encrypted messages across devices (opt-in)
   // The key bundle is sealed here with a passphrase (PBKDF2 + AES-GCM). The passphrase is never sent or stored.
   const KEYS = "loka_device_keys_v8", DEV = "loka_device_id_v8", PREV = "loka_device_prev_v8";
@@ -335,7 +459,12 @@
     catch (e) { asked.delete(S.user.id); }
   }
   const routed = App.onRouted;
-  App.onRouted = function () { if (routed) routed.apply(this, arguments); setTimeout(autoUnlock, 1200); };
+  App.onRouted = function (name) {
+    if (routed) routed.apply(this, arguments);
+    setTimeout(autoUnlock, 1200);
+    if (name === "home") setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
+    if (name === "reels") setTimeout(fitReelBox, 60);
+  };
   setTimeout(autoUnlock, 2500);
 
   const settings = App.paintSettings11;
@@ -373,7 +502,12 @@
     if (queued) return; queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      try { if (document.body.dataset.route === "messages") loadMeta(); paint(); } catch (e) { console.warn("v25 paint", e); }
+      try {
+        const r = document.body.dataset.route;
+        if (r === "messages") { loadMeta(); paint(); }
+        else if (r === "home") $$(".p1-media").forEach(dressVideo);
+        else if (r === "reels") fitReelBox();
+      } catch (e) { console.warn("v25 paint", e); }
       mo.takeRecords();
     });
   });
