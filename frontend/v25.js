@@ -77,6 +77,7 @@
   function wire(el) {
     if (el._v25 || !isSheet(el)) return;
     el._v25 = 1; el.classList.add("v25-sheet");
+    if (el.matches(".v21-share, .v18-share")) $$(":scope > .x", el).forEach((x) => x.remove());   // share closes by swipe or backdrop
     const grab = document.createElement("div");
     grab.className = "v25-grab"; grab.dataset.noswipe = "";
     grab.innerHTML = `<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FLAT}"/></svg>`;
@@ -276,6 +277,95 @@
       head.after(row);
     });
     return r;
+  };
+
+  // ============================================================ 5. sync encrypted messages across devices (opt-in)
+  // The key bundle is sealed here with a passphrase (PBKDF2 + AES-GCM). The passphrase is never sent or stored.
+  const KEYS = "loka_device_keys_v8", DEV = "loka_device_id_v8", PREV = "loka_device_prev_v8";
+  const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const parse = (k, d) => { try { return JSON.parse(ls(k)) || d; } catch (e) { return d; } };
+  const markKey = () => "loka_sync:" + S.user.id;
+  const unlocked = () => (!!ls(DEV) && ls(markKey()) === ls(DEV)) || ls("loka_bk:" + S.user.id) === "have";   // second test: pre-25.1 backups
+  const serverBlob = async () => { const b = (await api.get("/auth/me")).key_backup; return b && b !== "off" ? b : null; };
+
+  function askPass(title, help, fresh) {
+    return new Promise((done) => {
+      let value = null;
+      const field = (k, ph) => `<input type="password" data-${k} placeholder="${ph}" autocomplete="off" style="width:100%;margin-top:8px">`;
+      const m = App.modal(`<h3>${title}</h3><p class="muted small">${help}</p>${field("a", "Sync passphrase")}${fresh ? field("b", "Repeat passphrase") : ""}
+        <div class="modal-actions"><button type="button" class="btn primary" data-ok>Continue</button></div>`, { onClose: () => done(value) });
+      $("[data-ok]", m.el).addEventListener("click", () => {
+        const a = $("[data-a]", m.el).value;
+        if (fresh && a.length < 8) { toast("Use at least 8 characters", "err"); return; }
+        if (fresh && a !== $("[data-b]", m.el).value) { toast("Passphrases don't match", "err"); return; }
+        if (a) { value = a; m.close(); }
+      });
+    });
+  }
+  async function upload(pass) {
+    await window.LokaCrypto.ensureDevice();
+    const bundle = { deviceId: ls(DEV), keys: parse(KEYS, null), prev: parse(PREV, []) };
+    if (!bundle.keys) throw new Error("This browser couldn't save a key to sync");
+    await api.put("/e2ee/backup", { backup: await window.LokaCrypto.backupSeal(pass, bundle) });
+    localStorage.setItem(markKey(), bundle.deviceId);
+  }
+  async function unlock(blob) {
+    const pass = await askPass("Unlock your messages", "Enter your sync passphrase to read your encrypted chats on this device.", false);
+    if (!pass) return;
+    let data;
+    try { data = await window.LokaCrypto.backupOpen(pass, blob); } catch (e) { toast("Wrong passphrase", "err"); return; }
+    if (!data || !data.keys || !data.deviceId) { toast("That backup is damaged", "err"); return; }
+    await window.LokaCrypto.ensureDevice();
+    const old = new Map();
+    [...parse(PREV, []), ...(data.prev || []), { id: ls(DEV), keys: parse(KEYS, null) }]
+      .forEach((p) => { if (p && p.id && p.keys && p.id !== data.deviceId) old.set(p.id, p); });
+    localStorage.setItem(PREV, JSON.stringify(Array.from(old.values()).slice(-10)));
+    localStorage.setItem(KEYS, JSON.stringify(data.keys));
+    localStorage.setItem(DEV, data.deviceId);
+    try { await upload(pass); }   // adds this browser's earlier identity to the backup for the other devices
+    catch (e) { localStorage.setItem(markKey(), data.deviceId); console.warn("v25 sync upload", e); }
+    location.reload();
+  }
+
+  const asked = new Set();
+  async function autoUnlock() {
+    if (!S.user || asked.has(S.user.id) || unlocked() || App.topModal()) return;
+    asked.add(S.user.id);
+    try { const blob = await serverBlob(); if (blob) await unlock(blob); }
+    catch (e) { asked.delete(S.user.id); }
+  }
+  const routed = App.onRouted;
+  App.onRouted = function () { if (routed) routed.apply(this, arguments); setTimeout(autoUnlock, 1200); };
+  setTimeout(autoUnlock, 2500);
+
+  const settings = App.paintSettings11;
+  App.paintSettings11 = function (box) {
+    if (settings) settings.apply(this, arguments);
+    const sec = $$(".s11-sec", box).find((s) => /Privacy/.test(($(".set-sec", s) || {}).textContent || ""));
+    if (!sec || $(".v25-sync", sec)) return;
+    sec.insertAdjacentHTML("beforeend", `<button type="button" class="set-row v25-sync" role="switch" aria-checked="false" disabled>${App.icon("lock")}<span class="grow">Sync encrypted messages across devices</span><i class="v25-sw"></i></button>
+      <button type="button" class="set-row v25-unlock" hidden>${App.icon("key")}<span class="grow">Enter sync passphrase on this device</span></button>`);
+    const sw = $(".v25-sync", sec), again = $(".v25-unlock", sec);
+    let blob = null;
+    const show = () => { sw.disabled = false; sw.setAttribute("aria-checked", String(!!blob)); again.hidden = !blob; };
+    serverBlob().then((b) => { blob = b; show(); }).catch(() => {});
+    again.addEventListener("click", () => unlock(blob).catch((e) => fail(e, "Couldn't unlock")));
+    sw.addEventListener("click", async () => {
+      sw.disabled = true;
+      try {
+        if (blob) {
+          if (await App.confirm("Turn off sync?", "The encrypted key backup is deleted. New devices won't read older messages. Devices you already unlocked keep their access.", "Turn off")) {
+            await api.del("/e2ee/backup");
+            localStorage.removeItem(markKey()); localStorage.removeItem("loka_bk:" + S.user.id);
+            blob = null; toast("Sync is off");
+          }
+        } else {
+          const pass = await askPass("Turn on sync", "Choose a passphrase. You'll type it once on each new device. LokaChat never receives it and can't reset it.", true);
+          if (pass) { await upload(pass); blob = await serverBlob(); toast("Sync is on"); }
+        }
+      } catch (e) { fail(e, "Couldn't change sync"); }
+      show();
+    });
   };
 
   let queued = false;

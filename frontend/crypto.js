@@ -118,6 +118,15 @@
     return deviceCache;
   }
 
+  /** v25.1: identities this browser held before it was unlocked from a sync backup, so their history still opens. */
+  async function previousDevices() {
+    try {
+      const list = JSON.parse(localStorage.getItem("loka_device_prev_v8") || "[]");
+      return await Promise.all(list.map(async (p) => ({ id: p.id,
+        privateKey: await subtle.importKey("jwk", p.keys.privateKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey", "deriveBits"]) })));
+    } catch (e) { return []; }
+  }
+
   /** Forget this device's identity (used by "sign out everywhere" / reset). */
   function forgetDevice() {
     deviceCache = null;
@@ -248,7 +257,7 @@
     conversationKey, fallbackConversationKey, encryptText, decryptText, encryptBytes, decryptBytes,
     importRawKey, exportRawKey, generateConversationKey,
     // ECDH P-256 device identity + key wrapping
-    deviceId, ensureDevice, forgetDevice, publicJwk, wrapKey, unwrapKey,
+    deviceId, ensureDevice, previousDevices, forgetDevice, publicJwk, wrapKey, unwrapKey,
     // encrypted key backup + vault + TOTP
     backupSeal, backupOpen, vaultCreate, vaultOpen, sealJson, totp, parseOtpauth, base32ToBytes,
     // small utils

@@ -92,16 +92,19 @@
     if (convKeys.has(ck)) return convKeys.get(ck);
     if (!device) await ensureDevice();
     const st = await keyState(chat);
-    const mineIn = (s) => s.wraps.find((x) => x.epoch === epoch && x.device_id === device.id);
-    let w = mineIn(st);
+    const ids = [device, ...(await C.previousDevices())];   // v25.1: synced + earlier identities
+    const mineIn = (s) => ids.map((d) => ({ d, w: s.wraps.find((x) => x.epoch === epoch && x.device_id === d.id) })).filter((x) => x.w);
+    let found = mineIn(st);
     // v11: the cached key state can be older than this message (another device just rotated) - refetch before giving up
-    if (!w && (st.epoch < epoch || Date.now() - st.at > 1500)) w = mineIn(await keyState(chat, true));
-    if (!w) return null;
-    try {
-      const key = await C.importRawKey(await C.unwrapKey(device.privateKey, w.eph_pub, w.wrapped));
-      convKeys.set(ck, key);
-      return key;
-    } catch (e) { return null; }
+    if (!found.length && (st.epoch < epoch || Date.now() - st.at > 1500)) found = mineIn(await keyState(chat, true));
+    for (const { d, w } of found) {
+      try {
+        const key = await C.importRawKey(await C.unwrapKey(d.privateKey, w.eph_pub, w.wrapped));
+        convKeys.set(ck, key);
+        return key;
+      } catch (e) { /* try the next identity */ }
+    }
+    return null;
   }
   const currentEpoch = (chat) => (stateCache.get(chat.id) || {}).epoch || chat.key_epoch || 0;
 

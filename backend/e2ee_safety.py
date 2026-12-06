@@ -105,6 +105,12 @@ def build_router(h):
         h.table("users").update({"key_backup": body.backup, "key_backup_at": stamp}).eq("id", user["id"]).execute()
         return {"ok": True, "updated_at": stamp}
 
+    @r.delete("/e2ee/backup")
+    def delete_backup(user: dict = me):
+        """v25.1: sync switched off - remove the sealed key blob."""
+        h.table("users").update({"key_backup": None, "key_backup_at": None}).eq("id", user["id"]).execute()
+        return {"ok": True}
+
     # ------------------------------------------------------------- per-chat key bundle
     @r.get("/e2ee/chats/{conversation_id}/keys")
     def chat_keys(conversation_id: str, user: dict = me):

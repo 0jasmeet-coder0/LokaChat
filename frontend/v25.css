@@ -2,7 +2,6 @@
 svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
 .v25-i { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
 .v25-i svg { width: 100%; height: 100%; }
-* { scrollbar-width: thin; }
 .hscroll, .att-menu, .mctx-pill, .mctx-menu, .v21-acts, .v21-acts *, .lib10-tabs, #v23-tray { scrollbar-width: none !important; }
 .hscroll::-webkit-scrollbar, .att-menu::-webkit-scrollbar, .mctx-pill::-webkit-scrollbar, .mctx-menu::-webkit-scrollbar,
 .v21-acts::-webkit-scrollbar, .lib10-tabs::-webkit-scrollbar, #v23-tray::-webkit-scrollbar { display: none; }
@@ -18,21 +17,62 @@ svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
 .v24-grab, .v22-grab { display: none !important; }
 .v25-grab { display: flex; justify-content: center; flex: none; padding: 6px 0 8px; color: #6b7280; cursor: grab; touch-action: none; }
 .v25-grab path { transition: d .18s ease; }
+/* v25.1: handle sits at the top rim (the note composer is deliberately left as it was) */
+#modal-root .modal.v25-sheet:not(.v23-comp) { padding-top: 0 !important; }
+#modal-root .modal:not(.v23-comp) > .v25-grab { margin: 8px 0 10px; padding: 0; }
+#modal-root .modal:not(.v23-comp) > .v25-grab svg { height: 12px; }
+
+/* v25.1: chats list header. Must out-rank body[data-route=messages] .v17-head from an older sheet */
+body[data-route] [data-pane="messages"] .chat-head.v17-head { padding-top: calc(env(safe-area-inset-top, 0px) + 24px) !important; margin-bottom: 14px !important; height: auto !important; }
+
+/* v25.1: thought cloud above the head */
+#v23-tray > .v23-item { margin-top: 0 !important; padding-top: 42px !important; position: relative; overflow: visible !important; }
+#v23-tray > .v23-item > .v23-bub { top: auto; bottom: calc(100% - 49px); overflow: visible; }
+#v23-tray > .v23-item > .v23-bub::before, #v23-tray > .v23-item > .v23-bub::after { content: ""; position: absolute; display: block; border-radius: 50%; background: #262B36; border: 0; transform: none; top: auto; right: auto; }
+#v23-tray > .v23-item > .v23-bub::before { width: 8px; height: 8px; left: 12px; bottom: -4px; }
+#v23-tray > .v23-item > .v23-bub::after { width: 4px; height: 4px; left: 20px; bottom: -9px; }
+
+#v23-tray { padding-top: 32px; }
+#v23-tray > .v23-item > .v23-bub::before, #v23-tray > .v23-item > .v23-bub::after { background: inherit; }
+
+/* v25.1: viewer side padding, one-line song text, no outline box around my own song row */
+.v23-viewer .v23-view { padding: 0 16px 6px; }
+.v25-nrow .v23-att > span { display: block; }
+.v25-own-song.v23-playing { outline: 0; }
+
+/* v25.1: chat details / options page without scrollbar tracks */
+.drawer.info, .drawer.info * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+.drawer.info::-webkit-scrollbar, .drawer.info *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* v25.1: sync toggle */
+.v25-sw { width: 42px; height: 24px; border-radius: 999px; background: #3a3f4b; position: relative; flex: none; }
+.v25-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .18s; }
+[aria-checked="true"] > .v25-sw { background: #38BDF8; } [aria-checked="true"] > .v25-sw::after { transform: translateX(18px); }
 
 /* notes tray + viewer */
 .v23-bub .m { justify-content: center; }
 .v23-bub .ar { display: block; font-size: 9px; color: #9ca3af; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v23-bub .m svg { width: 11px; height: 11px; flex: none; }
 .modal.v23-viewer { background: #0F1115 !important; }
-.v25-nh { display: flex; align-items: baseline; gap: 8px; padding: 2px 0 14px; } .v25-nh small { color: #8E95A5; }
+.v25-nh { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 0 16px; } .v25-nh small { color: #8E95A5; }
+.v25-dot { width: 8px; height: 8px; border-radius: 50%; background: #22C55E; }
 .v25-nrow { display: flex; align-items: center; gap: 12px; }
 .v25-nrow .v23-av { width: 56px; height: 56px; flex: none; }
 .v25-nrow .v23-att { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: #181B22; border-radius: 999px; padding: 8px 12px; margin: 0; }
 .v25-nrow .v23-att > svg { width: 22px; height: 22px; flex: none; }
-.v25-nrow .v23-att span { flex: 1; min-width: 0; text-align: left; } .v25-nrow .v23-att b, .v25-nrow .v23-att small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v25-cap { margin: 12px 0 16px; }
-.v25-nreply { display: flex; align-items: center; gap: 6px; border: 1px solid #222630; border-radius: 999px; padding: 4px 8px 4px 16px; }
-.v25-nreply input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: #fff; min-height: 40px; }
+.v25-nrow .v23-att span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .v25-nrow .v23-att small, .v25-own-song small { color: #8E95A5; }
+.v25-nrow .v23-att.v23-playing > svg { animation: v25-spin 3s linear infinite; } @keyframes v25-spin { to { transform: rotate(360deg); } }
+.v25-cap { margin: 14px 0 18px; text-align: left; font-size: 16px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.v25-nreply { display: flex; align-items: center; gap: 8px; }
+.v25-nreply input { flex: 1; min-width: 0; background: #181B22; border: 0; border-radius: 999px; padding: 0 16px; outline: 0; color: #fff; min-height: 44px; }
+.v25-own { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.v25-own .v23-av { width: 72px; height: 72px; }
+.v25-own .v25-cap { margin: 0; text-align: center; }
+.v25-own-song { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; margin: 0; background: none; cursor: pointer; }
+.v25-own-song svg { width: 18px; height: 18px; flex: none; }
+.v25-own > small { color: #8E95A5; }
+.v25-primary { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: #4F5BD5; color: #fff; font-weight: 700; margin-top: 8px; }
+.v25-textbtn { border: 0; background: none; color: #8F9BF5; font-weight: 600; min-height: 40px; }
 .v25-nreply button { background: none; border: 0; color: #fff; width: 40px; height: 40px; display: grid; place-items: center; }
 .v25-nreply button svg { width: 22px; height: 22px; }
 

@@ -362,3 +362,9 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Music: iTunes search; Deezer (`/music/deezer`) for For you / Trending, swapped to the iTunes preview on tap. Audius removed from the library.
 - Channels/groups: owner/admin set a cropped picture and post 24h stories (`channel_stories`).
 - NOT run in a browser or against live services; syntax checks only.
+
+## v25.1
+- Do not change the note creation screen when working on note viewing.
+- Note viewer has separate own / other layouts (`v23.js openViewer`); the green dot is decorative (no presence data).
+- E2EE sync toggle in Settings > Privacy (`v25.js`, `users.key_backup`, `DELETE /e2ee/backup`), off by default, passphrase-sealed; replaces the v21 backup rows. Earlier identities are kept in `loka_device_prev_v8`.
+- No migration. Service worker `lokachat-v25-1`. Not run in a browser.

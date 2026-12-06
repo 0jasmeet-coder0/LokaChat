@@ -410,8 +410,8 @@
     if (b && !b.dataset.v21) { b.dataset.v21 = "1"; b.innerHTML = icon("edit"); b.setAttribute("aria-label", "Compose"); }
   }
 
-  // ============================================================ 4c. chat key backup (password sealed) + lock old history
-  // The backup is sealed with a password that never leaves the device, so the server cannot read chats.
+  // v25.1: chat key backup moved to v25.js ("Sync encrypted messages across devices"). The old code below is disabled.
+  /*
   const KEYS = "loka_device_keys_v8", DEV = "loka_device_id_v8", LOCKED = "off";
   const mark = (v) => (v === undefined ? raw("loka_bk:" + uid()) : setRaw("loka_bk:" + uid(), v));
   const C = () => window.LokaCrypto;
@@ -490,6 +490,7 @@
   };
   const onRouted = App.onRouted;
   App.onRouted = function (name) { if (onRouted) onRouted.apply(this, arguments); if (name === "messages") setTimeout(() => { if (!App.topModal()) backupCheck(); }, 1200); };
+  */
 
   // ============================================================ 5a. note bubbles: readable text colour
   function paintNotes() {
