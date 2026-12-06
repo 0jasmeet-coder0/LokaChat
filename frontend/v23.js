@@ -1,0 +1,441 @@
+/* LokaChat v23 (loaded last): instant 1-tap sheets, optimistic Share sheet, 24h Notes (themes, gold triggers, live iTunes/Audius
+   vibe songs, audiences, prompts, affinity-ranked tray, DM note snapshots). Everything here overrides older behaviour. */
+(function () {
+  "use strict";
+  const App = window.App, S = App.S, api = window.LokaApi;
+  const { $, $$, esc, toast, fail, modal } = App;
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } };
+  const svg = (d, fill) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="${fill || "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I = {
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>'),
+    users: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3c2.2.7 3.5 2.6 3.5 5.7"/>'),
+    plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    palette: svg('<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.2-1-1.5-1-2.6 0-.9.7-1.6 1.7-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/>'),
+    bookmark: svg('<path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.5L5 21V4.5a1 1 0 0 1 1-1z"/>'),
+    bookmarkOn: svg('<path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.5L5 21V4.5a1 1 0 0 1 1-1z"/>', "currentColor"),
+    pin: svg('<path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+    star: svg('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'),
+    starOn: svg('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', "currentColor"),
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>'),
+    heart: svg('<path d="M12 20.5s-8-4.8-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.9c0 5.8-8 10.6-8 10.6z"/>'),
+    heartOn: svg('<path d="M12 20.5s-8-4.8-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.9c0 5.8-8 10.6-8 10.6z"/>', "currentColor"),
+    play: svg('<path d="M8 5v14l11-7z"/>', "currentColor"),
+    pause: svg('<path d="M8 5v14M16 5v14"/>'),
+    send: svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>'),
+    trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    story: svg('<circle cx="12" cy="12" r="9" stroke-dasharray="3 2.5"/><path d="M12 8v8M8 12h8"/>'),
+    sparkle: svg('<path d="M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9z"/>'),
+    link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+    out: svg('<path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/>'),
+    wa: svg('<path d="M4 20l1.4-4.2A8 8 0 1 1 8.3 18.7z"/><path d="M9 8.5c0 3.5 3 6.500 6.500 6.500l1-1.600-2.100-1-1 .9c-1-.4-2-1.400-2.400-2.400l.9-1-1-2.100z"/>'),
+    search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+  };
+
+  // ============================================================ 0. 1-tap: no double opens, no swallowed taps
+  const LOCK = '[data-action="share"],[data-action="note-new"],[data-action="note-view"],[data-action="v23-note"],[data-action="new-chat"],[data-action="chat-info"],[data-action="v13-ask"]';
+  window.addEventListener("click", (e) => {            // capture phase: a second tap inside 250ms never reaches the opener
+    const el = e.target.closest && e.target.closest(LOCK); if (!el) return;
+    if (el.dataset.busy) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    el.dataset.busy = "1"; setTimeout(() => { delete el.dataset.busy; }, 250);
+  }, true);
+  /** v17 rebuilds #v17-list on every sync; identical html is skipped so a tap is never lost to a re-render. */
+  function guardList(list) {
+    if (!list || list._v23) return;
+    list._v23 = 1;
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML"); let last = null;
+    Object.defineProperty(list, "innerHTML", { configurable: true, get() { return d.get.call(this); },
+      set(v) { if (v === last && v !== "" && this.childElementCount) return; last = v; d.set.call(this, v); } });
+  }
+
+  // ============================================================ shared helpers
+  const safeUrl = (u) => (/^https:\/\//i.test(String(u || "")) ? String(u) : "");
+  const picOf = (u) => safeUrl(u && (u.avatar_url || u.avatar));
+  /** Real profile picture, or a monochrome silhouette - never a coloured initial box. */
+  const av = (u, cls) => picOf(u)
+    ? `<img class="v23-av ${cls || ""}" src="${esc(picOf(u))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : `<span class="v23-av ph ${cls || ""}">${I.user}</span>`;
+  document.addEventListener("error", (e) => {
+    const t = e.target;
+    if (t && t.tagName === "IMG" && t.classList.contains("v23-av")) t.replaceWith(Object.assign(document.createElement("span"), { className: "v23-av ph " + t.className.replace(/v23-av|ph/g, "").trim(), innerHTML: I.user }));
+  }, true);
+  const THEMES = ["default", "gold", "sunset", "midnight", "neon", "pastel", "dual_brand"];
+  const theme = (t) => (THEMES.includes(t) ? t : "default");
+  const cover = (t, cls) => (t && safeUrl(t.cover_url || t.cover) ? `<img class="${cls || "v23-cv"}" src="${esc(safeUrl(t.cover_url || t.cover))}" alt="" loading="lazy" decoding="async">` : `<span class="${cls || "v23-cv"} ph">${I.bookmark}</span>`);
+  const slideClose = (m) => {
+    const el = m.el; el.style.transition = "transform 240ms cubic-bezier(0.22,1,0.36,1)"; el.style.transform = "translate3d(0,100%,0)";
+    setTimeout(() => m.close(), 240);
+  };
+
+  // ============================================================ audio preview (own element; 30 s clip)
+  const player = new Audio(); player.preload = "none";
+  let stopTimer = 0, playing = "";
+  const stopPreview = () => { clearTimeout(stopTimer); try { player.pause(); } catch (e) { /* ignore */ } playing = ""; $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing")); };
+  function preview(t, node) {
+    if (playing && t && playing === t.preview_url) { stopPreview(); return; }
+    stopPreview();
+    if (!t || !safeUrl(t.preview_url)) return;
+    try { if (App.stopClip) App.stopClip(); } catch (e) { /* ignore */ }
+    playing = t.preview_url; player.src = t.preview_url; player.currentTime = 0;
+    player.play().catch(() => { stopPreview(); toast("Couldn't play this preview", "err"); });
+    if (node) node.classList.add("v23-playing");
+    stopTimer = setTimeout(stopPreview, 30000);
+  }
+  player.addEventListener("ended", stopPreview);
+
+  // ============================================================ live song search: iTunes first, Audius fallback
+  const MOODS = [
+    ["study", /\b(study|studying|coding|code|exam|focus|late night|work)\b|💻|📚/i, "lofi study beats"],
+    ["gym", /\b(gym|workout|lift|run|running|grind)\b|💪|🏋/i, "workout motivation"],
+    ["missing", /\b(miss|missing|sad|lonely|alone|heartbreak|cry)\b|💔|😢|😭|🥺/i, "missing you"],
+    ["rain", /\b(rain|rainy|monsoon|drive|driving|road)\b|🌧|☔|🚗/i, "rainy night drive"],
+    ["birthday", /\b(birthday|hbd|congrats|win|party|celebrate)\b|🎉|🎂|🏆|🥳/i, "celebration party hits"],
+    ["love", /\b(love|crush|date)\b|❤|😍|🥰/i, "romantic love songs"],
+    ["sleep", /\b(sleep|tired|night|dream)\b|😴|🌙/i, "calm sleep acoustic"],
+    ["happy", /\b(happy|good day|vibe|chill|sun)\b|😊|😎|☀/i, "feel good hits"],
+  ];
+  const termFor = (text) => { const m = MOODS.find((x) => x[1].test(text || "")); return m ? m[2] : "trending hits"; };
+  const songCache = new Map();
+  const timed = (url, ms) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal }).finally(() => clearTimeout(t)).then((r) => r.json()); };
+  async function fromItunes(term) {
+    const j = await timed("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term), 3000);
+    return (j.results || []).filter((x) => x.previewUrl && x.trackName).map((x) => ({
+      track_id: String(x.trackId), title: x.trackName, artist: x.artistName || "", preview_url: x.previewUrl, start_ms: 0,
+      cover_url: String(x.artworkUrl100 || "").replace("100x100", "200x200") }));
+  }
+  async function fromAudius(term) {
+    const j = await timed("https://api.audius.co/v1/tracks/search?app_name=lokachat&limit=8&query=" + encodeURIComponent(term), 3500);
+    return (j.data || []).map((t) => ({ track_id: String(t.id), title: t.title, artist: (t.user && t.user.name) || "", start_ms: 0,
+      cover_url: (t.artwork && (t.artwork["480x480"] || t.artwork["150x150"])) || "",
+      preview_url: "https://api.audius.co/v1/tracks/" + encodeURIComponent(t.id) + "/stream?app_name=lokachat" }));
+  }
+  async function findSongs(term, mood) {
+    if (songCache.has(term)) return songCache.get(term);
+    let out = [];
+    try { out = await fromItunes(term); } catch (e) { /* try the server, then Audius */ }
+    if (!out.length && mood) { try { out = (await api.post("/notes/recommend-songs", { text: mood })).tracks || []; } catch (e) { /* next */ } }
+    if (!out.length) { try { out = await fromAudius(term); } catch (e) { /* none */ } }
+    if (out.length) songCache.set(term, out);
+    return out;
+  }
+
+  // ============================================================ notes state + tray
+  let notes = [];
+  const seenKey = () => "loka_v23_seen:" + (S.user ? S.user.id : "");
+  const keyOf = (n) => n.user.id + ":" + n.created_at;
+  const isSeen = (n) => read(seenKey(), []).includes(keyOf(n));
+  const mark = (n) => { const l = read(seenKey(), []); if (!l.includes(keyOf(n))) write(seenKey(), l.concat(keyOf(n)).slice(-150)); };
+  const mine = () => (S.user ? notes.find((n) => n.user.id === S.user.id) : null);
+  const setNotes = (list) => { notes = list; try { App.cacheSet("notes", list); } catch (e) { /* cache optional */ } paintTray(); };
+
+  let loading = false;
+  App.loadNotes = async function () {
+    if (!S.user || loading) return notes;
+    loading = true;
+    try {
+      const keys = read(seenKey(), []).slice(-80).join(",");
+      const r = await api.get("/notes/tray?seen=" + encodeURIComponent(keys));
+      setNotes(r.notes || []);
+    } catch (e) { /* keep the last good tray */ } finally { loading = false; }
+    return notes;
+  };
+  setInterval(() => { if (S.user && !document.hidden && $("#v23-tray")) App.loadNotes(); }, 60000);
+
+  const leftText = (n) => Math.max(1, Math.ceil((new Date(n.expires_at) - Date.now()) / 3600000)) + "h left";
+  function bubble(n, own) {
+    const t = n.music_track, q = n.prompt_question;
+    return `<span class="v23-bub t-${theme(n.theme_color)}">${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m">${cover(t, "v23-cv s")}<b>${esc(t.title)}</b></span>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
+  }
+  function trayHtml() {
+    if (!S.user) return "";
+    const me = mine(), list = notes.filter((n) => n.user.id !== S.user.id);
+    list.sort((a, b) => isSeen(a) - isSeen(b));                    // seen notes slide to the right; server score orders the rest
+    const own = me
+      ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`
+      : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add">${I.plus}<span class="tx">Add note</span></span><span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`;
+    return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
+  }
+  function paintTray() {
+    const box = $("#v23-tray"); if (!box) return;
+    const html = trayHtml();
+    if (box._h !== html) { box._h = html; box.innerHTML = html; }   // never rebuild identical markup mid-tap
+  }
+  function ensureTray() {
+    const row = $("#notes-row");
+    if (!row || !S.user) return;
+    if (!row.previousElementSibling || row.previousElementSibling.id !== "v23-tray") {
+      $$("#v23-tray").forEach((n) => n.remove());
+      const box = document.createElement("div"); box.id = "v23-tray"; box.dataset.noswipe = "";
+      row.before(box); paintTray();
+      if (!notes.length) App.loadNotes();
+    }
+    guardList($("#v17-list"));
+  }
+
+  // ============================================================ composer
+  const PROMPT_FALLBACK = [["song_of_day", "What's your song of the day?"], ["weekend", "Weekend plans?"], ["hot_take", "Hot take of the day"], ["watching", "Currently watching..."], ["mood_emoji", "Mood in one emoji"]];
+  const TRY = { song_of_day: ["Right now it's ", "On repeat: "], weekend: ["Chilling at home", "Out with friends"], hot_take: ["Unpopular opinion: ", "Tea > coffee"], watching: ["A movie night", "Binge-watching "], mood_emoji: ["😎", "🥹", "🔥"] };
+  const GOLD = /\b(birthday|hbd|gold|congrats|win)\b|🏆|✨|🎉|👑/i;
+  const AUD = [["mutual_followers", "Mutual followers", "users"], ["close_friends", "Close Friends", "star"], ["custom_list", "Custom list", "user"]];
+
+  function openComposer() {
+    const old = mine();
+    const st = { text: old ? old.text : "", theme: old ? theme(old.theme_color) : "default", manual: !!old && old.theme_color !== "default",
+      track: old && old.music_track ? old.music_track : null, prompt: old && old.prompt_id ? { id: old.prompt_id, q: old.prompt_question } : null,
+      aud: old ? old.audience_type : "mutual_followers", custom: new Set(old && old.audience_usernames || []), loc: old ? old.location_tag : "", panel: "", people: null };
+    const m = modal(`<div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>
+      <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v23-me">${av(S.user, "l")}</div><small class="v23-count"></small></div>
+      <div class="v23-tools"><button type="button" data-k="theme" aria-label="Theme colour">${I.palette}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="music" aria-label="Music">${I.bookmark}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span></button><button type="button" data-k="set" aria-label="Note settings">${I.gear}</button></div>
+      <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>`, { cls: "v23-comp sheet11", noFocus: true });
+    const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el);
+    let tracks = [], reqId = 0;
+    const refresh = () => {
+      bub.className = "v23-bub big t-" + st.theme;
+      $(".v23-count", el).textContent = st.text.length + "/60";
+      $(".v23-go", el).disabled = !st.text.trim() && !st.track;
+      const q = $(".v23-q", el); q.hidden = !st.prompt; q.textContent = st.prompt ? st.prompt.q : "";
+      const att = $(".v23-att", el); att.hidden = !st.track;
+      att.innerHTML = st.track ? `${cover(st.track, "v23-cv s")}<span><b>${esc(st.track.title)}</b><small>${esc(st.track.artist)}</small></span><button type="button" data-k="unattach" aria-label="Remove song">${I.x}</button>` : "";
+      $(".aud span", el).textContent = (AUD.find((a) => a[0] === st.aud) || AUD[0])[1];
+      $$(".v23-tools [data-k]", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
+    };
+    const paintPills = () => {
+      pills.innerHTML = tracks.slice(0, 5).map((t, i) => `<div class="v23-pill" role="button" tabindex="0" data-i="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="bm" data-bm="${i}" aria-label="Save song">${I.bookmark}</button></div>`).join("");
+      pills.hidden = !tracks.length;
+    };
+    const suggest = async () => {
+      const text = st.text.trim(), term = termFor(text), id = ++reqId;
+      if (songCache.has(term)) { tracks = songCache.get(term); paintPills(); }       // instant from cache
+      const out = await findSongs(term, text);
+      if (id === reqId && out.length) { tracks = out; paintPills(); }
+    };
+    const onInput = App.debounce ? App.debounce(suggest, 120) : suggest;
+    const autoGold = () => { if (!st.manual) st.theme = GOLD.test(st.text) ? "gold" : "default"; };
+
+    const open = (k) => {
+      st.panel = st.panel === k ? "" : k; panel.hidden = !st.panel; refresh();
+      if (!st.panel) return;
+      if (k === "theme") panel.innerHTML = `<div class="v23-sw">${THEMES.map((t) => `<button type="button" class="t-${t} ${t === st.theme ? "on" : ""}" data-theme="${t}" aria-label="${t.replace("_", " ")} theme">${t === st.theme ? I.check : ""}</button>`).join("")}</div><small class="muted">Gold turns on automatically for birthdays and wins.</small>`;
+      else if (k === "prompt") {
+        const key = st.prompt ? st.prompt.id : "";
+        panel.innerHTML = `<div class="v23-lab">Add a prompt</div><div class="v23-row">${PROMPT_FALLBACK.map((p) => `<button type="button" class="v23-chip ${p[0] === key ? "on" : ""}" data-prompt="${p[0]}">${esc(p[1])}</button>`).join("")}${st.prompt ? '<button type="button" class="v23-chip" data-prompt="">Remove</button>' : ""}</div>
+          <div class="v23-lab">Try it</div><div class="v23-row">${(TRY[key] || ["Right now it's ", "Unpopular opinion: ", "Currently watching ", "😎"]).map((t) => `<button type="button" class="v23-chip" data-try="${esc(t)}">${esc(t.trim())}</button>`).join("")}</div>`;
+      } else if (k === "loc") {
+        panel.innerHTML = `<input class="v23-in" maxlength="40" placeholder="Add a location" value="${esc(st.loc)}" aria-label="Location">`;
+        $("input", panel).addEventListener("input", (e) => { st.loc = e.target.value.trim(); });
+      } else if (k === "music") {
+        panel.innerHTML = `<div class="v23-find">${I.search}<input class="v23-in" placeholder="Search songs or artists" aria-label="Search songs"></div><div class="v23-res"></div>`;
+        const inp = $("input", panel), res = $(".v23-res", panel);
+        const show = (list) => { res.innerHTML = list.slice(0, 8).map((t, i) => `<div class="v23-pill row" role="button" tabindex="0" data-r="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span></div>`).join(""); res._l = list; };
+        inp.addEventListener("input", App.debounce ? App.debounce(async () => { const q = inp.value.trim(); if (q.length > 1) show(await findSongs(q, "")); }, 250) : () => {});
+        inp.focus();
+      } else if (k === "aud") drawAudience();
+    };
+    async function drawAudience() {
+      const rows = (people) => people.map((p) => `<div class="v23-person" data-u="${esc(p.username)}">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span>${st.aud === "custom_list" ? `<button type="button" class="v23-ck ${st.custom.has(p.username) ? "on" : ""}" data-pick="${esc(p.username)}" aria-label="Include">${I.check}</button>` : ""}<button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || '<small class="muted">Nobody follows you yet.</small>';
+      panel.innerHTML = `<div class="v23-segs">${AUD.map((a) => `<button type="button" class="${a[0] === st.aud ? "on" : ""}" data-aud="${a[0]}">${I[a[2]]}<span>${a[1]}</span></button>`).join("")}</div>${st.aud === "mutual_followers" ? "" : '<div class="v23-people"></div>'}`;
+      const box = $(".v23-people", panel); if (!box) return;
+      if (!st.people) { box.innerHTML = '<small class="muted">Loading...</small>'; try { st.people = (await api.get("/notes/close-friends")).people; } catch (e) { st.people = []; } }
+      if (st.panel === "aud") { const b = $(".v23-people", panel); if (b) b.innerHTML = rows(st.aud === "close_friends" ? st.people.filter((p) => p.close).concat(st.people.filter((p) => !p.close)) : st.people); }
+    }
+
+    ta.value = st.text; autoGold(); refresh(); paintPills(); suggest();
+    ta.addEventListener("input", () => { st.text = ta.value; autoGold(); refresh(); onInput(); });
+    ta.addEventListener("focus", () => { if (st.panel && st.panel !== "music") { st.panel = ""; panel.hidden = true; refresh(); } });
+    setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
+    const vv = window.visualViewport;
+    const lift = () => { if (vv) el.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; };
+    if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); lift(); }
+    const attach = (t) => { st.track = { track_id: t.track_id, title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: 0, end_ms: 30000 }; refresh(); };
+
+    el.addEventListener("click", async (e) => {
+      const b = e.target.closest("button, [role=button]"); if (!b || !el.contains(b)) return;
+      const d = b.dataset;
+      if (d.bm !== undefined) {                                                    // bookmark a song to Saved Audios
+        e.stopPropagation(); const t = tracks[+d.bm]; if (!t) return;
+        b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark;
+        api.post("/audios/toggle", { title: t.title, artist: t.artist, url: t.preview_url, cover: t.cover_url }).catch(() => { b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark; });
+        return;
+      }
+      if (d.i !== undefined) { const t = tracks[+d.i]; if (t) { attach(t); preview(t, b); } return; }          // pill: attach + auto-preview 30 s
+      if (d.r !== undefined) { const t = ($(".v23-res", panel)._l || [])[+d.r]; if (t) { attach(t); preview(t, b); } return; }
+      if (d.theme) { st.theme = d.theme; st.manual = d.theme !== "default" || st.manual; open("theme"); open("theme"); return; }
+      if (d.prompt !== undefined) { st.prompt = d.prompt ? { id: d.prompt, q: (PROMPT_FALLBACK.find((p) => p[0] === d.prompt) || [])[1] } : null; st.panel = ""; open("prompt"); return; }
+      if (d.try !== undefined) { st.text = (d.try).slice(0, 60); ta.value = st.text; autoGold(); refresh(); onInput(); return; }
+      if (d.aud) { st.aud = d.aud; drawAudience(); refresh(); return; }
+      if (d.pick) { st.custom.has(d.pick) ? st.custom.delete(d.pick) : st.custom.add(d.pick); b.classList.toggle("on"); return; }
+      if (d.close) {
+        const p = (st.people || []).find((x) => x.username === d.close); if (!p) return;
+        p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star;
+        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; fail(er, "Couldn't update Close Friends"); });
+        return;
+      }
+      if (d.k === "x") { stopPreview(); m.close(); }
+      else if (d.k === "unattach") { st.track = null; stopPreview(); refresh(); }
+      else if (d.k === "set") openSettings();
+      else if (d.k === "go") submit();
+      else if (d.k) open(d.k);
+    });
+    el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".v23-pill")) { e.preventDefault(); e.target.click(); } });
+
+    let sending = false;
+    function submit() {
+      if (sending || (!st.text.trim() && !st.track)) return;
+      if (st.aud === "custom_list" && !st.custom.size) { toast("Pick at least one follower", "err"); open("aud"); return; }
+      sending = true;
+      const body = { text: st.text.trim(), music_track: st.track, theme_color: st.theme, prompt_id: st.prompt ? st.prompt.id : "", prompt_question: st.prompt ? st.prompt.q : "",
+        audience_type: st.aud, audience_usernames: Array.from(st.custom), location_tag: st.loc, glow: !!(S.user.is_verified || ["creator", "business"].includes(S.user.profile_type)) };
+      const before = notes, now = new Date();
+      const local = { user: S.user, text: body.text, music_track: st.track, track: null, theme_color: st.theme, glow: body.glow, prompt_id: body.prompt_id, prompt_question: body.prompt_question,
+        mentions: [], location_tag: st.loc, audience_type: st.aud, close_friend: st.aud === "close_friends", created_at: now.toISOString(), expires_at: new Date(+now + 864e5).toISOString(), audience_usernames: body.audience_usernames, score: 9 };
+      setNotes([local].concat(notes.filter((n) => n.user.id !== S.user.id)));      // optimistic: tray updates instantly
+      stopPreview(); slideClose(m); toast("Note shared");
+      api.put("/users/me/note", body).then(() => App.loadNotes()).catch((er) => { setNotes(before); fail(er, "Couldn't share your note"); });
+    }
+  }
+
+  // ============================================================ note settings
+  async function openSettings() {
+    let r = { people: [], note_mentions: "everyone" };
+    try { r = await api.get("/notes/close-friends"); } catch (e) { fail(e); return; }
+    const opts = [["everyone", "Everyone"], ["following", "People I follow"], ["nobody", "No one"]];
+    const m = modal(`<h3>Note settings</h3><div class="v23-lab">Who can mention you in notes</div><div class="v23-segs col">${opts.map((o) => `<button type="button" class="${o[0] === r.note_mentions ? "on" : ""}" data-m="${o[0]}"><span>${o[1]}</span>${I.check}</button>`).join("")}</div>
+      <div class="v23-lab">Close Friends</div><div class="v23-people">${r.people.map((p) => `<div class="v23-person">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span><button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || '<small class="muted">Nobody follows you yet.</small>'}</div>`, { cls: "v23-set sheet11" });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.m) { $$("[data-m]", m.el).forEach((x) => x.classList.toggle("on", x === b)); api.patch("/notes/settings", { note_mentions: b.dataset.m }).then(() => { S.user.note_mentions = b.dataset.m; }).catch((er) => fail(er)); }
+      else if (b.dataset.close) {
+        const p = r.people.find((x) => x.username === b.dataset.close); p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star;
+        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; fail(er); });
+      }
+    });
+  }
+
+  // ============================================================ viewer + reply
+  const snapOf = (n) => ({ u: n.user.username, a: picOf(n.user), x: n.text || "", q: n.prompt_question || "", th: theme(n.theme_color),
+    tt: n.music_track ? n.music_track.title : "", ta: n.music_track ? n.music_track.artist : "", tc: n.music_track ? n.music_track.cover_url : "" });
+  /** Note Snapshot card rendered inside a DM bubble (chat.js calls this for payloads carrying `ns`). */
+  App.noteSnapshot = (ns) => {
+    if (!ns || typeof ns !== "object") return "";
+    const pic = safeUrl(ns.a), art = safeUrl(ns.tc);
+    return `<div class="v23-snap t-${theme(ns.th)}"><div class="h">${pic ? `<img class="v23-av xs" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : `<span class="v23-av xs ph">${I.user}</span>`}<small>@${esc(String(ns.u || "").slice(0, 30))}'s note</small></div>
+      ${ns.q ? `<i class="q">${esc(String(ns.q).slice(0, 60))}</i>` : ""}${ns.x ? `<p>${esc(String(ns.x).slice(0, 60))}</p>` : ""}${ns.tt ? `<div class="m">${art ? `<img class="v23-cv s" src="${esc(art)}" alt="">` : ""}<span><b>${esc(String(ns.tt).slice(0, 80))}</b><small>${esc(String(ns.ta || "").slice(0, 80))}</small></span></div>` : ""}</div>`;
+  };
+  let replying = false;
+  function openViewer(n) {
+    mark(n); paintTray();
+    const own = !!S.user && n.user.id === S.user.id, t = n.music_track;
+    const m = modal(`<div class="v23-view"><div class="v23-vh">${av(n.user, "l")}<span class="grow"><b>@${esc(n.user.username)}</b><small>${leftText(n)}${n.location_tag ? " · " + esc(n.location_tag) : ""}${n.close_friend ? " · Close Friends" : ""}</small></span><button type="button" data-k="x" aria-label="Close">${I.x}</button></div>
+      <div class="v23-stage">${n.prompt_question ? `<div class="v23-q">${esc(n.prompt_question)}</div>` : ""}<div class="v23-bub big t-${theme(n.theme_color)} ${n.glow || n.user.is_verified ? "glow" : ""}">${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}
+        ${t ? `<div class="v23-att" data-play>${cover(t, "v23-cv s")}<span><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="pp" data-k="play" aria-label="Play preview">${I.play}</button></div>` : ""}</div></div>
+      ${own ? `<div class="v23-own">${(n.likers || []).length ? `<div class="v23-likers">${n.likers.slice(0, 8).map((u) => av(u, "xs")).join("")}<small>${n.likers.length} liked</small></div>` : '<small class="muted">No likes yet</small>'}<div class="v23-acts"><button type="button" data-k="new">${I.plus}<span>New note</span></button><button type="button" data-k="del">${I.trash}<span>Delete</span></button></div></div>`
+        : `<form class="v23-reply" data-form="v23-reply"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button><input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}..." autocomplete="off"><button type="submit" class="v23-sendbtn" aria-label="Send reply">${I.send}</button></form>`}</div>`, { cls: "v23-viewer sheet11", noFocus: true });
+    if (t) setTimeout(() => preview(t, $(".v23-att", m.el)), 80);
+    const form = $("form", m.el);
+    if (form) form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = $("input", form).value.trim(); if (!text || replying) return;
+      replying = true; $("input", form).value = "";
+      slideClose(m); stopPreview(); toast("Sent");
+      try {
+        const ok = await App.sendToUser(n.user.username, { k: "text", t: text, ns: snapOf(n) });
+        if (!ok) toast("Reply didn't send", "err");
+      } catch (er) { fail(er, "Reply didn't send"); } finally { replying = false; }
+    });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-k]"); if (!b) return;
+      const k = b.dataset.k;
+      if (k === "x") { stopPreview(); m.close(); }
+      else if (k === "play") preview(t, $(".v23-att", m.el));
+      else if (k === "like") {
+        n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart;
+        api.post("/notes/like", { username: n.user.username, like: n.liked }).catch((er) => { n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart; fail(er); });
+      } else if (k === "new") { stopPreview(); m.close(); setTimeout(openComposer, 80); }
+      else if (k === "del") { stopPreview(); m.close(); App.actions["note-del"](b); }
+    });
+  }
+  const find = (el) => notes.find((x) => x.user.username === (el.dataset.user || "")) || notes.find((x) => x.user.id === el.dataset.id);
+  App.actions["v23-note"] = (el, ev) => { if (ev) ev.stopPropagation(); const n = find(el); if (n) openViewer(n); else openComposer(); };
+  App.actions["note-view"] = App.actions["v23-note"];
+  App.actions["note-new"] = (el, ev) => { if (ev) ev.stopPropagation(); openComposer(); };
+  App.actions["note-del"] = () => {
+    const before = notes;
+    setNotes(notes.filter((n) => !S.user || n.user.id !== S.user.id)); toast("Note deleted");
+    api.del("/users/me/note").catch((er) => { setNotes(before); fail(er, "Couldn't delete your note"); });
+  };
+
+  // ============================================================ share sheet: 1 tap, no re-render, optimistic send
+  const isReel = (p) => !!p && (p.type === "clip" || p.format === "reel");
+  const copyText = async (text) => { try { await navigator.clipboard.writeText(text); toast("Link copied"); } catch (e) { toast("Couldn't copy the link", "err"); } };
+  App.actions.share = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    if ($(".v21-share")) return;
+    const id = el.dataset.id;
+    let p = S.postCache.get(id);
+    if (!p) { try { [p] = App.remember([await api.get("/posts/" + encodeURIComponent(id))]); } catch (e) { fail(e); return; } }
+    if ($(".v21-share")) return;
+    const url = location.origin + location.pathname + (isReel(p) ? "#/reels/" : "#/watch/") + id;
+    const people = new Map(), picked = new Set(), cards = new Map();
+    const act = (k, ic, label) => `<button type="button" data-s="${k}"><span>${ic}</span>${label}</button>`;
+    const m = modal(`<div class="v21-top"><input type="search" placeholder="Search" autocomplete="off" aria-label="Search people"><button type="button" data-s="group" aria-label="New group">${I.users}</button></div>
+      <div class="v21-grid"></div>
+      <div class="v21-sendbox" hidden><input class="v21-msg" maxlength="500" placeholder="Write a message..."><button type="button" class="v21-send" data-s="send">Send</button></div>
+      <div class="v21-idle"><div class="v21-acts">${act("story", I.story, "Add to story")}${act("ai", I.sparkle, "Ask AI")}${act("wa", I.wa, "WhatsApp")}${act("copy", I.link, "Copy link")}${act("more", I.out, "Share")}</div></div>`, { cls: "v21-share sheet11 v23-share", noFocus: true });
+    const grid = $(".v21-grid", m.el), q = $(".v21-top input", m.el), sendbox = $(".v21-sendbox", m.el), idle = $(".v21-idle", m.el);
+    const card = (u) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "v21-p"; b.dataset.u = u.username; b.setAttribute("aria-pressed", "false");
+      b.innerHTML = `<span class="v21-pa">${av(u, "l")}<i class="v23-badge">${I.check}</i></span><span class="ellipsis">${esc(u.display_name || u.username)}</span>`;
+      b._t = (u.username + " " + (u.display_name || "")).toLowerCase();
+      return b;
+    };
+    const add = (u) => { if (!u || !u.username || u.username === S.user.username || people.has(u.username)) return; people.set(u.username, u); const c = card(u); cards.set(u.username, c); grid.appendChild(c); filter(); };
+    const filter = () => { const t = q.value.trim().toLowerCase(); cards.forEach((c) => { c.hidden = !!t && !c._t.includes(t); }); };
+    S.chats.filter((c) => c.type === "direct").forEach((c) => add(c.members.find((u) => u.id !== S.user.id)));
+    api.get("/users/following").then((r) => r.users.forEach(add)).catch(() => {});
+    q.addEventListener("input", App.debounce(async () => {
+      filter(); const t = q.value.trim().toLowerCase(); if (t.length < 2) return;
+      try { const r = await api.get("/users/search?q=" + encodeURIComponent(t)); if (q.value.trim().toLowerCase() === t) r.users.filter((u) => !u.is_me).forEach(add); } catch (e) { /* local matches only */ }
+    }, 300));
+    const sync = () => { sendbox.hidden = !picked.size; idle.hidden = !!picked.size; };
+    let slid = false;
+    m.el.addEventListener("click", (e) => {
+      const person = e.target.closest(".v21-p");
+      if (person) {                                           // in-place toggle: ring + check badge, nothing is re-rendered
+        const on = !picked.has(person.dataset.u);
+        on ? picked.add(person.dataset.u) : picked.delete(person.dataset.u);
+        person.classList.toggle("on", on); person.setAttribute("aria-pressed", String(on)); sync(); return;
+      }
+      const b = e.target.closest("[data-s]"); if (!b) return;
+      const k = b.dataset.s;
+      if (k === "send") {
+        if (slid) return; slid = true;
+        const note = $(".v21-msg", m.el).value.trim(), names = Array.from(picked);
+        slideClose(m); toast("Sent");
+        const payload = { k: "share", t: (p.title || p.caption || "Post").slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" };
+        Promise.all(names.map(async (name) => { const ok = await App.sendToUser(name, payload); if (ok && note) await App.sendToUser(name, { k: "text", t: note }); return ok; }))
+          .then((r) => { if (!r.some(Boolean)) toast("Couldn't send", "err"); else if (r.some((x) => !x)) toast("Some people didn't get it", "err"); })
+          .catch((er) => fail(er, "Couldn't send"));
+      } else if (k === "story") { m.close(); App.storyEditor({ post: p }); }
+      else if (k === "ai") { m.close(); if (App.actions["v13-ask"]) App.actions["v13-ask"]({ dataset: { id } }); }
+      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on LokaChat") + " " + url), "_blank", "noopener,noreferrer");
+      else if (k === "copy") copyText(url);
+      else if (k === "more") { (navigator.share ? navigator.share({ title: p.title || "LokaChat", url }) : Promise.reject()).catch((er) => { if (!er || er.name !== "AbortError") copyText(url); }); }
+      else if (k === "group") { m.close(); if (App.actions["new-group"]) App.actions["new-group"](b); }
+    });
+  };
+
+  // ============================================================ observer
+  let queued = false;
+  const mo = new MutationObserver(() => {
+    if (queued) return; queued = true;
+    requestAnimationFrame(() => { queued = false; try { ensureTray(); } catch (e) { console.warn("v23 tray", e); } mo.takeRecords(); });
+  });
+  mo.observe(document.body, { subtree: true, childList: true });
+  requestAnimationFrame(() => { try { ensureTray(); } catch (e) { /* mounted by the observer later */ } });
+  window.addEventListener("hashchange", () => { stopPreview(); if (S.user) App.loadNotes(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user && $("#v23-tray")) App.loadNotes(); });
+})();

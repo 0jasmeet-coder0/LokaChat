@@ -1171,6 +1171,8 @@ _helpers = SimpleNamespace(
     parse_ts=parse_ts, filter_visible=filter_visible, private_ids=private_ids, me_shape=me_shape,
     sponsored_pool=sponsored_pool, inject_ads=inject_ads, refresh_interest=lambda uid: None,
 )
+import notes_engine  # v23: 24h ephemeral notes; registered BEFORE social so these routes win over the legacy notes block there
+app.include_router(notes_engine.build_router(_helpers))
 app.include_router(social.build_router(_helpers))
 
 import e2ee_safety  # noqa: E402  (v8: E2EE key management, blocks, reports, follow requests, group members)

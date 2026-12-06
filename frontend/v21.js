@@ -665,7 +665,7 @@
   document.addEventListener("pointermove", (e) => { if (holdAt && Math.hypot(e.clientX - holdAt.x, e.clientY - holdAt.y) > 10) unhold(); }, true);
   document.addEventListener("pointerup", unhold, true);
   document.addEventListener("pointercancel", unhold, true);
-  window.addEventListener("click", (e) => { if (Date.now() - heldAt < 600) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener("click", (e) => { if (Date.now() - heldAt < 600 && e.target.closest && e.target.closest(".v21-pfp, #v18-you .v18-me")) { e.stopPropagation(); e.preventDefault(); } }, true);   // v23: only swallow the release on the held picture, never other taps
   document.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".v21-hold")) e.preventDefault(); });
   function pfp() {
     $$(".v21-pfp").forEach((x) => x.remove());
