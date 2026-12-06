@@ -223,8 +223,15 @@
     av.classList.toggle("v25-ring", c.stories.length > 0);
   }
   function paint() {
-    const onMessages = document.body.dataset.route === "messages" && !document.body.classList.contains("in-chat");
-    fab.hidden = !(S.user && onMessages && S.msgTab === "channels");
+    // v25.4 #2: FAB only shows on the Messages list, Channels sub-tab, when the messages pane is actually visible.
+    const pane = $('[data-pane="messages"]');
+    const onMessages = document.body.dataset.route === "messages"
+      && !document.body.classList.contains("in-chat")
+      && pane && pane.offsetParent !== null;
+    const onChannels = S.msgTab === "channels"
+      || !!document.querySelector('[data-pane="messages"] [data-v17tab="channels"].on')
+      || !!document.querySelector('[data-pane="messages"] #msg-tabs button.active[data-tab="channels"]');
+    fab.hidden = !(S.user && onMessages && onChannels);
     if (!S.user || metaFor !== S.user.id) return;
     $$('[data-action="open-chat"][data-id]').forEach((row) => { const c = meta.get(row.dataset.id); if (c) dress($(".avatar", row), c); });
     const info = $('.conv-head [data-action="chat-info"]'), open = info && meta.get(info.dataset.id);
@@ -396,10 +403,13 @@
     paint();
   }
 
-  // ============================================================ 8. reels sit above the measured bottom nav (v25.3 #5)
+  // ============================================================ 8. reels sit above the measured bottom nav (v25.4 #5)
   function fitReelBox() {
     const w = document.getElementById("reels"); if (!w) return;
-    w.style.setProperty("--v25-navh", (App.navClear ? App.navClear() : 0) + "px");
+    // Static CSS defaults to 58px; measure the real nav and override for pixel-perfect fit.
+    const nav = document.getElementById("bottomnav");
+    const h = nav ? nav.getBoundingClientRect().height : 58;
+    w.style.setProperty("--v25-nav-h", h + "px");
   }
   window.addEventListener("resize", fitReelBox);
 
@@ -504,7 +514,8 @@
       queued = false;
       try {
         const r = document.body.dataset.route;
-        if (r === "messages") { loadMeta(); paint(); }
+        paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
+        if (r === "messages") loadMeta();
         else if (r === "home") $$(".p1-media").forEach(dressVideo);
         else if (r === "reels") fitReelBox();
       } catch (e) { console.warn("v25 paint", e); }
@@ -512,4 +523,10 @@
     });
   });
   mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });
+
+  // v25.4 #2: re-evaluate FAB visibility on hash changes and bottom-nav taps (immediate, no observer delay).
+  window.addEventListener("hashchange", paint);
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);
+  }, true);
 })();

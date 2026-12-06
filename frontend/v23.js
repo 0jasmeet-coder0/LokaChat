@@ -162,7 +162,7 @@
     const own = me
       ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`
       : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add">${I.plus}<span class="tx">Add note</span></span><span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`;
-    return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
+    return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}${n.liked ? `<i class="v24-hb">${I.heartOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
   }
   function paintTray() {
     const box = $("#v23-tray"); if (!box) return;
@@ -343,23 +343,49 @@
   function openViewer(n) {
     mark(n); paintTray();
     const own = !!S.user && n.user.id === S.user.id, t = n.music_track;
-    // v25.1: two distinct layouts (someone else's note / my own). Creation screen is not involved.
+    // v25.4: two distinct layouts (someone else's note / my own). Creation screen is not involved.
     const mins = Math.max(1, Math.floor((Date.now() - new Date(n.created_at)) / 60000));
     const when = mins < 60 ? mins + "m" : Math.floor(mins / 60) + "h";
-    const stroke = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"';
-    const caption = `<div class="v25-cap">${n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : ""}${esc(n.text || "")}</div>`;
-    const mineHtml = `<div class="v25-own">${av(n.user, "l")}
-      ${t ? `<div class="v23-att v25-own-song" data-k="play"><svg ${stroke}><path d="M6 10v4M12 5v14M18 8v8"/></svg><b>${esc(t.title)}</b><small>· ${esc(t.artist)}</small></div>` : ""}
-      ${caption}<small>${n.close_friend ? "Shared with close friends" : "Shared with friends"} · ${when}</small>
-      ${(n.likers || []).length ? `<div class="v23-likers">${n.likers.slice(0, 8).map((u) => av(u, "xs")).join("")}<small>${n.likers.length} liked</small></div>` : ""}
-      <button type="button" class="v25-primary" data-k="new">Leave a new note</button><button type="button" class="v25-textbtn" data-k="del">Delete note</button></div>`;
-    // v25.3: someone else's note, rebuilt (handle -> centred header -> PFP + song pill -> caption -> reply row). No close button.
-    const theirHtml = `<div class="v253-note"><div class="v253-head"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
-      <div class="v253-row">${av(n.user, "l")}${t ? `<div class="v23-att v253-song" data-k="play"><svg ${stroke}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="m10.6 8 5 4-5 4z" fill="currentColor" stroke="none"/></svg><span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}</div>
-      <div class="v253-cap">${n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : ""}${esc(n.text || "")}</div>
-      <form class="v253-reply" data-form="v23-reply"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off"><button type="button" class="v23-like ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button></form></div>`;
+    const stroke = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    const eq = `<svg ${stroke}><path d="M6 10v4M12 5v14M18 8v8"/></svg>`;
+    // Explicitly-sized 20x20 play-disc so an SVG can never blow up to full width.
+    const playDisc = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="m10.6 8 5 4-5 4z" fill="currentColor" stroke="none"/></svg>`;
+    const cap = n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : "";
+
+    // v25.4: someone else's note - handle, centred header, PFP + song pill, caption, single-line reply + heart inline
+    const theirHtml = `<div class="v254-their">
+        <div class="v254-grab"></div>
+        <div class="v254-head"><b>@${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
+        <div class="v254-row">
+          <span class="v23-ring">${av(n.user, "l")}</span>
+          ${t ? `<div class="v254-song" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
+        </div>
+        <div class="v254-cap">${cap}${esc(n.text || "")}</div>
+        <form class="v254-reply" data-form="v23-reply">
+          <input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
+          <button type="button" class="v254-heart ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button>
+        </form>
+      </div>`;
+
+    // v25.4: my own note - centred PFP, song pill, caption, "Shared with friends", likers rows, Leave a new note + Delete
+    const likers = (n.likers || []).map((u) => `<div class="v254-liker">
+        <span class="v254-liker-av">${av(u, "xs")}<i class="v254-hbadge">${I.heartOn}</i></span>
+        <b>${esc(u.username)}</b>
+        <button type="button" class="v254-dm" data-k="dm" data-u="${esc(u.username)}" aria-label="Message ${esc(u.username)}">${I.send}</button>
+      </div>`).join("");
+
+    const mineHtml = `<div class="v254-own">
+        <div class="v254-grab"></div>
+        <span class="v23-ring v254-av">${av(n.user, "l")}</span>
+        ${t ? `<div class="v254-song own" data-k="play">${eq}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
+        <div class="v254-cap center">${cap}${esc(n.text || "")}</div>
+        <small class="v254-when">${n.close_friend ? "Shared with close friends" : "Shared with friends"} · ${when}</small>
+        ${likers ? `<div class="v254-likers">${likers}</div>` : ""}
+        <button type="button" class="v25-primary" data-k="new">Leave a new note</button>
+        <button type="button" class="v25-textbtn" data-k="del">Delete note</button>
+      </div>`;
     const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
-    if (t) setTimeout(() => preview(t, $(".v23-att", m.el)), 80);
+    if (t) setTimeout(() => preview(t, $(".v254-song", m.el)), 80);
     const form = $("form", m.el);
     if (form) form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -375,10 +401,14 @@
       const b = e.target.closest("[data-k]"); if (!b) return;
       const k = b.dataset.k;
       if (k === "x") { stopPreview(); m.close(); }
-      else if (k === "play") preview(t, $(".v23-att", m.el));
+      else if (k === "play") preview(t, $(".v254-song", m.el));
       else if (k === "like") {
         n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart;
         api.post("/notes/like", { username: n.user.username, like: n.liked }).catch((er) => { n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart; fail(er); });
+      } else if (k === "dm") {
+        stopPreview(); m.close();
+        const u = b.dataset.u;
+        if (u) App.actions.dm({ dataset: { user: u } });
       } else if (k === "new") { stopPreview(); m.close(); setTimeout(openComposer, 80); }
       else if (k === "del") { stopPreview(); m.close(); App.actions["note-del"](b); }
     });
