@@ -401,3 +401,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Group/channel calls: mesh in `v22.js` 4b-2 (`gcall:<chatId>`, max 8, only reaches open apps).
 - Google: first sign-in auto-creates the account; lands on `#/messages`.
 - Service worker `lokachat-v25-6`. Not run in a browser.
+
+## v25.7 + v26 + v27
+- **v25.7 (`v23.css`, `v23.js`, `v25.css`, `v25.js`, `v22.js`, `backend/v25_engine.py`)**:
+  - Notes: `#v23-tray` horizontal gap tightened to `11px`, Gold palette / seen alignment fixed (no horizontal shift), and Note/Music picker `Audio` playback deduplicated so selecting a song plays strictly once.
+  - Channels/Groups: `56px` `.conv-head` with `40px` PFP, bold title + member/subscriber count, Audio Call + Info buttons; `v25_engine.py` checks `owner`/`admin` case-insensitively for both `group` and `channel`. Tap-vs-Hold (`420ms`) on Channel/Group PFPs: active story -> tap opens Story Viewer, hold opens Blurred Circle PFP Preview (with Owner/Admin Edit Pencil + `App.cropImage` 1:1 Cropper); no story -> tap opens Circle PFP Preview directly.
+  - Calls (`v22.js`, `v25.css`): synthesized WebAudio `440Hz+480Hz` ringing tone, inline `.v257-callcard` for Missed Audio/Video Calls & Call Duration, sticky green Ongoing Call (`Join`) banner (`.v26-pill`), Google Meet-style `18px` rounded-square multi-person call grid, and bottom dock with Audio/Video Settings sheet (`.modal.sheet11`, no `X` button).
+- **v26 (`frontend/v26_live.css`, `frontend/v26_live.js`, `backend/v26_live_engine.py`)**: Dual-mode Live Hub (`Video Live` 16:9 + `Reels Live` 9:16), Bits wallet + starter claim, Go Live (Camera/Screen/OBS `.m3u8` HLS), WebRTC + `hls.js`, Last-30s `MediaRecorder` Clip, Polls/Predictions, Channel Points `+50` chest, Hype Train, Co-Host split-screen, and Host/Mod Stream Manager.
+- **v27 (`frontend/v27_orbs.css`, `frontend/v27_orbs.js`, `backend/v27_orbs_engine.py`)**: `320x320` animated SVG avatar decors (`125%` scale), `@property` conic-gradient Note clouds, `16:5` Profile/Chat banners, `/v27/users/cosmetics-batch`, Dual-Entry Loka Shop (Decors & Banners, stackable Premium Passes with `1.2x` boost, Quests & Razorpay/UPI + test top-up), 60s Anti-AFK Watch Heartbeat + Reel scroll tracker, and Unified Gifting (*Spark*, *Neon Heart*, *Cyber Rocket*, *Loka Crown*).
+- Service worker `lokachat-v27-1`. `node --check` passed on modified JS files; not run in a browser.

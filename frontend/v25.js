@@ -244,7 +244,12 @@
     const info = $('.conv-head [data-action="chat-info"]'), open = info && meta.get(info.dataset.id);
     if (open) {
       const av = $(".conv-head .avatar"); dress(av, open);
-      if (av && !av._v25) { av._v25 = 1; av.addEventListener("click", () => { const c = meta.get(open.id); if (c && c.stories.length) openStories(c); }); }
+      const chat = chatOf(open.id);
+      const sub = $(".conv-head .conv-title small, .conv-head .grow small");
+      if (chat && chat.type !== "direct" && sub && !sub.textContent.trim()) {
+        const cnt = (chat.members && chat.members.length) || 1;
+        sub.textContent = `${cnt} ${chat.type === "channel" ? "subscriber" : "member"}${cnt === 1 ? "" : "s"}`;
+      }
     }
     const list = $("#v17-list");
     if (!list) return;
@@ -377,13 +382,38 @@
       if (canEditChat(c) && !$(".v25-pfp-edit", circle)) circle.insertAdjacentHTML("beforeend", `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>`);
     });
   }
-  // capture-phase so the row's own data-action never fires for the PFP tap
+  // v25.7: Tap vs Hold (420ms) on Channel/Group PFPs:
+  // If active Story exists -> Tap opens Story Viewer, Hold (420ms) opens Blurred Circle PFP Preview;
+  // If no Story -> Tap opens Circle PFP Preview directly.
+  let holdTimer = 0, heldAv = null, heldFired = false;
+  document.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".v25-pfp")) return;
+    const av = e.target.closest(".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar");
+    if (!av) return;
+    const sub = subjectFor(av); if (!sub || !sub.chat || sub.chat.type === "direct") return;
+    const m = meta.get(sub.chat.id);
+    if (!m || !m.stories || !m.stories.length) return;
+    heldAv = av; heldFired = false;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      heldFired = true;
+      openPfp(sub);
+    }, 420);
+  }, true);
+  const cancelHold = () => { clearTimeout(holdTimer); heldAv = null; };
+  document.addEventListener("pointerup", cancelHold, true);
+  document.addEventListener("pointercancel", cancelHold, true);
   document.addEventListener("click", (e) => {
     if (e.target.closest(".v25-pfp")) return;
     const av = e.target.closest(".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar");
     if (!av) return;
     const sub = subjectFor(av); if (!sub) return;
     e.stopPropagation(); e.preventDefault();
+    if (heldFired) { heldFired = false; return; }
+    if (sub.chat && sub.chat.type !== "direct") {
+      const m = meta.get(sub.chat.id);
+      if (m && m.stories && m.stories.length) { openStories(m); return; }
+    }
     openPfp(sub);
   }, true);
 

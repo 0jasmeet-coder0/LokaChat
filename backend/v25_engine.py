@@ -33,9 +33,9 @@ def build_router(h):
             raise HTTPException(404, "Conversation not found")
         mem = h.membership(cid, user)
         conv = h.first(h.table("conversations").select("*").eq("id", cid))
-        if not conv or conv["type"] == "direct":
+        if not conv or conv["type"] not in ("group", "channel"):
             raise HTTPException(404, "Conversation not found")
-        if mem.get("role") not in MANAGERS and conv.get("creator_id") != user["id"]:
+        if str(mem.get("role") or "").lower() not in MANAGERS and conv.get("creator_id") != user["id"]:
             raise HTTPException(403, "Only admins can do that")
         return cid
 
@@ -46,7 +46,7 @@ def build_router(h):
         if not mine:
             return {"items": []}
         roles = {m["conversation_id"]: m.get("role") for m in mine}
-        convs = [c for c in h.rows(h.table("conversations").select("*").in_("id", list(roles))) if c["type"] != "direct"]
+        convs = [c for c in h.rows(h.table("conversations").select("*").in_("id", list(roles))) if c["type"] in ("group", "channel")]
         if not convs:
             return {"items": []}
         ids = [c["id"] for c in convs]
@@ -55,7 +55,7 @@ def build_router(h):
         return {"items": [{
             "id": c["id"], "type": c["type"], "title": c.get("title") or "",
             "avatar_url": public_url(c.get("avatar_path")),
-            "can_manage": roles[c["id"]] in MANAGERS or c.get("creator_id") == user["id"],
+            "can_manage": str(roles[c["id"]] or "").lower() in MANAGERS or c.get("creator_id") == user["id"],
             "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
                         for s in stories if s["conversation_id"] == c["id"]],
         } for c in convs]}

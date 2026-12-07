@@ -1220,3 +1220,18 @@ except Exception:
     log.exception("v19 AI endpoints disabled")
 
 app.include_router(platform_engine.build_router(_helpers))   # v20
+
+try:  # v26: Video Live + Reels Live (Twitch-style). Optional: a failure here must never take the rest of the API down.
+    import v26_live_engine  # noqa: E402
+
+    app.include_router(v26_live_engine.build_router(_helpers))
+except Exception:
+    log.exception("v26 live endpoints disabled")
+
+
+try:  # v27: Loka Orbs wallet, shop + cosmetics, gifts, quests, Razorpay top-ups. Optional: must never take the rest of the API down.
+    import v27_orbs_engine  # noqa: E402
+
+    app.include_router(v27_orbs_engine.build_router(_helpers))
+except Exception:
+    log.exception("v27 orbs endpoints disabled")

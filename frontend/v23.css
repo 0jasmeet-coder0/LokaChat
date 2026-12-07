@@ -24,7 +24,7 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 #v23-tray + #notes-row { display: none !important; }
 .v23-item { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; max-width: 84px; cursor: pointer; position: relative; transition: opacity .3s, transform .3s cubic-bezier(0.22, 1, 0.36, 1); }
 .v23-item:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 12px; }
-.v23-item.seen { opacity: .5; transform: translate3d(6px, 0, 0); }
+.v23-item.seen { opacity: .55; }
 .v23-item .nm { font-size: 11px; color: #fff; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v23-ring { position: relative; padding: 2px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .85); line-height: 0; }
 .v23-item.seen .v23-ring { border-color: rgba(255, 255, 255, .3); }

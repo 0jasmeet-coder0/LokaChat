@@ -219,6 +219,85 @@
   const PERSON = '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>';
   const groups = new Map(), live = new Map();   // v25.6: group call rooms, and chats with a call in progress
   let gcall = null;
+  const GEAR = '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>';
+
+  // v25.7: synthesized WebAudio 440Hz+480Hz ringing tone
+  let ringCtx = null, ringTick = 0;
+  function stopRingtone() {
+    clearInterval(ringTick); ringTick = 0;
+    if (ringCtx) { try { ringCtx.close(); } catch (e) {} ringCtx = null; }
+  }
+  function startRingtone() {
+    stopRingtone();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      ringCtx = new AC();
+      const burst = () => {
+        if (!ringCtx || ringCtx.state === "closed") return;
+        const now = ringCtx.currentTime;
+        const g = ringCtx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.exponentialRampToValueAtTime(0.08, now + 0.04);
+        g.gain.setValueAtTime(0.08, now + 1.1);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+        g.connect(ringCtx.destination);
+        [440, 480].forEach((f) => {
+          const o = ringCtx.createOscillator();
+          o.type = "sine"; o.frequency.value = f; o.connect(g);
+          o.start(now); o.stop(now + 1.28);
+        });
+      };
+      burst();
+      ringTick = setInterval(burst, 2800);
+    } catch (e) { stopRingtone(); }
+  }
+
+  // v25.7: inline chat cards for Missed Audio/Video Calls & Call Duration
+  function logCallCard(chatId, video, durSec, missed) {
+    if (!chatId) return;
+    const key = "loka_callcards:" + chatId;
+    const list = read(key, []);
+    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, ts: new Date().toISOString() });
+    write(key, list.slice(-20));
+    paintCallCards();
+  }
+  function paintCallCards() {
+    const info = $('.conv-head [data-action="chat-info"]'), msgs = $("#msgs");
+    if (!info || !msgs) return;
+    const cid = info.dataset.id, list = read("loka_callcards:" + cid, []);
+    list.forEach((c) => {
+      if ($(`[data-callcard="${c.id}"]`, msgs)) return;
+      const d = document.createElement("div");
+      d.className = "v257-callcard" + (c.missed ? " miss" : "");
+      d.dataset.callcard = c.id;
+      const lbl = c.missed ? (c.video ? "Missed video call" : "Missed audio call") : `${c.video ? "Video call" : "Audio call"} · ${App.dur(c.dur)}`;
+      d.innerHTML = `${SVG(c.video ? CAM : PHONE)}<div><b>${esc(lbl)}</b><small>${App.clock ? App.clock(c.ts) : ""}</small></div>`;
+      msgs.appendChild(d);
+    });
+  }
+
+  // v25.7: audio/video settings sheet (.modal.sheet11, no X button)
+  async function openCallSettings(active) {
+    let devs = [];
+    try { devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) {}
+    const mics = devs.filter((d) => d.kind === "audioinput");
+    const spks = devs.filter((d) => d.kind === "audiooutput");
+    const cams = devs.filter((d) => d.kind === "videoinput");
+    const opts = (arr, def) => arr.length ? arr.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || `${def} ${i + 1}`)}</option>`).join("") : `<option value="">Default ${def}</option>`;
+    const m = modal(`<div class="v257-set-list"><h3>Call Settings</h3>
+      <label>Microphone<select data-dev="mic">${opts(mics, "Microphone")}</select></label>
+      <label>Speaker<select data-dev="spk">${opts(spks, "Speaker")}</select></label>
+      <label>Camera<select data-dev="cam">${opts(cams, "Camera")}</select></label>
+    </div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("change", async (e) => {
+      const sel = e.target.closest("select"); if (!sel || !active) return;
+      if (sel.dataset.dev === "spk" && sel.value) {
+        active.sink = sel.value;
+        $$("audio", active.el).forEach((a) => { if (a.setSinkId) a.setSinkId(sel.value).catch(() => {}); });
+      }
+    });
+  }
   const ice = () => (window.LOKA_CONFIG || {}).ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
   function client() {
     const cfg = window.LOKA_CONFIG || {}, token = api.getToken();
@@ -347,7 +426,9 @@
     pc.onconnectionstatechange = () => {
       if (call !== mine) return;
       if (pc.connectionState === "connected") {
+        stopRingtone();
         clearTimeout(mine.timeout); mine.el.classList.add("live");
+        if (!mine.connectedAt) mine.connectedAt = Date.now();
         if (!mine.routed) { mine.routed = true; route(mine, false).catch(() => {}); }   // start on the earpiece
         if (!mine.timer) { const t0 = Date.now(); mine.timer = setInterval(() => status(App.dur((Date.now() - t0) / 1000)), 1000); }
       } else if (pc.connectionState === "failed") { toast("The call couldn't connect on this network", "err"); finish(true); }
@@ -361,7 +442,7 @@
     if (call || gcall) return;
     if (!join(chat.id)) { toast("Calls need a live connection", "err"); return; }
     const mine = (call = { id: crypto.randomUUID(), chatId: chat.id, video, queue: [], el: callUi(chat, video), out: true });
-    show("accept", false); status("Calling...");
+    show("accept", false); status("Calling..."); startRingtone();
     try {
       const pc = await setup(mine); if (!pc) return;
       pc.addTransceiver("video", { direction: "sendrecv" });   // reserved so video can start without renegotiating
@@ -373,7 +454,7 @@
   }
   async function accept() {
     const mine = call; if (!mine || mine.out || mine.accepting) return;
-    mine.accepting = true; show("accept", false); show("mute", true); show("speaker", true); show("cam", true);
+    mine.accepting = true; stopRingtone(); show("accept", false); show("mute", true); show("speaker", true); show("cam", true);
     mine.el.classList.remove("ringing"); status("Connecting...");
     try {
       const pc = await setup(mine); if (!pc) return;
@@ -388,8 +469,10 @@
   }
   function finish(tell) {
     const c = call; if (!c) return;
-    call = null; ended.add(c.id);
+    call = null; ended.add(c.id); stopRingtone();
     clearInterval(c.ring); clearInterval(c.timer); clearTimeout(c.timeout);
+    if (c.connectedAt) logCallCard(c.chatId, !!(c.video || c.camTrack || c.peerCam), Math.round((Date.now() - c.connectedAt) / 1000), false);
+    else logCallCard(c.chatId, !!c.video, 0, true);
     if (tell && S.user) send(c.chatId, "call:hangup", { id: c.id });
     if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
     if (c.camTrack) c.camTrack.stop();
@@ -408,6 +491,7 @@
       call = { id: p.id, chatId, video: !!p.video, sdp: p.sdp, peerDev: p.dev, queue: [], el: callUi(chat, !!p.video), out: false };
       call.el.classList.add("ringing");
       status(p.video ? "Incoming video call" : "Incoming voice call");
+      startRingtone();
       show("mute", false); show("cam", false); show("speaker", false);
       call.timeout = setTimeout(() => finish(false), 45000);
       try { if (navigator.vibrate) navigator.vibrate([300, 200, 300]); } catch (e) { /* ignore */ }
@@ -569,7 +653,7 @@
     el.className = "v22-call v26-call"; el.dataset.noswipe = "";
     const b = (k, d, label, cls) => `<button type="button" data-c="${k}" class="${cls || ""}" aria-label="${label}"><span>${SVG(d)}</span></button>`;
     el.innerHTML = `<div class="v26-top"><b>${esc(chat.title || "Call")}</b><small data-status>Connecting...</small></div><div class="v26-grid"></div>
-      <div class="v22-ctl">${b("mute", MIC, "Mute")}${b("speaker", LOUD, "Speaker")}${b("cam", CAM, "Switch to video call")}${b("end", '<path d="M6 6l12 12M18 6 6 18"/>', "Leave call", "end")}</div>`;
+      <div class="v22-ctl">${b("mute", MIC, "Mute")}${b("speaker", LOUD, "Speaker")}${b("cam", CAM, "Switch to video call")}${b("settings", GEAR, "Call settings")}${b("end", '<path d="M6 6l12 12M18 6 6 18"/>', "Leave call", "end")}</div>`;
     const me = tileFor("You"); me.classList.add("me"); $("audio", me).remove(); $(".v26-grid", el).appendChild(me);
     document.body.appendChild(el);
     const mine = (gcall = { chatId: chat.id, el, peers: new Map(), early: new Map() });
@@ -581,6 +665,7 @@
       else if (k === "mute") { const off = btn.classList.toggle("on"); if (mine.stream) mine.stream.getAudioTracks().forEach((t) => { t.enabled = !off; }); }
       else if (k === "cam") gcamera(mine, btn);
       else if (k === "speaker") gspeaker(mine, btn);
+      else if (k === "settings") openCallSettings(mine);
     });
     pill();
     try {
@@ -607,7 +692,7 @@
       el.addEventListener("click", () => groupCall(S.chats.find((c) => c.id === el.dataset.id)));
       document.body.appendChild(el);
     }
-    if (el.dataset.id !== id) { el.dataset.id = id; el.innerHTML = `${SVG(PHONE)}<span>Join call: ${esc(chat.title || "group")}</span>`; }
+    if (el.dataset.id !== id) { el.dataset.id = id; el.innerHTML = `${SVG(PHONE)}<span>${esc(chat.title || "Ongoing call")}</span><b>Join</b>`; }
   }
   setInterval(pill, 3000);
   App.actions["v26-gcall"] = () => {
@@ -661,7 +746,7 @@
 
   // ============================================================ one batched observer
   let queued = false;
-  const steps = [composeIcon, suggestions, notes, composer, shareSheet, headIcons];
+  const steps = [composeIcon, suggestions, notes, composer, shareSheet, headIcons, paintCallCards];
   const mo = new MutationObserver(() => scan());
   function scan() {
     if (queued) return;

@@ -74,17 +74,28 @@
     setTimeout(() => m.close(), 240);
   };
 
-  // ============================================================ audio preview (own element; 30 s clip)
+  // ============================================================ audio preview (own element; 30 s clip, single-play deduplicated)
   const player = new Audio(); player.preload = "none";
-  let stopTimer = 0, playing = "";
-  const stopPreview = () => { clearTimeout(stopTimer); try { player.pause(); } catch (e) { /* ignore */ } playing = ""; $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing")); };
+  let stopTimer = 0, playing = "", playLockAt = 0;
+  const stopPreview = () => { clearTimeout(stopTimer); try { player.pause(); player.currentTime = 0; } catch (e) { /* ignore */ } playing = ""; $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing")); };
+  const origPlayClip = App.playClip;
+  if (origPlayClip) {
+    App.playClip = function (t, muted) {
+      stopPreview();
+      return origPlayClip.call(this, t, muted);
+    };
+  }
   function preview(t, node) {
-    if (playing && t && playing === t.preview_url) { stopPreview(); return; }
+    const url = t && t.preview_url;
+    if (!url || !safeUrl(url)) return;
+    const now = Date.now();
+    if (playing === url && now - playLockAt < 400) return;
+    if (playing && playing === url) { stopPreview(); return; }
+    playLockAt = now;
     stopPreview();
-    if (!t || !safeUrl(t.preview_url)) return;
-    try { if (App.stopClip) App.stopClip(); } catch (e) { /* ignore */ }
-    playing = t.preview_url; player.src = t.preview_url;
-    const from = Math.max(0, (Number(t.start_ms) || 0) / 1000);          // v24: honour the clip window chosen with the scissors
+    try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
+    playing = url; player.src = url;
+    const from = trimOf(t);                                              // v24/v26: honour the clip window chosen with the scissors (start_ms / start_sec / clip_start)
     if (from) player.addEventListener("loadedmetadata", () => { try { player.currentTime = from; } catch (e) { /* ignore */ } }, { once: true });
     player.play().catch(() => { stopPreview(); toast("Couldn't play this preview", "err"); });
     if (node) node.classList.add("v23-playing");
@@ -135,7 +146,7 @@
   const isSeen = (n) => read(seenKey(), []).includes(keyOf(n));
   const mark = (n) => { const l = read(seenKey(), []); if (!l.includes(keyOf(n))) write(seenKey(), l.concat(keyOf(n)).slice(-150)); };
   const mine = () => (S.user ? notes.find((n) => n.user.id === S.user.id) : null);
-  const setNotes = (list) => { notes = list; try { App.cacheSet("notes", list); } catch (e) { /* cache optional */ } paintTray(); };
+  const setNotes = (list) => { notes = list; try { App.cacheSet("notes", list); } catch (e) { /* cache optional */ } paintTray(); prefetchLyrics(list); };   // v26: lyrics are fetched before the note is ever opened
 
   let loading = false;
   App.loadNotes = async function () {
@@ -149,6 +160,9 @@
     return notes;
   };
   setInterval(() => { if (S.user && !document.hidden && $("#v23-tray")) App.loadNotes(); }, 60000);
+
+  /** v26: where the song clip starts, in seconds (start_ms from the scissors, or start_sec / clip_start when a note stores those). */
+  function trimOf(t) { return Math.max(0, (Number(t && t.start_ms) || 0) / 1000 || Number(t && t.start_sec) || Number(t && t.clip_start) || 0); }
 
   const leftText = (n) => Math.max(1, Math.ceil((new Date(n.expires_at) - Date.now()) / 3600000)) + "h left";
   function bubble(n, own) {
@@ -341,62 +355,104 @@
   };
   let replying = false;
 
-  // v25.5: lyric line under the song. Source: note.lyrics, else lrclib.net. LRC times are matched to the preview clock,
-  // which is only approximate because a preview is an excerpt whose start point inside the song is not known.
-  const lyricCache = new Map();
-  async function lyricsFor(n, t) {
-    if (n.lyrics) return String(n.lyrics);
-    const title = String(t.title || "").replace(/\s*[([].*$/, "").trim();
-    const artist = String(t.artist || "").split(/,|&| feat\.? | ft\.? /i)[0].trim();
-    if (!title || !artist) return "";
-    const key = title + "|" + artist;
-    if (!lyricCache.has(key)) {
-      try {
-        const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: title, artist_name: artist }));
-        if (!r.ok) return "";
-        const list = await r.json(), hit = list.find((x) => x.syncedLyrics) || list.find((x) => x.plainLyrics);
-        lyricCache.set(key, hit ? hit.syncedLyrics || hit.plainLyrics : "");
-      } catch (e) { return ""; }
-    }
-    return lyricCache.get(key);
-  }
-  async function followLyrics(n, t, root) {
-    const none = () => {};
-    const raw = await lyricsFor(n, t);
-    const line = $(".v255-line", root), sub = $(".v255-sub", root);
-    if (!raw || !line || !root.isConnected) return none;
-    const timed = [];
-    raw.split("\n").forEach((row) => {
-      const x = row.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
-      if (x && x[3].trim()) timed.push([+x[1] * 60 + +x[2], x[3].trim()]);
+  // v26: synced lyrics. The .lrc is parsed ONCE into [[seconds, text], ...] and cached (memory + sessionStorage, keyed by track + artist).
+  // The tray prefetches every visible note's lyrics, so opening a note finds them already parsed and shows a line at 0 ms.
+  // Timing is driven by requestAnimationFrame while the audio plays (not by the ~4 Hz `timeupdate` event).
+  // Limitation: an iTunes preview is an excerpt whose start inside the full song is not known; set t.song_offset_ms when it is.
+  const LRC_KEY = "loka_v26_lrc";
+  const lyrMem = new Map();        // "title|artist" -> { t: [[sec, text], ...], p: "first plain line" } | null (no lyrics exist)
+  const lyrBusy = new Map();       // in-flight requests, so tray prefetch + viewer never fetch the same song twice
+  try { const o = JSON.parse(sessionStorage.getItem(LRC_KEY) || "{}"); Object.keys(o).forEach((k) => lyrMem.set(k, o[k])); } catch (e) { /* storage blocked */ }
+  const saveLyr = () => { try { const o = {}; Array.from(lyrMem.entries()).slice(-40).forEach(([k, v]) => { o[k] = v; }); sessionStorage.setItem(LRC_KEY, JSON.stringify(o)); } catch (e) { /* quota */ } };
+  const lyrKeyOf = (t) => {
+    const title = String((t && t.title) || "").replace(/\s*[([].*$/, "").trim();
+    const artist = String((t && t.artist) || "").split(/,|&| feat\.? | ft\.? /i)[0].trim();
+    return title && artist ? title + "|" + artist : "";
+  };
+  function parseLrc(raw) {
+    const out = []; let plain = "";
+    String(raw || "").split("\n").forEach((row) => {
+      const tags = row.match(/\[\d+:\d+(?:\.\d+)?\]/g), text = row.replace(/\[[^\]]*\]/g, "").trim();
+      if (tags) { if (text) tags.forEach((g) => { const m = g.match(/\[(\d+):(\d+(?:\.\d+)?)\]/); out.push([+m[1] * 60 + +m[2], text]); }); }
+      else if (text && !plain) plain = text;
     });
-    let shown = null, fade = 0;
-    const show = (text) => {
-      if (text === shown) return;
-      shown = text; line.style.opacity = "0"; clearTimeout(fade);
-      fade = setTimeout(() => {
-        line.textContent = text; line.style.opacity = "1";
-        if (n.text) { sub.textContent = n.text; sub.hidden = false; }   // the friend's own caption stays visible
-      }, 160);
+    out.sort((a, b) => a[0] - b[0]);
+    return { t: out, p: plain || (out[0] ? out[0][1] : "") };
+  }
+  /** Cached lyrics for a note, synchronously: parsed object, null (none exist) or undefined (not fetched yet). */
+  const lyricCached = (n, t) => { if (n && n.lyrics) return parseLrc(n.lyrics); const k = lyrKeyOf(t); return k && lyrMem.has(k) ? lyrMem.get(k) : undefined; };
+  function lyricsFor(n, t) {
+    if (n && n.lyrics) return Promise.resolve(parseLrc(n.lyrics));
+    const key = lyrKeyOf(t);
+    if (!key) return Promise.resolve(null);
+    if (lyrMem.has(key)) return Promise.resolve(lyrMem.get(key));
+    if (lyrBusy.has(key)) return lyrBusy.get(key);
+    const [title, artist] = key.split("|");
+    const job = (async () => {
+      try {
+        const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
+        const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: title, artist_name: artist }), { signal: c.signal }).finally(() => clearTimeout(to));
+        if (!r.ok) throw new Error("lrclib " + r.status);
+        const list = await r.json(), hit = (list || []).find((x) => x.syncedLyrics) || (list || []).find((x) => x.plainLyrics);
+        const v = hit ? parseLrc(hit.syncedLyrics || hit.plainLyrics) : null;
+        lyrMem.set(key, v && (v.t.length || v.p) ? v : null); saveLyr();
+        return lyrMem.get(key);
+      } catch (e) { return null; }            // a network failure is not cached, so a later open can retry
+      finally { lyrBusy.delete(key); }
+    })();
+    lyrBusy.set(key, job);
+    return job;
+  }
+  function prefetchLyrics(list) { (list || []).forEach((n) => { if (n && n.user && n.music_track) lyricsFor(n, n.music_track); }); }
+
+  /** Fixed-height lyric stage (never resizes the sheet). Two stacked lines cross-fade with GPU-only opacity + transform. */
+  const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v26a-lyr" data-lyr aria-live="off"><span class="v26a-l"></span><span class="v26a-l"></span></div>' : "");
+  function followLyrics(n, t, root) {
+    const box = $("[data-lyr]", root);
+    if (!box) return () => {};
+    const A = box.children[0], B = box.children[1];
+    let data = null, front = null, cur = -2, raf = 0, dead = false;
+    const base = () => (/api\.audius\.co/.test(t.preview_url || "") ? 0 : (Number(t.lyric_offset_ms) || Number(t.song_offset_ms) || Number(t.preview_offset_ms) || 0) / 1000);
+    const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
+    const put = (text, instant) => {
+      if (!front) { front = A; A.textContent = text; A.classList.add("on"); return; }
+      const back = front === A ? B : A, old = front;
+      back.textContent = text; back.classList.remove("out"); back.classList.add("on");
+      old.classList.remove("on"); old.classList.add("out");
+      front = back;
+      if (!instant) setTimeout(() => { if (old !== front) old.classList.remove("out"); }, 260);
     };
-    if (!timed.length) {
-      const first = raw.split("\n").map((s) => s.trim()).find((s) => s && !s.startsWith("["));
-      if (first) show(first);
-      return none;
-    }
-    const tick = () => {
-      if (playing !== t.preview_url) return;
-      let cur = null;
-      for (const [at, text] of timed) { if (at > player.currentTime) break; cur = text; }
-      if (cur) show(cur);
+    const frame = () => {
+      raf = 0;
+      if (dead) return;
+      if (playing === t.preview_url && !player.paused) {
+        const i = at(player.currentTime + base());
+        if (i !== cur) { cur = i; if (i >= 0) put(data.t[i][1]); }
+      }
+      raf = requestAnimationFrame(frame);
     };
-    player.addEventListener("timeupdate", tick);
-    return () => { clearTimeout(fade); player.removeEventListener("timeupdate", tick); };
+    const run = () => { if (!raf && !dead && data && data.t.length) raf = requestAnimationFrame(frame); };
+    const halt = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+    player.addEventListener("playing", run); player.addEventListener("pause", halt); player.addEventListener("ended", halt);
+    const init = (d) => {
+      if (dead || !root.isConnected) return;
+      if (!d) { box.hidden = true; return; }
+      data = d;
+      if (d.t.length) {
+        const i = at(trimOf(t) + base());                    // 0 ms: the line for the clip's start (or the first line) is already on screen
+        cur = i; put(i >= 0 ? d.t[i][1] : d.t[0][1], true);
+        if (!player.paused && playing === t.preview_url) run();
+      } else if (d.p) put(d.p, true);
+    };
+    const hit = lyricCached(n, t);
+    if (hit !== undefined) init(hit); else lyricsFor(n, t).then(init);
+    return () => { dead = true; halt(); player.removeEventListener("playing", run); player.removeEventListener("pause", halt); player.removeEventListener("ended", halt); };
   }
 
   function openViewer(n) {
     mark(n); paintTray();
     const own = !!S.user && n.user.id === S.user.id, t = n.music_track;
+    if (t && !t.start_ms && !t.start_sec && !t.clip_start && (n.start_sec || n.clip_start)) t.start_sec = Number(n.start_sec || n.clip_start) || 0;   // v26: trim offset stored on the note
     // v25.4: two distinct layouts (someone else's note / my own). Creation screen is not involved.
     const mins = Math.max(1, Math.floor((Date.now() - new Date(n.created_at)) / 60000));
     const when = mins < 60 ? mins + "m" : Math.floor(mins / 60) + "h";
@@ -413,7 +469,8 @@
           <span class="v23-ring">${av(n.user, "l")}</span>
           ${t ? `<div class="v254-song" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
         </div>
-        <div class="v254-cap center"><div class="v255-line">${cap}${esc(n.text || "")}</div><small class="v255-sub v25-cap-sub tx" hidden></small></div>
+        ${lyricBoxHtml(n, t)}
+        <div class="v254-cap center"><div class="v255-line">${cap}${esc(n.text || "")}</div></div>
         <form class="v25-nreply" data-form="v23-reply">
           <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
             ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>
@@ -431,6 +488,7 @@
     const mineHtml = `<div class="v254-own">
         <span class="v23-ring v254-av">${av(n.user, "l")}</span>
         ${t ? `<div class="v254-song own" data-k="play">${eq}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
+        ${lyricBoxHtml(n, t)}
         <div class="v254-cap center">${cap}${esc(n.text || "")}</div>
         <small class="v254-when">${n.close_friend ? "Shared with close friends" : "Shared with friends"} · ${when}</small>
         ${likers ? `<div class="v254-likers">${likers}</div>` : ""}
@@ -439,7 +497,7 @@
       </div>`;
     let unfollow = () => {};
     const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => { unfollow(); stopPreview(); } });
-    if (!own && t) followLyrics(n, t, m.el).then((off) => { unfollow = off; if (!m.el.isConnected) off(); });
+    if (t) unfollow = followLyrics(n, t, m.el);          // v26: own notes get the same synced lyrics as someone else's
     if (t) setTimeout(() => preview(t, $(".v254-song", m.el)), 80);
     const form = $("form", m.el);
     const send = async (text) => {

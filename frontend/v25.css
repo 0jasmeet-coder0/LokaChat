@@ -9,9 +9,14 @@ svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
 /* emoji-only surfaces are removed */
 .mctx-pill .more, .mctx-more, .pk-quick, .pk-tabs [data-tab="emoji"], .stkgrid, .n10-gif, .n10-stk, .v21-stickers, [data-action="note-emoji"] { display: none !important; }
 
-/* v25.3 #1: chat top bars use the exact standard tab-bar height + vertical padding.
-   (--top-h is 0 on the messages route / in-chat, so the standard 56px bar is spelled out.) */
+/* v25.7: sleek 56px .conv-head for Channels & Groups (40px PFP, bold title + member count, zero overlap) */
 .v17-head, .conv-head { height: calc(56px + env(safe-area-inset-top, 0px)) !important; padding-top: env(safe-area-inset-top, 0px) !important; padding-bottom: 0 !important; align-items: center; box-sizing: border-box; }
+.conv-head { display: flex; gap: 10px; padding-left: 8px; padding-right: 8px; }
+.conv-head > .icon-btn, .conv-head .v22-actions { flex-shrink: 0; }
+.conv-head .avatar { width: 40px !important; height: 40px !important; flex: none; cursor: pointer; }
+.conv-head .conv-title, .conv-head .grow { flex: 1; min-width: 0; overflow: hidden; }
+.conv-head .conv-title b, .conv-head .grow b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-head .conv-title small, .conv-head .grow small { display: block; font-size: 11.5px; color: #8E95A5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* bottom sheets: fixed ceiling, own handle */
 #modal-root .modal.sheet11, #modal-root .modal.v25-sheet { max-height: 88dvh; overscroll-behavior: contain; }
@@ -36,11 +41,11 @@ body[data-route] [data-pane="messages"] .chat-search { margin-top: 14px !importa
 /* v25.4 #2: the channel FAB only ever shows on the Messages list, Channels sub-tab */
 body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: none !important; }
 
-/* v25.4 #1: bigger 74px tray PFPs, 18px gap, 46px top padding so the bubble sits cleanly above the head */
-#v23-tray { padding-top: 28px !important; gap: 18px !important; }
-#v23-tray > .v23-item { margin-top: 0 !important; padding-top: 54px !important; min-width: 92px !important; max-width: 92px !important; position: relative; overflow: visible !important; }
-#v23-tray .v23-av, #v23-tray .v23-ring .v23-av { width: 74px !important; height: 74px !important; }
-#v23-tray > .v23-item > .v23-bub { top: auto; bottom: calc(100% - 59px); overflow: visible; }
+/* v25.7: closer 11px tray gap, clean 82px column width, Gold palette alignment */
+#v23-tray { padding-top: 24px !important; gap: 11px !important; }
+#v23-tray > .v23-item { margin-top: 0 !important; padding-top: 50px !important; min-width: 82px !important; max-width: 84px !important; position: relative; overflow: visible !important; }
+#v23-tray .v23-av, #v23-tray .v23-ring .v23-av { width: 70px !important; height: 70px !important; }
+#v23-tray > .v23-item > .v23-bub { top: auto; bottom: calc(100% - 56px); overflow: visible; left: auto !important; transform: none !important; margin-left: auto; margin-right: auto; }
 #v23-tray > .v23-item > .v23-bub.t-default { background: #262B36; }
 #v23-tray .v23-bub .ar { color: rgba(255, 255, 255, .82); }
 #v23-tray > .v23-item:not(.own) .v24-plus { display: none !important; }
@@ -228,16 +233,26 @@ body[data-route] [data-pane="messages"] .chat-search { margin-bottom: 4px !impor
 #v23-tray > .v23-item { padding-top: 0 !important; justify-content: flex-end; flex: none; }
 #v23-tray > .v23-item > .v23-bub { position: relative; top: auto; bottom: auto; left: auto; transform: none; flex: none; margin-bottom: -14px; }
 
-/* v25.6: group + channel calls */
-.v26-call { display: flex; flex-direction: column; }
-.v26-top { text-align: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px 8px; color: #fff; }
+/* v25.7: Google Meet-style rounded-square call grid, sticky green Join banner, inline call cards, audio/video settings */
+.v26-call { display: flex; flex-direction: column; background: #0F1115; }
+.v26-top { text-align: center; padding: calc(env(safe-area-inset-top, 0px) + 18px) 16px 8px; color: #fff; }
 .v26-top small { display: block; color: #9ca3af; }
-.v26-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(140px, 1fr); gap: 8px; padding: 8px 12px 120px; }
-.v26-tile { position: relative; border-radius: 16px; background: #1C202B; overflow: hidden; display: grid; place-items: center; color: #fff; }
-.v26-tile > span svg { width: 48px; height: 48px; }
+.v26-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 10px; padding: 10px 14px 124px; align-content: center; }
+.v26-tile { position: relative; border-radius: 18px; background: #181B22; border: 1px solid rgba(255, 255, 255, .08); overflow: hidden; display: grid; place-items: center; color: #fff; }
+.v26-tile > span svg { width: 48px; height: 48px; opacity: .85; }
 .v26-call .v26-tile video { display: none; }
-.v26-call .v26-tile.cam video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.v26-tile b { position: absolute; left: 10px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 3px #000; }
-.v26-pill { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: 86vw; border: 0; border-radius: 999px; background: #16A34A; color: #fff; font-weight: 700; padding: 10px 16px; white-space: nowrap; overflow: hidden; }
+.v26-call .v26-tile.cam video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 18px; }
+.v26-tile b { position: absolute; left: 10px; bottom: 8px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .55); }
+.v26-pill { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: 90vw; border: 0; border-radius: 999px; background: #16A34A; color: #fff; font-weight: 700; padding: 8px 10px 8px 14px; white-space: nowrap; overflow: hidden; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); cursor: pointer; }
 .v26-pill svg { width: 18px; height: 18px; flex: none; }
 .v26-pill span { overflow: hidden; text-overflow: ellipsis; }
+.v26-pill b { background: #fff; color: #16A34A; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; }
+.v257-callcard { display: flex; align-items: center; gap: 10px; align-self: center; margin: 8px auto; padding: 9px 14px; border-radius: 14px; background: #181B22; border: 1px solid rgba(255, 255, 255, .08); color: #F4F6FA; font-size: 13px; max-width: 290px; }
+.v257-callcard.miss { border-color: rgba(255, 45, 85, .35); color: #FF6B81; }
+.v257-callcard svg { width: 18px; height: 18px; flex: none; }
+.v257-callcard > div { display: flex; flex-direction: column; min-width: 0; }
+.v257-callcard small { color: #8E95A5; font-size: 11px; }
+.v257-set-list { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 18px; color: #F4F6FA; }
+.v257-set-list h3 { margin: 0 0 4px; font-size: 17px; font-weight: 800; }
+.v257-set-list label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 700; color: #8E95A5; }
+.v257-set-list select { height: 42px; border-radius: 12px; background: #0F1115; color: #fff; border: 1px solid rgba(255, 255, 255, .1); padding: 0 10px; font: inherit; }
