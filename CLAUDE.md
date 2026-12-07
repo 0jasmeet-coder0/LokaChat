@@ -387,3 +387,9 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - #5 Reels frame-1 fit (`v25.css` + `v25.js fitReelBox`): `:root { --v25-nav-h: 58px; }` in static CSS; `#reels` and `.reel` are `height/max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow: hidden` from first paint so a reel opened from Home never starts behind the bottom nav. `fitReelBox()` measures `#bottomnav` and overrides `--v25-nav-h` for pixel-perfect fit; runs on reels route, mutation, resize.
 - #6 Version bump: `service-worker.js VERSION = "lokachat-v25-4"`.
 - `node --check` passed on `frontend/*.js`; not run in a browser.
+
+## v25.5
+- One sheet handle (`.v25-grab`); `v25.js wire()` removes the others, including the old `.v254-grab`.
+- Tray cloud floats above the avatar in its palette color; viewer stays dark; `+` only on own item.
+- Other-user viewer: reply pill with quick emojis (`.v25-nreply` is exempt from the emoji scrub) and heart; lyric line from `note.lyrics` or lrclib.net. Lyric timing against previews is approximate.
+- Service worker `lokachat-v25-5`. Not run in a browser.

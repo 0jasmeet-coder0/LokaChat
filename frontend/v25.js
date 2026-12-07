@@ -30,7 +30,7 @@
   GLYPHS.forEach(([chars, d]) => Array.from(chars).forEach((c) => ICONS.set(c, d)));
   const RX = /(?![©®™#*0-9])[\p{Extended_Pictographic}►▶◀❚‖▦✓✔✕✖✦═♪♫☰⌄›‹➤→←♡♥★☆＋◎◔][️‍\u{1F3FB}-\u{1F3FF}]*/gu;
   const has = (s) => { RX.lastIndex = 0; return RX.test(s); };
-  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v23-snap,[contenteditable],textarea,svg,script,style";
+  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v255-line,.v25-nreply,.v23-snap,[contenteditable],textarea,svg,script,style";
   const CHROME = "button,.btn,.menu,.att-menu,#toast-root,.tabs,h1,h2,h3,h4,label,header,.reacts,.mctx-pill,.mctx-menu,.v17-nheart,.liker,.v18-pav,.nb-trk,.v13-note,.muted";
   function cleanText(node) {
     const el = node.parentElement, text = node.nodeValue;
@@ -78,6 +78,9 @@
     if (el._v25 || !isSheet(el)) return;
     el._v25 = 1; el.classList.add("v25-sheet");
     $$(":scope > .x", el).forEach((x) => x.remove());   // v25.3: every sheet closes by swipe or backdrop only
+    // v25.5: exactly one handle per sheet (text check so a username ".handle" is never removed)
+    $$(".grab, .handle, .sheet-grab, .sheet-bar, .drag-bar, .v21-grab, .v22-grab, .v23-grab, .v24-grab, .v25-grab, .v254-grab", el)
+      .forEach((x) => { if (!x.textContent.trim() && !x.querySelector("input, img, button")) x.remove(); });
     const grab = document.createElement("div");
     grab.className = "v25-grab"; grab.dataset.noswipe = "";
     grab.innerHTML = `<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FLAT}"/></svg>`;

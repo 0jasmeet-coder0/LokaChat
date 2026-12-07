@@ -340,6 +340,60 @@
       ${ns.q ? `<i class="q">${esc(String(ns.q).slice(0, 60))}</i>` : ""}${ns.x ? `<p>${esc(String(ns.x).slice(0, 60))}</p>` : ""}${ns.tt ? `<div class="m">${art ? `<img class="v23-cv s" src="${esc(art)}" alt="">` : ""}<span><b>${esc(String(ns.tt).slice(0, 80))}</b><small>${esc(String(ns.ta || "").slice(0, 80))}</small></span></div>` : ""}</div>`;
   };
   let replying = false;
+
+  // v25.5: lyric line under the song. Source: note.lyrics, else lrclib.net. LRC times are matched to the preview clock,
+  // which is only approximate because a preview is an excerpt whose start point inside the song is not known.
+  const lyricCache = new Map();
+  async function lyricsFor(n, t) {
+    if (n.lyrics) return String(n.lyrics);
+    const title = String(t.title || "").replace(/\s*[([].*$/, "").trim();
+    const artist = String(t.artist || "").split(/,|&| feat\.? | ft\.? /i)[0].trim();
+    if (!title || !artist) return "";
+    const key = title + "|" + artist;
+    if (!lyricCache.has(key)) {
+      try {
+        const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: title, artist_name: artist }));
+        if (!r.ok) return "";
+        const list = await r.json(), hit = list.find((x) => x.syncedLyrics) || list.find((x) => x.plainLyrics);
+        lyricCache.set(key, hit ? hit.syncedLyrics || hit.plainLyrics : "");
+      } catch (e) { return ""; }
+    }
+    return lyricCache.get(key);
+  }
+  async function followLyrics(n, t, root) {
+    const none = () => {};
+    const raw = await lyricsFor(n, t);
+    const line = $(".v255-line", root), sub = $(".v255-sub", root);
+    if (!raw || !line || !root.isConnected) return none;
+    const timed = [];
+    raw.split("\n").forEach((row) => {
+      const x = row.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+      if (x && x[3].trim()) timed.push([+x[1] * 60 + +x[2], x[3].trim()]);
+    });
+    let shown = null, fade = 0;
+    const show = (text) => {
+      if (text === shown) return;
+      shown = text; line.style.opacity = "0"; clearTimeout(fade);
+      fade = setTimeout(() => {
+        line.textContent = text; line.style.opacity = "1";
+        if (n.text) { sub.textContent = n.text; sub.hidden = false; }   // the friend's own caption stays visible
+      }, 160);
+    };
+    if (!timed.length) {
+      const first = raw.split("\n").map((s) => s.trim()).find((s) => s && !s.startsWith("["));
+      if (first) show(first);
+      return none;
+    }
+    const tick = () => {
+      if (playing !== t.preview_url) return;
+      let cur = null;
+      for (const [at, text] of timed) { if (at > player.currentTime) break; cur = text; }
+      if (cur) show(cur);
+    };
+    player.addEventListener("timeupdate", tick);
+    return () => { clearTimeout(fade); player.removeEventListener("timeupdate", tick); };
+  }
+
   function openViewer(n) {
     mark(n); paintTray();
     const own = !!S.user && n.user.id === S.user.id, t = n.music_track;
@@ -352,17 +406,17 @@
     const playDisc = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="m10.6 8 5 4-5 4z" fill="currentColor" stroke="none"/></svg>`;
     const cap = n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : "";
 
-    // v25.4: someone else's note - handle, centred header, PFP + song pill, caption, single-line reply + heart inline
+    // v25.5: someone else's note - centred header, PFP + song pill, lyric/caption line, reply pill with quick emojis + heart
     const theirHtml = `<div class="v254-their">
-        <div class="v254-grab"></div>
-        <div class="v254-head"><b>@${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
+        <div class="v254-head"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
         <div class="v254-row">
           <span class="v23-ring">${av(n.user, "l")}</span>
           ${t ? `<div class="v254-song" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
         </div>
-        <div class="v254-cap">${cap}${esc(n.text || "")}</div>
-        <form class="v254-reply" data-form="v23-reply">
-          <input name="text" maxlength="300" placeholder="Reply to @${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
+        <div class="v254-cap center"><div class="v255-line">${cap}${esc(n.text || "")}</div><small class="v255-sub v25-cap-sub tx" hidden></small></div>
+        <form class="v25-nreply" data-form="v23-reply">
+          <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
+            ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>
           <button type="button" class="v254-heart ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button>
         </form>
       </div>`;
@@ -375,7 +429,6 @@
       </div>`).join("");
 
     const mineHtml = `<div class="v254-own">
-        <div class="v254-grab"></div>
         <span class="v23-ring v254-av">${av(n.user, "l")}</span>
         ${t ? `<div class="v254-song own" data-k="play">${eq}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
         <div class="v254-cap center">${cap}${esc(n.text || "")}</div>
@@ -384,24 +437,27 @@
         <button type="button" class="v25-primary" data-k="new">Leave a new note</button>
         <button type="button" class="v25-textbtn" data-k="del">Delete note</button>
       </div>`;
-    const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
+    let unfollow = () => {};
+    const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => { unfollow(); stopPreview(); } });
+    if (!own && t) followLyrics(n, t, m.el).then((off) => { unfollow = off; if (!m.el.isConnected) off(); });
     if (t) setTimeout(() => preview(t, $(".v254-song", m.el)), 80);
     const form = $("form", m.el);
-    if (form) form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const text = $("input", form).value.trim(); if (!text || replying) return;
-      replying = true; $("input", form).value = "";
+    const send = async (text) => {
+      if (!text || replying) return;
+      replying = true;
       slideClose(m); stopPreview(); toast("Sent");
       try {
         const ok = await App.sendToUser(n.user.username, { k: "text", t: text, ns: snapOf(n) });
         if (!ok) toast("Reply didn't send", "err");
       } catch (er) { fail(er, "Reply didn't send"); } finally { replying = false; }
-    });
+    };
+    if (form) form.addEventListener("submit", (e) => { e.preventDefault(); send($("input", form).value.trim()); });
     m.el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-k]"); if (!b) return;
       const k = b.dataset.k;
       if (k === "x") { stopPreview(); m.close(); }
       else if (k === "play") preview(t, $(".v254-song", m.el));
+      else if (k === "quick") send(b.dataset.e);
       else if (k === "like") {
         n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart;
         api.post("/notes/like", { username: n.user.username, like: n.liked }).catch((er) => { n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart; fail(er); });
