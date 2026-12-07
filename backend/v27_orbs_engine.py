@@ -45,34 +45,93 @@ REEL_MIN_GAP = 1.5         # seconds between two counted reel views
 MAX_IDLE_S = 90            # client-reported seconds since last touch/scroll/key; above this the beat is refused
 
 # ------------------------------------------------------------------ catalog (built in; no table needed)
-def _avatar(i, name, price, rarity, colors, anim, *, effect=None, variants=None, collection="featured", token_exclusive=False):
+def _avatar(i, name, price, rarity, colors, anim, *, effect=None, variants=None, collection="featured",
+            token_exclusive=False, token_redeemable=True, asset_url=None, particle=None):
+    style = {"ring": colors, "anim": anim, "effect": effect or i}
+    if particle:
+        style["particle"] = particle
     d = {"id": i, "kind": "avatar_decor", "ui_kind": "avatar_decor", "name": name, "price": price, "rarity": rarity,
-         "collection": collection, "token_exclusive": token_exclusive,
-         "style": {"ring": colors, "anim": anim, "effect": effect or i}}
+         "collection": collection, "token_exclusive": token_exclusive, "token_redeemable": token_redeemable,
+         "style": style}
+    if asset_url:
+        d["asset_url"] = asset_url
     if variants:
         d["variants"] = variants
     return d
 
 
-def _note(i, name, price, rarity, colors, anim, *, collection="featured", token_exclusive=False):
-    return {"id": i, "kind": "note_decor", "ui_kind": "note_decor", "name": name, "price": price, "rarity": rarity,
-            "collection": collection, "token_exclusive": token_exclusive,
-            "style": {"bubble": colors, "anim": anim}}
+def _note(i, name, price, rarity, colors, anim, *, effect=None, collection="featured",
+          token_exclusive=False, token_redeemable=True, asset_url=None, particle=None):
+    style = {"bubble": colors, "anim": anim, "effect": effect or i}
+    if particle:
+        style["particle"] = particle
+    d = {"id": i, "kind": "note_decor", "ui_kind": "note_decor", "name": name, "price": price, "rarity": rarity,
+         "collection": collection, "token_exclusive": token_exclusive, "token_redeemable": token_redeemable,
+         "style": style}
+    if asset_url:
+        d["asset_url"] = asset_url
+    return d
 
 
-def _banner(i, name, price, rarity, colors, anim, *, ui_kind="banner", effect=None, collection="featured", token_exclusive=False):
-    return {"id": i, "kind": "banner", "ui_kind": ui_kind, "name": name, "price": price, "rarity": rarity,
-            "collection": collection, "token_exclusive": token_exclusive,
-            "style": {"gradient": colors, "aspect": "16:5", "anim": anim, "effect": effect or i}}
+def _banner(i, name, price, rarity, colors, anim, *, ui_kind="banner", effect=None, collection="featured",
+            token_exclusive=False, token_redeemable=True, asset_url=None, particle=None):
+    style = {"gradient": colors, "aspect": "16:5", "anim": anim, "effect": effect or i}
+    if particle:
+        style["particle"] = particle
+    d = {"id": i, "kind": "banner", "ui_kind": ui_kind, "name": name, "price": price, "rarity": rarity,
+         "collection": collection, "token_exclusive": token_exclusive, "token_redeemable": token_redeemable,
+         "style": style}
+    if asset_url:
+        d["asset_url"] = asset_url
+    return d
 
 
-def _bundle(i, name, price, rarity, items, *, collection="featured", token_exclusive=False, subtitle=None):
+def _bundle(i, name, price, rarity, items, *, collection="featured", token_exclusive=False,
+            token_redeemable=True, subtitle=None):
     return {"id": i, "kind": "bundle", "ui_kind": "bundle", "name": name, "price": price, "rarity": rarity,
             "bundle_items": items, "collection": collection, "token_exclusive": token_exclusive,
-            "subtitle": subtitle or f"Bundle includes {len(items)} items"}
+            "token_redeemable": token_redeemable, "subtitle": subtitle or f"Bundle includes {len(items)} items"}
 
 
-CATALOG_ITEMS: list[dict[str, Any]] = [
+SHOP_CATALOG: list[dict[str, Any]] = [
+    # Custom Transparent PNG Avatar Effects (frontend/assets/cosmetics/)
+    _avatar("av_obsidian_horns", "Obsidian Kintsugi Horns", 450, "legendary", ["#F59E0B", "#FDE68A", "#18181B"], "pulse",
+            effect="obsidian_horns", collection="ink_sakura", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/3d-stylized-game-ui-avatar-frame-decoration--compl.png", particle="embers"),
+    _avatar("av_molten_halo", "Molten Obsidian Halo", 480, "legendary", ["#F59E0B", "#FB923C", "#27272A"], "float",
+            effect="molten_halo", collection="cosmic", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/3d-stylized-game-ui-avatar-frame-decoration--compl (1).png", particle="embers"),
+    _avatar("av_cyber_kitsune", "Cyber Kitsune Blades", 390, "epic", ["#FF2E93", "#38BDF8", "#94A3B8"], "pulse",
+            effect="cyber_kitsune", collection="cosmic", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/high-detail-2d-3d-hybrid-game-cosmetic-avatar-bord.png", particle="stardust"),
+    _avatar("av_crimson_scythe", "Crimson Mecha Scythe", 360, "epic", ["#FB7185", "#38BDF8", "#E2E8F0"], "float",
+            effect="crimson_scythe", collection="ink_sakura", token_exclusive=False, token_redeemable=True,
+            asset_url="assets/cosmetics/high-detail-2d-3d-hybrid-game-cosmetic-avatar-bord (1).png", particle="sakura"),
+
+    # Custom PNG Nameplates (frontend/assets/cosmetics/, stored in banner_id)
+    _banner("np_azure_koi", "Azure Koi Ripples", 360, "epic", ["#091426", "#38BDF8", "#FB7185"], "drift",
+            ui_kind="nameplate", effect="np_azure_koi", collection="world", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/wide-horizontal-chat-nameplate-ui-banner--clean-de.png", particle="stardust"),
+    _banner("np_sakura_koi", "Sakura Koi Trio", 420, "legendary", ["#0B1520", "#FB7185", "#67E8F9"], "drift",
+            ui_kind="nameplate", effect="np_sakura_koi", collection="ink_sakura", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/wide-horizontal-chat-nameplate-ui-banner--clean-de (1).png", particle="sakura"),
+    _banner("np_crimson_raven", "Crimson Moon Raven", 440, "legendary", ["#121318", "#F97316", "#EF4444"], "shine",
+            ui_kind="nameplate", effect="np_crimson_raven", collection="cosmic", token_exclusive=True, token_redeemable=True,
+            asset_url="assets/cosmetics/wide-horizontal-chat-nameplate-ui-banner--smooth-d.png", particle="embers"),
+    _banner("np_eclipse_crow", "Eclipse Ember Crow", 380, "epic", ["#0F1118", "#F59E0B", "#E11D48"], "shine",
+            ui_kind="nameplate", effect="np_eclipse_crow", collection="world", token_exclusive=False, token_redeemable=True,
+            asset_url="assets/cosmetics/wide-horizontal-chat-nameplate-ui-banner--smooth-d (1).png", particle="embers"),
+
+    # Featured / High-craft Note Effects (animated 24h Note thought-cloud borders + corner SVGs)
+    _note("nt_celestial_frost", "Celestial Frost Aura", 220, "epic", ["#38BDF8", "#E0F2FE", "#818CF8"], "frost",
+          effect="celestial_frost", collection="cosmic", token_exclusive=True, token_redeemable=True, particle="stardust"),
+    _note("nt_coral_neon", "Coral Neon Pulse", 200, "epic", ["#FF2E93", "#FB7185", "#38BDF8"], "pulse",
+          effect="coral_neon", collection="ink_sakura", token_exclusive=True, token_redeemable=True, particle="sakura"),
+    _note("nt_golden_starlight", "Golden Starlight Drift", 260, "legendary", ["#FDE68A", "#F59E0B", "#FFFBEB"], "shine",
+          effect="golden_starlight", collection="cosmic", token_exclusive=True, token_redeemable=True, particle="stardust"),
+    _note("nt_cyber_glitch", "Cyber Glitch Frame", 240, "epic", ["#22D3EE", "#FF2E93", "#A855F7"], "glitch",
+          effect="cyber_glitch", collection="world", token_exclusive=False, token_redeemable=True, particle="embers"),
+
     # Featured / High-craft Avatar Effects
     _avatar("av_rose_bearer", "Rose Bearer", 320, "epic", ["#FF8EC6", "#FF4D8D"], "pulse",
             effect="rose_bearer", collection="cozy_fantasy",
@@ -81,13 +140,13 @@ CATALOG_ITEMS: list[dict[str, Any]] = [
                 {"id": "blue", "label": "Blue", "swatch": "#8AA8FF", "colors": ["#8AA8FF", "#5865F2"]},
             ]),
     _avatar("av_sakura_ink", "Sakura Ink", 380, "legendary", ["#111318", "#FF9EC4", "#FFFFFF"], "spin",
-            effect="sakura_ink", collection="ink_sakura", token_exclusive=True),
+            effect="sakura_ink", collection="ink_sakura", token_exclusive=True, particle="sakura"),
     _avatar("av_infinite_swirl", "Infinite Swirl", 420, "legendary", ["#A855F7", "#38BDF8", "#EC4899"], "spin",
-            effect="infinite_swirl", collection="cosmic", token_exclusive=True),
+            effect="infinite_swirl", collection="cosmic", token_exclusive=True, particle="stardust"),
     _avatar("av_magic_mists", "Magic Mists", 360, "epic", ["#34D399", "#38BDF8", "#818CF8"], "spin",
-            effect="magic_mists", collection="cosmic", token_exclusive=True),
+            effect="magic_mists", collection="cosmic", token_exclusive=True, particle="stardust"),
     _avatar("av_star_chart", "Star Chart", 340, "epic", ["#FDE68A", "#6366F1", "#A855F7"], "shine",
-            effect="star_chart", collection="cosmic"),
+            effect="star_chart", collection="cosmic", particle="stardust"),
     _avatar("av_dark_roses", "Dark Roses", 290, "epic", ["#9333EA", "#C084FC", "#1E1B4B"], "pulse",
             effect="dark_roses", collection="cosmic",
             variants=[
@@ -110,23 +169,23 @@ CATALOG_ITEMS: list[dict[str, Any]] = [
                 {"id": "blue", "label": "Glow Blue", "swatch": "#38BDF8", "colors": ["#38BDF8", "#818CF8"]},
             ]),
     _avatar("av_lover_autumn", "Lover Girl Autumn", 240, "rare", ["#FB7185", "#F9A8D4", "#FDBA74"], "pulse",
-            effect="lover_autumn", collection="cozy_fantasy"),
+            effect="lover_autumn", collection="cozy_fantasy", particle="sakura"),
     _avatar("av_snow_flurries", "Snow Flurries", 210, "rare", ["#BAE6FD", "#E0F2FE", "#60A5FA"], "spin",
-            effect="snow_flurries", collection="winter"),
+            effect="snow_flurries", collection="winter", particle="stardust"),
     # Classic 12 avatar decors (kept for backward compatibility)
     _avatar("av_sky_halo", "Sky Halo", 60, "common", ["#38BDF8", "#FFFFFF"], "none", collection="neon_cyber"),
     _avatar("av_neon_ring", "Neon Ring", 90, "common", ["#38BDF8", "#FF3B6B"], "spin", collection="neon_cyber"),
     _avatar("av_frost", "Frost Edge", 120, "common", ["#E0F2FE", "#7DD3FC"], "pulse", collection="winter"),
-    _avatar("av_ember", "Ember Ring", 150, "rare", ["#F97316", "#FACC15"], "pulse", collection="neon_cyber"),
+    _avatar("av_ember", "Ember Ring", 150, "rare", ["#F97316", "#FACC15"], "pulse", collection="neon_cyber", particle="embers"),
     _avatar("av_aurora", "Aurora", 180, "rare", ["#34D399", "#38BDF8", "#A78BFA"], "spin", collection="cosmic"),
     _avatar("av_circuit", "Circuit Trace", 200, "rare", ["#22D3EE", "#0EA5E9"], "trace", collection="neon_cyber"),
     _avatar("av_orbit", "Orbit", 240, "rare", ["#FFFFFF", "#38BDF8"], "orbit", collection="cosmic"),
     _avatar("av_glitch", "Glitch Grid", 280, "epic", ["#FF3B6B", "#38BDF8"], "glitch", collection="neon_cyber"),
     _avatar("av_pulse_wave", "Pulse Wave", 320, "epic", ["#38BDF8", "#0284C7"], "wave", collection="neon_cyber"),
     _avatar("av_prism", "Prism", 400, "epic", ["#F472B6", "#38BDF8", "#FACC15"], "spin", collection="cosmic"),
-    _avatar("av_royal_gold", "Royal Gold", 500, "legendary", ["#FDE68A", "#F59E0B"], "shine", collection="cosmic"),
-    _avatar("av_void_rift", "Void Rift", 650, "legendary", ["#7C3AED", "#000000", "#38BDF8"], "rift", collection="cosmic"),
-    # note bubble decors (apply to the 24h Note bubble)
+    _avatar("av_royal_gold", "Royal Gold", 500, "legendary", ["#FDE68A", "#F59E0B"], "shine", collection="cosmic", particle="stardust"),
+    _avatar("av_void_rift", "Void Rift", 650, "legendary", ["#7C3AED", "#000000", "#38BDF8"], "rift", collection="cosmic", particle="stardust"),
+    # Classic note bubble decors (apply to the 24h Note bubble)
     _note("nt_soft_glow", "Soft Glow", 40, "common", ["#1C202B", "#38BDF8"], "none", collection="cozy_fantasy"),
     _note("nt_glass", "Glass", 60, "common", ["#FFFFFF22", "#FFFFFF66"], "none", collection="winter"),
     _note("nt_neon_outline", "Neon Outline", 90, "common", ["#000000", "#38BDF8"], "pulse", collection="neon_cyber"),
@@ -162,8 +221,15 @@ CATALOG_ITEMS: list[dict[str, Any]] = [
     _banner("bn_neon_city", "Neon City", 380, "epic", ["#0B1220", "#FF3B6B", "#38BDF8"], "grid", collection="neon_cyber"),
     _banner("bn_royal_dusk", "Royal Dusk", 520, "legendary", ["#1E1B4B", "#7C3AED", "#FDE68A"], "shine", collection="cosmic"),
 ]
+CATALOG_ITEMS = SHOP_CATALOG
 
 SHOP_BUNDLES: list[dict[str, Any]] = [
+    _bundle("bd_obsidian_koi", "3pc Obsidian & Koi Bundle", 790, "legendary",
+            ["av_obsidian_horns", "np_azure_koi", "nt_golden_starlight"],
+            collection="ink_sakura", token_exclusive=True),
+    _bundle("bd_crimson_kitsune", "3pc Cyber Kitsune & Raven", 780, "legendary",
+            ["av_cyber_kitsune", "np_crimson_raven", "nt_cyber_glitch"],
+            collection="cosmic", token_exclusive=True),
     _bundle("bd_etched_ink", "Etched in Ink Bundle", 520, "legendary", ["av_sakura_ink", "bn_ink_torii"],
             collection="ink_sakura", token_exclusive=True),
     _bundle("bd_infinite_swirl", "3pc Infinite Swirl Bundle", 680, "legendary", ["av_infinite_swirl", "np_infinite_swirl", "nt_aurora"],
@@ -176,12 +242,12 @@ SHOP_BUNDLES: list[dict[str, Any]] = [
 
 PASSES: list[dict[str, Any]] = [
     {"id": "pass_3d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "3-Day Premium Pass",
-     "price": 250, "days": 3, "rarity": "pass", "token_exclusive": True, "collection": "token_shop"},
+     "price": 250, "days": 3, "rarity": "pass", "token_exclusive": True, "token_redeemable": True, "collection": "token_shop"},
     {"id": "pass_7d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "7-Day Premium Pass",
-     "price": 500, "days": 7, "rarity": "pass", "token_exclusive": True, "collection": "token_shop"},
+     "price": 500, "days": 7, "rarity": "pass", "token_exclusive": True, "token_redeemable": True, "collection": "token_shop"},
 ]
 
-ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in CATALOG_ITEMS + SHOP_BUNDLES + PASSES}
+ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in SHOP_CATALOG + SHOP_BUNDLES + PASSES}
 SLOT_COLUMN = {"avatar_decor": "avatar_decor_id", "note_decor": "note_decor_id", "banner": "banner_id"}
 
 GIFTS: dict[str, dict[str, Any]] = {
@@ -295,7 +361,7 @@ class BuyBody(BaseModel):
 
 class EquipBody(BaseModel):
     item_id: Optional[str] = Field(default=None, max_length=64)       # null + slot = unequip
-    slot: Optional[Literal["avatar_decor", "note_decor", "banner"]] = None
+    slot: Optional[Literal["avatar_decor", "note_decor", "banner", "bundle"]] = None
 
 
 class CosmeticsBatchBody(BaseModel):
@@ -440,7 +506,7 @@ def build_router(h) -> APIRouter:
         owned = owned_ids(user["id"])
         eq = {row.get("avatar_decor_id"), row.get("note_decor_id"), row.get("banner_id")}
         items = []
-        for it in CATALOG_ITEMS + SHOP_BUNDLES + PASSES:
+        for it in SHOP_CATALOG + SHOP_BUNDLES + PASSES:
             d = dict(it)
             if it["kind"] == "bundle":
                 bids = it.get("bundle_items") or []
@@ -519,8 +585,11 @@ def build_router(h) -> APIRouter:
         if body.item_id is None:
             if not body.slot:
                 raise HTTPException(422, "slot is required to unequip")
-            col = SLOT_COLUMN[body.slot]
-            ex(T("users").update({col: None}).eq("id", uid))
+            if body.slot == "bundle":
+                patch = {col: None for col in SLOT_COLUMN.values()}
+            else:
+                patch = {SLOT_COLUMN[body.slot]: None}
+            ex(T("users").update(patch).eq("id", uid))
             return {"ok": True, "wallet": wallet_shape(get_row(uid))}
         item = ITEMS.get(body.item_id)
         if not item:

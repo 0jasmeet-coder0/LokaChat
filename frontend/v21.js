@@ -561,6 +561,8 @@
     const play = () => { App.stopChip(); App.playClip({ url: sel.url, start, len: canClip ? len : 0 }); };
     const paint = () => {
       const box = $(".lib10-list", m.el); if (!box) return;
+      $$("img", box).forEach((im) => im.removeAttribute("src"));
+      box.innerHTML = "";
       box.innerHTML = list.length ? list.map((t, i) => `<div class="mlib-row ${sel && sel.url === t.url ? "playing" : ""}" data-i="${i}"><span class="cv">${art(t)}<span class="eq"><i></i><i></i><i></i></span></span>
         <div class="grow"><b class="ellipsis">${sel && sel.url === t.url ? '<span class="eq"><i></i><i></i><i></i></span>' : ""}${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist || "")}${t.dur ? " · " + App.dur(t.dur) : ""}</div></div>
         <button type="button" class="lib10-bm ${saved(t.url) ? "on" : ""}" data-bm aria-label="Save audio">${icon("bookmark")}</button></div>`).join("") : '<p class="muted small center">No songs found.</p>';
@@ -626,7 +628,10 @@
         if (e.target.closest("[data-bm]")) { App.toggleAudio({ title: t.title, artist: t.artist, url: t.url, cover: t.cover }).then(paint); paint(); return; }
         sel = t; start = 0; len = CLIP; dur = t.dur || CLIP;
         const dock = $(".lib10-dock", m.el); dock.hidden = false;
-        $(".lib10-now .cv", dock).innerHTML = art(t);
+        const dockCv = $(".lib10-now .cv", dock);
+        $$("img", dockCv).forEach((im) => im.removeAttribute("src"));
+        dockCv.innerHTML = "";
+        dockCv.innerHTML = art(t);
         $(".lib10-now b", dock).textContent = t.title; $(".lib10-now .muted", dock).textContent = t.artist || "";
         waveBox.hidden = !canClip; play(); paint();
         if (canClip) buildWave();

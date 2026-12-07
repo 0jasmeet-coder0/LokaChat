@@ -6,6 +6,19 @@
   const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const face = (mouth) => `<circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01${mouth}"/>`;
 
+  // ============================================================ 0. Single-fire 220ms tap lock on interactive buttons
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, [role=button], [data-action], [data-dock], [data-item], [data-g], [data-qpri], [data-qcta], [data-dbuy], [data-deq], [data-duneq], [data-mb], [data-k], a.rail-item, #bottomnav a");
+    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock]")) return;
+    const now = Date.now(), until = Number(btn.dataset.v28Lock || 0);
+    if (until > now) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      return;
+    }
+    btn.dataset.v28Lock = String(now + 220);
+  }, true);
+
   // ============================================================ 1. no emoji / symbol glyphs in the UI
   const GLYPHS = [
     ["❤♥♡", '<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>'],
@@ -59,10 +72,29 @@
     while (walker.nextNode()) found.push(walker.currentNode);
     found.forEach(cleanText);
   }
-  new MutationObserver((list) => list.forEach((m) => {
-    if (m.type === "characterData") cleanText(m.target); else m.addedNodes.forEach(scrub);
-  })).observe(document.body, { subtree: true, childList: true, characterData: true });
+  const pendingScrub = new Set();
+  let scrubTimer = 0;
+  const scrubMo = new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "characterData") pendingScrub.add(m.target);
+      else m.addedNodes.forEach((n) => {
+        if (n.nodeType === 1 && !n.classList.contains("v25-i")) pendingScrub.add(n);
+        else if (n.nodeType === 3) pendingScrub.add(n);
+      });
+    }
+    if (!scrubTimer && pendingScrub.size) {
+      scrubTimer = setTimeout(() => {
+        scrubTimer = 0;
+        const nodes = Array.from(pendingScrub);
+        pendingScrub.clear();
+        nodes.forEach((n) => { if (n.isConnected) scrub(n); });
+        scrubMo.takeRecords();
+      }, 100);
+    }
+  });
+  scrubMo.observe(document.body, { subtree: true, childList: true, characterData: true });
   scrub(document.body);
+  scrubMo.takeRecords();
   // without a GIPHY key the GIF drawer only holds emoji stickers, so its buttons are hidden
   if (!(window.LOKA_CONFIG || {}).GIPHY_KEY) {
     const css = document.createElement("style");
@@ -299,14 +331,25 @@
   };
 
   // ============================================================ 6. chat PFP preview + picture cropper (v25.3 #3)
-  const P_PROFILE = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>');
-  const P_MESSAGE = svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
-  const P_SHARE = svg('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>');
-  const P_COPY = svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
-  const P_PENCIL = svg('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
+  const svgBold = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const P_PROFILE = svgBold('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>');
+  const P_MESSAGE = svgBold('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>');
+  const P_SHARE = svgBold('<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>');
+  const P_COPY = svgBold('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
+  const P_PENCIL = svgBold('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
   const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
+  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar";
   const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
   const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
+  const findPerson = (uname) => {
+    if (!uname) return null;
+    if (S.user && S.user.username === uname) return S.user;
+    for (const ch of (S.chats || [])) {
+      const m = (ch.members || []).find((x) => x && x.username === uname);
+      if (m) return m;
+    }
+    return { username: uname };
+  };
   const canEditChat = (c) => !!(c && c.type !== "direct" && (c.my_role === "owner" || c.my_role === "admin" || (meta.get(c.id) || {}).can_manage));
   const subjectFor = (av) => {
     const conv = av.closest(".conv-head");
@@ -314,7 +357,7 @@
     const row = av.closest(".chat-item");
     if (row) { if (row.dataset.id) { const chat = chatOf(row.dataset.id); if (chat) return { chat }; } return row.dataset.user ? { user: row.dataset.user } : null; }
     const who = av.closest("[data-user]");
-    return who ? { user: who.dataset.user } : null;
+    return who && who.dataset.user ? { user: who.dataset.user } : null;
   };
   async function setChatPicture(id, file, circle) {
     try {
@@ -337,10 +380,10 @@
   }
   let pfpEl = null;
   const closePfp = () => { if (pfpEl) { pfpEl.remove(); pfpEl = null; } };
-  function openPfp(sub) {
+  function openPfpCircle(sub) {
     closePfp();
     const chat = sub.chat, direct = chat && chat.type === "direct" ? otherOf(chat) : null;
-    const person = sub.user ? (typeof sub.user === "string" ? { username: sub.user } : sub.user) : direct;
+    const person = sub.user ? (typeof sub.user === "string" ? findPerson(sub.user) : sub.user) : direct;
     const c = chat && chat.type !== "direct" ? chat : null;
     const url = person ? location.origin + location.pathname + "#/u/" + encodeURIComponent(person.username || "")
       : c ? location.origin + location.pathname + "#/messages/" + c.id : location.origin + location.pathname;
@@ -385,10 +428,11 @@
   // v25.7: Tap vs Hold (420ms) on Channel/Group PFPs:
   // If active Story exists -> Tap opens Story Viewer, Hold (420ms) opens Blurred Circle PFP Preview;
   // If no Story -> Tap opens Circle PFP Preview directly.
+  App.openPfpCircle = openPfpCircle;
   let holdTimer = 0, heldAv = null, heldFired = false;
   document.addEventListener("pointerdown", (e) => {
     if (e.target.closest(".v25-pfp")) return;
-    const av = e.target.closest(".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar");
+    const av = e.target.closest(PFP_SEL);
     if (!av) return;
     const sub = subjectFor(av); if (!sub || !sub.chat || sub.chat.type === "direct") return;
     const m = meta.get(sub.chat.id);
@@ -397,7 +441,7 @@
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => {
       heldFired = true;
-      openPfp(sub);
+      openPfpCircle(sub);
     }, 420);
   }, true);
   const cancelHold = () => { clearTimeout(holdTimer); heldAv = null; };
@@ -405,7 +449,7 @@
   document.addEventListener("pointercancel", cancelHold, true);
   document.addEventListener("click", (e) => {
     if (e.target.closest(".v25-pfp")) return;
-    const av = e.target.closest(".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar");
+    const av = e.target.closest(PFP_SEL);
     if (!av) return;
     const sub = subjectFor(av); if (!sub) return;
     e.stopPropagation(); e.preventDefault();
@@ -414,7 +458,7 @@
       const m = meta.get(sub.chat.id);
       if (m && m.stories && m.stories.length) { openStories(m); return; }
     }
-    openPfp(sub);
+    openPfpCircle(sub);
   }, true);
 
   // ============================================================ 7. home feed inline autoplay controls (v25.3 #4)
@@ -513,11 +557,11 @@
   };
   setTimeout(autoSync, 800);
 
-  let queued = false;
+  let moTimer = 0;
   const mo = new MutationObserver(() => {
-    if (queued) return; queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
+    if (moTimer) return;
+    moTimer = setTimeout(() => {
+      moTimer = 0;
       try {
         const r = document.body.dataset.route;
         paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
@@ -526,7 +570,7 @@
         else if (r === "reels") fitReelBox();
       } catch (e) { console.warn("v25 paint", e); }
       mo.takeRecords();
-    });
+    }, 120);
   });
   mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });
 

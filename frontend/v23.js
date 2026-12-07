@@ -74,10 +74,15 @@
     setTimeout(() => m.close(), 240);
   };
 
-  // ============================================================ audio preview (own element; 30 s clip, single-play deduplicated)
+  // ============================================================ audio preview (singleton Audio; 30 s clip, src + startTime guard)
   const player = new Audio(); player.preload = "none";
-  let stopTimer = 0, playing = "", playLockAt = 0;
-  const stopPreview = () => { clearTimeout(stopTimer); try { player.pause(); player.currentTime = 0; } catch (e) { /* ignore */ } playing = ""; $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing")); };
+  let stopTimer = 0, playing = "", playingStart = 0, playLockAt = 0;
+  const stopPreview = () => {
+    clearTimeout(stopTimer);
+    try { player.pause(); player.removeAttribute("src"); player.load(); } catch (e) { /* ignore */ }
+    playing = ""; playingStart = 0;
+    $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing"));
+  };
   const origPlayClip = App.playClip;
   if (origPlayClip) {
     App.playClip = function (t, muted) {
@@ -88,14 +93,13 @@
   function preview(t, node) {
     const url = t && t.preview_url;
     if (!url || !safeUrl(url)) return;
-    const now = Date.now();
-    if (playing === url && now - playLockAt < 400) return;
+    const from = trimOf(t), now = Date.now();
+    if (playing === url && Math.abs(playingStart - from) < 0.05 && !player.paused && now - playLockAt < 400) return;
     if (playing && playing === url) { stopPreview(); return; }
     playLockAt = now;
     stopPreview();
     try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
-    playing = url; player.src = url;
-    const from = trimOf(t);                                              // v24/v26: honour the clip window chosen with the scissors (start_ms / start_sec / clip_start)
+    playing = url; playingStart = from; player.src = url;
     if (from) player.addEventListener("loadedmetadata", () => { try { player.currentTime = from; } catch (e) { /* ignore */ } }, { once: true });
     player.play().catch(() => { stopPreview(); toast("Couldn't play this preview", "err"); });
     if (node) node.classList.add("v23-playing");
@@ -225,6 +229,8 @@
       $$(".v23-tools [data-k], .v24-pal", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
     };
     const paintPills = () => {
+      $$("img", pills).forEach((im) => im.removeAttribute("src"));
+      pills.innerHTML = "";
       pills.innerHTML = tracks.slice(0, 5).map((t, i) => `<div class="v23-pill" role="button" tabindex="0" data-i="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="bm" data-bm="${i}" aria-label="Save song">${I.bookmark}</button></div>`).join("");
       pills.hidden = !tracks.length;
     };
@@ -251,7 +257,12 @@
       } else if (k === "music") {
         panel.innerHTML = `<div class="v23-find">${I.search}<input class="v23-in" placeholder="Search songs or artists" aria-label="Search songs"></div><div class="v23-res"></div>`;
         const inp = $("input", panel), res = $(".v23-res", panel);
-        const show = (list) => { res.innerHTML = list.slice(0, 8).map((t, i) => `<div class="v23-pill row" role="button" tabindex="0" data-r="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span></div>`).join(""); res._l = list; };
+        const show = (list) => {
+          $$("img", res).forEach((im) => im.removeAttribute("src"));
+          res.innerHTML = "";
+          res.innerHTML = list.slice(0, 8).map((t, i) => `<div class="v23-pill row" role="button" tabindex="0" data-r="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span></div>`).join("");
+          res._l = list;
+        };
         inp.addEventListener("input", App.debounce ? App.debounce(async () => { const q = inp.value.trim(); if (q.length > 1) show(await findSongs(q, "")); }, 250) : () => {});
         inp.focus();
       } else if (k === "aud") drawAudience();
@@ -407,12 +418,18 @@
 
   /** Fixed-height lyric stage (never resizes the sheet). Two stacked lines cross-fade with GPU-only opacity + transform. */
   const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v26a-lyr" data-lyr aria-live="off"><span class="v26a-l"></span><span class="v26a-l"></span></div>' : "");
-  function followLyrics(n, t, root) {
+  function followLyrics(n, t, root, audioEl) {
     const box = $("[data-lyr]", root);
-    if (!box) return () => {};
+    const audio = audioEl || player;
+    if (!box || !audio) return () => {};
     const A = box.children[0], B = box.children[1];
-    let data = null, front = null, cur = -2, raf = 0, dead = false;
-    const base = () => (/api\.audius\.co/.test(t.preview_url || "") ? 0 : (Number(t.lyric_offset_ms) || Number(t.song_offset_ms) || Number(t.preview_offset_ms) || 0) / 1000);
+    let data = null, front = null, cur = -2, raf = 0, dead = false, autoOffset = 0;
+    const isFullStream = /api\.audius\.co/.test(t.preview_url || "");
+    const base = () => {
+      if (isFullStream) return 0;
+      const explicit = (Number(t.lyric_offset_ms) || Number(t.song_offset_ms) || Number(t.preview_offset_ms) || 0) / 1000;
+      return explicit || autoOffset;
+    };
     const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
     const put = (text, instant) => {
       if (!front) { front = A; A.textContent = text; A.classList.add("on"); return; }
@@ -425,28 +442,41 @@
     const frame = () => {
       raf = 0;
       if (dead) return;
-      if (playing === t.preview_url && !player.paused) {
-        const i = at(player.currentTime + base());
+      if (playing === t.preview_url && !audio.paused && !audio.ended) {
+        const i = at(audio.currentTime + base());
         if (i !== cur) { cur = i; if (i >= 0) put(data.t[i][1]); }
+        raf = requestAnimationFrame(frame);
       }
-      raf = requestAnimationFrame(frame);
     };
     const run = () => { if (!raf && !dead && data && data.t.length) raf = requestAnimationFrame(frame); };
     const halt = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
-    player.addEventListener("playing", run); player.addEventListener("pause", halt); player.addEventListener("ended", halt);
+    audio.addEventListener("playing", run);
+    audio.addEventListener("timeupdate", run);
+    audio.addEventListener("seeked", run);
+    audio.addEventListener("pause", halt);
+    audio.addEventListener("ended", halt);
     const init = (d) => {
       if (dead || !root.isConnected) return;
       if (!d) { box.hidden = true; return; }
       data = d;
       if (d.t.length) {
-        const i = at(trimOf(t) + base());                    // 0 ms: the line for the clip's start (or the first line) is already on screen
+        // Auto-align 30s iTunes previews whose first .lrc timestamp starts after 30s
+        if (!isFullStream && d.t[0][0] >= 30) autoOffset = d.t[0][0];
+        const i = at(trimOf(t) + base());
         cur = i; put(i >= 0 ? d.t[i][1] : d.t[0][1], true);
-        if (!player.paused && playing === t.preview_url) run();
+        if (!audio.paused && playing === t.preview_url) run();
       } else if (d.p) put(d.p, true);
     };
     const hit = lyricCached(n, t);
     if (hit !== undefined) init(hit); else lyricsFor(n, t).then(init);
-    return () => { dead = true; halt(); player.removeEventListener("playing", run); player.removeEventListener("pause", halt); player.removeEventListener("ended", halt); };
+    return () => {
+      dead = true; halt();
+      audio.removeEventListener("playing", run);
+      audio.removeEventListener("timeupdate", run);
+      audio.removeEventListener("seeked", run);
+      audio.removeEventListener("pause", halt);
+      audio.removeEventListener("ended", halt);
+    };
   }
 
   function openViewer(n) {
@@ -497,7 +527,7 @@
       </div>`;
     let unfollow = () => {};
     const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => { unfollow(); stopPreview(); } });
-    if (t) unfollow = followLyrics(n, t, m.el);          // v26: own notes get the same synced lyrics as someone else's
+    if (t) unfollow = followLyrics(n, t, m.el, player);          // v26: own notes get the same synced lyrics as someone else's
     if (t) setTimeout(() => preview(t, $(".v254-song", m.el)), 80);
     const form = $("form", m.el);
     const send = async (text) => {

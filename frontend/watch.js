@@ -659,6 +659,34 @@
     const box = (v, l) => `<div><b>${App.num(v)}</b><span class="muted small">${l}</span></div>`;
     App.p1Sheet({ title: "Analytics", html: `<div class="p1-stats">${box(p.views, "Views")}${box(p.likes, "Likes")}${box(p.comments, "Comments")}</div>` });
   };
+  function playOnlyReel(targetReel) {
+    if (!targetReel || S.route !== "reels" || document.hidden) {
+      reelVideos().forEach((v) => v.pause());
+      App.stopClip();
+      return;
+    }
+    const targetVid = $("video", targetReel);
+    reelVideos().forEach((v) => { if (v !== targetVid && !v.paused) v.pause(); });
+    activeReel = targetReel;
+    syncPaused();
+    if (targetVid) {
+      if (!targetVid.src) targetVid.src = targetVid.dataset.src;
+      targetVid.muted = S.muted;
+      if (targetVid.paused && targetVid.dataset.v28Starting !== "1") {
+        targetVid.dataset.v28Starting = "1";
+        targetVid.play().catch(() => {
+          if (!targetVid.muted) {
+            S.muted = true; targetVid.muted = true;
+            targetVid.play().catch(() => {});
+            syncMute(); toast("Tap the speaker to turn sound on");
+          }
+        }).finally(() => { delete targetVid.dataset.v28Starting; });
+      }
+    }
+    const id = targetReel.dataset.id, rp = S.postCache.get(id), mt = rp && App.parseMusic(rp.music);
+    if (mt && mt.url) App.playClip(mt, S.muted); else App.stopClip();
+  }
+
   function paintReels(posts) {
     const wrap = $("#reels"); if (!wrap) return;
     lastReels = posts;
@@ -674,19 +702,22 @@
     if (reelIO) reelIO.disconnect();
     if (reelLoadIO) reelLoadIO.disconnect();
     const counted = paintReels.counted || (paintReels.counted = new Set());
-    reelIO = new IntersectionObserver((entries) => entries.forEach((en) => {
-      const vid = $("video", en.target);
-      if (en.isIntersecting && en.intersectionRatio >= 0.6) {
-        activeReel = en.target;
-        syncPaused();
-        if (!vid.src) vid.src = vid.dataset.src;
-        vid.muted = S.muted;
-        vid.play().catch(() => { if (!vid.muted) { S.muted = true; vid.muted = true; vid.play().catch(() => {}); syncMute(); toast("Tap the speaker to turn sound on"); } });
-        const id = en.target.dataset.id, rp = S.postCache.get(id), mt = rp && App.parseMusic(rp.music);
-        if (mt && mt.url) App.playClip(mt, S.muted); else App.stopClip();
+    reelIO = new IntersectionObserver((entries) => {
+      let winner = null;
+      entries.forEach((en) => {
+        if (en.isIntersecting && en.intersectionRatio >= 0.6) {
+          if (!winner || en.intersectionRatio > winner.intersectionRatio) winner = en;
+        } else {
+          const vid = $("video", en.target);
+          if (vid && !vid.paused) vid.pause();
+        }
+      });
+      if (winner) {
+        playOnlyReel(winner.target);
+        const id = winner.target.dataset.id;
         if (!counted.has(id)) { counted.add(id); api.post("/posts/view", { post_id: id }).catch(() => {}); }
-      } else vid.pause();
-    }), { root: wrap, threshold: [0, 0.6] });
+      }
+    }, { root: wrap, threshold: [0, 0.6] });
     reelLoadIO = new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { const v = $("video", en.target); if (!v.src) { v.preload = "metadata"; v.src = v.dataset.src; } } }), { root: wrap, rootMargin: "100% 0px" });
     $$(".reel", wrap).forEach((r) => { reelIO.observe(r); reelLoadIO.observe(r); });
   }
@@ -748,7 +779,7 @@
       const wrap = $("#reels");
       if (tp) { if (!$(`.reel[data-id="${CSS.escape(tp.id)}"]`, wrap)) { wrap.scrollTop = 0; paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; } }
       else if (!$("#reels .reel") || !activeReel || !document.body.contains(activeReel)) paintReels(posts);
-      else { const v = $("video", activeReel); if (v) { v.muted = S.muted; v.play().catch(() => {}); } }
+      else playOnlyReel(activeReel);
     },
   };
   App.cancelReelTap = () => clearTimeout(reelClick);   // v16: a double-tap must not also pause

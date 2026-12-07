@@ -25,21 +25,50 @@
   };
   App.musicLabel = (s) => { const m = App.parseMusic(s); return !m ? "" : m.text || (m.title + (m.artist ? " - " + m.artist : "")); };
 
-  // ---------- background clip (story / reel / note music) ----------
-  let clip = null;
-  App.stopClip = () => { if (clip) { try { clip.a.pause(); clip.a.removeAttribute("src"); } catch (e) { /* ignore */ } clip = null; } };
-  App.playClip = (t, muted) => {
-    App.stopClip();
-    if (!t || !t.url) return;
-    const a = new Audio(), start = t.start || 0, end = t.len ? start + t.len : Infinity;
-    a.preload = "auto"; a.muted = !!muted; a.src = t.url;
-    a.addEventListener("loadedmetadata", () => { try { a.currentTime = start; } catch (e) { /* ignore */ } }, { once: true });
-    a.addEventListener("timeupdate", () => { if (a.currentTime >= end - 0.05) { a.currentTime = start; if (a.paused) a.play().catch(() => {}); } });
-    a.addEventListener("ended", () => { a.currentTime = start; a.play().catch(() => {}); });
-    clip = { a, t };
-    a.play().catch(() => {});
+  // ---------- background clip (story / reel / note music) — singleton Audio with src + startTime guard ----------
+  const clipAudio = new Audio();
+  clipAudio.preload = "auto";
+  let clipSrc = "", clipStart = 0, clipEnd = Infinity, clipPendingSeek = 0;
+  clipAudio.addEventListener("loadedmetadata", () => {
+    if (clipPendingSeek) {
+      try { clipAudio.currentTime = clipPendingSeek; } catch (e) { /* ignore */ }
+      clipPendingSeek = 0;
+    }
+  });
+  clipAudio.addEventListener("timeupdate", () => {
+    if (clipSrc && clipAudio.currentTime >= clipEnd - 0.05) {
+      clipAudio.currentTime = clipStart;
+      if (clipAudio.paused) clipAudio.play().catch(() => {});
+    }
+  });
+  clipAudio.addEventListener("ended", () => {
+    if (!clipSrc) return;
+    clipAudio.currentTime = clipStart;
+    clipAudio.play().catch(() => {});
+  });
+  App.stopClip = () => {
+    clipSrc = ""; clipStart = 0; clipEnd = Infinity; clipPendingSeek = 0;
+    try { clipAudio.pause(); clipAudio.removeAttribute("src"); clipAudio.load(); } catch (e) { /* ignore */ }
   };
-  App.muteClip = (m) => { if (clip) clip.a.muted = !!m; };
+  App.playClip = (t, muted) => {
+    if (!t || !t.url) { App.stopClip(); return; }
+    const start = Number(t.start) || 0, end = t.len ? start + t.len : Infinity;
+    // Guard: if the exact same src + startTime is already active/playing, do not start-stop-restart
+    if (clipSrc === t.url && Math.abs(clipStart - start) < 0.05 && !clipAudio.paused) {
+      clipAudio.muted = !!muted;
+      clipEnd = end;
+      return;
+    }
+    clipSrc = t.url; clipStart = start; clipEnd = end; clipPendingSeek = start;
+    clipAudio.muted = !!muted;
+    if (clipAudio.src !== t.url) clipAudio.src = t.url;
+    else if (start && clipAudio.readyState >= 1) {
+      try { clipAudio.currentTime = start; } catch (e) { /* ignore */ }
+      clipPendingSeek = 0;
+    }
+    clipAudio.play().catch(() => {});
+  };
+  App.muteClip = (m) => { clipAudio.muted = !!m; };
 
   // ============================================================ custom audio chip (replaces <audio controls>)
   let apAudio = null, apEl = null;
@@ -173,6 +202,8 @@
     const cover = (t) => (t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : icon("music"));
     const paint = () => {
       const box = $(".lib-list", m.el); if (!box) return;
+      $$("img", box).forEach((im) => im.removeAttribute("src"));
+      box.innerHTML = "";
       box.innerHTML = list.length ? list.map((t, i) => `<div class="mlib-row ${pvI === i ? "playing" : ""}" data-i="${i}"><span class="cv">${cover(t)}<span class="eq"><i></i><i></i><i></i></span></span>
         <div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div></div>
         <div class="mlib-acts">

@@ -178,7 +178,9 @@
   const avHtml = (u, cls = "") => {
     const src = u && (u.avatar || u.avatar_url);
     const ch = esc(((u && (u.name || u.display_name || u.username)) || "?").trim().charAt(0).toUpperCase());
-    return `<span class="v26-av ${cls}">${src ? `<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ch}</span>`;
+    const uidAttr = u && u.id ? ` data-uid="${esc(u.id)}"` : "";
+    const unameAttr = u && u.username ? ` data-user="${esc(u.username)}"` : "";
+    return `<span class="v26-av ${cls}"${uidAttr}${unameAttr}>${src ? `<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ch}</span>`;
   };
 
   // ============================================================ State + Catalog
@@ -943,7 +945,10 @@
       }
     };
     wrap.addEventListener("click", handleRoomClick);
-    player.addEventListener("click", (e) => { if (minimized) handleRoomClick(e); });
+    player.addEventListener("click", (e) => {
+      if (!minimized || Date.now() - releasedDrag < 300) return;
+      handleRoomClick(e);
+    });
 
     $('[data-r="chatform"]', wrap).addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1074,7 +1079,7 @@
         },
         onEvent(ev) {
           const p = ev.payload || {}, u = p.u || {};
-          if (ev.kind === "chat") addMsg(`${badgeHtml(p.badges)}<b>${esc(u.name || u.username || "User")}</b>${esc(p.text)}`);
+          if (ev.kind === "chat") addMsg(`${badgeHtml(p.badges)}<b data-uid="${esc(u.id || "")}" data-uname="${esc(u.username || "")}">${esc(u.name || u.username || "User")}</b>${esc(p.text)}`);
           else if (ev.kind === "react") spawnHearts(p.n || 1);
           else if (ev.kind === "gift") {
             const g = (ST.catalog && ST.catalog.gifts || []).find((x) => x.key === p.gift);
