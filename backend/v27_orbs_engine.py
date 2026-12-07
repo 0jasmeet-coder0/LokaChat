@@ -45,61 +45,143 @@ REEL_MIN_GAP = 1.5         # seconds between two counted reel views
 MAX_IDLE_S = 90            # client-reported seconds since last touch/scroll/key; above this the beat is refused
 
 # ------------------------------------------------------------------ catalog (built in; no table needed)
-def _avatar(i, name, price, rarity, colors, anim):
-    return {"id": i, "kind": "avatar_decor", "name": name, "price": price, "rarity": rarity,
-            "style": {"ring": colors, "anim": anim}}
+def _avatar(i, name, price, rarity, colors, anim, *, effect=None, variants=None, collection="featured", token_exclusive=False):
+    d = {"id": i, "kind": "avatar_decor", "ui_kind": "avatar_decor", "name": name, "price": price, "rarity": rarity,
+         "collection": collection, "token_exclusive": token_exclusive,
+         "style": {"ring": colors, "anim": anim, "effect": effect or i}}
+    if variants:
+        d["variants"] = variants
+    return d
 
 
-def _note(i, name, price, rarity, colors, anim):
-    return {"id": i, "kind": "note_decor", "name": name, "price": price, "rarity": rarity,
+def _note(i, name, price, rarity, colors, anim, *, collection="featured", token_exclusive=False):
+    return {"id": i, "kind": "note_decor", "ui_kind": "note_decor", "name": name, "price": price, "rarity": rarity,
+            "collection": collection, "token_exclusive": token_exclusive,
             "style": {"bubble": colors, "anim": anim}}
 
 
-def _banner(i, name, price, rarity, colors, anim):
-    return {"id": i, "kind": "banner", "name": name, "price": price, "rarity": rarity,
-            "style": {"gradient": colors, "aspect": "16:5", "anim": anim}}
+def _banner(i, name, price, rarity, colors, anim, *, ui_kind="banner", effect=None, collection="featured", token_exclusive=False):
+    return {"id": i, "kind": "banner", "ui_kind": ui_kind, "name": name, "price": price, "rarity": rarity,
+            "collection": collection, "token_exclusive": token_exclusive,
+            "style": {"gradient": colors, "aspect": "16:5", "anim": anim, "effect": effect or i}}
+
+
+def _bundle(i, name, price, rarity, items, *, collection="featured", token_exclusive=False, subtitle=None):
+    return {"id": i, "kind": "bundle", "ui_kind": "bundle", "name": name, "price": price, "rarity": rarity,
+            "bundle_items": items, "collection": collection, "token_exclusive": token_exclusive,
+            "subtitle": subtitle or f"Bundle includes {len(items)} items"}
 
 
 CATALOG_ITEMS: list[dict[str, Any]] = [
-    # 12 avatar decors
-    _avatar("av_sky_halo", "Sky Halo", 60, "common", ["#38BDF8", "#FFFFFF"], "none"),
-    _avatar("av_neon_ring", "Neon Ring", 90, "common", ["#38BDF8", "#FF3B6B"], "spin"),
-    _avatar("av_frost", "Frost Edge", 120, "common", ["#E0F2FE", "#7DD3FC"], "pulse"),
-    _avatar("av_ember", "Ember Ring", 150, "rare", ["#F97316", "#FACC15"], "pulse"),
-    _avatar("av_aurora", "Aurora", 180, "rare", ["#34D399", "#38BDF8", "#A78BFA"], "spin"),
-    _avatar("av_circuit", "Circuit Trace", 200, "rare", ["#22D3EE", "#0EA5E9"], "trace"),
-    _avatar("av_orbit", "Orbit", 240, "rare", ["#FFFFFF", "#38BDF8"], "orbit"),
-    _avatar("av_glitch", "Glitch Grid", 280, "epic", ["#FF3B6B", "#38BDF8"], "glitch"),
-    _avatar("av_pulse_wave", "Pulse Wave", 320, "epic", ["#38BDF8", "#0284C7"], "wave"),
-    _avatar("av_prism", "Prism", 400, "epic", ["#F472B6", "#38BDF8", "#FACC15"], "spin"),
-    _avatar("av_royal_gold", "Royal Gold", 500, "legendary", ["#FDE68A", "#F59E0B"], "shine"),
-    _avatar("av_void_rift", "Void Rift", 650, "legendary", ["#7C3AED", "#000000", "#38BDF8"], "rift"),
+    # Featured / High-craft Avatar Effects
+    _avatar("av_rose_bearer", "Rose Bearer", 320, "epic", ["#FF8EC6", "#FF4D8D"], "pulse",
+            effect="rose_bearer", collection="cozy_fantasy",
+            variants=[
+                {"id": "pink", "label": "Pink", "swatch": "#FF98C3", "colors": ["#FF98C3", "#FF4D8D"]},
+                {"id": "blue", "label": "Blue", "swatch": "#8AA8FF", "colors": ["#8AA8FF", "#5865F2"]},
+            ]),
+    _avatar("av_sakura_ink", "Sakura Ink", 380, "legendary", ["#111318", "#FF9EC4", "#FFFFFF"], "spin",
+            effect="sakura_ink", collection="ink_sakura", token_exclusive=True),
+    _avatar("av_infinite_swirl", "Infinite Swirl", 420, "legendary", ["#A855F7", "#38BDF8", "#EC4899"], "spin",
+            effect="infinite_swirl", collection="cosmic", token_exclusive=True),
+    _avatar("av_magic_mists", "Magic Mists", 360, "epic", ["#34D399", "#38BDF8", "#818CF8"], "spin",
+            effect="magic_mists", collection="cosmic", token_exclusive=True),
+    _avatar("av_star_chart", "Star Chart", 340, "epic", ["#FDE68A", "#6366F1", "#A855F7"], "shine",
+            effect="star_chart", collection="cosmic"),
+    _avatar("av_dark_roses", "Dark Roses", 290, "epic", ["#9333EA", "#C084FC", "#1E1B4B"], "pulse",
+            effect="dark_roses", collection="cosmic",
+            variants=[
+                {"id": "purple", "label": "Violet", "swatch": "#9333EA", "colors": ["#9333EA", "#C084FC"]},
+                {"id": "crimson", "label": "Crimson", "swatch": "#E11D48", "colors": ["#E11D48", "#FB7185"]},
+                {"id": "frost", "label": "Frost", "swatch": "#94A3B8", "colors": ["#94A3B8", "#E2E8F0"]},
+                {"id": "sky", "label": "Cobalt", "swatch": "#3B82F6", "colors": ["#3B82F6", "#93C5FD"]},
+            ]),
+    _avatar("av_neon_cat", "Neon Cat Hoodie", 310, "epic", ["#22C55E", "#38BDF8", "#A855F7"], "pulse",
+            effect="neon_cat", collection="neon_cyber",
+            variants=[
+                {"id": "neon", "label": "Acid", "swatch": "#4ADE80", "colors": ["#4ADE80", "#38BDF8"]},
+                {"id": "cyan", "label": "Cyber", "swatch": "#22D3EE", "colors": ["#22D3EE", "#818CF8"]},
+                {"id": "pink", "label": "Bubblegum", "swatch": "#F472B6", "colors": ["#F472B6", "#A855F7"]},
+            ]),
+    _avatar("av_mooncaps", "Mooncaps", 220, "rare", ["#F472B6", "#38BDF8"], "pulse",
+            effect="mooncaps", collection="cozy_fantasy",
+            variants=[
+                {"id": "pink", "label": "Glow Pink", "swatch": "#F472B6", "colors": ["#F472B6", "#FB7185"]},
+                {"id": "blue", "label": "Glow Blue", "swatch": "#38BDF8", "colors": ["#38BDF8", "#818CF8"]},
+            ]),
+    _avatar("av_lover_autumn", "Lover Girl Autumn", 240, "rare", ["#FB7185", "#F9A8D4", "#FDBA74"], "pulse",
+            effect="lover_autumn", collection="cozy_fantasy"),
+    _avatar("av_snow_flurries", "Snow Flurries", 210, "rare", ["#BAE6FD", "#E0F2FE", "#60A5FA"], "spin",
+            effect="snow_flurries", collection="winter"),
+    # Classic 12 avatar decors (kept for backward compatibility)
+    _avatar("av_sky_halo", "Sky Halo", 60, "common", ["#38BDF8", "#FFFFFF"], "none", collection="neon_cyber"),
+    _avatar("av_neon_ring", "Neon Ring", 90, "common", ["#38BDF8", "#FF3B6B"], "spin", collection="neon_cyber"),
+    _avatar("av_frost", "Frost Edge", 120, "common", ["#E0F2FE", "#7DD3FC"], "pulse", collection="winter"),
+    _avatar("av_ember", "Ember Ring", 150, "rare", ["#F97316", "#FACC15"], "pulse", collection="neon_cyber"),
+    _avatar("av_aurora", "Aurora", 180, "rare", ["#34D399", "#38BDF8", "#A78BFA"], "spin", collection="cosmic"),
+    _avatar("av_circuit", "Circuit Trace", 200, "rare", ["#22D3EE", "#0EA5E9"], "trace", collection="neon_cyber"),
+    _avatar("av_orbit", "Orbit", 240, "rare", ["#FFFFFF", "#38BDF8"], "orbit", collection="cosmic"),
+    _avatar("av_glitch", "Glitch Grid", 280, "epic", ["#FF3B6B", "#38BDF8"], "glitch", collection="neon_cyber"),
+    _avatar("av_pulse_wave", "Pulse Wave", 320, "epic", ["#38BDF8", "#0284C7"], "wave", collection="neon_cyber"),
+    _avatar("av_prism", "Prism", 400, "epic", ["#F472B6", "#38BDF8", "#FACC15"], "spin", collection="cosmic"),
+    _avatar("av_royal_gold", "Royal Gold", 500, "legendary", ["#FDE68A", "#F59E0B"], "shine", collection="cosmic"),
+    _avatar("av_void_rift", "Void Rift", 650, "legendary", ["#7C3AED", "#000000", "#38BDF8"], "rift", collection="cosmic"),
     # note bubble decors (apply to the 24h Note bubble)
-    _note("nt_soft_glow", "Soft Glow", 40, "common", ["#1C202B", "#38BDF8"], "none"),
-    _note("nt_glass", "Glass", 60, "common", ["#FFFFFF22", "#FFFFFF66"], "none"),
-    _note("nt_neon_outline", "Neon Outline", 90, "common", ["#000000", "#38BDF8"], "pulse"),
-    _note("nt_ripple", "Ripple", 120, "rare", ["#0F1115", "#38BDF8"], "ripple"),
-    _note("nt_circuit", "Circuit Note", 150, "rare", ["#0B1220", "#22D3EE"], "trace"),
-    _note("nt_starfield", "Starfield", 180, "rare", ["#050510", "#FFFFFF"], "twinkle"),
-    _note("nt_aurora", "Aurora Note", 240, "epic", ["#34D399", "#38BDF8", "#A78BFA"], "drift"),
-    _note("nt_crown", "Crown Note", 360, "legendary", ["#FDE68A", "#F59E0B"], "shine"),
-    # 16:5 banners
-    _banner("bn_sky_fade", "Sky Fade", 80, "common", ["#38BDF8", "#0284C7"], "none"),
-    _banner("bn_mono_wire", "Mono Wire", 100, "common", ["#0F1115", "#222630", "#8E95A5"], "none"),
-    _banner("bn_midnight_grid", "Midnight Grid", 140, "rare", ["#000000", "#0F172A", "#38BDF8"], "grid"),
-    _banner("bn_sunset_pulse", "Sunset Pulse", 180, "rare", ["#FF3B6B", "#F97316", "#FACC15"], "pulse"),
-    _banner("bn_ember_wave", "Ember Wave", 220, "rare", ["#7F1D1D", "#F97316"], "wave"),
-    _banner("bn_aurora_band", "Aurora Band", 300, "epic", ["#34D399", "#38BDF8", "#A78BFA"], "drift"),
-    _banner("bn_neon_city", "Neon City", 380, "epic", ["#0B1220", "#FF3B6B", "#38BDF8"], "grid"),
-    _banner("bn_royal_dusk", "Royal Dusk", 520, "legendary", ["#1E1B4B", "#7C3AED", "#FDE68A"], "shine"),
+    _note("nt_soft_glow", "Soft Glow", 40, "common", ["#1C202B", "#38BDF8"], "none", collection="cozy_fantasy"),
+    _note("nt_glass", "Glass", 60, "common", ["#FFFFFF22", "#FFFFFF66"], "none", collection="winter"),
+    _note("nt_neon_outline", "Neon Outline", 90, "common", ["#000000", "#38BDF8"], "pulse", collection="neon_cyber"),
+    _note("nt_ripple", "Ripple", 120, "rare", ["#0F1115", "#38BDF8"], "ripple", collection="neon_cyber"),
+    _note("nt_circuit", "Circuit Note", 150, "rare", ["#0B1220", "#22D3EE"], "trace", collection="neon_cyber"),
+    _note("nt_starfield", "Starfield", 180, "rare", ["#050510", "#FFFFFF"], "twinkle", collection="cosmic"),
+    _note("nt_aurora", "Aurora Note", 240, "epic", ["#34D399", "#38BDF8", "#A78BFA"], "drift", collection="cosmic", token_exclusive=True),
+    _note("nt_crown", "Crown Note", 360, "legendary", ["#FDE68A", "#F59E0B"], "shine", collection="cozy_fantasy"),
+    # Nameplates (stored in banner_id / user_inventory kind='banner', rendered as animated Nameplate rows!)
+    _banner("np_middle_east", "Middle East & C. Asia", 280, "epic", ["#1F2937", "#DC2626", "#10B981"], "drift",
+            ui_kind="nameplate", effect="np_globe", collection="world"),
+    _banner("np_western_europe", "Western Europe", 280, "epic", ["#1E3A8A", "#3B82F6", "#EF4444"], "drift",
+            ui_kind="nameplate", effect="np_europe", collection="world"),
+    _banner("np_leo", "Leo", 260, "rare", ["#1C1917", "#D97706", "#FACC15"], "shine",
+            ui_kind="nameplate", effect="np_leo", collection="cosmic"),
+    _banner("np_yule_cat", "Yule Cat", 290, "epic", ["#0F172A", "#1E293B", "#38BDF8"], "drift",
+            ui_kind="nameplate", effect="np_yule_cat", collection="winter"),
+    _banner("np_magic_mists", "Magic Mists", 340, "epic", ["#064E3B", "#0284C7", "#6366F1"], "drift",
+            ui_kind="nameplate", effect="np_magic_mists", collection="cosmic", token_exclusive=True),
+    _banner("np_infinite_swirl", "Infinite Swirl", 390, "legendary", ["#1E1B4B", "#9333EA", "#EC4899"], "wave",
+            ui_kind="nameplate", effect="np_infinite_swirl", collection="cosmic", token_exclusive=True),
+    # 16:5 Profile Banners
+    _banner("bn_ink_torii", "Ink Torii", 240, "epic", ["#18181B", "#52525B", "#DC2626"], "drift",
+            effect="bn_ink_torii", collection="ink_sakura"),
+    _banner("bn_snowed_in", "Snowed In", 200, "rare", ["#0C4A6E", "#0284C7", "#BAE6FD"], "drift",
+            effect="bn_snowed_in", collection="winter"),
+    _banner("bn_sky_fade", "Sky Fade", 80, "common", ["#38BDF8", "#0284C7"], "none", collection="neon_cyber"),
+    _banner("bn_mono_wire", "Mono Wire", 100, "common", ["#0F1115", "#222630", "#8E95A5"], "none", collection="ink_sakura"),
+    _banner("bn_midnight_grid", "Midnight Grid", 140, "rare", ["#000000", "#0F172A", "#38BDF8"], "grid", collection="neon_cyber"),
+    _banner("bn_sunset_pulse", "Sunset Pulse", 180, "rare", ["#FF3B6B", "#F97316", "#FACC15"], "pulse", collection="cozy_fantasy"),
+    _banner("bn_ember_wave", "Ember Wave", 220, "rare", ["#7F1D1D", "#F97316"], "wave", collection="neon_cyber"),
+    _banner("bn_aurora_band", "Aurora Band", 300, "epic", ["#34D399", "#38BDF8", "#A78BFA"], "drift", collection="cosmic"),
+    _banner("bn_neon_city", "Neon City", 380, "epic", ["#0B1220", "#FF3B6B", "#38BDF8"], "grid", collection="neon_cyber"),
+    _banner("bn_royal_dusk", "Royal Dusk", 520, "legendary", ["#1E1B4B", "#7C3AED", "#FDE68A"], "shine", collection="cosmic"),
+]
+
+SHOP_BUNDLES: list[dict[str, Any]] = [
+    _bundle("bd_etched_ink", "Etched in Ink Bundle", 520, "legendary", ["av_sakura_ink", "bn_ink_torii"],
+            collection="ink_sakura", token_exclusive=True),
+    _bundle("bd_infinite_swirl", "3pc Infinite Swirl Bundle", 680, "legendary", ["av_infinite_swirl", "np_infinite_swirl", "nt_aurora"],
+            collection="cosmic", token_exclusive=True),
+    _bundle("bd_snow_cozy", "3pc Winter Cozy Bundle", 540, "epic", ["av_snow_flurries", "np_yule_cat", "bn_snowed_in"],
+            collection="winter"),
+    _bundle("bd_celestial", "3pc Starlight Bundle", 620, "epic", ["av_star_chart", "np_leo", "nt_starfield"],
+            collection="cosmic"),
 ]
 
 PASSES: list[dict[str, Any]] = [
-    {"id": "pass_3d", "kind": "premium_pass", "name": "Premium Pass - 3 Days", "price": 250, "days": 3, "rarity": "pass"},
-    {"id": "pass_7d", "kind": "premium_pass", "name": "Premium Pass - 7 Days", "price": 500, "days": 7, "rarity": "pass"},
+    {"id": "pass_3d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "3-Day Premium Pass",
+     "price": 250, "days": 3, "rarity": "pass", "token_exclusive": True, "collection": "token_shop"},
+    {"id": "pass_7d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "7-Day Premium Pass",
+     "price": 500, "days": 7, "rarity": "pass", "token_exclusive": True, "collection": "token_shop"},
 ]
 
-ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in CATALOG_ITEMS + PASSES}
+ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in CATALOG_ITEMS + SHOP_BUNDLES + PASSES}
 SLOT_COLUMN = {"avatar_decor": "avatar_decor_id", "note_decor": "note_decor_id", "banner": "banner_id"}
 
 GIFTS: dict[str, dict[str, Any]] = {
@@ -120,13 +202,26 @@ BUNDLES: dict[str, dict[str, Any]] = {
 
 # Quests. `period`: daily | weekly | streak. Units: seconds of watch time, counts, or days.
 QUESTS: list[dict[str, Any]] = [
-    {"id": "d_watch_video", "title": "Watch 10 minutes of videos", "period": "daily", "target": 600, "unit": "seconds", "reward": 40},
-    {"id": "d_watch_live", "title": "Watch 10 minutes of Live", "period": "daily", "target": 600, "unit": "seconds", "reward": 50},
-    {"id": "d_scroll_reels", "title": "Scroll 15 Reels", "period": "daily", "target": 15, "unit": "count", "reward": 30},
-    {"id": "d_post_note", "title": "Post a Note", "period": "daily", "target": 1, "unit": "count", "reward": 20},
-    {"id": "d_send_chats", "title": "Send 10 chat messages", "period": "daily", "target": 10, "unit": "count", "reward": 30},
-    {"id": "w_watch_60", "title": "Watch 60 minutes of videos or Live this week", "period": "weekly", "target": 3600, "unit": "seconds", "reward": 150},
-    {"id": "w_streak_7", "title": "7-day activity streak", "period": "streak", "target": 7, "unit": "days", "reward": 200},
+    {"id": "sp_creator_spotlight", "title": "Watch the creator reel for 30s to win 200!", "tag": "CREATOR SPOTLIGHT QUEST",
+     "promoter": "LokaChat", "ends": "Ends 12/14", "cta": "Open Reels", "period": "daily", "target": 30, "unit": "seconds",
+     "reward": 200, "spotlight": True, "cover": "spotlight_neon"},
+    {"id": "sp_arcade_drop", "title": "Watch the preview for 30s to win 200!", "tag": "ARCADE DROP QUEST",
+     "promoter": "LokaChat Studio", "ends": "Ends 12/20", "cta": "Play Now", "period": "daily", "target": 30, "unit": "seconds",
+     "reward": 200, "spotlight": True, "cover": "spotlight_arcade"},
+    {"id": "d_watch_video", "title": "Watch 10 minutes of videos", "tag": "DAILY VIDEO QUEST",
+     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Watch Now", "period": "daily", "target": 600, "unit": "seconds", "reward": 40},
+    {"id": "d_watch_live", "title": "Watch 10 minutes of Live", "tag": "LIVE STREAM QUEST",
+     "promoter": "LokaChat Live", "ends": "Resets daily", "cta": "Join Live", "period": "daily", "target": 600, "unit": "seconds", "reward": 50},
+    {"id": "d_scroll_reels", "title": "Scroll 15 Reels", "tag": "REELS DISCOVERY",
+     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Browse Reels", "period": "daily", "target": 15, "unit": "count", "reward": 30},
+    {"id": "d_post_note", "title": "Post a 24h Note", "tag": "SOCIAL NOTE QUEST",
+     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Leave Note", "period": "daily", "target": 1, "unit": "count", "reward": 20},
+    {"id": "d_send_chats", "title": "Send 10 chat messages", "tag": "CHAT STREAK QUEST",
+     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Open Chats", "period": "daily", "target": 10, "unit": "count", "reward": 30},
+    {"id": "w_watch_60", "title": "Watch 60 minutes of videos or Live this week", "tag": "WEEKLY MARATHON",
+     "promoter": "LokaChat", "ends": "Resets Monday", "cta": "Explore", "period": "weekly", "target": 3600, "unit": "seconds", "reward": 150},
+    {"id": "w_streak_7", "title": "7-day activity streak", "tag": "STREAK MILESTONE",
+     "promoter": "LokaChat", "ends": "7-day cycle", "cta": "Keep Going", "period": "streak", "target": 7, "unit": "days", "reward": 200},
 ]
 QUEST_BY_ID = {q["id"]: q for q in QUESTS}
 
@@ -240,6 +335,11 @@ class EventBody(BaseModel):
     event: Literal["note_posted", "chat_sent"]
 
 
+class SpotlightBody(BaseModel):
+    quest_id: str = Field(min_length=1, max_length=64)
+    watched_seconds: int = Field(default=30, ge=1, le=300)
+
+
 # ------------------------------------------------------------------ router
 def build_router(h) -> APIRouter:
     router = APIRouter(prefix="/v27", tags=["v27-orbs"])
@@ -281,7 +381,7 @@ def build_router(h) -> APIRouter:
         def fn(row):
             e, p = int(row["earned_orbs"]), int(row["paid_orbs"])
             if e + p < cost:
-                raise HTTPException(402, "Not enough Orbs")
+                raise HTTPException(402, "Not enough Tokens")
             use_e = min(e, cost)
             use_p = cost - use_e
             used["e"], used["p"] = use_e, use_p
@@ -340,13 +440,18 @@ def build_router(h) -> APIRouter:
         owned = owned_ids(user["id"])
         eq = {row.get("avatar_decor_id"), row.get("note_decor_id"), row.get("banner_id")}
         items = []
-        for it in CATALOG_ITEMS + PASSES:
+        for it in CATALOG_ITEMS + SHOP_BUNDLES + PASSES:
             d = dict(it)
-            d["owned"] = it["id"] in owned
-            d["equipped"] = it["id"] in eq
+            if it["kind"] == "bundle":
+                bids = it.get("bundle_items") or []
+                d["owned"] = bool(bids) and all(bid in owned for bid in bids)
+                d["equipped"] = bool(bids) and all(bid in eq for bid in bids)
+            else:
+                d["owned"] = it["id"] in owned
+                d["equipped"] = it["id"] in eq
             items.append(d)
         return {"items": items, "gifts": list(GIFTS.values()), "wallet": wallet_shape(row),
-                "kinds": ["premium_pass", "avatar_decor", "note_decor", "banner"]}
+                "kinds": ["bundle", "avatar_decor", "nameplate", "note_decor", "banner", "premium_pass"]}
 
     @router.post("/shop/buy")
     def shop_buy(body: BuyBody, user: dict = Depends(cur)):
@@ -368,7 +473,34 @@ def build_router(h) -> APIRouter:
             ledger(uid, "pass", -use_e, -use_p, 0, item["id"], {"days": days})
             return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
 
-        if item["id"] in owned_ids(uid):
+        owned = owned_ids(uid)
+        if item["kind"] == "bundle":
+            bids = [bid for bid in (item.get("bundle_items") or []) if bid in ITEMS]
+            if not bids or all(bid in owned for bid in bids):
+                raise HTTPException(409, "You already own all items in this bundle")
+            use_e, use_p, after = spend(uid, price)
+            inserted: list[str] = []
+            try:
+                for bid in bids:
+                    if bid in owned:
+                        continue
+                    sub = ITEMS[bid]
+                    ex(T("user_inventory").insert({"user_id": uid, "item_id": sub["id"], "kind": sub["kind"]}))
+                    inserted.append(sub["id"])
+            except Exception:
+                log.exception("bundle inventory insert failed, refunding %s %s", uid, item["id"])
+                for iid in inserted:
+                    try:
+                        ex(T("user_inventory").delete().eq("user_id", uid).eq("item_id", iid))
+                    except Exception:
+                        pass
+                after = credit(uid, use_e, use_p)
+                ledger(uid, "refund", use_e, use_p, 0, item["id"])
+                raise HTTPException(500, "Purchase failed, your Tokens were refunded")
+            ledger(uid, "shop_buy", -use_e, -use_p, 0, item["id"], {"bundle_items": inserted})
+            return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
+
+        if item["id"] in owned:
             raise HTTPException(409, "You already own this item")
         use_e, use_p, after = spend(uid, price)
         try:
@@ -377,7 +509,7 @@ def build_router(h) -> APIRouter:
             log.exception("inventory insert failed, refunding %s %s", uid, item["id"])
             after = credit(uid, use_e, use_p)
             ledger(uid, "refund", use_e, use_p, 0, item["id"])
-            raise HTTPException(500, "Purchase failed, your Orbs were refunded")
+            raise HTTPException(500, "Purchase failed, your Tokens were refunded")
         ledger(uid, "shop_buy", -use_e, -use_p, 0, item["id"])
         return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
 
@@ -391,11 +523,21 @@ def build_router(h) -> APIRouter:
             ex(T("users").update({col: None}).eq("id", uid))
             return {"ok": True, "wallet": wallet_shape(get_row(uid))}
         item = ITEMS.get(body.item_id)
-        if not item or item["kind"] not in SLOT_COLUMN:
+        if not item:
+            raise HTTPException(404, "Unknown cosmetic")
+        owned = owned_ids(uid)
+        if item["kind"] == "bundle":
+            bids = [bid for bid in (item.get("bundle_items") or []) if bid in ITEMS and ITEMS[bid]["kind"] in SLOT_COLUMN]
+            if not bids or any(bid not in owned for bid in bids):
+                raise HTTPException(403, "You do not own this bundle")
+            patch = {SLOT_COLUMN[ITEMS[bid]["kind"]]: bid for bid in bids}
+            ex(T("users").update(patch).eq("id", uid))
+            return {"ok": True, "wallet": wallet_shape(get_row(uid))}
+        if item["kind"] not in SLOT_COLUMN:
             raise HTTPException(404, "Unknown cosmetic")
         if body.slot and body.slot != item["kind"]:
             raise HTTPException(422, "Item does not fit that slot")
-        if body.item_id not in owned_ids(uid):
+        if body.item_id not in owned:
             raise HTTPException(403, "You do not own this item")
         ex(T("users").update({SLOT_COLUMN[item["kind"]]: item["id"]}).eq("id", uid))
         return {"ok": True, "wallet": wallet_shape(get_row(uid))}
@@ -710,6 +852,8 @@ def build_router(h) -> APIRouter:
                         "target": q["target"], "progress": progress, "reward": q["reward"],
                         "reward_with_bonus": int(q["reward"] * mult + 0.5), "claimed": claimed,
                         "claimable": progress >= q["target"] and not claimed,
+                        "tag": q.get("tag"), "promoter": q.get("promoter"), "ends": q.get("ends"),
+                        "cta": q.get("cta"), "spotlight": bool(q.get("spotlight")), "cover": q.get("cover"),
                         "resets_at": _next_reset("weekly" if q["period"] == "weekly" else "daily") if q["period"] != "streak" else None})
         return {"quests": out, "streak": {"count": streak[0]}, "multiplier": mult, "wallet": wallet_shape(row)}
 
@@ -792,6 +936,16 @@ def build_router(h) -> APIRouter:
         else:
             p = progress_update(uid, qid, _day_key(), lambda old, meta: (max(old, min(n, cap)), meta))
         return {"quest_id": qid, "progress": p, "target": cap, "verified": n is not None}
+
+    @router.post("/quests/spotlight-complete")
+    def quest_spotlight_complete(body: SpotlightBody, user: dict = Depends(cur)):
+        uid = user["id"]
+        q = QUEST_BY_ID.get(body.quest_id)
+        if not q or not q.get("spotlight"):
+            raise HTTPException(404, "Unknown spotlight quest")
+        cap = int(q["target"])
+        p = progress_update(uid, q["id"], _day_key(), lambda old, meta: (max(old, min(body.watched_seconds, cap)), meta))
+        return {"ok": True, "quest_id": q["id"], "progress": p, "target": cap, "claimable": p >= cap}
 
     @router.post("/claim")
     def claim(body: ClaimBody, user: dict = Depends(cur)):

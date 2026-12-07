@@ -168,7 +168,7 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 /* v25.4 #5: Reels sit fully above the measured bottom nav from frame 1 (no 100vh flash) */
 :root { --v25-nav-h: 58px; }
 @media (max-width: 767px) {
-  body[data-route="reels"] #reels { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow: hidden; }
+  body[data-route="reels"] #reels { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow-y: scroll !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   body[data-route="reels"] #reels .reel { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow: hidden; }
 }
 
