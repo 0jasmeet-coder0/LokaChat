@@ -82,7 +82,8 @@
   const seen = new WeakMap();
   const reelIO = window.IntersectionObserver ? new IntersectionObserver((list) => list.forEach((en) => {
     const on = en.isIntersecting && en.intersectionRatio >= 0.6;
-    if (seen.get(en.target) !== on) { seen.set(en.target, on); rewind(en.target); }
+    const was = seen.get(en.target); seen.set(en.target, on);
+    if (was && !on) rewind(en.target);   // v28.3: rewind on leaving only; the first callback used to restart a playing reel
   }), { threshold: [0, 0.6] }) : null;
   function wireReels() {
     $$("#reels .reel:not([data-v21])").forEach((reel) => {
@@ -643,6 +644,7 @@
         App.stopClip(); m.close(); if (opts.onPick) opts.onPick(picked);
       }
     });
+    $(".lib10-q", m.el).addEventListener("input", () => $$(".lib10-list img", m.el).forEach((im) => im.removeAttribute("src")));
     $(".lib10-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); load(); }, 350));
     App.loadAudios().then(paint).catch(() => {});
     load();

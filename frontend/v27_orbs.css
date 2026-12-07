@@ -195,6 +195,8 @@ body[data-route="you"] #bottomnav {
 .v27-decor-img.anim-float, .v27-decor-img.anim-drift { animation: v27DecorFloat 3.6s ease-in-out infinite; }
 .v27-decor-img.anim-spin, .v27-decor-img.anim-orbit { animation: v27rot 14s linear infinite; }
 .v27-decor-img.anim-glitch, .v27-decor-img.anim-rift { animation: v27glitch 3s steps(1) infinite; }
+/* v28.3: scrolling lists animate transform only (animated drop-shadow repaints every frame) */
+:is(#v17-list, #v23-tray, .mrow, .chat-item) .v27-decor-img:not(.anim-spin):not(.anim-orbit) { animation: v27pulse 3.2s ease-in-out infinite !important; filter: none !important; }
 
 .v27-av-svg.anim-spin, .v27-av-svg.anim-orbit { animation: v27rot 14s linear infinite; }
 .v27-av-svg.anim-pulse, .v27-av-svg.anim-wave, .v27-av-svg.anim-shine { animation: v27pulse 2.8s ease-in-out infinite; }

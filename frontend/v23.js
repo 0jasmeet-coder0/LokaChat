@@ -75,11 +75,11 @@
   };
 
   // ============================================================ audio preview (singleton Audio; 30 s clip, src + startTime guard)
-  const player = new Audio(); player.preload = "none";
+  const player = window.__LokaAudio || (window.__LokaAudio = new Audio());   // v28.3: one element for clips + previews
   let stopTimer = 0, playing = "", playingStart = 0, playLockAt = 0;
   const stopPreview = () => {
     clearTimeout(stopTimer);
-    try { player.pause(); player.removeAttribute("src"); player.load(); } catch (e) { /* ignore */ }
+    if (playing) { try { player.pause(); player.removeAttribute("src"); player.load(); } catch (e) { /* ignore */ } }
     playing = ""; playingStart = 0;
     $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing"));
   };
@@ -99,9 +99,9 @@
     playLockAt = now;
     stopPreview();
     try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
-    playing = url; playingStart = from; player.src = url;
-    if (from) player.addEventListener("loadedmetadata", () => { try { player.currentTime = from; } catch (e) { /* ignore */ } }, { once: true });
-    player.play().catch(() => { stopPreview(); toast("Couldn't play this preview", "err"); });
+    playing = url; playingStart = from; player.muted = false; player.src = url;
+    if (from) player.addEventListener("loadedmetadata", () => { if (playing === url) { try { player.currentTime = from; } catch (e) { /* ignore */ } } }, { once: true });
+    player.play().catch(() => { if (playing !== url) return; stopPreview(); toast("Couldn't play this preview", "err"); });
     if (node) node.classList.add("v23-playing");
     stopTimer = setTimeout(stopPreview, 30000);
   }
@@ -263,6 +263,7 @@
           res.innerHTML = list.slice(0, 8).map((t, i) => `<div class="v23-pill row" role="button" tabindex="0" data-r="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span></div>`).join("");
           res._l = list;
         };
+        inp.addEventListener("input", () => $$("img", res).forEach((im) => im.removeAttribute("src")));   // v28.3: no stale covers
         inp.addEventListener("input", App.debounce ? App.debounce(async () => { const q = inp.value.trim(); if (q.length > 1) show(await findSongs(q, "")); }, 250) : () => {});
         inp.focus();
       } else if (k === "aud") drawAudience();
@@ -460,8 +461,8 @@
       if (!d) { box.hidden = true; return; }
       data = d;
       if (d.t.length) {
-        // Auto-align 30s iTunes previews whose first .lrc timestamp starts after 30s
-        if (!isFullStream && d.t[0][0] >= 30) autoOffset = d.t[0][0];
+        // Align 30s previews to the first .lrc timestamp (approximate: the preview's true position is unknown)
+        if (!isFullStream) autoOffset = d.t[0][0];   // v28.3: previews start on the first line, so lyrics advance at once
         const i = at(trimOf(t) + base());
         cur = i; put(i >= 0 ? d.t[i][1] : d.t[0][1], true);
         if (!audio.paused && playing === t.preview_url) run();

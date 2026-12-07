@@ -87,9 +87,10 @@
         scrubTimer = 0;
         const nodes = Array.from(pendingScrub);
         pendingScrub.clear();
-        nodes.forEach((n) => { if (n.isConnected) scrub(n); });
-        scrubMo.takeRecords();
-      }, 100);
+        scrubMo.disconnect();
+        try { nodes.forEach((n) => { if (n.isConnected) scrub(n); }); }
+        finally { scrubMo.observe(document.body, { subtree: true, childList: true, characterData: true }); }
+      }, 120);
     }
   });
   scrubMo.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -142,7 +143,12 @@
       live = false;
       const fast = dy > 30 && dy / Math.max(1, performance.now() - t0) > 0.6;
       el.style.transition = "transform 240ms cubic-bezier(0.22,1,0.36,1)";
-      el.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true });
+      // v28.3: swallow only the click that trails a real drag; never leave it armed for the next tap
+      if (dy > 10) {
+        const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+        el.addEventListener("click", eat, { capture: true, once: true });
+        setTimeout(() => el.removeEventListener("click", eat, true), 350);
+      }
       if (dy > 110 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 230); }
       else { el.style.transform = ""; morph(grab, 0); }
     };
@@ -338,7 +344,7 @@
   const P_COPY = svgBold('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
   const P_PENCIL = svgBold('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
   const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
-  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar";
+  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar, .v17-row[data-action] .avatar";
   const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
   const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
   const findPerson = (uname) => {
@@ -354,7 +360,7 @@
   const subjectFor = (av) => {
     const conv = av.closest(".conv-head");
     if (conv) { const info = conv.querySelector('[data-action="chat-info"]'); const chat = info && chatOf(info.dataset.id); if (chat) return { chat }; }
-    const row = av.closest(".chat-item");
+    const row = av.closest(".chat-item, .v17-row[data-action]");
     if (row) { if (row.dataset.id) { const chat = chatOf(row.dataset.id); if (chat) return { chat }; } return row.dataset.user ? { user: row.dataset.user } : null; }
     const who = av.closest("[data-user]");
     return who && who.dataset.user ? { user: who.dataset.user } : null;
@@ -562,6 +568,7 @@
     if (moTimer) return;
     moTimer = setTimeout(() => {
       moTimer = 0;
+      mo.disconnect();
       try {
         const r = document.body.dataset.route;
         paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
@@ -569,7 +576,7 @@
         else if (r === "home") $$(".p1-media").forEach(dressVideo);
         else if (r === "reels") fitReelBox();
       } catch (e) { console.warn("v25 paint", e); }
-      mo.takeRecords();
+      mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });
     }, 120);
   });
   mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });

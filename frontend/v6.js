@@ -26,7 +26,7 @@
   App.musicLabel = (s) => { const m = App.parseMusic(s); return !m ? "" : m.text || (m.title + (m.artist ? " - " + m.artist : "")); };
 
   // ---------- background clip (story / reel / note music) — singleton Audio with src + startTime guard ----------
-  const clipAudio = new Audio();
+  const clipAudio = window.__LokaAudio || (window.__LokaAudio = new Audio());   // v28.3: shared with v23 previews
   clipAudio.preload = "auto";
   let clipSrc = "", clipStart = 0, clipEnd = Infinity, clipPendingSeek = 0;
   clipAudio.addEventListener("loadedmetadata", () => {
@@ -47,6 +47,7 @@
     clipAudio.play().catch(() => {});
   });
   App.stopClip = () => {
+    if (!clipSrc) return;   // the shared element may be playing a v23 preview
     clipSrc = ""; clipStart = 0; clipEnd = Infinity; clipPendingSeek = 0;
     try { clipAudio.pause(); clipAudio.removeAttribute("src"); clipAudio.load(); } catch (e) { /* ignore */ }
   };

@@ -258,7 +258,7 @@ body[data-route] [data-pane="messages"] .chat-search { margin-bottom: 4px !impor
 .v257-set-list select { height: 42px; border-radius: 12px; background: #0F1115; color: #fff; border: 1px solid rgba(255, 255, 255, .1); padding: 0 10px; font: inherit; }
 
 /* v28: Eliminate 300ms mobile tap delay on all interactive controls */
-button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn, .rail-item {
+button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn, .rail-item, [data-k], [data-item], [data-dock], [data-v17], .v17-row, .avatar {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }

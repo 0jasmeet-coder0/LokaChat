@@ -230,11 +230,24 @@
     };
   }
 
+  // v28.3: only canvases that are actually on screen keep the rAF loop alive
+  const fxIO = window.IntersectionObserver ? new IntersectionObserver((list) => {
+    list.forEach((en) => {
+      const st = activeCanvases.get(en.target);
+      if (!st) { fxIO.unobserve(en.target); return; }
+      if (st.vis && !en.target.isConnected) { activeCanvases.delete(en.target); fxIO.unobserve(en.target); return; }
+      st.vis = en.isIntersecting;
+    });
+    ensureParticleLoop();
+  }) : null;
+  const anyFxVisible = () => { for (const st of activeCanvases.values()) if (st.vis) return true; return false; };
+
   function tickParticles(ts) {
     fxRaf = 0;
     if (!activeCanvases.size || document.visibilityState === "hidden" || reducedMotion()) return;
     for (const [cv, st] of activeCanvases.entries()) {
       if (!cv.isConnected) { activeCanvases.delete(cv); continue; }
+      if (!st.vis) continue;
       if (cv.offsetParent === null) continue; // skip hidden panes with 0 CPU
       const cw = cv.clientWidth, ch = cv.clientHeight;
       if (!cw || !ch) continue;
@@ -295,11 +308,11 @@
         }
       }
     }
-    if (activeCanvases.size) fxRaf = requestAnimationFrame(tickParticles);
+    if (anyFxVisible()) fxRaf = requestAnimationFrame(tickParticles);
   }
 
   function ensureParticleLoop() {
-    if (!fxRaf && activeCanvases.size && !reducedMotion() && document.visibilityState === "visible") {
+    if (!fxRaf && anyFxVisible() && !reducedMotion() && document.visibilityState === "visible") {
       fxRaf = requestAnimationFrame(tickParticles);
     }
   }
@@ -329,8 +342,8 @@
     const w = Math.max(48, host.clientWidth || 80);
     const h = Math.max(48, host.clientHeight || 80);
     const parts = Array.from({ length: count }, () => makeParticle(kind, palette, w, h, true));
-    activeCanvases.set(cv, { ctx, kind, cols: palette, parts, w: 0, h: 0 });
-    ensureParticleLoop();
+    activeCanvases.set(cv, { ctx, kind, cols: palette, parts, w: 0, h: 0, vis: !fxIO });
+    if (fxIO) fxIO.observe(cv); else ensureParticleLoop();
   }
 
   function mountDeclaredFx(root = document) {
@@ -660,7 +673,8 @@
     const hasDecor = !!$(".v27-av-svg, .v27-decor-img", el);
     const tiny = isTinyAvatar(el);
     const hasFx = !item || tiny || !inferParticleKind(item) || !!el.querySelector(":scope > .v27-fx-canvas");
-    if (curId === targetId && (!targetId || (hasDecor && hasFx))) return;
+    const noArt = !!targetId && el.dataset.v27NoArt === targetId;   // v28.3: item with no usable art must not rewrite forever
+    if (curId === targetId && (!targetId || ((hasDecor || noArt) && hasFx))) return;
     el.dataset.v27Av = targetId;
     $$(".v27-av-svg, .v27-decor-img, .v27-fx-canvas", el).forEach((n) => {
       activeCanvases.delete(n);
@@ -669,6 +683,7 @@
     if (item) {
       el.classList.add("v27-av-host");
       el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id)));
+      el.dataset.v27NoArt = $(".v27-av-svg, .v27-decor-img", el) ? "" : item.id;
       if (!tiny) attachParticles(el, item, ST.variantPick.get(item.id), 8);
     } else {
       el.classList.remove("v27-av-host");
@@ -1382,9 +1397,14 @@
     { id: "neon_cyber", title: "Neon & Cyber", sub: "Glitch circuits, neon rings & night grids", g: ["#0F172A", "#1E293B", "#38BDF8"] },
   ];
 
+  let sheetOpening = false;   // v28.3: one open per tap while data loads
   async function openShop(initialMode = "main", initialCat = "all") {
-    await ensureCatalog();
-    await refreshWallet();
+    if (sheetOpening) return;
+    sheetOpening = true;
+    try {
+      if (!ST.catalog) await ensureCatalog();
+      if (!ST.wallet) await refreshWallet(); else refreshWallet();
+    } finally { sheetOpening = false; }
     let mode = initialMode; // "main" | "token_shop"
     let catFilter = initialCat || "all";
     let showCats = true;
@@ -1501,10 +1521,13 @@
   }
 
   async function openQuests() {
-    await ensureCatalog();
-    await refreshWallet();
-    let questsData = null;
-    try { questsData = await api.get("/v27/quests"); } catch (e) {}
+    if (sheetOpening) return;
+    sheetOpening = true;
+    try {
+      if (!ST.catalog) await ensureCatalog();
+      if (!ST.wallet) await refreshWallet(); else refreshWallet();
+    } finally { sheetOpening = false; }
+    let questsData = ST.questsData || null;
     let periodFilter = "all";
 
     openSheet((body, h) => {
@@ -1573,6 +1596,7 @@
           }).join("")}`;
       };
       render();
+      api.get("/v27/quests").then((d) => { questsData = ST.questsData = d; if (body.isConnected) render(); }).catch(() => {});
 
       body.addEventListener("click", async (e) => {
         if (e.target.closest("[data-close-q]")) { h.close(); return; }
@@ -1765,20 +1789,22 @@
   }
 
   let scanTimer = 0;
+  // v28.3: the observer is off while we mutate, so our own writes never re-queue a scan
+  const runScan = () => {
+    scanMo.disconnect();
+    try { applyAll(); }
+    finally { scanMo.observe(document.body, { childList: true, subtree: true }); }
+  };
   const scheduleScan = (immediate = false) => {
     if (!S.user) return;
     if (immediate) {
-      requestAnimationFrame(() => {
-        applyAll();
-        scanMo.takeRecords();
-      });
+      requestAnimationFrame(runScan);
     }
     clearTimeout(scanTimer);
     scanTimer = setTimeout(() => {
       scanTimer = 0;
-      applyAll();
-      scanMo.takeRecords();
-    }, 90);
+      runScan();
+    }, 120);
   };
 
   const scanMo = new MutationObserver((list) => {
