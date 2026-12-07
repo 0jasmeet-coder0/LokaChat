@@ -190,11 +190,15 @@
 
   // ============================================================ 4. channels: FAB, pictures, group stories
   let meta = new Map(), metaFor = "", metaAt = 0, busy = false;
-  async function loadMeta(force) {
-    if (busy || !S.user || (!force && metaFor === S.user.id && Date.now() - metaAt < 45000)) return;
-    busy = true; metaAt = Date.now(); metaFor = S.user.id;
-    try { meta = new Map((await api.get("/v25/channels/meta")).items.map((c) => [c.id, c])); paint(); }
-    catch (e) { console.warn("v25 channels", e); } finally { busy = false; }
+  function loadMeta(force) {
+    if (busy) return force ? busy.then(() => loadMeta(true)) : busy;   // v25.6: callers can await the load in flight
+    if (!S.user || (!force && metaFor === S.user.id && Date.now() - metaAt < 45000)) return Promise.resolve();
+    metaAt = Date.now(); metaFor = S.user.id;
+    busy = api.get("/v25/channels/meta")
+      .then((r) => { meta = new Map(r.items.map((c) => [c.id, c])); paint(); })
+      .catch((e) => console.warn("v25 channels", e))
+      .finally(() => { busy = false; });
+    return busy;
   }
   const fab = document.createElement("button");
   fab.type = "button"; fab.className = "v25-fab"; fab.hidden = true;
@@ -298,7 +302,7 @@
   const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
   const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
   const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
-  const canEditChat = (c) => !!(c && c.type !== "direct" && (c.my_role === "owner" || c.my_role === "admin"));
+  const canEditChat = (c) => !!(c && c.type !== "direct" && (c.my_role === "owner" || c.my_role === "admin" || (meta.get(c.id) || {}).can_manage));
   const subjectFor = (av) => {
     const conv = av.closest(".conv-head");
     if (conv) { const info = conv.querySelector('[data-action="chat-info"]'); const chat = info && chatOf(info.dataset.id); if (chat) return { chat }; }
@@ -366,6 +370,12 @@
       else if (c) openChatInfo(c.id);
     });
     document.body.appendChild(el); pfpEl = el;
+    if (c && (!meta.has(c.id) || !canEditChat(c))) loadMeta(!meta.has(c.id)).then(() => {   // v25.6: permission may arrive late
+      const circle = $(".v25-pfp-circle", el), m = meta.get(c.id);
+      if (pfpEl !== el || !m) return;
+      if (m.avatar_url && !$("img", circle)) { circle.innerHTML = `<img src="${esc(m.avatar_url)}" alt="">`; }
+      if (canEditChat(c) && !$(".v25-pfp-edit", circle)) circle.insertAdjacentHTML("beforeend", `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>`);
+    });
   }
   // capture-phase so the row's own data-action never fires for the PFP tap
   document.addEventListener("click", (e) => {
@@ -416,99 +426,62 @@
   }
   window.addEventListener("resize", fitReelBox);
 
-  // ============================================================ 5. sync encrypted messages across devices (opt-in)
-  // The key bundle is sealed here with a passphrase (PBKDF2 + AES-GCM). The passphrase is never sent or stored.
+  // ============================================================ 5. automatic key sync across devices (v25.6)
+  // The bundle is sealed with a per-account secret that the server hands out on /auth/me. No password, no switch.
+  // This means the server is able to open the backup: it is convenience sync, not end-to-end protection from the server.
   const KEYS = "loka_device_keys_v8", DEV = "loka_device_id_v8", PREV = "loka_device_prev_v8";
   const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const parse = (k, d) => { try { return JSON.parse(ls(k)) || d; } catch (e) { return d; } };
-  const markKey = () => "loka_sync:" + S.user.id;
-  const unlocked = () => (!!ls(DEV) && ls(markKey()) === ls(DEV)) || ls("loka_bk:" + S.user.id) === "have";   // second test: pre-25.1 backups
-  const serverBlob = async () => { const b = (await api.get("/auth/me")).key_backup; return b && b !== "off" ? b : null; };
+  const byId = (list) => new Map(list.filter((p) => p && p.id && p.keys).map((p) => [p.id, p]));
 
-  function askPass(title, help, fresh) {
-    return new Promise((done) => {
-      let value = null;
-      const field = (k, ph) => `<input type="password" data-${k} placeholder="${ph}" autocomplete="off" style="width:100%;margin-top:8px">`;
-      const m = App.modal(`<h3>${title}</h3><p class="muted small">${help}</p>${field("a", "Sync passphrase")}${fresh ? field("b", "Repeat passphrase") : ""}
-        <div class="modal-actions"><button type="button" class="btn primary" data-ok>Continue</button></div>`, { onClose: () => done(value) });
-      $("[data-ok]", m.el).addEventListener("click", () => {
-        const a = $("[data-a]", m.el).value;
-        if (fresh && a.length < 8) { toast("Use at least 8 characters", "err"); return; }
-        if (fresh && a !== $("[data-b]", m.el).value) { toast("Passphrases don't match", "err"); return; }
-        if (a) { value = a; m.close(); }
-      });
-    });
-  }
-  async function upload(pass) {
-    await window.LokaCrypto.ensureDevice();
-    const bundle = { deviceId: ls(DEV), keys: parse(KEYS, null), prev: parse(PREV, []) };
-    if (!bundle.keys) throw new Error("This browser couldn't save a key to sync");
-    await api.put("/e2ee/backup", { backup: await window.LokaCrypto.backupSeal(pass, bundle) });
-    localStorage.setItem(markKey(), bundle.deviceId);
-  }
-  async function unlock(blob) {
-    const pass = await askPass("Unlock your messages", "Enter your sync passphrase to read your encrypted chats on this device.", false);
-    if (!pass) return;
-    let data;
-    try { data = await window.LokaCrypto.backupOpen(pass, blob); } catch (e) { toast("Wrong passphrase", "err"); return; }
-    if (!data || !data.keys || !data.deviceId) { toast("That backup is damaged", "err"); return; }
-    await window.LokaCrypto.ensureDevice();
-    const old = new Map();
-    [...parse(PREV, []), ...(data.prev || []), { id: ls(DEV), keys: parse(KEYS, null) }]
-      .forEach((p) => { if (p && p.id && p.keys && p.id !== data.deviceId) old.set(p.id, p); });
-    localStorage.setItem(PREV, JSON.stringify(Array.from(old.values()).slice(-10)));
-    localStorage.setItem(KEYS, JSON.stringify(data.keys));
-    localStorage.setItem(DEV, data.deviceId);
-    try { await upload(pass); }   // adds this browser's earlier identity to the backup for the other devices
-    catch (e) { localStorage.setItem(markKey(), data.deviceId); console.warn("v25 sync upload", e); }
-    location.reload();
+  async function syncKeys() {
+    const me = await api.get("/auth/me"), C = window.LokaCrypto;
+    if (!me.e2ee_wrap_secret || !S.user || S.user.id !== me.id) return;
+    const pass = me.e2ee_wrap_secret + ":" + me.id, mark = "loka_sync:" + me.id;
+    await C.ensureDevice();
+    const local = { id: ls(DEV), keys: parse(KEYS, null) };
+    if (!local.id || !local.keys) return;
+    let data = null;
+    if (me.key_backup && me.key_backup !== "off") {
+      try { data = await C.backupOpen(pass, me.key_backup); }
+      catch (e) {
+        // sealed another way (an old passphrase backup): only replace it from a browser that already synced those keys
+        if (!ls(mark) && ls("loka_bk:" + me.id) !== "have") return;
+      }
+    }
+    if (data && !(data.deviceId && data.keys)) data = null;
+    const mine = byId([local, ...parse(PREV, [])]);
+    const theirs = byId(data ? [{ id: data.deviceId, keys: data.keys }, ...(data.prev || [])] : []);
+    const gained = Array.from(theirs.keys()).some((id) => !mine.has(id));
+    const primary = data ? theirs.get(data.deviceId) : local;
+    const prev = Array.from(new Map([...mine, ...theirs]).values()).filter((p) => p.id !== primary.id).slice(-20);
+    if (!data || Array.from(mine.keys()).some((id) => !theirs.has(id))) {
+      await api.put("/e2ee/backup", { backup: await C.backupSeal(pass, { deviceId: primary.id, keys: primary.keys, prev }) });
+    }
+    localStorage.setItem(mark, primary.id);
+    if (!gained) return;
+    localStorage.setItem(PREV, JSON.stringify(prev));
+    localStorage.setItem(KEYS, JSON.stringify(primary.keys));
+    localStorage.setItem(DEV, primary.id);
+    const once = "loka_sync_reload:" + me.id;
+    if (!sessionStorage.getItem(once)) { sessionStorage.setItem(once, "1"); location.reload(); }   // re-read keys so history appears
   }
 
-  const asked = new Set();
-  async function autoUnlock() {
-    if (!S.user || asked.has(S.user.id) || unlocked() || App.topModal()) return;
-    asked.add(S.user.id);
-    try { const blob = await serverBlob(); if (blob) await unlock(blob); }
-    catch (e) { asked.delete(S.user.id); }
+  const synced = new Set();
+  function autoSync() {
+    if (!S.user || synced.has(S.user.id)) return;
+    const id = S.user.id; synced.add(id);
+    syncKeys().catch((e) => { synced.delete(id); console.warn("v25 key sync", e); });
   }
   const routed = App.onRouted;
   App.onRouted = function (name) {
     if (routed) routed.apply(this, arguments);
-    setTimeout(autoUnlock, 1200);
+    setTimeout(autoSync, 100);
+    if (name === "messages") loadMeta();
     if (name === "home") setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
     if (name === "reels") setTimeout(fitReelBox, 60);
   };
-  setTimeout(autoUnlock, 2500);
-
-  const settings = App.paintSettings11;
-  App.paintSettings11 = function (box) {
-    if (settings) settings.apply(this, arguments);
-    const sec = $$(".s11-sec", box).find((s) => /Privacy/.test(($(".set-sec", s) || {}).textContent || ""));
-    if (!sec || $(".v25-sync", sec)) return;
-    sec.insertAdjacentHTML("beforeend", `<button type="button" class="set-row v25-sync" role="switch" aria-checked="false" disabled>${App.icon("lock")}<span class="grow">Sync encrypted messages across devices</span><i class="v25-sw"></i></button>
-      <button type="button" class="set-row v25-unlock" hidden>${App.icon("key")}<span class="grow">Enter sync passphrase on this device</span></button>`);
-    const sw = $(".v25-sync", sec), again = $(".v25-unlock", sec);
-    let blob = null;
-    const show = () => { sw.disabled = false; sw.setAttribute("aria-checked", String(!!blob)); again.hidden = !blob; };
-    serverBlob().then((b) => { blob = b; show(); }).catch(() => {});
-    again.addEventListener("click", () => unlock(blob).catch((e) => fail(e, "Couldn't unlock")));
-    sw.addEventListener("click", async () => {
-      sw.disabled = true;
-      try {
-        if (blob) {
-          if (await App.confirm("Turn off sync?", "The encrypted key backup is deleted. New devices won't read older messages. Devices you already unlocked keep their access.", "Turn off")) {
-            await api.del("/e2ee/backup");
-            localStorage.removeItem(markKey()); localStorage.removeItem("loka_bk:" + S.user.id);
-            blob = null; toast("Sync is off");
-          }
-        } else {
-          const pass = await askPass("Turn on sync", "Choose a passphrase. You'll type it once on each new device. LokaChat never receives it and can't reset it.", true);
-          if (pass) { await upload(pass); blob = await serverBlob(); toast("Sync is on"); }
-        }
-      } catch (e) { fail(e, "Couldn't change sync"); }
-      show();
-    });
-  };
+  setTimeout(autoSync, 800);
 
   let queued = false;
   const mo = new MutationObserver(() => {

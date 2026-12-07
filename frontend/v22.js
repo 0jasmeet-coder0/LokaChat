@@ -182,7 +182,20 @@
   // ============================================================ 4a. header icon group
   function headIcons() {
     const info = $('.conv-head [data-action="chat-info"]');
-    if (!info || info.closest(".v22-actions")) return;
+    if (!info) return;
+    const open = S.chats.find((c) => c.id === info.dataset.id);
+    if (open && open.type !== "direct") {   // v25.6: groups and channels get the audio call button too
+      const head = info.closest(".conv-head");
+      $$(".v21-call:not(.v26-gcall)", head).forEach((b) => b.remove());
+      if (!$(".v26-gcall", head)) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "icon-btn v21-call v26-gcall"; b.dataset.action = "v26-gcall"; b.setAttribute("aria-label", "Audio call");
+        b.innerHTML = SVG(PHONE);
+        info.before(b);
+      }
+      return;
+    }
+    if (info.closest(".v22-actions")) return;
     const calls = $$(".conv-head .v21-call");
     if (!calls.length) return;
     const wrap = document.createElement("div");
@@ -199,13 +212,20 @@
   const rooms = new Map();   // chat id -> { ch, ready }
   let sb = null, sbToken = "", call = null;
   const ended = new Set();   // call ids already finished or declined
+  const PHONE = '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>';
+  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
+  const LOUD = '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>';
+  const CAM = '<rect x="3" y="6" width="12" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3"/>';
+  const PERSON = '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>';
+  const groups = new Map(), live = new Map();   // v25.6: group call rooms, and chats with a call in progress
+  let gcall = null;
   const ice = () => (window.LOKA_CONFIG || {}).ICE_SERVERS || [{ urls: "stun:stun.l.google.com:19302" }];
   function client() {
     const cfg = window.LOKA_CONFIG || {}, token = api.getToken();
     if (!window.supabase || !cfg.SUPABASE_URL || !token) return null;
     if (sb && sbToken === token) return sb;
     if (sb) { try { sb.removeAllChannels(); } catch (e) { /* ignore */ } }
-    rooms.clear();
+    rooms.clear(); groups.clear();
     sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "loka-call" } });
     sb.realtime.setAuth(token); sbToken = token;
     return sb;
@@ -223,11 +243,14 @@
   function syncRooms() {
     if (!S.user) {
       if (call) finish(false);
-      if (sb) { try { sb.removeAllChannels(); } catch (e) { /* ignore */ } sb = null; sbToken = ""; rooms.clear(); }
+      if (gcall) leaveGroup();
+      live.clear();
+      if (sb) { try { sb.removeAllChannels(); } catch (e) { /* ignore */ } sb = null; sbToken = ""; rooms.clear(); groups.clear(); }
       return;
     }
     client();
     (S.chats || []).filter((c) => c.type === "direct" && !c.is_request).slice(0, 60).forEach((c) => join(c.id));
+    (S.chats || []).filter((c) => c.type !== "direct" && !c.is_request).slice(0, 30).forEach((c) => gjoin(c.id));
   }
   setInterval(syncRooms, 4000);
   const send = (chatId, event, payload) => {
@@ -335,7 +358,7 @@
   const flush = () => { call.queue.splice(0).forEach((q) => { if (q.dev === call.peerDev) addIce(q.candidate); }); };
 
   async function start(chat, video) {
-    if (call) return;
+    if (call || gcall) return;
     if (!join(chat.id)) { toast("Calls need a live connection", "err"); return; }
     const mine = (call = { id: crypto.randomUUID(), chatId: chat.id, video, queue: [], el: callUi(chat, video), out: true });
     show("accept", false); status("Calling...");
@@ -381,7 +404,7 @@
     if (ev === "call:offer") {
       if (own || same || ended.has(p.id) || typeof p.sdp !== "string") return;
       let muted = false; try { muted = !!localStorage.getItem("loka_mute:" + chatId); } catch (e) { /* ignore */ }
-      if (muted || call) return;   // muted / restricted chats and second calls don't ring
+      if (muted || call || gcall) return;   // muted / restricted chats and second calls don't ring
       call = { id: p.id, chatId, video: !!p.video, sdp: p.sdp, peerDev: p.dev, queue: [], el: callUi(chat, !!p.video), out: false };
       call.el.classList.add("ringing");
       status(p.video ? "Incoming video call" : "Incoming voice call");
@@ -408,7 +431,189 @@
       toast("Call ended"); finish(false);
     }
   }
-  window.addEventListener("pagehide", () => finish(true));
+  window.addEventListener("pagehide", () => { finish(true); leaveGroup(); });
+
+  // ============================================================ 4b-2. group + channel calls (v25.6)
+  // A small mesh: one peer connection per participant, signalled on "gcall:<chat id>". Participants announce themselves
+  // every 3 s; of any two, the lower device id sends the offer, so both sides never offer at once.
+  const MAX_PEERS = 7;
+  const mutedChat = (id) => { try { return !!localStorage.getItem("loka_mute:" + id); } catch (e) { return false; } };
+  function gjoin(chatId) {
+    const c = client(); if (!c) return null;
+    if (groups.has(chatId)) return groups.get(chatId);
+    const ch = c.channel("gcall:" + chatId, { config: { broadcast: { self: false } } });
+    ["here", "offer", "answer", "ice", "bye", "cam"].forEach((ev) => ch.on("broadcast", { event: ev }, (m) => gsignal(chatId, ev, m.payload || {}).catch((e) => console.warn("group call", e))));
+    const room = { ch };
+    room.ready = new Promise((ok) => ch.subscribe((s) => { if (s === "SUBSCRIBED") ok(); }));
+    groups.set(chatId, room);
+    return room;
+  }
+  function gsend(chatId, event, payload) {
+    const room = S.user && gjoin(chatId); if (!room) return;
+    const body = { ...payload, from: S.user.id, dev: ME_DEV, name: S.user.username };
+    room.ready.then(() => room.ch.send({ type: "broadcast", event, payload: body }));
+  }
+  const gcount = (mine) => { $("[data-status]", mine.el).textContent = mine.peers.size ? (mine.peers.size + 1) + " in call" : "Waiting for others to join..."; };
+  function drop(mine, dev) {
+    const peer = mine.peers.get(dev); if (!peer) return;
+    mine.peers.delete(dev); peer.pc.close(); peer.tile.remove(); gcount(mine);
+  }
+  const tileFor = (name) => {
+    const t = document.createElement("div");
+    t.className = "v26-tile";
+    t.innerHTML = `<span>${SVG(PERSON)}</span><video autoplay playsinline muted></video><audio autoplay></audio><b>${esc(name)}</b>`;
+    return t;
+  };
+  function makePeer(mine, p) {
+    const pc = new RTCPeerConnection({ iceServers: ice() }), tile = tileFor(String(p.name || "Member").slice(0, 30));
+    const peer = { pc, tile, queue: mine.early.get(p.dev) || [], seen: Date.now() };
+    mine.early.delete(p.dev); mine.peers.set(p.dev, peer);
+    $(".v26-grid", mine.el).appendChild(tile);
+    if (mine.sink) { const a = $("audio", tile); if (a.setSinkId) a.setSinkId(mine.sink).catch(() => {}); }
+    mine.stream.getTracks().forEach((t) => pc.addTrack(t, mine.stream));
+    pc.ontrack = (e) => { $(e.track.kind, tile).srcObject = new MediaStream([e.track]); };
+    pc.onicecandidate = (e) => { if (e.candidate) gsend(mine.chatId, "ice", { to: p.dev, candidate: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => {
+      if (gcall !== mine || mine.peers.get(p.dev) !== peer) return;
+      if (pc.connectionState === "failed") drop(mine, p.dev);
+      else if (pc.connectionState === "connected" && mine.camTrack) gsend(mine.chatId, "cam", { to: p.dev, on: true });
+    };
+    gcount(mine);
+    return peer;
+  }
+  const videoSender = (pc) => { const tx = pc.getTransceivers().find((t) => t.receiver.track.kind === "video"); return tx && tx.sender; };
+  const gflush = (peer) => { peer.queue.splice(0).forEach((c) => peer.pc.addIceCandidate(c).catch(() => {})); };
+  async function gsignal(chatId, ev, p) {
+    if (!S.user || !p.dev || p.dev === ME_DEV) return;
+    const chat = S.chats.find((c) => c.id === chatId);
+    // channel member lists only name the owner, so the sender check applies to groups
+    if (!chat || (chat.type === "group" && !chat.members.some((u) => u.id === p.from))) return;
+    const mine = gcall;
+    if (!mine || mine.chatId !== chatId) { if (ev === "here") { live.set(chatId, Date.now() + 9000); pill(); } return; }
+    if (!mine.stream || (p.to && p.to !== ME_DEV)) return;
+    let peer = mine.peers.get(p.dev);
+    if (ev === "here") {
+      if (peer) { peer.seen = Date.now(); return; }
+      if (ME_DEV > p.dev || mine.peers.size >= MAX_PEERS) return;
+      peer = makePeer(mine, p);
+      peer.pc.addTransceiver("video", { direction: "sendrecv" });
+      if (mine.camTrack) await videoSender(peer.pc).replaceTrack(mine.camTrack);
+      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      gsend(chatId, "offer", { to: p.dev, sdp: peer.pc.localDescription.sdp });
+    } else if (ev === "offer") {
+      drop(mine, p.dev);
+      if (mine.peers.size >= MAX_PEERS) return;
+      peer = makePeer(mine, p);
+      await peer.pc.setRemoteDescription({ type: "offer", sdp: p.sdp });
+      peer.pc.getTransceivers().forEach((t) => { if (t.receiver.track.kind === "video") t.direction = "sendrecv"; });
+      if (mine.camTrack && videoSender(peer.pc)) await videoSender(peer.pc).replaceTrack(mine.camTrack);
+      await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+      gflush(peer);
+      gsend(chatId, "answer", { to: p.dev, sdp: peer.pc.localDescription.sdp });
+    } else if (ev === "answer") {
+      if (peer && !peer.pc.remoteDescription) { await peer.pc.setRemoteDescription({ type: "answer", sdp: p.sdp }); gflush(peer); }
+    } else if (ev === "ice") {
+      if (peer && peer.pc.remoteDescription) peer.pc.addIceCandidate(p.candidate).catch(() => {});
+      else if (peer) peer.queue.push(p.candidate);
+      else mine.early.set(p.dev, (mine.early.get(p.dev) || []).concat(p.candidate));
+    } else if (ev === "bye") drop(mine, p.dev);
+    else if (ev === "cam" && peer) peer.tile.classList.toggle("cam", !!p.on);
+  }
+  async function gcamera(mine, btn) {
+    if (!mine.stream || mine.camBusy) return;
+    mine.camBusy = true;
+    try {
+      if (mine.camTrack) { mine.camTrack.stop(); mine.camTrack = null; }
+      else {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+        if (gcall !== mine) { s.getTracks().forEach((t) => t.stop()); return; }
+        mine.camTrack = s.getVideoTracks()[0];
+        $(".me video", mine.el).srcObject = s;
+      }
+      await Promise.all(Array.from(mine.peers.values()).map((x) => { const s = videoSender(x.pc); return s && s.replaceTrack(mine.camTrack); }));
+      btn.classList.toggle("on", !!mine.camTrack);
+      $(".me", mine.el).classList.toggle("cam", !!mine.camTrack);
+      gsend(mine.chatId, "cam", { on: !!mine.camTrack });
+    } catch (e) { fail(e, "Couldn't use the camera"); } finally { mine.camBusy = false; }
+  }
+  async function gspeaker(mine, btn) {
+    const loud = !btn.classList.contains("on");
+    try {
+      const native = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AudioRoute;
+      if (native) await native.setSpeakerphone({ on: loud });
+      else {
+        const want = loud ? /speaker/i : /earpiece|receiver|handset/i;
+        const out = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "audiooutput" && want.test(d.label));
+        const audios = $$("audio", mine.el);
+        if (!out || !HTMLMediaElement.prototype.setSinkId) { toast("This browser can't switch the speaker. Use your phone's audio controls.", "err"); return; }
+        mine.sink = out.deviceId;
+        await Promise.all(audios.map((a) => a.setSinkId(out.deviceId)));
+      }
+      btn.classList.toggle("on", loud);
+    } catch (e) { toast("Couldn't change the speaker", "err"); }
+  }
+  function leaveGroup() {
+    const c = gcall; if (!c) return;
+    gcall = null; clearInterval(c.beat);
+    gsend(c.chatId, "bye", {});
+    if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+    if (c.camTrack) c.camTrack.stop();
+    c.peers.forEach((x) => x.pc.close());
+    c.el.remove();
+  }
+  async function groupCall(chat) {
+    if (!chat || call || gcall) return;
+    if (!navigator.mediaDevices || !window.RTCPeerConnection) { toast("Calls aren't supported in this browser", "err"); return; }
+    if (!gjoin(chat.id)) { toast("Calls need a live connection", "err"); return; }
+    const el = document.createElement("div");
+    el.className = "v22-call v26-call"; el.dataset.noswipe = "";
+    const b = (k, d, label, cls) => `<button type="button" data-c="${k}" class="${cls || ""}" aria-label="${label}"><span>${SVG(d)}</span></button>`;
+    el.innerHTML = `<div class="v26-top"><b>${esc(chat.title || "Call")}</b><small data-status>Connecting...</small></div><div class="v26-grid"></div>
+      <div class="v22-ctl">${b("mute", MIC, "Mute")}${b("speaker", LOUD, "Speaker")}${b("cam", CAM, "Switch to video call")}${b("end", '<path d="M6 6l12 12M18 6 6 18"/>', "Leave call", "end")}</div>`;
+    const me = tileFor("You"); me.classList.add("me"); $("audio", me).remove(); $(".v26-grid", el).appendChild(me);
+    document.body.appendChild(el);
+    const mine = (gcall = { chatId: chat.id, el, peers: new Map(), early: new Map() });
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest("[data-c]"); if (!btn || gcall !== mine) return;
+      const k = btn.dataset.c;
+      if (k === "end") leaveGroup();
+      else if (k === "mute") { const off = btn.classList.toggle("on"); if (mine.stream) mine.stream.getAudioTracks().forEach((t) => { t.enabled = !off; }); }
+      else if (k === "cam") gcamera(mine, btn);
+      else if (k === "speaker") gspeaker(mine, btn);
+    });
+    pill();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (gcall !== mine) { stream.getTracks().forEach((t) => t.stop()); return; }
+      mine.stream = stream;
+      const beat = () => {
+        gsend(mine.chatId, "here", {});
+        mine.peers.forEach((x, dev) => { if (Date.now() - x.seen > 15000) drop(mine, dev); });
+      };
+      beat(); mine.beat = setInterval(beat, 3000); gcount(mine);
+    } catch (e) { fail(e, "Couldn't start the call"); leaveGroup(); }
+  }
+  // members who are not in the call see a Join button while someone else is
+  function pill() {
+    let id = null;
+    live.forEach((until, key) => { if (until < Date.now()) live.delete(key); else if (!mutedChat(key)) id = key; });
+    let el = $(".v26-pill");
+    const chat = id && S.user && S.chats.find((c) => c.id === id);
+    if (!chat || call || gcall) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("button");
+      el.type = "button"; el.className = "v26-pill";
+      el.addEventListener("click", () => groupCall(S.chats.find((c) => c.id === el.dataset.id)));
+      document.body.appendChild(el);
+    }
+    if (el.dataset.id !== id) { el.dataset.id = id; el.innerHTML = `${SVG(PHONE)}<span>Join call: ${esc(chat.title || "group")}</span>`; }
+  }
+  setInterval(pill, 3000);
+  App.actions["v26-gcall"] = () => {
+    const info = $('.conv-head [data-action="chat-info"]');
+    groupCall(info && S.chats.find((c) => c.id === info.dataset.id));
+  };
   App.actions["v21-call"] = (el) => {
     const info = $('.conv-head [data-action="chat-info"]');
     const chat = info && S.chats.find((c) => c.id === info.dataset.id);

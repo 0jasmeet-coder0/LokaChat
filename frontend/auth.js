@@ -105,7 +105,7 @@
     setPending(false);
     // Strip the one-time OAuth params from BOTH the query and the hash before doing anything else.
     ["code", "error", "error_code", "error_description", "state"].forEach((k) => q.delete(k));
-    const clean = url.pathname + url.search;   // the hash (tokens/errors) is always dropped
+    const clean = url.pathname + url.search + "#/messages";   // tokens/errors are dropped; land in Messages (v25.6)
     try { history.replaceState(null, "", clean); } catch (e) { /* ignore */ }
 
     let accessToken = implicitToken;

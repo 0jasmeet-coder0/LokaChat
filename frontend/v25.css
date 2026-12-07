@@ -220,3 +220,24 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .v254-their .v25-nreply .v255-q { flex: none; width: 34px; height: 40px; padding: 0; border: 0; background: none; font-size: 22px; line-height: 1; }
 .v254-their .v25-nreply .v254-heart { width: 36px; height: 44px; }
 .v254-their .v25-nreply .v254-heart svg { width: 26px; height: 26px; }
+
+/* v25.6: no dead space under Search. Clouds are in the flow, so the row is only as tall as its tallest cloud
+   (nothing clips) and every cloud, 1 line or 3, sits right on its own head. */
+body[data-route] [data-pane="messages"] .chat-search { margin-bottom: 4px !important; }
+#v23-tray { padding-top: 4px !important; margin-top: 0 !important; align-items: flex-end !important; }
+#v23-tray > .v23-item { padding-top: 0 !important; justify-content: flex-end; flex: none; }
+#v23-tray > .v23-item > .v23-bub { position: relative; top: auto; bottom: auto; left: auto; transform: none; flex: none; margin-bottom: -14px; }
+
+/* v25.6: group + channel calls */
+.v26-call { display: flex; flex-direction: column; }
+.v26-top { text-align: center; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px 8px; color: #fff; }
+.v26-top small { display: block; color: #9ca3af; }
+.v26-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(140px, 1fr); gap: 8px; padding: 8px 12px 120px; }
+.v26-tile { position: relative; border-radius: 16px; background: #1C202B; overflow: hidden; display: grid; place-items: center; color: #fff; }
+.v26-tile > span svg { width: 48px; height: 48px; }
+.v26-call .v26-tile video { display: none; }
+.v26-call .v26-tile.cam video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.v26-tile b { position: absolute; left: 10px; bottom: 8px; font-size: 12px; text-shadow: 0 1px 3px #000; }
+.v26-pill { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: 86vw; border: 0; border-radius: 999px; background: #16A34A; color: #fff; font-weight: 700; padding: 10px 16px; white-space: nowrap; overflow: hidden; }
+.v26-pill svg { width: 18px; height: 18px; flex: none; }
+.v26-pill span { overflow: hidden; text-overflow: ellipsis; }

@@ -35,7 +35,7 @@ def build_router(h):
         conv = h.first(h.table("conversations").select("*").eq("id", cid))
         if not conv or conv["type"] == "direct":
             raise HTTPException(404, "Conversation not found")
-        if mem.get("role") not in MANAGERS:
+        if mem.get("role") not in MANAGERS and conv.get("creator_id") != user["id"]:
             raise HTTPException(403, "Only admins can do that")
         return cid
 
@@ -55,7 +55,7 @@ def build_router(h):
         return {"items": [{
             "id": c["id"], "type": c["type"], "title": c.get("title") or "",
             "avatar_url": public_url(c.get("avatar_path")),
-            "can_manage": roles[c["id"]] in MANAGERS,
+            "can_manage": roles[c["id"]] in MANAGERS or c.get("creator_id") == user["id"],
             "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
                         for s in stories if s["conversation_id"] == c["id"]],
         } for c in convs]}

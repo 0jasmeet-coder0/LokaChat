@@ -393,3 +393,11 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Tray cloud floats above the avatar in its palette color; viewer stays dark; `+` only on own item.
 - Other-user viewer: reply pill with quick emojis (`.v25-nreply` is exempt from the emoji scrub) and heart; lyric line from `note.lyrics` or lrclib.net. Lyric timing against previews is approximate.
 - Service worker `lokachat-v25-5`. Not run in a browser.
+
+## v25.6
+- Tray clouds are in-flow (`margin-bottom: -14px`), tray bottom-aligned.
+- Key sync is automatic (replaces the v25.1 toggle/passphrase): `/auth/me` returns `e2ee_wrap_secret` (HMAC of user id with `SUPABASE_JWT_SECRET`, not stored, no migration). The server can open backups, so chats are NOT end-to-end protected from the server; do not claim E2EE in the UI.
+- Channel/group pictures: `creator_id` also counts as manager; PFP preview waits for meta.
+- Group/channel calls: mesh in `v22.js` 4b-2 (`gcall:<chatId>`, max 8, only reaches open apps).
+- Google: first sign-in auto-creates the account; lands on `#/messages`.
+- Service worker `lokachat-v25-6`. Not run in a browser.

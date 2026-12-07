@@ -374,9 +374,17 @@ def login(body: LoginIn, request: Request, bg: BackgroundTasks):
     return {"step": "otp", "mfa_token": auth.create_mfa_token(user, "otp"), **send_otp_to(user, "login", bg)}
 
 
+def e2ee_wrap_secret(user_id: str) -> str:
+    """v25.6: per-account secret for automatic key sync, derived (not stored). The server can therefore open the backup.
+    Changing SUPABASE_JWT_SECRET changes it; devices that still hold their keys then upload a fresh backup."""
+    import hashlib
+    import hmac
+    return hmac.new(settings.SUPABASE_JWT_SECRET.encode(), f"e2ee-wrap-v1:{user_id}".encode(), hashlib.sha256).hexdigest()
+
+
 @app.get("/auth/me")
 def me(user: dict = Depends(current_user)):
-    return me_shape(user)
+    return {**me_shape(user), "e2ee_wrap_secret": e2ee_wrap_secret(user["id"])}
 
 
 # ====================================================== auth: Google (Supabase OAuth)
@@ -450,20 +458,34 @@ def google_login(g: dict) -> Optional[dict]:
     return session_for(user)
 
 
+def google_create(g: dict) -> dict:
+    """v25.6: first Google sign-in creates the account straight away with a generated @username."""
+    seed = g["email"].split("@")[0] or g["name"]
+    for attempt in range(3):
+        name = suggest_username(seed) if attempt < 2 else f"user{random.randint(100000, 999999)}"
+        stale = first(table("users").select("id,is_verified").eq("username", name))
+        if stale and not stale["is_verified"]:
+            table("users").delete().eq("id", stale["id"]).execute()
+        fields = {"username": name, "display_name": g["name"] or name, "email": g["email"], "phone": None,
+                  "password_hash": None, "is_verified": True, "auth_provider": "google", "google_sub": g["sub"],
+                  "oauth_avatar_url": g["picture"]}
+        try:
+            return session_for(rows(table("users").insert(fields))[0])
+        except Exception:
+            res = google_login(g)              # a parallel request may have created it
+            if res:
+                return res
+            if attempt == 2:
+                raise
+
+
 @app.post("/auth/google")
 def google_auth(body: GoogleIn, request: Request):
-    """Returns a session ({token, user}), {step:'totp', mfa_token}, or {step:'setup', setup_token, ...} for new users."""
+    """Returns a session ({token, user}) or {step:'totp', mfa_token}."""
     limiter.hit(f"google:{client_ip(request)}", 30, 600)
     g = google_identity(body.access_token)
     res = google_login(g)
-    if res:
-        return res
-    seed = g["email"].split("@")[0] or g["name"]
-    setup = auth.create_token({"id": g["sub"], "username": ""}, "gsetup", 900,
-                              {"email": g["email"], "name": g["name"], "picture": g["picture"]})
-    suggested = suggest_username(seed)
-    return {"step": "setup", "setup_token": setup, "suggested_username": suggested, "display_name": g["name"] or suggested,
-            "avatar_url": g["picture"], "destination": auth.mask_contact(g["email"])}
+    return res or google_create(g)
 
 
 @app.post("/auth/google/complete")
