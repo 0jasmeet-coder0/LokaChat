@@ -257,6 +257,18 @@ body[data-route] [data-pane="messages"] .chat-search { margin-bottom: 4px !impor
 .v257-set-list label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 700; color: #8E95A5; }
 .v257-set-list select { height: 42px; border-radius: 12px; background: #0F1115; color: #fff; border: 1px solid rgba(255, 255, 255, .1); padding: 0 10px; font: inherit; }
 
+/* v28.5: bottom nav stays put on the Chats list and You (an open chat is left as it was) */
+body[data-route="messages"]:not(.in-chat) #bottomnav, body[data-route="you"] #bottomnav { position: fixed !important; bottom: 0 !important; transform: none !important; }
+
+/* v28.5: watch player - hold for 2x, Up next countdown */
+.vplayer, .vplayer video { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.v285-2x, .v285-upnext { position: absolute; left: 50%; transform: translateX(-50%); z-index: 40; border-radius: 999px; color: #fff; font-size: 13px; font-weight: 700; background: rgba(20, 22, 28, .55); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); white-space: nowrap; }
+.v285-2x { top: 10px; padding: 6px 14px; pointer-events: none; }
+.v285-2x[hidden] { display: none; }
+.v285-upnext { bottom: 54px; display: flex; align-items: center; gap: 8px; max-width: 92%; padding: 5px 6px 5px 14px; }
+.v285-upnext b { min-width: 0; max-width: 160px; font-weight: 500; opacity: .8; }
+.v285-upnext button { flex: none; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 700; font-size: 12px; padding: 6px 12px; }
+
 /* v28: Eliminate 300ms mobile tap delay on all interactive controls */
 button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn, .rail-item, [data-k], [data-item], [data-dock], [data-v17], .v17-row, .avatar {
   touch-action: manipulation;

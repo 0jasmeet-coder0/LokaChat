@@ -1751,17 +1751,7 @@
   }
 
   function injectGiftButtons() {
-    const wa = $(".w-actions");
-    if (wa && !$('[data-v27="gift"]', wa)) {
-      const m = location.hash.match(/watch\/([^/?]+)/);
-      if (m) {
-        const b = document.createElement("button");
-        b.type = "button"; b.className = "chip-btn"; b.dataset.v27 = "gift";
-        b.innerHTML = `${I.gift(16)}<span class="n">Gift</span>`;
-        b.addEventListener("click", () => openGiftSheet("video", m[1]));
-        wa.appendChild(b);
-      }
-    }
+    // v28.5: on Watch, "Send Gift" lives in the ... sheet (page1.js)
     const wm = $(".w-meta");
     if (wm && !$(".v27-sup-badge", wm)) {
       const m = location.hash.match(/watch\/([^/?]+)/);
@@ -1777,6 +1767,7 @@
   App.openTokensShop = openShop;
   App.openQuests = openQuests;
   App.openOrbsGift = openGiftSheet;
+  App.tokenIcon = I.token;
 
   function applyAll() {
     if (!S.user) return;

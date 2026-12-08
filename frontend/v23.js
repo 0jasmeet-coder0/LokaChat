@@ -76,36 +76,80 @@
 
   // ============================================================ audio preview (singleton Audio; 30 s clip, src + startTime guard)
   const player = window.__LokaAudio || (window.__LokaAudio = new Audio());   // v28.3: one element for clips + previews
-  let stopTimer = 0, playing = "", playingStart = 0, playLockAt = 0;
+  let stopTimer = 0, playing = "", playKey = "", startedAt = 0, seq = 0, busy = false, cancelLoad = null, clip = null;
+  const clearBuffering = () => $$(".v285-buffering").forEach((n) => n.classList.remove("v285-buffering"));
   const stopPreview = () => {
+    seq++; busy = false;
     clearTimeout(stopTimer);
+    if (cancelLoad) cancelLoad();
     if (playing) { try { player.pause(); player.removeAttribute("src"); player.load(); } catch (e) { /* ignore */ } }
-    playing = ""; playingStart = 0;
+    playing = ""; playKey = ""; startedAt = 0; clip = null;
+    clearBuffering();
     $$(".v23-playing").forEach((n) => n.classList.remove("v23-playing"));
   };
-  const origPlayClip = App.playClip;
+  const origPlayClip = App.playClip, origStopClip = App.stopClip;
+  if (origStopClip) App.stopClip = function () { stopPreview(); return origStopClip.apply(this, arguments); };
   if (origPlayClip) {
     App.playClip = function (t, muted) {
+      if (t && t.url && $(".modal.lib10")) { App.lastClip = t; playTrim(t); return undefined; }   // music picker: buffered start
       stopPreview();
       return origPlayClip.call(this, t, muted);
     };
   }
+  /** v28.5: buffer first, then seek, then call play() exactly once. */
+  function buffered(url, from, node, onStart) {
+    const my = seq;
+    let done = false, timer = 0;
+    playing = url; busy = true;
+    [node, $(".modal.lib10")].forEach((n) => { if (n) n.classList.add("v285-buffering"); });
+    const off = () => {
+      done = true; clearTimeout(timer); cancelLoad = null;
+      player.removeEventListener("loadeddata", go); player.removeEventListener("canplay", go); player.removeEventListener("error", bad);
+    };
+    const stopWith = (msg) => { stopPreview(); toast(msg, "err"); };
+    function bad() { if (done) return; off(); stopWith("Couldn't play this preview"); }
+    function go() {
+      if (done) return;
+      off();
+      if (from) { try { player.currentTime = from; } catch (e) { /* ignore */ } }
+      player.play().then(() => {
+        if (my !== seq) return;
+        busy = false; startedAt = Date.now(); clearBuffering();
+        if (onStart) onStart();
+      }).catch((e) => { if (my === seq) stopWith(e && e.name === "NotAllowedError" ? "Tap again to play" : "Couldn't play this preview"); });
+    }
+    player.addEventListener("loadeddata", go); player.addEventListener("canplay", go); player.addEventListener("error", bad);
+    cancelLoad = off;
+    timer = setTimeout(bad, 20000);
+    player.muted = false; player.preload = "auto"; player.src = url; player.load();
+  }
   function preview(t, node) {
     const url = t && t.preview_url;
     if (!url || !safeUrl(url)) return;
-    const from = trimOf(t), now = Date.now();
-    if (playing === url && Math.abs(playingStart - from) < 0.05 && !player.paused && now - playLockAt < 400) return;
-    if (playing && playing === url) { stopPreview(); return; }
-    playLockAt = now;
+    const from = trimOf(t), key = url + "|" + from;
+    if (playKey === key) {
+      if (busy || Date.now() - startedAt < 400) return;   // duplicate tap
+      stopPreview(); return;                              // second tap = stop
+    }
     stopPreview();
     try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
-    playing = url; playingStart = from; player.muted = false; player.src = url;
-    if (from) player.addEventListener("loadedmetadata", () => { if (playing === url) { try { player.currentTime = from; } catch (e) { /* ignore */ } } }, { once: true });
-    player.play().catch(() => { if (playing !== url) return; stopPreview(); toast("Couldn't play this preview", "err"); });
+    playKey = key;
     if (node) node.classList.add("v23-playing");
-    stopTimer = setTimeout(stopPreview, 30000);
+    buffered(url, from, node, () => { stopTimer = setTimeout(stopPreview, 30000); });
   }
-  player.addEventListener("ended", stopPreview);
+  /** Music picker: loops the selected window. */
+  function playTrim(o) {
+    const from = Math.max(0, Number(o.start) || 0), key = "lib|" + o.url + "|" + from;
+    if (playKey === key && (busy || !player.paused)) return;
+    stopPreview();
+    try { if (origStopClip) origStopClip.call(App); } catch (e) { /* ignore */ }
+    playKey = key; clip = { from, len: Number(o.len) || 0 };
+    buffered(o.url, from, null);
+  }
+  player.addEventListener("timeupdate", () => { if (clip && clip.len && !busy && player.currentTime >= clip.from + clip.len) player.currentTime = clip.from; });
+  player.addEventListener("ended", () => {
+    if (clip) { player.currentTime = clip.from; player.play().catch(() => {}); } else stopPreview();
+  });
 
   // ============================================================ live song search: iTunes first, Audius fallback
   const MOODS = [
@@ -205,11 +249,20 @@
   const GOLD = /\b(birthday|hbd|gold|congrats|win)\b|🏆|✨|🎉|👑/i;
   const AUD = [["mutual_followers", "Mutual followers", "users"], ["close_friends", "Close Friends", "star"], ["custom_list", "Custom list", "user"]];
 
+  // v28.5: note privacy / audience settings cached on the device, so both sheets render with no network wait
+  const cfgKey = () => "loka_v23_notecfg:" + (S.user ? S.user.id : "");
+  const noteCfg = () => read(cfgKey(), {});
+  const saveCfg = (patch) => write(cfgKey(), Object.assign(noteCfg(), patch));
+  const closeEdits = new Map();   // Close Friends taps from this session win over an older server reply
+  const editKey = (u) => (S.user ? S.user.id : "") + ":" + u;
+  const withEdits = (list) => (list || []).map((p) => (closeEdits.has(editKey(p.username)) ? Object.assign({}, p, { close: closeEdits.get(editKey(p.username)) }) : p));
+
   function openComposer() {
-    const old = mine();
+    const old = mine(), saved = noteCfg();
     const st = { text: old ? old.text : "", theme: old ? theme(old.theme_color) : "default", manual: !!old && old.theme_color !== "default",
       track: old && old.music_track ? old.music_track : null, prompt: old && old.prompt_id ? { id: old.prompt_id, q: old.prompt_question } : null,
-      aud: old ? old.audience_type : "mutual_followers", custom: new Set(old && old.audience_usernames || []), loc: old ? old.location_tag : "", panel: "", people: null };
+      aud: (old && old.audience_type) || saved.aud || "mutual_followers", custom: new Set((old && old.audience_usernames) || saved.custom || []), loc: old ? old.location_tag : "", panel: "", people: saved.people || null };
+    let peopleAsked = false;
     // v24: one ✕ (top-left), bubble + PFP with the palette badge, icon row (Music / Prompt / Location / audience pill), Share pill BELOW the row
     const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
       <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
@@ -268,15 +321,25 @@
         inp.focus();
       } else if (k === "aud") drawAudience();
     };
-    async function drawAudience() {
+    function refreshPeople() {
+      if (peopleAsked) return;
+      peopleAsked = true;
+      api.get("/notes/close-friends").then((r) => {
+        st.people = withEdits(r.people);
+        saveCfg({ people: st.people, mentions: r.note_mentions });
+        if (st.panel === "aud") drawAudience();
+      }).catch(() => { if (!st.people) { st.people = []; if (st.panel === "aud") drawAudience(); } });
+    }
+    function drawAudience() {
       const rows = (people) => people.map((p) => `<div class="v23-person" data-u="${esc(p.username)}">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span>${st.aud === "custom_list" ? `<button type="button" class="v23-ck ${st.custom.has(p.username) ? "on" : ""}" data-pick="${esc(p.username)}" aria-label="Include">${I.check}</button>` : ""}<button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || '<small class="muted">Nobody follows you yet.</small>';
       panel.innerHTML = `<div class="v23-segs">${AUD.map((a) => `<button type="button" class="${a[0] === st.aud ? "on" : ""}" data-aud="${a[0]}">${I[a[2]]}<span>${a[1]}</span></button>`).join("")}</div>${st.aud === "mutual_followers" ? "" : '<div class="v23-people"></div>'}`;
       const box = $(".v23-people", panel); if (!box) return;
-      if (!st.people) { box.innerHTML = '<small class="muted">Loading...</small>'; try { st.people = (await api.get("/notes/close-friends")).people; } catch (e) { st.people = []; } }
-      if (st.panel === "aud") { const b = $(".v23-people", panel); if (b) b.innerHTML = rows(st.aud === "close_friends" ? st.people.filter((p) => p.close).concat(st.people.filter((p) => !p.close)) : st.people); }
+      if (!st.people) box.innerHTML = '<small class="muted">Loading...</small>';
+      else box.innerHTML = rows(st.aud === "close_friends" ? st.people.filter((p) => p.close).concat(st.people.filter((p) => !p.close)) : st.people);
+      refreshPeople();
     }
 
-    ta.value = st.text; autoGold(); refresh(); paintPills(); suggest();
+    ta.value = st.text; autoGold(); refresh(); paintPills(); suggest(); refreshPeople();
     ta.addEventListener("input", () => { st.text = ta.value; autoGold(); refresh(); onInput(); });
     ta.addEventListener("focus", () => { if (st.panel && st.panel !== "music") { st.panel = ""; panel.hidden = true; refresh(); } });
     setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
@@ -305,12 +368,13 @@
       if (d.theme) { st.theme = d.theme; st.manual = d.theme !== "default" || st.manual; open("theme"); open("theme"); return; }
       if (d.prompt !== undefined) { st.prompt = d.prompt ? { id: d.prompt, q: (PROMPT_FALLBACK.find((p) => p[0] === d.prompt) || [])[1] } : null; st.panel = ""; open("prompt"); return; }
       if (d.try !== undefined) { st.text = (d.try).slice(0, 60); ta.value = st.text; autoGold(); refresh(); onInput(); return; }
-      if (d.aud) { st.aud = d.aud; drawAudience(); refresh(); return; }
-      if (d.pick) { st.custom.has(d.pick) ? st.custom.delete(d.pick) : st.custom.add(d.pick); b.classList.toggle("on"); return; }
+      if (d.aud) { st.aud = d.aud; saveCfg({ aud: st.aud }); drawAudience(); refresh(); return; }
+      if (d.pick) { st.custom.has(d.pick) ? st.custom.delete(d.pick) : st.custom.add(d.pick); saveCfg({ custom: Array.from(st.custom) }); b.classList.toggle("on"); return; }
       if (d.close) {
         const p = (st.people || []).find((x) => x.username === d.close); if (!p) return;
-        p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star;
-        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; fail(er, "Couldn't update Close Friends"); });
+        const flip = () => { p.close = !p.close; closeEdits.set(editKey(p.username), p.close); saveCfg({ people: st.people }); b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; };
+        flip();
+        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { flip(); fail(er, "Couldn't update Close Friends"); });
         return;
       }
       if (d.k === "x") { stopPreview(); m.close(); }
@@ -327,6 +391,7 @@
       if (sending || (!st.text.trim() && !st.track)) return;
       if (st.aud === "custom_list" && !st.custom.size) { toast("Pick at least one follower", "err"); open("aud"); return; }
       sending = true;
+      saveCfg({ aud: st.aud, custom: Array.from(st.custom) });
       const body = { text: st.text.trim(), music_track: st.track, theme_color: st.theme, prompt_id: st.prompt ? st.prompt.id : "", prompt_question: st.prompt ? st.prompt.q : "",
         audience_type: st.aud, audience_usernames: Array.from(st.custom), location_tag: st.loc, glow: !!(S.user.is_verified || ["creator", "business"].includes(S.user.profile_type)) };
       const before = notes, now = new Date();
@@ -339,18 +404,32 @@
   }
 
   // ============================================================ note settings
-  async function openSettings() {
-    let r = { people: [], note_mentions: "everyone" };
-    try { r = await api.get("/notes/close-friends"); } catch (e) { fail(e); return; }
+  function openSettings() {
+    const saved = noteCfg();
+    const r = { people: saved.people || [], note_mentions: saved.mentions || (S.user && S.user.note_mentions) || "everyone" };
+    let known = !!saved.people, touched = false;
+    const peopleHtml = () => r.people.map((p) => `<div class="v23-person">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span><button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || `<small class="muted">${known ? "Nobody follows you yet." : "Loading..."}</small>`;
     const opts = [["everyone", "Everyone"], ["following", "People I follow"], ["nobody", "No one"]];
     const m = modal(`<h3>Note settings</h3><div class="v23-lab">Who can mention you in notes</div><div class="v23-segs col">${opts.map((o) => `<button type="button" class="${o[0] === r.note_mentions ? "on" : ""}" data-m="${o[0]}"><span>${o[1]}</span>${I.check}</button>`).join("")}</div>
-      <div class="v23-lab">Close Friends</div><div class="v23-people">${r.people.map((p) => `<div class="v23-person">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span><button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || '<small class="muted">Nobody follows you yet.</small>'}</div>`, { cls: "v23-set sheet11" });
+      <div class="v23-lab">Close Friends</div><div class="v23-people">${peopleHtml()}</div>`, { cls: "v23-set sheet11" });
+    const markMentions = (v) => $$("[data-m]", m.el).forEach((x) => x.classList.toggle("on", x.dataset.m === v));
+    api.get("/notes/close-friends").then((fresh) => {
+      r.people = withEdits(fresh.people); known = true;
+      saveCfg(touched ? { people: r.people } : { people: r.people, mentions: fresh.note_mentions });
+      if (!touched) markMentions(fresh.note_mentions);
+      const box = $(".v23-people", m.el); if (box) box.innerHTML = peopleHtml();
+    }).catch((e) => { if (!known) fail(e); });
     m.el.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.m) { $$("[data-m]", m.el).forEach((x) => x.classList.toggle("on", x === b)); api.patch("/notes/settings", { note_mentions: b.dataset.m }).then(() => { S.user.note_mentions = b.dataset.m; }).catch((er) => fail(er)); }
-      else if (b.dataset.close) {
-        const p = r.people.find((x) => x.username === b.dataset.close); p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star;
-        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { p.close = !p.close; b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; fail(er); });
+      if (b.dataset.m) {
+        const before = noteCfg().mentions || r.note_mentions, next = b.dataset.m;
+        touched = true; markMentions(next); saveCfg({ mentions: next });
+        api.patch("/notes/settings", { note_mentions: next }).then(() => { S.user.note_mentions = next; }).catch((er) => { markMentions(before); saveCfg({ mentions: before }); fail(er); });
+      } else if (b.dataset.close) {
+        const p = r.people.find((x) => x.username === b.dataset.close); if (!p) return;
+        const flip = () => { p.close = !p.close; closeEdits.set(editKey(p.username), p.close); saveCfg({ people: r.people }); b.classList.toggle("on", p.close); b.innerHTML = p.close ? I.starOn : I.star; };
+        flip();
+        api.post("/notes/close-friends", { username: p.username, add: p.close }).catch((er) => { flip(); fail(er); });
       }
     });
   }

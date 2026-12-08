@@ -253,7 +253,7 @@
       const rows = [
         [svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'), "Download", () => App.actions["download-post"]({ dataset: { id: p.id } })],
         [svg('<path d="M6 3h12v18l-6-4-6 4z"/>'), "Save", () => { if (save) save.click(); }],
-        [svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>'), "Thanks", () => toast("Thanks (tips) isn't available yet")],
+        [App.tokenIcon ? App.tokenIcon(20) : "", "Send Gift", () => { if (App.openOrbsGift) App.openOrbsGift("video", p.id); }],
         [svg('<path d="M5 21V4h12l-2 4 2 4H5"/>'), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: "this video" } })],
       ];
       if (del) rows.push([icon("trash"), "Delete", () => del.click()]);
@@ -337,11 +337,75 @@
       else if (k === "auto") { auto = !auto; write("loka_autoplay", auto); b.classList.toggle("on", auto); b.setAttribute("aria-checked", String(auto)); toast("Autoplay next " + (auto ? "on" : "off")); }
     }, true);
     ["pointerdown", "pointerup", "dblclick"].forEach((type) => root.addEventListener(type, (e) => { if (root.classList.contains("p1-locked")) e.stopPropagation(); }, true));
+    // v28.5: 2.5 s "Up next" pill, then the first video in the Next Up list
+    let upTimer = 0, upPill = null;
+    const cancelNext = () => { clearTimeout(upTimer); if (upPill) { upPill.remove(); upPill = null; } };
     v.addEventListener("ended", () => {
+      cancelNext();
       if (!auto || v.loop || S.route !== "watch" || root.classList.contains("v9-float")) return;
-      const next = (App.cacheGet("feed:recommended") || []).find((x) => x.id !== p.id && isVid(x) && !isReel(x) && !x.is_sponsored);
-      if (next) App.go("/watch/" + next.id);
+      const next = (App.cacheGet("feed:recommended") || []).find((x) => x.id !== p.id && x.type !== "community" && isVid(x));
+      if (!next) return;
+      upPill = document.createElement("div");
+      upPill.className = "v285-upnext"; upPill.setAttribute("data-nodbl", ""); upPill.setAttribute("role", "status");
+      upPill.innerHTML = `<span>Up next...</span><b class="ellipsis">${esc(next.title || "")}</b><button type="button">Cancel</button>`;
+      $("button", upPill).addEventListener("click", (e) => { e.stopPropagation(); cancelNext(); });
+      root.appendChild(upPill);
+      upTimer = setTimeout(() => {
+        cancelNext();
+        if (auto && S.route === "watch" && root.isConnected && !root.classList.contains("v9-float") && location.hash.split("?")[0] === "#/watch/" + p.id) App.go("/watch/" + next.id);
+      }, 2500);
     });
+    ["play", "seeking", "emptied"].forEach((type) => v.addEventListener(type, cancelNext));
+
+    // v28.5: press and hold (250 ms) = 2x; letting go restores 1x and opens the options sheet
+    const badge = document.createElement("div");
+    badge.className = "v285-2x"; badge.textContent = "2x Speed"; badge.hidden = true;
+    root.appendChild(badge);
+    const NO_HOLD = "button, input, a, .vp-pop, .vp-sheet, .vp-bar, .vp-top, .mini-ctl, .ad-layer, .p1-lock, .v285-upnext";
+    let hold = null, heldAt = 0;
+    const release = (open, e) => {
+      if (!hold) return;
+      const fast = hold.fast;
+      clearTimeout(hold.timer); hold = null;
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
+      window.removeEventListener("pointermove", onMove, true);
+      if (!fast) return;
+      heldAt = Date.now();
+      v.playbackRate = 1; badge.hidden = true;
+      const label = $("[data-m=speed]", root); if (label) label.textContent = "1x";
+      $$("[data-p=speed]", root).forEach((x) => x.classList.toggle("on", x.dataset.s === "1"));
+      if (e) e.stopPropagation();
+      if (e && e.pointerType === "mouse") {            // the click that trails a mouse hold must not pause the video
+        const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener("click", eat, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", eat, true), 50);
+      }
+      if (open) setTimeout(() => { if (root.isConnected && S.route === "watch") settings(); }, 60);
+    };
+    const onUp = (e) => { if (hold && e.pointerId === hold.id) release(true, e); };
+    const onCancel = (e) => { if (hold && e.pointerId === hold.id) release(false); };
+    const onMove = (e) => {
+      if (!hold || e.pointerId !== hold.id) return;
+      if (hold.fast) e.stopPropagation();              // no swipe gesture while holding
+      else if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) release(false);
+    };
+    root.addEventListener("pointerdown", (e) => {
+      if (hold || e.button || v.paused || root.classList.contains("mini") || root.classList.contains("p1-locked") || e.target.closest(NO_HOLD)) return;
+      hold = { id: e.pointerId, x: e.clientX, y: e.clientY, fast: false };
+      hold.timer = setTimeout(() => {
+        if (!hold) return;
+        if (v.paused || !root.isConnected) { release(false); return; }
+        hold.fast = true; v.playbackRate = 2; badge.hidden = false;
+      }, 250);
+      window.addEventListener("pointerup", onUp, true);
+      window.addEventListener("pointercancel", onCancel, true);
+      window.addEventListener("pointermove", onMove, true);
+    });
+    // a released hold is not a tap: no control toggle, no double-tap like
+    root.addEventListener("touchend", (e) => { if (Date.now() - heldAt < 100) { e.preventDefault(); e.stopPropagation(); } }, { passive: false });
+    root.addEventListener("contextmenu", (e) => { if (hold || Date.now() - heldAt < 600) e.preventDefault(); });
+    v.addEventListener("emptied", () => release(false));
     miniplayer(root, v);
   };
 

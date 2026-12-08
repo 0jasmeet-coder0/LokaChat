@@ -595,7 +595,7 @@
       if (!sel || sel.url !== url) return;
       dur = p.dur || (url.includes("audius.co") && sel.dur) || CLIP; len = Math.min(CLIP, dur); start = 0; wave.dataset.url = url;
       wave.innerHTML = p.bars.map((b) => `<i style="height:${Math.round(b * 100)}%"></i>`).join("") + '<div class="win"></div>';
-      layout(); play();
+      layout();                       // v28.5: the row tap already started the song; don't start it again
     };
     const at = (e) => { const r = wave.getBoundingClientRect(); return Math.max(0, Math.min(dur, ((e.clientX - r.left) / r.width) * dur)); };
     const move = (e) => { start = Math.max(0, Math.min(dur - len, at(e) - grab)); layout(); };

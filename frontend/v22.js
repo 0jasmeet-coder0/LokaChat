@@ -136,7 +136,7 @@
       if (e.target.closest(".v22-cut")) { open = !open; wave.hidden = !open; return; }
       if (e.target.closest(".v22-pp")) {
         paused = !paused;
-        if (paused) App.stopClip(); else if (lastClip) App.playClip(lastClip);
+        if (paused) App.stopClip(); else if (App.lastClip || lastClip) App.playClip(App.lastClip || lastClip);
         pauseButton(); return;
       }
       if (e.target.closest(".mlib-row") && !e.target.closest("[data-bm]")) { paused = false; wave.hidden = !(open && canClip); pauseButton(); }

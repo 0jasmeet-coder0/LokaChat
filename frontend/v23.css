@@ -130,4 +130,23 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 .v23-share .v21-acts button > span:first-child { display: grid; place-items: center; color: #fff; }
 .v23-share .v21-p .v23-av { width: 58px; height: 58px; }
 
+/* ---------- v28.5: song row clearance, centred play / pause, buffering state ---------- */
+.modal.v23-comp .v23-pills { padding-bottom: 14px !important; margin-bottom: 6px !important; }
+.v23-note-art, .mlib-row .cv, .lib10-now .cv { position: relative; display: grid; place-items: center; }
+.v23-note-art > :is(svg, button), .mlib-row .cv > :is(svg, button), .modal .lib10-now .cv > .v22-pp {
+  position: absolute !important; inset: 0 !important; display: grid !important; place-items: center; margin: auto !important; padding: 0 !important;
+}
+.modal .lib10-now .cv > .v22-pp, .v23-note-art > button, .mlib-row .cv > button { width: 100% !important; height: 100% !important; }
+.v23-note-art > svg, .mlib-row .cv > svg { width: 22px; height: 22px; }
+.v23-pill { position: relative; }
+.v23-pill.v285-buffering::after, .modal.lib10.v285-buffering .v22-pp::after {
+  content: ""; position: absolute; width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: v285-spin .8s linear infinite; pointer-events: none;
+}
+.v23-pill.v285-buffering::after { left: 15px; top: calc(50% - 10px); }
+.modal.lib10.v285-buffering .v22-pp::after { inset: 0; margin: auto; }
+.modal.lib10.v285-buffering .v22-pp svg { visibility: hidden; }
+.v254-song.v285-buffering > svg { animation: v285-spin .8s linear infinite; }
+@keyframes v285-spin { to { transform: rotate(360deg); } }
+
 @media (prefers-reduced-motion: reduce) { .t-gold, .v23-item.glow .v23-ring, .v23-bub.glow { animation: none; } .v23-item, .v23-share .v23-badge { transition: none; } }
