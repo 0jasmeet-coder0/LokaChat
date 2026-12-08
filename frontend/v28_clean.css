@@ -122,7 +122,7 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v29-more { flex: none; width: 44px; height: 44px; border: 0; background: none; color: #fff; display: grid; place-items: center; }
 
 /* ==========================================================================
-   v29.5 Luminous Portal Brand Palette & Two-Tone Wordmark Override Block
+   v29.6 Balanced Luminous Portal Palette & Wordmark Override Block
    ========================================================================== */
 :root {
   --loka-cyan: #78F8F8;
@@ -131,17 +131,19 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
   --loka-pink: #F84878;
   --loka-cosmic: #403060;
   --loka-lavender: #C8B8D0;
-  --loka-grad-primary: linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%);
-  --loka-grad-portal: conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8);
-  --loka-grad-portal-linear: linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%);
-  --loka-cosmic-surface: linear-gradient(180deg, rgba(64, 48, 96, 0.34) 0%, rgba(15, 17, 21, 0.94) 100%);
+  --loka-grad-primary: linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%);
+  --loka-grad-portal: conic-gradient(from 200deg, #78F8F8 0deg 115deg, #50C8D0 115deg 175deg, #70E0C0 175deg 205deg, #F84878 205deg 315deg, #78F8F8 315deg 360deg);
+  --loka-grad-portal-linear: linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%);
+  --loka-grad-portal-bar: linear-gradient(90deg, #78F8F8 0%, #50C8D0 32%, #70E0C0 44%, #F84878 62%, #F84878 100%);
+  --loka-cosmic-surface: linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
   --loka-glow-cyan: 0 0 18px rgba(120, 248, 248, 0.28);
+  --loka-glow-pink: 0 0 18px rgba(248, 72, 120, 0.36);
 
   --bg-base: #0B0D11;
   --bg-sidebar: #0B0D11;
   --bg-card: #0F1115;
   --bg-elevated: #171525;
-  --border-subtle: rgba(200, 184, 208, 0.14);
+  --border-subtle: rgba(200, 184, 208, 0.22);
   --text-main: #FFFFFF;
   --text-muted: var(--loka-lavender);
   --accent-blue: var(--loka-cyan);
@@ -153,7 +155,7 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 
   --v26-bg: #0F1115;
   --v26-card: #161423;
-  --v26-bd: 1px solid rgba(200, 184, 208, 0.14);
+  --v26-bd: 1px solid rgba(200, 184, 208, 0.22);
   --v26-live: var(--loka-pink);
   --v26-a: var(--loka-cyan);
   --v26-b: var(--loka-turq);
@@ -166,16 +168,16 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
   --v27-blurple-hover: var(--loka-cyan);
   --v27-coral: var(--loka-pink);
   --v27-sky: var(--loka-cyan);
-  --v27-green: var(--loka-mint);
+  --v27-green: var(--loka-turq);
   --v27-mut: var(--loka-lavender);
-  --v27-bd: 1px solid rgba(200, 184, 208, 0.14);
+  --v27-bd: 1px solid rgba(200, 184, 208, 0.22);
 }
 
 /* Two-tone wordmark + no logo-mark icon on #topbar */
 .wordmark { font-weight: 800; letter-spacing: -0.025em; }
 .wordmark .w1 { color: #FFFFFF; }
 .wordmark .w2 {
-  background: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 100%);
+  background: linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -188,7 +190,7 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
   #topbar .brand-mark, #topbar .wordmark img { display: none !important; }
 }
 
-/* Primary Brand Action Fill (--loka-grad-primary) */
+/* Primary Brand Action Fill (--loka-grad-primary: #78F8F8 -> #50C8D0) */
 .btn.primary,
 .btn.primary:hover,
 .ad-cta,
@@ -196,6 +198,7 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v18-send,
 .v21-send,
 .v22-fw .btn.primary,
+.v22-ctl .yes span,
 .v23-share .v21-send,
 .v23-share .v21-sendbox .v21-send,
 .v24-send,
@@ -205,7 +208,6 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v26-ibt.p,
 .v26-seg button.on,
 .v27-btn-primary,
-.v27-btn-gift,
 .v27-qbtn-pri,
 .v27-icon-btn.blurple,
 .s-primary,
@@ -240,7 +242,7 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v26-hostpill .v26-av {
   border: 2.5px solid transparent;
   background: linear-gradient(#0B0D11, #0B0D11) padding-box, var(--loka-grad-portal) border-box;
-  box-shadow: 0 0 14px rgba(120, 248, 248, 0.30);
+  box-shadow: 0 0 14px rgba(120, 248, 248, 0.28), 0 0 16px rgba(248, 72, 120, 0.16);
 }
 .v25-ring,
 .v25-stories span.v25-ring,
@@ -256,14 +258,12 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .hprog b,
 .v18-card .th i,
 .v18-row .th i,
-.subtabs .ind,
-.v27-unlock-pill {
-  background: var(--loka-grad-portal-linear) !important;
+.subtabs .ind {
+  background: var(--loka-grad-portal-bar) !important;
 }
-.v27-unlock-pill { color: #090C10 !important; }
 .vp-seek,
 .vp-vol {
-  background: linear-gradient(90deg, transparent var(--p, 0%), rgba(200, 184, 208, 0.25) var(--p, 0%)), var(--loka-grad-portal-linear);
+  background: linear-gradient(90deg, transparent var(--p, 0%), rgba(200, 184, 208, 0.25) var(--p, 0%)), var(--loka-grad-portal-bar);
 }
 
 /* Active Navigation, Highlights & Focus Glows (--loka-cyan) */
@@ -290,15 +290,17 @@ select:focus {
   border-color: var(--loka-cyan);
 }
 
-/* Hot Coral Pink Badges, LIVE Pills & Liked States (--loka-pink) */
+/* Hot Coral Pink High-Impact Accents: Badges, Unread Dots, LIVE Pills, Hearts, Shop/Quest CTAs (--loka-pink) */
 .notif-btn .dot,
 .badge,
 .rail-item .badge,
 .pill-badge,
 .unread,
 #bottomnav .badge,
+.v25-dot,
 .v26-live,
 .live-pill,
+.v26-pill b,
 .v26-pill.go,
 .v26-hostpill button,
 #v23-tray .v23-ring .v24-hb,
@@ -306,6 +308,28 @@ select:focus {
 .v27-dock-dot {
   background: var(--loka-pink);
   color: #FFFFFF;
+}
+.v27-btn-gift {
+  background: var(--loka-pink) !important;
+  color: #FFFFFF !important;
+  box-shadow: var(--loka-glow-pink) !important;
+}
+.v26-gl-start {
+  background: linear-gradient(135deg, #F84878 0%, #403060 120%) !important;
+  color: #FFFFFF !important;
+  box-shadow: var(--loka-glow-pink) !important;
+}
+.v27-unlock-pill {
+  background: var(--loka-grad-portal-linear) !important;
+  color: #FFFFFF !important;
+  text-shadow: 0 1px 2px rgba(9, 12, 16, 0.65);
+}
+.v26-combo,
+.v26-cbadge,
+.v26-chips button.on {
+  background: var(--loka-grad-portal-bar);
+  color: #090C10;
+  border-color: transparent;
 }
 .chip-btn.liked,
 .reel-side .chip-btn.liked,
@@ -326,7 +350,7 @@ select:focus {
   fill: var(--loka-pink);
 }
 
-/* Vibrant Turquoise Toggles, Links & Default Sent Chat Bubbles (--loka-turq) */
+/* Vibrant Turquoise Toggles, Links & Crisp Sent Chat Bubbles (--loka-turq / --loka-cyan) */
 [aria-checked="true"] > .v25-sw,
 .switch input:checked + i,
 .p1-auto.on,
@@ -353,17 +377,24 @@ select:focus {
   color: var(--loka-turq);
 }
 .conv {
-  --c-bubble: linear-gradient(135deg, #50C8D0 0%, #70E0C0 100%);
+  --c-bubble: linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%);
   --c-bubble-fg: #090C10;
   --c-accent: #78F8F8;
 }
 .conv[data-theme="dual"] {
-  --c-bubble: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 70%, #F84878 100%);
-  --c-bubble-fg: #090C10;
+  --c-bubble: var(--loka-grad-portal-linear);
+  --c-bubble-fg: #FFFFFF;
   --c-accent: #F84878;
 }
+.conv[data-theme="indigo"] { --c-bubble: linear-gradient(135deg, #403060 0%, #50C8D0 100%); --c-bubble-fg: #FFFFFF; --c-accent: #78F8F8; }
+.conv[data-theme="mint"] { --c-bubble: linear-gradient(135deg, #50C8D0 0%, #78F8F8 100%); --c-bubble-fg: #090C10; --c-accent: #78F8F8; }
+.conv[data-theme="forest"] { --c-bubble: linear-gradient(135deg, #403060 0%, #50C8D0 100%); --c-bubble-fg: #FFFFFF; --c-accent: #78F8F8; }
+.conv[data-theme="teal"] { --c-bubble: linear-gradient(135deg, #50C8D0 0%, #403060 100%); --c-bubble-fg: #FFFFFF; --c-accent: #50C8D0; }
+.conv[data-theme="neon"] { --c-bubble: linear-gradient(135deg, #78F8F8 0%, #F84878 100%); --c-bubble-fg: #FFFFFF; --c-accent: #78F8F8; }
+.conv[data-theme="rose"] { --c-bubble: linear-gradient(135deg, #F84878 0%, #403060 100%); --c-bubble-fg: #FFFFFF; --c-accent: #F84878; }
+.conv[data-theme="violet"] { --c-bubble: linear-gradient(135deg, #403060 0%, #F84878 100%); --c-bubble-fg: #FFFFFF; --c-accent: #C8B8D0; }
 
-/* Cosmic Atmospheric Depth for Elevated Cards, Active Rows, Banners & #v27-you-dock */
+/* Rich Cosmic Atmospheric Depth (#403060 -> #171324 -> #0F1115 + #C8B8D0 borders) */
 .card,
 .auth-card,
 .w-card,
@@ -375,38 +406,49 @@ select:focus {
 .v27-card,
 .v27-qcard,
 .v27-tok-card,
+.v27-bal-chip,
 .v27-lt-banner,
-#v27-you-dock.v27-you-dock {
+#v27-you-dock.v27-you-dock,
+.msg-pill,
+.modal:not(.v17-full):not(.note9):not(.v23-viewer),
+.modal.sheet11:not(.v17-full):not(.v23-viewer),
+.modal.v26-sheet,
+.modal.v27-sheet,
+.drawer {
   background: var(--loka-cosmic-surface);
-  border: 1px solid rgba(120, 248, 248, 0.14);
-}
-.v27-card,
-.v27-qcard,
-.w-card,
-.card {
-  border-color: rgba(200, 184, 208, 0.12);
+  border: 1px solid rgba(200, 184, 208, 0.22);
 }
 .v27-card.owned {
-  border-color: rgba(120, 248, 248, 0.42);
+  border-color: rgba(120, 248, 248, 0.48);
+}
+.v27-topbar,
+.v26-gl-head,
+.d-head {
+  background: var(--loka-cosmic-surface);
+  border-bottom: 1px solid rgba(200, 184, 208, 0.22);
 }
 .p1-card,
 .p1-box,
 .p1-ad,
-.p1-shelf {
-  background: var(--loka-cosmic-surface);
-  box-shadow: inset 0 0 0 1px rgba(200, 184, 208, 0.12);
-}
+.p1-shelf,
 .chat-item.on,
-.v17-row.on {
+.v17-row.on,
+.v26-pill {
   background: var(--loka-cosmic-surface);
-  box-shadow: inset 0 0 0 1px rgba(120, 248, 248, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(200, 184, 208, 0.22);
 }
 .v27-col-banner {
-  border: 1px solid rgba(120, 248, 248, 0.14);
+  border: 1px solid rgba(200, 184, 208, 0.22);
 }
 .v27-tok-hero {
   background: radial-gradient(circle at 88% 35%, rgba(120, 248, 248, .26), transparent 52%),
-              radial-gradient(circle at 16% 85%, rgba(248, 72, 120, .18), transparent 48%),
-              linear-gradient(180deg, rgba(64, 48, 96, 0.56) 0%, #0F1115 100%);
-  border: 1px solid rgba(120, 248, 248, 0.22);
+              radial-gradient(circle at 16% 85%, rgba(248, 72, 120, .38), transparent 48%),
+              linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
+  border: 1px solid rgba(200, 184, 208, 0.22);
+}
+.v27-pass-card {
+  background: radial-gradient(circle at 88% 15%, rgba(120, 248, 248, .22), transparent 50%),
+              radial-gradient(circle at 14% 85%, rgba(248, 72, 120, .28), transparent 48%),
+              linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
+  border: 1px solid rgba(200, 184, 208, 0.22);
 }

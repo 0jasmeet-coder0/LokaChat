@@ -88,7 +88,7 @@ body .reel .reel-info .v16-ownfoot .v15-sharebtn { box-sizing: border-box; width
 .v17-sec { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 4px; font-weight: 700; }
 .v17-sec button { border: 0; background: none; color: var(--loka-turq, #50C8D0); font-weight: 700; }
 .v17-pill { flex: none; border: 0; border-radius: 10px; padding: 7px 12px; background: #262A33; color: #fff; font-weight: 700; font-size: 13px; }
-.v17-pill.primary { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; }
+.v17-pill.primary { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; }
 .v17-x { flex: none; border: 0; background: none; color: #8E95A5; padding: 6px; }
 .v17-x .ic { width: 16px; height: 16px; }
 .v17-empty { padding: 18px 12px; color: #8E95A5; text-align: center; }

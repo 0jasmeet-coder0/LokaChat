@@ -5,20 +5,20 @@
    ===================================================================== */
 :root {
   --accent-pink: #F84878;
-  --brand-gradient: linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%);
+  --brand-gradient: linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%);
 }
 
 /* ---------- palette ---------- */
-.wordmark .w2 { background: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 10px rgba(120, 248, 248, 0.25)); }
-.ring { background: var(--loka-grad-portal, conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8)); }
+.wordmark .w2 { background: linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 10px rgba(120, 248, 248, 0.25)); }
+.ring { background: var(--loka-grad-portal, conic-gradient(from 200deg, #78F8F8 0deg 115deg, #50C8D0 115deg 175deg, #70E0C0 175deg 205deg, #F84878 205deg 315deg, #78F8F8 315deg 360deg)); }
 .ring.seen { background: var(--ring-seen); }
-.story-add .plus { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; }
+.story-add .plus { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; }
 .notif-btn .dot, .badge, .rail-item .badge, .pill-badge, .unread, .live-pill { background: var(--loka-pink, #F84878); color: #fff; }
-.ad-cta { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
-.btn.primary, .btn.primary:hover { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); border-color: transparent; color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.ad-cta { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.btn.primary, .btn.primary:hover { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); border-color: transparent; color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .btn.primary:hover { filter: brightness(1.06); }
 .live-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
-.conv[data-theme="dual"] { --c-bubble: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 70%, #F84878 100%); --c-bubble-fg: #090C10; --c-accent: #F84878; }
+.conv[data-theme="dual"] { --c-bubble: linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%); --c-bubble-fg: #FFFFFF; --c-accent: #F84878; }
 
 /* ---------- Home: clean underlined Home | Follow | Live | More ---------- */
 .sticky-tabs { display: flex; align-items: center; gap: 8px; transition: top .26s ease; }

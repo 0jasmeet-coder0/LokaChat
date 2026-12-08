@@ -59,8 +59,8 @@ body[data-route="settings"] { --top-h: env(safe-area-inset-top, 0px); }
 .n9-colors[hidden] { display: none; }
 .n9-sw { flex: 0 0 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; }
 .n9-sw.on { border-color: #fff; }
-.n9-sw.grey { background: #1C202B; } .n9-sw.magenta { background: #9F1239; } .n9-sw.sky { background: #50C8D0; } .n9-sw.violet { background: #5B21B6; }
-.n9-sw.emerald { background: #065F46; } .n9-sw.amber { background: #9A3412; } .n9-sw.dual { background: linear-gradient(135deg, #403060 0%, #50C8D0 52%, #F84878 100%); }
+.n9-sw.grey { background: #1C202B; } .n9-sw.magenta { background: #F84878; } .n9-sw.sky { background: #78F8F8; } .n9-sw.violet { background: #403060; }
+.n9-sw.emerald { background: #50C8D0; } .n9-sw.amber { background: #9A3412; } .n9-sw.dual { background: linear-gradient(135deg, #403060 0%, #50C8D0 52%, #F84878 100%); }
 
 /* note viewer bottom sheets */
 .modal-back:has(> .sheet11) { display: flex; align-items: flex-end; justify-content: center; padding: 0; }
@@ -70,7 +70,7 @@ body[data-route="settings"] { --top-h: env(safe-area-inset-top, 0px); }
 .s-text { padding: 6px 14px; border-radius: 18px; overflow-wrap: anywhere; }
 .s-likers { width: 100%; text-align: left; }
 .liker { position: relative; } .liker i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 12px; }
-.s-primary { width: 100%; padding: 14px; border: 0; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.s-primary { width: 100%; padding: 14px; border: 0; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .s-delete { border: 0; background: none; color: var(--loka-pink, #F84878); font-weight: 700; padding: 8px; }
 .s-head { display: flex; align-items: center; gap: 10px; max-width: 100%; }
 .s-pill { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 14px; border-radius: 999px; background: #0F1115; }

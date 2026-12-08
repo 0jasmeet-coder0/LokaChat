@@ -7,7 +7,7 @@ body [data-pane="messages"] .chat-head.v17-head [data-action="new-chat"] { grid-
 .v22-sugg .v17-row .avatar { width: 48px; height: 48px; }
 .v22-fw { flex: none; }
 .v22-fw .btn { border-radius: 999px; padding: 7px 16px; }
-.v22-fw .btn.primary { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); border-color: transparent; color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v22-fw .btn.primary { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); border-color: transparent; color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 
 /* ---------- 2. compact notes ---------- */
 body #notes-row { padding-top: 4px; align-items: flex-start; gap: 14px; }
@@ -41,7 +41,7 @@ body .modal.note9 .v22-nfoot .n9-share { width: auto; margin: 0; padding: 10px 2
 .lib10 .mlib-row .cv { position: relative; width: 44px; height: 44px; flex: none; border-radius: 8px; overflow: hidden; }
 .lib10 .mlib-row .cv :is(img, .v21-art) { width: 100%; height: 100%; object-fit: cover; }
 .lib10 .mlib-row.playing b { color: var(--loka-cyan, #78F8F8); }
-.lib10 .mlib-row.playing .eq i { background: var(--loka-mint, #70E0C0); }
+.lib10 .mlib-row.playing .eq i { background: var(--loka-cyan, #78F8F8); }
 .lib10-dock .lib10-now { display: flex; align-items: center; gap: 10px; border-radius: 16px; background: #23262F; padding: 8px 10px; }
 .lib10-now .cv { position: relative; width: 44px; height: 44px; flex: none; border-radius: 8px; overflow: hidden; }
 .lib10-now .cv :is(img, .v21-art) { width: 100%; height: 100%; object-fit: cover; }
@@ -85,5 +85,5 @@ body #conv .v21-older { display: none !important; }
 .v22-ctl span { width: 56px; height: 56px; border-radius: 50%; background: #262A33; display: grid; place-items: center; font-size: 22px; }
 .v22-ctl button.on span { background: #fff; color: #000; }
 .v22-ctl .end span { background: var(--loka-pink, #F84878); }
-.v22-ctl .yes span { background: #22C55E; }
+.v22-ctl .yes span { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; }
 .v22-ctl [hidden] { display: none; }

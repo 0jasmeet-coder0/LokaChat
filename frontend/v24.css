@@ -83,10 +83,10 @@ body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 
 .v23-share .v21-top .v24-addgroup svg { width: 24px; height: 24px; }
 .v23-share .v21-acts { justify-content: center; gap: 34px; }
 .v23-share .v21-acts button > span:first-child { background: #262A33; color: #fff; }
-.v24-send { width: 100%; height: 48px; border: 0; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v24-send { width: 100%; height: 48px; border: 0; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .v24-send:disabled { opacity: .4; cursor: default; }
 .v23-share .v21-sendbox:not([hidden]) { animation: v24-up .24s cubic-bezier(.22, 1, .36, 1); }
-.v23-share .v21-sendbox .v21-send { width: 100%; height: 48px; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; border: 0; font-weight: 700; font-size: 16px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v23-share .v21-sendbox .v21-send { width: 100%; height: 48px; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; border: 0; font-weight: 700; font-size: 16px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 @keyframes v24-up { from { transform: translate3d(0, 100%, 0); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .modal.v24-group { display: flex; flex-direction: column; gap: 10px; background: #12141A; color: #fff; padding-left: 14px; padding-right: 14px; }

@@ -78,7 +78,7 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .v23-bub .m svg { width: 11px; height: 11px; flex: none; }
 .modal.v23-viewer { background: #0F1115 !important; }
 .v25-nh { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 0 16px; } .v25-nh small { color: var(--loka-lavender, #C8B8D0); }
-.v25-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--loka-mint, #70E0C0); }
+.v25-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--loka-pink, #F84878); box-shadow: 0 0 8px rgba(248, 72, 120, 0.55); }
 .v25-nrow { display: flex; align-items: center; gap: 12px; }
 .v25-nrow .v23-av { width: 56px; height: 56px; flex: none; }
 .v25-nrow .v23-att { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: #181B22; border-radius: 999px; padding: 8px 12px; margin: 0; }
@@ -94,7 +94,7 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .v25-own-song { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; margin: 0; background: none; cursor: pointer; }
 .v25-own-song svg { width: 18px; height: 18px; flex: none; }
 .v25-own > small { color: var(--loka-lavender, #C8B8D0); }
-.v25-primary { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; margin-top: 8px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v25-primary { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; margin-top: 8px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .v25-textbtn { border: 0; background: none; color: var(--loka-turq, #50C8D0); font-weight: 600; min-height: 40px; }
 .v25-nreply button { background: none; border: 0; color: #fff; width: 40px; height: 40px; display: grid; place-items: center; }
 .v25-nreply button svg { width: 22px; height: 22px; }
@@ -105,17 +105,17 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .v23-share .v23-badge { background: var(--loka-turq, #50C8D0); color: #090C10; }
 .v23-share .v21-sendbox:not([hidden]) { display: flex; flex-direction: column; gap: 10px; animation: v25-up .18s ease; }
 .v23-share .v21-msg { width: 100%; box-sizing: border-box; }
-.v23-share .v21-send { width: 100%; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; min-height: 46px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v23-share .v21-send { width: 100%; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; min-height: 46px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .v23-share .v21-idle:not([hidden]) { animation: v25-up .18s ease; }
 @keyframes v25-up { from { opacity: 0; transform: translateY(8px); } }
 
 /* channels */
 #v17-newch { display: none !important; }
-.v25-fab { position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); z-index: 30; width: 56px; height: 56px; border: 0; border-radius: 18px 18px 6px 18px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 18px rgba(120, 248, 248, 0.28); }
+.v25-fab { position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); z-index: 30; width: 56px; height: 56px; border: 0; border-radius: 18px 18px 6px 18px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; display: grid; place-items: center; box-shadow: 0 8px 24px rgba(0,0,0,.5), 0 0 18px rgba(120, 248, 248, 0.28); }
 .v25-fab[hidden] { display: none; } .v25-fab svg { width: 26px; height: 26px; }
 @media (min-width: 768px) { .v25-fab { bottom: 92px; right: 24px; } }
 .v25-pic { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
-.v25-ring { border: 2.5px solid transparent; padding: 2px; border-radius: 50%; background: linear-gradient(#0B0D11, #0B0D11) padding-box, var(--loka-grad-portal, conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8)) border-box; box-shadow: 0 0 12px rgba(120, 248, 248, 0.30); }
+.v25-ring { border: 2.5px solid transparent; padding: 2px; border-radius: 50%; background: linear-gradient(#0B0D11, #0B0D11) padding-box, var(--loka-grad-portal, conic-gradient(from 200deg, #78F8F8 0deg 115deg, #50C8D0 115deg 175deg, #70E0C0 175deg 205deg, #F84878 205deg 315deg, #78F8F8 315deg 360deg)) border-box; box-shadow: 0 0 12px rgba(120, 248, 248, 0.30); }
 .v25-stories { display: flex; gap: 14px; overflow-x: auto; padding: 10px 14px; }
 .v25-stories button { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 66px; font-size: 11px; }
 .v25-stories span:not(.v25-ring) { width: 54px; height: 54px; background: #181B22; display: grid; place-items: center; overflow: hidden; }
@@ -164,7 +164,7 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .p1-pills button[data-p="cc"] { font-size: 12px; font-weight: 800; }
 .p1-media .p1-dur { border-radius: 999px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .v25-vprog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; z-index: 4; background: rgba(255,255,255,.28); touch-action: none; cursor: pointer; }
-.v25-vprog b { display: block; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%)); }
+.v25-vprog b { display: block; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%)); }
 .v25-vprog i { position: absolute; top: 50%; left: 0; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(248, 72, 120, 0.75), 0 0 0 1px rgba(0,0,0,.45); }
 .v25-vprog.drag { height: 5px; }
 
@@ -246,10 +246,10 @@ body[data-route] [data-pane="messages"] .chat-search { margin-bottom: 4px !impor
 .v26-call .v26-tile video { display: none; }
 .v26-call .v26-tile.cam video { display: block; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 18px; }
 .v26-tile b { position: absolute; left: 10px; bottom: 8px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .55); }
-.v26-pill { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: 90vw; border: 0; border-radius: 999px; background: #16A34A; color: #fff; font-weight: 700; padding: 8px 10px 8px 14px; white-space: nowrap; overflow: hidden; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); cursor: pointer; }
+.v26-pill { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 64px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: 90vw; border: 0; border-radius: 999px; background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%)); color: #fff; font-weight: 700; padding: 8px 10px 8px 14px; white-space: nowrap; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(200, 184, 208, 0.22), 0 8px 24px rgba(0, 0, 0, .45), 0 0 16px rgba(248, 72, 120, 0.28); cursor: pointer; }
 .v26-pill svg { width: 18px; height: 18px; flex: none; }
 .v26-pill span { overflow: hidden; text-overflow: ellipsis; }
-.v26-pill b { background: #fff; color: #16A34A; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; }
+.v26-pill b { background: var(--loka-pink, #F84878); color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 800; }
 .v257-callcard { display: flex; align-items: center; gap: 10px; align-self: center; margin: 8px auto; padding: 9px 14px; border-radius: 14px; background: #181B22; border: 1px solid rgba(255, 255, 255, .08); color: #F4F6FA; font-size: 13px; max-width: 290px; }
 .v257-callcard.miss { border-color: rgba(248, 72, 120, .38); color: var(--loka-pink, #F84878); }
 .v257-callcard svg { width: 18px; height: 18px; flex: none; }

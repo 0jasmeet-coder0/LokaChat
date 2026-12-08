@@ -157,7 +157,7 @@
 /* ---------- miniplayer ---------- */
 .vplayer.mini .mini-ctl [data-p="mini-play"] { position: absolute; top: 6px; left: 6px; width: 36px; height: 36px; }
 .p1-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.3); }
-.p1-prog b { display: block; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%)); }
+.p1-prog b { display: block; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%)); }
 .p1-arrow { display: none; }
 .vplayer.mini { transition: width .12s, left .2s, right .2s, top .28s cubic-bezier(0.22, 1, 0.36, 1), transform .28s cubic-bezier(0.22, 1, 0.36, 1); }
 .vplayer.mini.dragging { transition: none; }

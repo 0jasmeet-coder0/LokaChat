@@ -15,7 +15,7 @@ body .v13-card.v13-flipped .v13-back { transform: translateX(0); opacity: 1; }
 /* ---------- reels scrub bar + grid badges ---------- */
 .v21-scrub { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; z-index: 30; display: flex; align-items: flex-end; touch-action: none; cursor: pointer; }
 .v21-scrub i { display: block; width: 100%; height: 3px; background: rgba(255,255,255,.28); transition: height .12s; }
-.v21-scrub b { display: block; position: relative; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%)); }
+.v21-scrub b { display: block; position: relative; width: 0; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%)); }
 .v21-scrub.drag i { height: 7px; }
 .v21-scrub.drag b::after { content: ""; position: absolute; right: -7px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(248, 72, 120, 0.75); }
 .v21-reeltile { position: relative; }
@@ -40,7 +40,7 @@ body .v13-card.v13-flipped .v13-back { transform: translateX(0); opacity: 1; }
 .v21-p.on .v21-pa::after { content: "\2713"; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: var(--loka-turq, #50C8D0); border: 2px solid #12141A; color: #090C10; font-weight: 900; line-height: 22px; text-align: center; }
 .v21-sendbox { flex: none; display: grid; gap: 8px; }
 .v21-sendbox input { border: 0; background: none; color: #fff; padding: 8px 2px; font-size: 16px; border-bottom: 1px solid #262A33; }
-.v21-send { border: 0; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; padding: 13px; width: 100%; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.v21-send { border: 0; border-radius: 999px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; padding: 13px; width: 100%; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .v21-acts { display: flex; justify-content: space-between; gap: 4px; flex: none; overflow-x: auto; }
 .v21-acts button { flex: 1; min-width: 58px; border: 0; background: none; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11px; padding: 0; }
 .v21-acts span { width: 46px; height: 46px; border-radius: 50%; background: #262A33; display: grid; place-items: center; font-size: 18px; }
