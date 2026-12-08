@@ -205,35 +205,33 @@
   function paintYou() {
     const box = $("#v18-you"); if (!box || !S.user) return;
     const u = S.user;
-    // reuse v11's highlight strip (saved on this device) so existing highlights stay
-    let highlights = "";
-    if (App.paintProfileHead) {
-      const tmp = document.createElement("div");
-      App.paintProfileHead(tmp);
-      const hl = $(".p11-hl", tmp);
-      if (hl) highlights = hl.outerHTML;
-    }
+    const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
     const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
     const mine = App.cacheGet("mine:all") || [], audios = App.cacheGet("audios") || [], dls = downloads();
-    const folder = (to, name, posts, count, ic) => `<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
-      <span class="th">${img(posts.map(App.postThumb).find(Boolean)) || icon(ic)}</span><span class="grow"><b>${esc(name)}</b><small>${count} item${count === 1 ? "" : "s"}</small></span></button>`;
+    const folder = (to, name, posts, count, ic) => (/^\/(lib\/(later|reels|pl\/)|channel)/.test(to) ? (h) => `<div class="v29-plrow">${h}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>` : (h) => h)(`<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
+      <span class="th">${img(posts.map(App.postThumb).find(Boolean)) || icon(ic)}</span><span class="grow"><b>${esc(name)}</b><small>Private · Playlist</small></span></button>`);
     const dlCard = folder("/lib/downloads", "Downloads", dls.map((id) => S.postCache.get(id)).filter(Boolean), dls.length, "download");
     const lists = playlists().map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id)).filter(Boolean), c.ids.length, "bookmark")).join("");
     const watchLater = saved.filter((p) => !isReel(p)), savedReels = saved.filter(isReel);
-    const library = libFilter === "downloaded" ? dlCard
-      : libFilter === "playlists" ? (lists || '<p class="muted small v18-pad">No playlists yet.</p>') + `<button type="button" class="v18-pill" data-action="v18-go" data-to="/saved">New playlist</button>`
+    const base = folder("/lib/later", "Watch later", watchLater, watchLater.length, "clock") + folder("/channel", "Your videos", mine, mine.length, "play") + folder("/lib/reels", "Saved Reels", savedReels, savedReels.length, "clips") + lists;
+    const library = libFilter === "reels" ? folder("/lib/reels", "Saved Reels", savedReels, savedReels.length, "clips")
+      : libFilter === "playlists" ? base + `<button type="button" class="v18-pill" data-action="v18-go" data-to="/saved">New playlist</button>`
       : libFilter === "music" ? (audios.length ? audios.map((t) => `<div class="v18-folder"><span class="th">${img(t.cover) || icon("music")}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.artist || "")}</small>${App.audioChip(t.url, { label: "30s" })}</span></div>`).join("") : '<p class="muted small v18-pad">No saved music yet.</p>')
-      : folder("/lib/later", "Watch later", watchLater, watchLater.length, "clock") + folder("/channel", "Your videos", mine, mine.length, "play")
-        + folder("/lib/liked", "Liked videos", liked, liked.length, "heart") + dlCard + folder("/lib/reels", "Saved Reels", savedReels, savedReels.length, "clips") + lists;
-    box.innerHTML = `<div class="v18-me">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><span class="muted">@${esc(u.username)}</span>
+      : base + folder("/lib/liked", "Liked videos", liked, liked.length, "heart") + dlCard;
+    const reelsSeen = items.filter((i) => isReel(i.post));
+    const wide = (p, label, to) => `<div class="v18-card${to ? " deck" : ""}" ${to ? 'data-action="v18-go" data-to="/history"' : `data-action="open-post" data-id="${esc(p.id)}"`}><div class="th">${img(App.postThumb(p))}</div><b>${esc(label)}</b></div>`;
+    const preview = (reelsSeen.length ? wide(reelsSeen[0].post, `Reels · ${reelsSeen.length} watched`, true) : "")
+      + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post, titleOf(i.post))).join("");
+    const html = `<div class="v18-me">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><span class="muted">@${esc(u.username)}</span>
         <div class="v18-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div></div></div>
-      <div class="v18-two"><button type="button" class="v18-pill" data-action="v18-go" data-to="/channel">View profile</button><button type="button" class="v18-pill" data-action="v18-premium">Get Premium</button></div>
-      ${highlights}
-      <button type="button" class="v18-h" data-action="v18-go" data-to="/history"><b>History ›</b><span>View all</span></button>
-      ${items.length ? `<div class="v18-strip hscroll" data-noswipe>${sessions(items).slice(0, 14).map((s) => hubCard(s.i, s.n || 0)).join("")}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
+      <div class="v18-two"><button type="button" class="v18-pill" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill" data-action="v18-premium">Get Premium</button></div>
+      <div class="v29-stats">${[[u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div>
+      <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
+      ${preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
       <div class="v18-h"><b>Library</b></div>
-      ${chips("v18-lib", [["recents", "Recents ⌄"], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter)}
+      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["playlists", "Playlists"], ["reels", "Reels"], ["music", "Music"]], libFilter)}
       <div class="v18-folders">${library}</div>`;
+    if (box._html !== html) { box._html = html; box.innerHTML = html; }   // repaint only when something changed
   }
   App.routes.you = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; },
@@ -277,7 +275,9 @@
   };
 
   // ============================================================ full History
-  let histFilter = "all";
+  let histFilter = "all", histQuery = "";
+  const searchHistory = () => $$('#v18-hist [data-action="open-post"]').forEach((el) => { el.hidden = !el.textContent.toLowerCase().includes(histQuery); });
+  document.addEventListener("input", (e) => { if (e.target.matches(".v29-hq")) { histQuery = e.target.value.trim().toLowerCase(); searchHistory(); } });
   const dayLabel = (d) => {
     const mid = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((mid(new Date()) - mid(d)) / 86400000);
@@ -288,11 +288,12 @@
     const days = new Map();
     history_().filter((i) => histFilter === "videos" ? !isReel(i.post) : histFilter === "reels" ? isReel(i.post) : histFilter === "music" ? !!i.post.music : true)
       .forEach((i) => { const k = dayLabel(new Date(i.watched_at)); if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
-    box.innerHTML = backBar("History") + chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Shorts/Reels"], ["music", "Music"]], histFilter)
+    box.innerHTML = backBar("History") + `<input type="search" class="v18-sq v29-hq" placeholder="Search watch history" value="${esc(histQuery)}">` + chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"], ["music", "Music"]], histFilter)
       + (Array.from(days).map(([day, list]) => {
         const reels = list.filter((i) => isReel(i.post)), videos = list.filter((i) => !isReel(i.post));
         return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map((i) => card(i.post)).join("")}</div>` : ""}${videos.map((i) => row(i.post, progressOf(i))).join("")}`;
       }).join("") || '<p class="muted small v18-pad">No history here yet.</p>');
+    searchHistory();
   }
   App.routes.history = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-hist"></div>'; },
@@ -302,13 +303,13 @@
 
   // ============================================================ View profile + other users
   const links = (text) => (String(text || "").match(/https:\/\/[^\s]+/g) || []).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https:\/\//, ""))}</a>`).join("");
-  const identity = (u, count) => `<div class="v18-banner"></div>
-    <div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}</h2><span class="muted">@${esc(u.username)}</span>
+  const identity = (u, count) => `<div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}</h2><span class="muted">@${esc(u.username)}</span>
       <div class="muted small">${App.num(u.followers || 0)} followers · ${App.num(count)} posts</div></div></div>
     ${u.bio ? `<p class="v18-bio">${esc(u.bio)}</p>` : ""}<div class="v18-links2">${links(u.bio)}</div>`;
   function tabBody(tab, posts, own) {
     const videos = posts.filter(isVideoPost), reels = posts.filter(isReel), other = posts.filter((p) => p.type === "photo" || p.type === "community");
-    if (tab === "home") return `<div class="v18-h"><b>For You</b></div>${strip(videos.length ? videos : other)}<div class="v18-h"><b>Reels</b></div>${strip(reels)}`;
+    if (tab === "home") return `<div class="v18-h"><b>For You</b></div>${strip(videos)}<div class="v18-h"><b>Reels</b></div>${strip(reels)}${other.length ? `<div class="v18-h"><b>Posts</b></div>${rows(other)}` : ""}`;
+    if (tab === "live") return '<p class="muted small v18-pad">No live streams yet.</p>';
     if (tab === "videos") return rows(videos);
     if (tab === "reels") return reels.length ? `<div class="v18-grid">${reels.map(card).join("")}</div>` : rows([]);
     if (tab === "posts") return rows(other);
@@ -317,14 +318,15 @@
   }
   const listable = (posts) => posts.filter((p) => p.type !== "story");
 
+  const TABS = [["home", "Home"], ["videos", "Videos"], ["reels", "Reels"], ["live", "Live"], ["playlists", "Playlists"]];
   let myTab = "home";
   function paintChannel() {
     const box = $("#v18-channel"); if (!box || !S.user) return;
     const u = S.user, posts = listable(App.cacheGet("mine:all") || []);
     box.innerHTML = backBar("@" + u.username) + identity(u, posts.length)
-      + `<div class="v18-two"><button type="button" class="v18-pill" data-action="v12-analytics">Analytics</button><button type="button" class="v18-pill" data-action="edit-profile">Edit channel</button></div>
+      + `<div class="v18-two"><button type="button" class="v18-pill" data-action="v12-analytics">Analytics</button><button type="button" class="v18-pill" data-action="v29-edit">Edit channel</button></div>
       <button type="button" class="v18-pill wide" data-action="v18-ct" data-k="posts">Community</button>
-      ${chips("v18-ct", [["home", "Home"], ["reels", "Reels"], ["playlists", "Playlists"], ["posts", "Posts"]], myTab)}${tabBody(myTab, posts, true)}`;
+      <div class="v29-tabs">${chips("v18-ct", TABS, myTab)}</div>${tabBody(myTab, posts, true)}`;
   }
   App.routes.channel = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-channel"></div>'; },
@@ -341,8 +343,9 @@
         <button type="button" class="v18-ib" data-action="v18-more" aria-label="More">⋮</button>`)
       + identity(u, u.posts != null ? u.posts : other.posts.length)
       + `<div class="v18-two">${App.followBtn(u, "v18-pill")}${u.can_message ? `<button type="button" class="v18-pill" data-action="dm" data-user="${esc(u.username)}">Message</button>` : ""}</div>
-      ${chips("v18-ot", [["home", "Home"], ["videos", "Videos"], ["reels", "Reels"], ["posts", "Posts"]], other.tab)}
+      <div class="v29-tabs">${chips("v18-ot", TABS, other.tab)}</div>
       ${u.locked ? '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>' : tabBody(other.tab, other.posts, false)}`;
+    $$(".v18-two button", box).forEach((b) => { if (b.textContent.trim() === "Follow") b.textContent = "Subscribe"; });
   }
   App.routes.u = {
     fresh: true,
@@ -366,6 +369,68 @@
     modal(`<h3>@${esc(u.username)}</h3><div class="v18-menu">
       <button type="button" data-action="report" data-type="user" data-id="${esc(u.id)}" data-label="@${esc(u.username)}">Report</button>
       <button type="button" data-action="block" data-user="${esc(u.username)}">Block</button></div>`, { cls: "sheet11", noFocus: true });
+  };
+
+  // ---------- v29.3: edit channel ----------
+  const line = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const channelUrl = () => location.origin + location.pathname + "#/u/" + encodeURIComponent(S.user.username);
+  function editChannel() {
+    const u = S.user, key = "loka_channel_prefs:" + u.id, prefs = read(key, {});
+    const sw = (k, label) => `<button type="button" class="set-row" role="switch" data-pref="${k}" aria-checked="${!!prefs[k]}"><span class="grow">${label}</span><span class="v25-sw"></span></button>`;
+    const m = modal(`<h3>Edit channel</h3><form data-form="v29-edit">
+      <label class="v29-pfp">${avatar(u, "xl")}<i>${line('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}</i><input type="file" accept="image/*" hidden aria-label="Change photo"></label>
+      <div class="field"><label>Name</label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}"></div>
+      <div class="field"><label>Handle</label><input readonly value="@${esc(u.username)}"></div>
+      <div class="field"><label>Channel URL</label><div class="v29-url"><input readonly value="${esc(channelUrl())}"><button type="button" data-copy aria-label="Copy channel URL">${line('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></div></div>
+      <div class="field"><label>Description</label><textarea name="bio" maxlength="160">${esc(u.bio || "")}</textarea></div>
+      ${sw("posts", "Viewers can post")}${sw("subs", "Keep subscriptions private")}
+      <p class="muted small">These two switches are saved on this device only and are not enforced yet.</p>
+      <button class="btn primary block" type="submit">Save</button></form>`, { cls: "sheet11 v29-edit", noFocus: true });
+    $("input[type=file]", m.el).addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const blob = await App.cropImage(f); if (!blob) return;
+        const path = `${S.user.id}/avatar-${Date.now()}.jpg`;
+        await api.upload(path, blob, "image/jpeg");
+        S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: path })) };
+        $(".v29-pfp .avatar", m.el).outerHTML = avatar(S.user, "xl");
+        App.setRailAvatar(); paintChannel();
+      } catch (er) { fail(er, "Couldn't update your picture"); }
+    });
+    m.el.addEventListener("click", (e) => {
+      const s = e.target.closest("[data-pref]");
+      if (s) { prefs[s.dataset.pref] = !prefs[s.dataset.pref]; write(key, prefs); s.setAttribute("aria-checked", String(prefs[s.dataset.pref])); }
+      if (e.target.closest("[data-copy]")) navigator.clipboard.writeText(channelUrl()).then(() => toast("Link copied"), () => toast("Couldn't copy the link", "err"));
+    });
+  }
+  App.actions["v29-edit"] = editChannel;
+  window.addEventListener("load", () => { App.actions["edit-profile"] = editChannel; });   // after later layers
+  App.forms["v29-edit"] = async (form, data) => {
+    S.user = { ...S.user, ...(await api.patch("/users/me", { display_name: data.display_name.trim(), bio: (data.bio || "").trim() })) };
+    App.closeAllModals(); paintChannel(); paintYou(); toast("Channel updated");
+  };
+
+  // ---------- v29.3: playlist options ----------
+  App.actions["v29-pl"] = (el) => {
+    const to = el.dataset.to, id = to.startsWith("/lib/pl/") ? to.slice(8) : "";
+    const saved = App.cacheGet("feed:saved") || [], pl = playlists().find((c) => c.id === id);
+    const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : pl ? saved.filter((p) => pl.ids.includes(p.id))
+      : saved.filter((p) => (to === "/lib/reels") === isReel(p));
+    const m = modal(`<h3>${esc(el.dataset.name)}</h3><div class="v18-menu"><button type="button" data-o="play">Play all</button><button type="button" data-o="share">Share</button>
+      ${pl ? `<input class="v18-sq" maxlength="60" value="${esc(pl.name)}" aria-label="Playlist name"><button type="button" data-o="rename">Rename</button><button type="button" data-o="delete">Delete</button>` : ""}</div>`, { cls: "sheet11", noFocus: true });
+    const save = (next) => { write("loka_collections:" + myId(), next); m.close(); paintYou(); };
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-o]"); if (!b) return;
+      const o = b.dataset.o;
+      if (o === "rename") { const name = $("input", m.el).value.trim(); if (name) save(playlists().map((c) => (c.id === id ? { ...c, name } : c))); return; }
+      if (o === "delete") { if (await App.confirm("Delete playlist?", "Saved videos stay saved.", "Delete", true)) save(playlists().filter((c) => c.id !== id)); return; }
+      if (!list.length) { toast("Nothing in this playlist yet"); return; }
+      m.close();
+      if (o === "play") { App.openPost(list[0].id); return; }
+      const text = list.slice(0, 20).map((p) => location.origin + location.pathname + (isReel(p) ? "#/reels/" : "#/watch/") + p.id).join("\n");
+      try { if (navigator.share) await navigator.share({ title: el.dataset.name, text }); else { await navigator.clipboard.writeText(text); toast("Links copied"); } }
+      catch (er) { if (!er || er.name !== "AbortError") toast("Couldn't share", "err"); }
+    });
   };
 
   // a different account must never see the previous one's screens

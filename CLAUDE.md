@@ -432,3 +432,21 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - `contain: layout style` on `#feed > *`, `.p1-media`, `.v26-card`, `.v27-card`, `.ex-tile`, `.chat-item`, `.v17-row`, `.mrow`, `#w-comments .cm`, `.modal`, `.drawer` (no paint containment, so decors may overflow).
 - `index.html`: no duplicate tags existed; indentation normalised and the two v28 files added.
 - Verified: `node --check` on `v28_core_perf.js` and on the edited regions of v25/v26/v27 (read back from disk); a Node fake-DOM test of the media lock + bus. NOT run in a browser. Risk to check: v9-v24 layers this session did not read (e.g. call screen) that use a z-index above 100 now sit above sheets; run `LokaLayers.audit()`.
+
+## v29.2 (partial UI pass)
+- The live `#/you`, history and profile pages are in `v18.js` (not `you.js`). `paintYou` only writes when its HTML changes; static SVG chevrons; `v25.js` scrub skips `#v18-you`.
+- Highlights and the You token card are removed; stats row, history preview, history search, library chips, dock and button-outline CSS added (end of `v28_clean.css`). Profile banner box removed; Edit Profile banner row hidden (it was also a Shop Nameplates entry).
+- Pending: note placeholder and viewer (`v23.js`), profile tabs/buttons, playlist `...` menu.
+- Service worker `lokachat-v29-2`. NOT syntax-checked or run in a browser.
+
+## v29.3
+- `v23.js`: no `+` on own note; rotating placeholder cloud; other-user viewer shows song or note text in a thought cloud (note text stays below when there is a song).
+- `v18.js`: profile tabs Home / Videos / Reels / Live (empty state) / Playlists; new Edit channel sheet replaces `edit-profile` after window load; playlist `...` sheet.
+- Limits: channel privacy switches are device-only and not enforced; handle is read-only; no Join button added; Follow is relabelled Subscribe on first paint only; Play all opens the first item; Share sends up to 20 video links.
+- Service worker `lokachat-v29-3`. NOT syntax-checked or run in a browser.
+
+## v29.4
+- Brand logo wiring (`index.html`, `style.css`, `v9.css`): replaced text-only wordmarks in `#topbar`, `#splash`, `#setup`, and `#auth` with `<img src="assets/logo-mark.png" alt="LokaChat" class="brand-mark">` (`26px` in `#topbar`, `56px` in `#splash`/`#auth`/`#setup`) paired with the `.wordmark` (`font-weight: 800; letter-spacing: -0.02em`). `auth.js` renders into `#auth-body` below the `#auth .auth-card` wordmark.
+- Rasterized the updated SVG brand assets in `frontend/assets/logo-mark.png` (`472x432`), `frontend/assets/icon-192.png` (`192x192`), and `frontend/assets/icon-512.png` (`512x512`) into genuine PNG binaries so browsers and PWA installers decode them cleanly.
+- Favicon & PWA (`index.html`, `manifest.json`): `<link rel="icon">` points to `assets/logo-mark.png`, `<link rel="apple-touch-icon">` points to `assets/icon-192.png`; `manifest.json` sets `"theme_color": "#0F1115"`, `"background_color": "#2C1E4A"`, and `assets/icon-192.png` + `assets/icon-512.png` with `"purpose": "any maskable"`.
+- Service worker (`service-worker.js`): `SHELL` includes `"assets/logo-mark.png"`, `"assets/icon-192.png"`, and `"assets/icon-512.png"`; `VERSION` bumped to `"lokachat-v29-4"`.

@@ -84,14 +84,17 @@
     try { url = new URL(location.href); } catch (e) { return null; }
     const q = url.searchParams;
     const rawHash = url.hash.replace(/^#/, "");
-    const hashQuery = rawHash.includes("#") ? rawHash.slice(rawHash.lastIndexOf("#") + 1) : rawHash;
+    const hashPart = rawHash.includes("#") ? rawHash.slice(rawHash.lastIndexOf("#") + 1) : rawHash;
+    const hashQuery = hashPart.startsWith("/") && hashPart.includes("?")
+      ? hashPart.slice(hashPart.indexOf("?") + 1)
+      : hashPart.replace(/^\?/, "");
     const h = new URLSearchParams(hashQuery);
 
     const hasQuery = OAUTH_DETECT_QUERY.some((k) => q.has(k));
     const hasHash = OAUTH_DETECT_HASH.some((k) => h.has(k));
     if (!hasQuery && !hasHash) return null;
 
-    const code = q.get("code");
+    const code = q.get("code") || h.get("code");
     const accessToken = h.get("access_token");
     const refreshToken = h.get("refresh_token");
     const problem = q.get("error_description") || q.get("error") || h.get("error_description") || h.get("error")
@@ -107,13 +110,33 @@
     try { history.replaceState(null, "", clean); } catch (e) { /* ignore */ }
   }
 
-  /** Resolve a fresh Supabase access token from the captured callback parameters. */
+  function jwtExpMs(token) {
+    try {
+      const part = String(token || "").split(".")[1];
+      if (!part) return 0;
+      const b64 = part.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((part.length + 3) % 4);
+      const claims = JSON.parse(atob(b64));
+      return claims && claims.exp ? Number(claims.exp) * 1000 : 0;
+    } catch (e) { return 0; }
+  }
+
+  /** Resolve a fresh Supabase access token from the captured callback parameters without extra round-trip failures. */
   async function resolveSupabaseToken(cap) {
     if (cap.problem && !cap.code && !cap.accessToken && !cap.refreshToken) {
       throw new Error(cap.problem.replace(/\+/g, " "));
     }
     if (!googleOk()) {
       throw new Error((cap.problem || "Google sign-in is not available").replace(/\+/g, " "));
+    }
+
+    if (cap.accessToken) {
+      const expMs = jwtExpMs(cap.accessToken);
+      if (!expMs || expMs - Date.now() > -30000) {
+        return { accessToken: cap.accessToken, refreshToken: cap.refreshToken || null };
+      }
+      if (!cap.refreshToken) {
+        throw new Error("Google sign-in expired. Please try again.");
+      }
     }
 
     const c = oauth();
@@ -132,22 +155,7 @@
           }
           throw new Error(why);
         }
-        return session.access_token;
-      }
-
-      if (cap.accessToken && cap.refreshToken) {
-        const { data, error } = await c.auth.setSession({
-          access_token: cap.accessToken,
-          refresh_token: cap.refreshToken,
-        });
-        if (error) throw new Error(error.message || "Google sign-in expired. Please try again.");
-        const s = await c.auth.getSession();
-        let session = (s && s.data && s.data.session) || (data && data.session);
-        if (session && session.expires_at && session.expires_at * 1000 - Date.now() < 60000 && (session.refresh_token || cap.refreshToken)) {
-          const r = await c.auth.refreshSession({ refresh_token: session.refresh_token || cap.refreshToken });
-          if (r && r.data && r.data.session) session = r.data.session;
-        }
-        return (session && session.access_token) || cap.accessToken;
+        return { accessToken: session.access_token, refreshToken: session.refresh_token || null };
       }
 
       if (cap.refreshToken) {
@@ -155,12 +163,7 @@
         if (error || !data || !data.session || !data.session.access_token) {
           throw new Error((error && error.message) || "Google sign-in expired. Please try again.");
         }
-        return data.session.access_token;
-      }
-
-      if (cap.accessToken) {
-        const s = await c.auth.getSession();
-        return cap.accessToken || (s && s.data && s.data.session && s.data.session.access_token);
+        return { accessToken: data.session.access_token, refreshToken: null };
       }
     } finally {
       try { await c.auth.signOut({ scope: "local" }); } catch (e) { /* the token is only needed once */ }
@@ -173,8 +176,26 @@
   async function finishOAuth(cap) {
     setPending(false);
     stripOAuthFromUrl(cap);
-    const accessToken = await resolveSupabaseToken(cap);
-    const res = await api.post("/auth/google", { access_token: accessToken }, { auth: false });
+    const { accessToken, refreshToken } = await resolveSupabaseToken(cap);
+    let res;
+    try {
+      res = await api.post("/auth/google", { access_token: accessToken }, { auth: false });
+    } catch (e) {
+      if (e && e.status === 401 && refreshToken && googleOk()) {
+        const c = oauth();
+        try {
+          const { data, error } = await c.auth.refreshSession({ refresh_token: refreshToken });
+          if (error || !data || !data.session || !data.session.access_token) {
+            throw new Error((error && error.message) || e.message || "Google sign-in expired. Please try again.");
+          }
+          res = await api.post("/auth/google", { access_token: data.session.access_token }, { auth: false });
+        } finally {
+          try { await c.auth.signOut({ scope: "local" }); } catch (err) { /* ignore */ }
+        }
+      } else {
+        throw e;
+      }
+    }
     if (res && res.token) {
       api.setToken(res.token);
       if (res.user) accounts.save(res.user, res.token);
@@ -182,12 +203,15 @@
     return res;
   }
 
-  // Immediately capture and begin exchanging any OAuth callback on initial boot before redirect/expiry checks run.
+  // Immediately capture and begin exchanging any OAuth callback on initial boot without looping.
   let bootOAuthPromise = null;
   let bootOAuthPending = false;
+  let oauthHandled = false;
   const initialOAuth = captureOAuthFromUrl();
   if (initialOAuth) {
+    oauthHandled = true;
     bootOAuthPending = true;
+    App.oauthBusy = true;
     setPending(false);
     stripOAuthFromUrl(initialOAuth);
     bootOAuthPromise = finishOAuth(initialOAuth);
@@ -210,20 +234,22 @@
   });
 
   /** True when this page load is the redirect back from Google (?code / #access_token / #refresh_token / error). */
-  App.oauthPending = () => bootOAuthPending || !!captureOAuthFromUrl();
+  App.oauthPending = () => bootOAuthPending || (!oauthHandled && !!captureOAuthFromUrl());
 
   /** Finish the OAuth redirect and return the /auth/google answer ({token,user} | {step:"totp",mfa_token} | {step:"setup",...}). */
   App.oauthComplete = async () => {
-    const liveCap = captureOAuthFromUrl();
-    if (liveCap) {
-      bootOAuthPending = false;
-      bootOAuthPromise = finishOAuth(liveCap);
-      bootOAuthPromise.catch(() => {});
-      return bootOAuthPromise;
-    }
     if (bootOAuthPromise && bootOAuthPending) {
       bootOAuthPending = false;
       return bootOAuthPromise;
+    }
+    if (!oauthHandled) {
+      const liveCap = captureOAuthFromUrl();
+      if (liveCap) {
+        oauthHandled = true;
+        bootOAuthPending = false;
+        bootOAuthPromise = finishOAuth(liveCap);
+        return bootOAuthPromise;
+      }
     }
     throw new Error("Google sign-in was cancelled");
   };

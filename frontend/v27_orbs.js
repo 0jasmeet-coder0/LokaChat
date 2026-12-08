@@ -1156,9 +1156,8 @@
   function injectYouUI() {
     cleanTopbarPill();
     if (!S.user) return;
-    $$("#v27-you-tok-card").forEach((n) => { if (n !== youCard) n.remove(); });   // strays from older builds only
+    $$("#v27-you-tok-card").forEach((n) => n.remove());   // v29.2: no token card on #/you
     $$("#v27-you-dock").forEach((n) => { if (n !== youDock) n.remove(); });
-    if (mountYouCard()) watchYouCard();
     mountYouDock();
   }
 

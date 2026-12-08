@@ -47,7 +47,7 @@
   const CHROME = "button,.btn,.menu,.att-menu,#toast-root,.tabs,h1,h2,h3,h4,label,header,.reacts,.mctx-pill,.mctx-menu,.v17-nheart,.liker,.v18-pav,.nb-trk,.v13-note,.muted";
   function cleanText(node) {
     const el = node.parentElement, text = node.nodeValue;
-    if (!el || !text || !has(text) || el.closest(USER) || !el.closest(CHROME)) return;
+    if (!el || !text || !has(text) || el.closest(USER) || el.closest("#v18-you, #you-head, .you-sec") || !el.closest(CHROME)) return;
     const frag = document.createDocumentFragment();
     let last = 0; RX.lastIndex = 0;
     for (const m of text.matchAll(RX)) {
@@ -206,8 +206,11 @@
   });
   const pickFile = (accept, done) => {
     const input = document.createElement("input");
-    input.type = "file"; input.accept = accept;
-    input.addEventListener("change", () => { if (input.files[0]) done(input.files[0]); });
+    input.type = "file"; input.accept = accept; input.hidden = true;
+    const cleanup = () => { if (input.isConnected) input.remove(); };
+    input.addEventListener("change", () => { const f = input.files && input.files[0]; cleanup(); if (f) done(f); });
+    input.addEventListener("cancel", cleanup);
+    document.body.appendChild(input);
     input.click();
   };
   App.pickAvatar = () => pickFile("image/*", async (f) => {
@@ -223,11 +226,15 @@
   // ============================================================ 4. channels: FAB, pictures, group stories
   let meta = new Map(), metaFor = "", metaAt = 0, busy = false;
   function loadMeta(force) {
-    if (busy) return force ? busy.then(() => loadMeta(true)) : busy;   // v25.6: callers can await the load in flight
+    if (busy) return force ? busy.then(() => loadMeta(true), () => loadMeta(true)) : busy;   // v25.6: callers can await the load in flight
     if (!S.user || (!force && metaFor === S.user.id && Date.now() - metaAt < 45000)) return Promise.resolve();
-    metaAt = Date.now(); metaFor = S.user.id;
+    const uid = S.user.id;
     busy = api.get("/v25/channels/meta")
-      .then((r) => { meta = new Map(r.items.map((c) => [c.id, c])); paint(); })
+      .then((r) => {
+        metaAt = Date.now(); metaFor = uid;
+        meta = new Map((r.items || []).map((c) => [c.id, c]));
+        paint();
+      })
       .catch((e) => console.warn("v25 channels", e))
       .finally(() => { busy = false; });
     return busy;
@@ -310,23 +317,112 @@
       toast(story ? "Story posted" : "Picture updated"); loadMeta(true);
     } catch (e) { fail(e, "Couldn't upload"); }
   }
+  const P_CLEAR = '<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  const clearedKey = (uid, cid) => "loka_chat_cleared:" + uid + ":" + cid;
+  const getClearedAt = (uid, cid) => { try { return localStorage.getItem(clearedKey(uid, cid)) || ""; } catch (e) { return ""; } };
+  function clearLocalChatData(uid, cid) {
+    try { localStorage.setItem(clearedKey(uid, cid), new Date().toISOString()); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem("loka_callcards:" + cid); } catch (e) { /* ignore */ }
+    try { localStorage.removeItem("loka_v21_sys:" + uid + ":" + cid); } catch (e) { /* ignore */ }
+    try {
+      const raw = localStorage.getItem("loka_chat_cache_v12");
+      if (raw) {
+        const cache = JSON.parse(raw);
+        if (cache && cache.uid === uid) {
+          if (cache.msgs) cache.msgs[cid] = [];
+          if (Array.isArray(cache.chats)) {
+            const c = cache.chats.find((x) => x && x.id === cid);
+            if (c) c.last_message = null;
+          }
+          localStorage.setItem("loka_chat_cache_v12", JSON.stringify(cache));
+        }
+      }
+    } catch (e) { /* ignore */ }
+    App.cacheDrop("chats", "msgs:" + cid);
+  }
+  const origApiGet = api.get;
+  api.get = async function (path) {
+    const r = await origApiGet.apply(this, arguments);
+    const uid = S.user && S.user.id;
+    if (!uid || !r) return r;
+    const msgMatch = /^\/chats\/([^/?]+)\/messages/.exec(String(path));
+    if (msgMatch && Array.isArray(r.messages)) {
+      const cut = Date.parse(getClearedAt(uid, decodeURIComponent(msgMatch[1])) || "");
+      if (cut) r.messages = r.messages.filter((m) => Date.parse(m.created_at) > cut);
+    } else if (/^\/chats(?:\?|$)/.test(String(path)) && Array.isArray(r.chats)) {
+      r.chats.forEach((c) => {
+        const cut = Date.parse(getClearedAt(uid, c.id) || "");
+        if (cut && c.last_message && Date.parse(c.last_message.created_at) <= cut) c.last_message = null;
+      });
+    }
+    return r;
+  };
+  App.actions["v25-clear-chat"] = async (el) => {
+    const id = el && el.dataset && el.dataset.id;
+    const chat = chatOf(id);
+    if (!chat || !S.user) return;
+    if (!(await App.confirm("Clear chat?", "All messages in this conversation will be cleared.", "Clear", true))) return;
+    await App.busy(el, async () => {
+      await api.del("/chats/" + encodeURIComponent(chat.id) + "/messages");
+      clearLocalChatData(S.user.id, chat.id);
+      chat.last_message = null;
+      chat.pinned_message_id = null;
+      App.closeAllModals();
+      App.closeDrawers();
+      if (App.refreshChats) await App.refreshChats();
+      toast("Chat cleared");
+    });
+  };
+
   const chatInfo = App.actions["chat-info"];
   App.actions["chat-info"] = function (el) {
-    const r = chatInfo.apply(this, arguments), id = el.dataset.id;
-    loadMeta().then(() => {
-      const c = meta.get(id), drawer = $$(".drawer.info").pop(), head = drawer && $(".info-head", drawer);
-      if (!c || !head) return;
-      dress($(".avatar", head), c);
-      if (!c.can_manage || $(".v25-manage", drawer)) return;
-      const row = document.createElement("div");
-      row.className = "v25-manage";
-      row.innerHTML = '<button type="button" class="btn sm" data-k="pic">Change picture</button><button type="button" class="btn sm" data-k="story">Add story</button>';
-      row.addEventListener("click", (e) => {
-        const k = e.target.dataset.k; if (!k) return;
-        pickFile(k === "pic" ? "image/*" : "image/*,video/*", (f) => publish(id, f, k === "story"));
+    const r = chatInfo.apply(this, arguments), id = el && el.dataset && el.dataset.id;
+    const drawer = $$(".drawer.info").pop();
+    const optsBox = drawer && $("#ci-options", drawer);
+    if (optsBox && id && !$('[data-action="v25-clear-chat"]', optsBox)) {
+      optsBox.hidden = false;
+      const leaveBtn = $('[data-action="leave-chat"]', optsBox);
+      const clearHtml = `<button type="button" class="btn block v25-clear-btn" style="margin-top:14px" data-action="v25-clear-chat" data-id="${esc(id)}">${P_CLEAR}<span>Clear chat</span></button>`;
+      if (leaveBtn) leaveBtn.insertAdjacentHTML("beforebegin", clearHtml);
+      else optsBox.insertAdjacentHTML("beforeend", clearHtml);
+    }
+    if (id) {
+      loadMeta(true).then(() => {
+        if (!drawer || !drawer.isConnected) return;
+        const c = meta.get(id), chat = chatOf(id), head = $(".info-head", drawer);
+        if (!head) return;
+        if (c) dress($(".avatar", head), c);
+        const canManage = (c && c.can_manage) || canEditChat(chat);
+        if (!canManage || $(".v25-manage", drawer)) return;
+        const row = document.createElement("div");
+        row.className = "v25-manage";
+        row.innerHTML = '<button type="button" class="btn sm" data-k="pic">Change picture</button><button type="button" class="btn sm" data-k="story">Add story</button>';
+        row.addEventListener("click", (e) => {
+          const b = e.target.closest("[data-k]"); if (!b) return;
+          const k = b.dataset.k;
+          pickFile(k === "pic" ? "image/*" : "image/*,video/*", (f) => publish(id, f, k === "story"));
+        });
+        head.after(row);
       });
-      head.after(row);
-    });
+    }
+    return r;
+  };
+  const ciOptions = App.actions["ci-options"];
+  App.actions["ci-options"] = function (el) {
+    const id = el && el.dataset && el.dataset.id;
+    const chat = chatOf(id);
+    if (chat && chat.type !== "direct") {
+      App.modal(`<h3>Options</h3><div class="v22-opts">
+        <button type="button" class="danger-t" data-action="v25-clear-chat" data-id="${esc(chat.id)}">${P_CLEAR}<span>Clear chat</span></button>
+        <button type="button" class="danger-t" data-action="leave-chat" data-id="${esc(chat.id)}">${App.icon("logout")}<span>Leave conversation</span></button>
+      </div>`, { cls: "sheet11", noFocus: true });
+      return;
+    }
+    const r = ciOptions ? ciOptions.apply(this, arguments) : undefined;
+    const top = App.topModal(), opts = top && $(".v22-opts", top.el);
+    if (opts && id && !$('[data-action="v25-clear-chat"]', opts)) {
+      opts.insertAdjacentHTML("beforeend", `<button type="button" class="danger-t" data-action="v25-clear-chat" data-id="${esc(id)}">${P_CLEAR}<span>Clear chat</span></button>`);
+    }
     return r;
   };
 
@@ -338,7 +434,7 @@
   const P_COPY = svgBold('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
   const P_PENCIL = svgBold('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
   const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
-  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar, .v17-row[data-action] .avatar";
+  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar, .v17-row[data-action] .avatar, .drawer.info .info-head .avatar";
   const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
   const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
   const findPerson = (uname) => {
@@ -350,12 +446,38 @@
     }
     return { username: uname };
   };
-  const canEditChat = (c) => !!(c && c.type !== "direct" && (c.my_role === "owner" || c.my_role === "admin" || (meta.get(c.id) || {}).can_manage));
+  const canEditChat = (c) => {
+    if (!c || c.type === "direct") return false;
+    const role = String(c.my_role || "").trim().toLowerCase();
+    if (role === "owner" || role === "admin") return true;
+    const uid = S.user && S.user.id;
+    if (uid && (c.owner_id === uid || c.created_by === uid || c.creator_id === uid)) return true;
+    const mem = uid && Array.isArray(c.members) && c.members.find((m) => m && m.id === uid);
+    const mRole = String((mem && mem.role) || "").trim().toLowerCase();
+    if (mRole === "owner" || mRole === "admin") return true;
+    return !!(meta.get(c.id) || {}).can_manage;
+  };
   const subjectFor = (av) => {
     const conv = av.closest(".conv-head");
-    if (conv) { const info = conv.querySelector('[data-action="chat-info"]'); const chat = info && chatOf(info.dataset.id); if (chat) return { chat }; }
+    if (conv) {
+      const info = conv.querySelector('[data-action="chat-info"]');
+      const chat = info && (chatOf(info.dataset.id) || meta.get(info.dataset.id));
+      if (chat) return { chat };
+    }
+    const drawer = av.closest(".drawer.info");
+    if (drawer) {
+      const idEl = drawer.querySelector("[data-id]");
+      const chat = idEl && (chatOf(idEl.dataset.id) || meta.get(idEl.dataset.id));
+      if (chat) return { chat };
+    }
     const row = av.closest(".chat-item, .v17-row[data-action]");
-    if (row) { if (row.dataset.id) { const chat = chatOf(row.dataset.id); if (chat) return { chat }; } return row.dataset.user ? { user: row.dataset.user } : null; }
+    if (row) {
+      if (row.dataset.id) {
+        const chat = chatOf(row.dataset.id) || meta.get(row.dataset.id);
+        if (chat) return { chat };
+      }
+      return row.dataset.user ? { user: row.dataset.user } : null;
+    }
     const who = av.closest("[data-user]");
     return who && who.dataset.user ? { user: who.dataset.user } : null;
   };
@@ -380,7 +502,7 @@
   }
   let pfpEl = null;
   const closePfp = () => { if (pfpEl) { pfpEl.remove(); pfpEl = null; } };
-  function openPfpCircle(sub) {
+  async function openPfpCircle(sub) {
     closePfp();
     const chat = sub.chat, direct = chat && chat.type === "direct" ? otherOf(chat) : null;
     const person = sub.user ? (typeof sub.user === "string" ? findPerson(sub.user) : sub.user) : direct;
@@ -418,12 +540,28 @@
       else if (c) openChatInfo(c.id);
     });
     document.body.appendChild(el); pfpEl = el;
-    if (c && (!meta.has(c.id) || !canEditChat(c))) loadMeta(!meta.has(c.id)).then(() => {   // v25.6: permission may arrive late
+    if (c) {
+      await loadMeta(true);
       const circle = $(".v25-pfp-circle", el), m = meta.get(c.id);
-      if (pfpEl !== el || !m) return;
-      if (m.avatar_url && !$("img", circle)) { circle.innerHTML = `<img src="${esc(m.avatar_url)}" alt="">`; }
-      if (canEditChat(c) && !$(".v25-pfp-edit", circle)) circle.insertAdjacentHTML("beforeend", `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>`);
-    });
+      if (pfpEl !== el || !circle) return;
+      if (m && m.avatar_url) {
+        const edit = $(".v25-pfp-edit", circle);
+        const img = $("img", circle);
+        if (!img) {
+          circle.innerHTML = `<img src="${esc(m.avatar_url)}" alt="">`;
+          if (edit) circle.appendChild(edit);
+        } else if (img.getAttribute("src") !== m.avatar_url) {
+          img.src = m.avatar_url;
+        }
+      }
+      const allowed = (m && m.can_manage) || canEditChat(c);
+      const existingEdit = $(".v25-pfp-edit", circle);
+      if (allowed && !existingEdit) {
+        circle.insertAdjacentHTML("beforeend", `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>`);
+      } else if (!allowed && existingEdit) {
+        existingEdit.remove();
+      }
+    }
   }
   // v25.7: Tap vs Hold (420ms) on Channel/Group PFPs:
   // If active Story exists -> Tap opens Story Viewer, Hold (420ms) opens Blurred Circle PFP Preview;
@@ -508,10 +646,12 @@
   const parse = (k, d) => { try { return JSON.parse(ls(k)) || d; } catch (e) { return d; } };
   const byId = (list) => new Map(list.filter((p) => p && p.id && p.keys).map((p) => [p.id, p]));
 
-  async function syncKeys() {
+  async function syncKeys(explicit) {
     const me = await api.get("/auth/me"), C = window.LokaCrypto;
     if (!me.e2ee_wrap_secret || !S.user || S.user.id !== me.id) return;
     S.user.key_backup = me.key_backup;
+    const sw = $("#v29-sync [role='switch']");
+    if (sw) sw.setAttribute("aria-checked", String(me.key_backup !== "off"));
     if (me.key_backup === "off") return;   // v29: switched off in Settings, keys stay on this device
     const pass = me.e2ee_wrap_secret + ":" + me.id, mark = "loka_sync:" + me.id;
     await C.ensureDevice();
@@ -521,8 +661,8 @@
     if (me.key_backup) {
       try { data = await C.backupOpen(pass, me.key_backup); }
       catch (e) {
-        // sealed another way (an old passphrase backup): only replace it from a browser that already synced those keys
-        if (!ls(mark) && ls("loka_bk:" + me.id) !== "have") return;
+        // sealed another way (an old passphrase backup): only skip on passive autoSync, never on explicit ON toggle
+        if (!explicit && !ls(mark) && ls("loka_bk:" + me.id) !== "have") return;
       }
     }
     if (data && !(data.deviceId && data.keys)) data = null;
@@ -548,20 +688,29 @@
   function autoSync() {
     if (!S.user || synced.has(S.user.id)) return;
     const id = S.user.id; synced.add(id);
-    running = syncKeys().catch((e) => { synced.delete(id); console.warn("v25 key sync", e); });
+    running = syncKeys(false).catch((e) => { synced.delete(id); console.warn("v25 key sync", e); });
   }
   async function setSync(on) {
     await running;
-    if (!on) await api.del("/e2ee/backup").catch((e) => console.warn("v29 backup delete", e));
-    const r = await api.post("/e2ee/sync", { enabled: on });
+    if (!on) {
+      await api.del("/e2ee/backup");
+      const r = await api.post("/e2ee/sync", { enabled: false });
+      S.user.key_backup = r.key_backup;
+      return;
+    }
+    const r = await api.post("/e2ee/sync", { enabled: true });
     S.user.key_backup = r.key_backup;
-    if (on) { synced.delete(S.user.id); autoSync(); await running; }
+    synced.delete(S.user.id);
+    running = syncKeys(true);
+    await running;
+    synced.add(S.user.id);
   }
   function paintSyncRow() {
     const page = $("#set-page");
     if (!page || !S.user || $("#v29-sync", page)) return;
     const box = document.createElement("div");
     box.id = "v29-sync";
+    box.className = "s11-sec";
     box.innerHTML = `<div class="set-sec">Privacy &amp; Security</div><div class="set-list"><button type="button" class="set-row" role="switch" aria-checked="${S.user.key_backup !== "off"}">
       <span class="grow"><b>Sync encrypted messages across devices</b><small>Backs up your chat keys. LokaChat's server is able to open this backup.</small></span><span class="v25-sw"></span></button></div>`;
     const btn = $("button", box);
@@ -570,15 +719,19 @@
       btn.disabled = true; btn.setAttribute("aria-checked", String(on));
       try { await setSync(on); toast(on ? "Sync is on" : "Sync is off. Keys stay on this device."); }
       catch (e) { btn.setAttribute("aria-checked", String(!on)); fail(e, "Couldn't change sync"); }
-      btn.disabled = false;
+      finally { btn.disabled = false; }
     });
     const out = $('[data-action="logout"]', page);
-    if (out) out.before(box); else page.append(box);
+    const outSec = out && out.closest(".s11-sec");
+    if (outSec) outSec.before(box);
+    else if (out) out.before(box);
+    else page.append(box);
   }
   const routed = App.onRouted;
   App.onRouted = function (name) {
     if (routed) routed.apply(this, arguments);
     setTimeout(autoSync, 100);
+    if (name === "settings") paintSyncRow();
     if (name === "messages") loadMeta();
     if (name === "home") setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
     if (name === "reels") setTimeout(fitReelBox, 60);

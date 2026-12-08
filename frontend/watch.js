@@ -211,22 +211,112 @@
 
   // ---------- v29: two-step quality sheet, choice remembered across videos ----------
   const QKEY = "loka_video_quality";
-  const Q_ENGINE = { Auto: "Auto", High: "1080p", Saver: "360p", "1440p60": "1080p", "1080p60": "1080p", "720p60": "720p", "480p": "480p", "360p": "360p", "240p": "360p", "144p": "360p" };
-  const Q_NAME = { Auto: "Auto", High: "Higher picture quality", Saver: "Data saver" };
+  const Q_BASIC = ["Auto", "High", "Saver"];
+  const Q_ADV = ["1440p60", "1080p60", "720p60", "480p", "360p", "240p", "144p"];
+  const Q_TIERS = {
+    Auto: { h: 0, fps: 30, label: "Auto", name: "Auto" },
+    High: { h: 2160, fps: 60, label: "High", name: "Higher picture quality" },
+    Saver: { h: 360, fps: 24, label: "Saver", name: "Data saver" },
+    "1440p60": { h: 1440, fps: 60, label: "1440p60", name: "1440p60" },
+    "1080p60": { h: 1080, fps: 60, label: "1080p60", name: "1080p60" },
+    "720p60": { h: 720, fps: 60, label: "720p60", name: "720p60" },
+    "480p": { h: 480, fps: 30, label: "480p", name: "480p" },
+    "360p": { h: 360, fps: 30, label: "360p", name: "360p" },
+    "240p": { h: 240, fps: 24, label: "240p", name: "240p" },
+    "144p": { h: 144, fps: 15, label: "144p", name: "144p" },
+  };
   const Q_OLD = { "1080p": "1080p60", "720p": "720p60" };
-  const qName = (q) => Q_NAME[q] || q;
-  const savedQuality = () => { try { const q = localStorage.getItem(QKEY); return Q_ENGINE[q] ? q : "Auto"; } catch (e) { return "Auto"; } };
+  const qNorm = (q) => (Q_TIERS[q] ? q : Q_OLD[q] || "Auto");
+  const qName = (q) => (Q_TIERS[qNorm(q)] ? Q_TIERS[qNorm(q)].name : q);
+  const qShort = (q, eff) => (q === "Auto" ? "Auto" + (eff ? " · " + eff + "p" : "") : Q_TIERS[q] ? Q_TIERS[q].label : q);
+  const savedQuality = () => { try { return qNorm(localStorage.getItem(QKEY)); } catch (e) { return "Auto"; } };
   const qSvg = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  function openQualitySheet(current, pick) {
+  const Q_CHECK = qSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>');
+  const Q_CHEV_R = qSvg('<path d="m9 5 7 7-7 7"/>');
+  const Q_CHEV_L = qSvg('<path d="m15 5-7 7 7 7"/>');
+
+  /** Enforce resolution + frame-rate playback constraints on the player element & canvas scaler. */
+  function attachQualityScaler(root, v, onChange) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "vp-canvas";
+    v.insertAdjacentElement("afterend", canvas);
+    const ctx = canvas.getContext("2d");
+    let q = "Auto", target = 0, fps = 30, running = false, handle = 0, last = 0;
+    const autoHeight = () => {
+      const c = navigator.connection || {};
+      if (c.saveData) return 360;
+      if (c.effectiveType === "slow-2g" || c.effectiveType === "2g") return 240;
+      if (c.effectiveType === "3g") return 480;
+      const want = Math.ceil((root.clientHeight || 360) * (window.devicePixelRatio || 1));
+      return [360, 480, 720, 1080, 1440].find((t) => t >= want) || 1440;
+    };
+    const stop = () => {
+      running = false;
+      if (v.cancelVideoFrameCallback && handle) { try { v.cancelVideoFrameCallback(handle); } catch (e) { /* ignore */ } }
+      cancelAnimationFrame(handle);
+      handle = 0;
+    };
+    const draw = () => {
+      if (!running) return;
+      const vw = v.videoWidth, vh = v.videoHeight, now = performance.now();
+      const minGap = Math.max(15, Math.floor(1000 / Math.max(1, fps)) - 1);
+      if (vw && vh && now - last >= minGap) {
+        last = now;
+        const w = Math.max(2, Math.round((target * vw) / vh));
+        if (canvas.width !== w || canvas.height !== target) { canvas.width = w; canvas.height = target; }
+        try { ctx.drawImage(v, 0, 0, w, target); } catch (e) { /* ignore */ }
+      }
+      handle = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
+    };
+    const apply = () => {
+      const tier = Q_TIERS[q] || Q_TIERS.Auto;
+      const want = q === "Auto" ? autoHeight() : tier.h;
+      const vh = v.videoHeight || 0;
+      target = want;
+      fps = tier.fps || 30;
+      root.dataset.quality = q;
+      v.dataset.quality = q;
+      v.preload = (q === "Saver" || want <= 240) ? "metadata" : "auto";
+      const scale = vh && want < vh;
+      root.classList.toggle("scaled", !!scale);
+      stop();
+      if (scale) { running = true; draw(); }
+      if (onChange) onChange({ q, effective: scale ? want : (vh || 0) });
+    };
+    v.addEventListener("loadedmetadata", apply);
+    window.addEventListener("resize", apply);
+    if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", apply);
+    return {
+      set(next) { q = qNorm(next); apply(); },
+      get q() { return q; },
+      destroy() {
+        stop();
+        v.removeEventListener("loadedmetadata", apply);
+        window.removeEventListener("resize", apply);
+        if (navigator.connection && navigator.connection.removeEventListener) navigator.connection.removeEventListener("change", apply);
+        canvas.remove();
+        root.classList.remove("scaled");
+      },
+    };
+  }
+
+  function openQualitySheet(current, effectiveP, pick) {
     const el = document.createElement("div");
     el.className = "v29-qwrap"; el.dataset.noswipe = "";
-    const close = () => { el.remove(); window.removeEventListener("hashchange", close); };
-    const row = (q, on) => `<button type="button" data-q="${q}" aria-pressed="${on}"><span class="v29-qck">${on ? qSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span><span>${q === "Auto" ? "Auto (recommended)" : qName(q)}</span></button>`;
+    const close = () => {
+      el.remove();
+      window.removeEventListener("hashchange", close);
+      document.removeEventListener("keydown", onKey);
+    };
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    const row = (q, on) => `<button type="button" data-q="${esc(q)}" aria-pressed="${on}"><span class="v29-qck">${on ? Q_CHECK : ""}</span><span>${esc(q === "Auto" ? "Auto (recommended)" : qName(q))}</span></button>`;
+    const currentText = current === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(current);
     const render = (advanced) => {
-      const basic = ["Auto", "High", "Saver"], exact = ["1440p60", "1080p60", "720p60", "480p", "360p", "240p", "144p"];
-      el.innerHTML = `<div class="v29-qsheet"><h4>${advanced ? "Advanced" : "Quality for current video · " + qName(current)}</h4>
-        ${(advanced ? exact : basic).map((q) => row(q, q === current)).join("")}
-        ${advanced ? "" : `<button type="button" data-adv><span class="v29-qck">${exact.includes(current) ? qSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span><span>Advanced</span>${qSvg('<path d="m9 5 7 7-7 7"/>')}</button>`}
+      el.innerHTML = `<div class="v29-qsheet" role="dialog" aria-modal="true" aria-label="Video quality">
+        ${advanced ? `<button type="button" data-qback aria-label="Back to quality options"><span class="v29-qck">${Q_CHEV_L}</span><span>Advanced</span></button>`
+          : `<h4>Quality for current video · ${esc(currentText)}</h4>`}
+        ${(advanced ? Q_ADV : Q_BASIC).map((q) => row(q, q === current)).join("")}
+        ${advanced ? "" : `<button type="button" data-adv aria-pressed="${Q_ADV.includes(current)}"><span class="v29-qck">${Q_ADV.includes(current) ? Q_CHECK : ""}</span><span>Advanced</span>${Q_CHEV_R}</button>`}
         <p>Scaled on this device from the one uploaded file. It does not change data use.</p></div>`;
     };
     el.addEventListener("click", (e) => {
@@ -234,13 +324,47 @@
       if (e.target === el) { close(); return; }
       const b = e.target.closest("button"); if (!b) return;
       if (b.hasAttribute("data-adv")) { render(true); return; }
-      pick(b.dataset.q); close();
+      if (b.hasAttribute("data-qback")) { render(false); return; }
+      if (b.dataset.q) { pick(b.dataset.q); close(); }
     });
     window.addEventListener("hashchange", close);
+    document.addEventListener("keydown", onKey);
     render(false);
     (document.fullscreenElement || document.body).appendChild(el);
     return close;
   }
+
+  // Intercept page1.js settings sheet "Quality" click (which otherwise opens an empty menu) and decorate its label.
+  document.addEventListener("click", (e) => {
+    const gear = e.target.closest('[data-p1="settings"]');
+    if (gear) {
+      const vp = gear.closest(".vplayer");
+      if (vp && vp._v29QualityLabel) {
+        requestAnimationFrame(() => {
+          const scope = document.fullscreenElement || document;
+          const qRow = $$(".p1-sheet .p1-row", scope).find((r) => {
+            const g = $(".grow", r);
+            return g && g.textContent.trim() === "Quality";
+          });
+          const sub = qRow && $("small", qRow);
+          if (sub) sub.textContent = vp._v29QualityLabel();
+        });
+      }
+      return;
+    }
+    const row = e.target.closest(".p1-sheet .p1-row");
+    if (!row) return;
+    const grow = $(".grow", row);
+    if (!grow || grow.textContent.trim() !== "Quality") return;
+    const vp = row.closest(".vplayer") || $(".vplayer", $("#w-stage") || document);
+    if (!vp || !vp._v29OpenQuality) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (App.actions["close-modal"]) App.actions["close-modal"](row);
+    const back = row.closest(".modal-back");
+    if (back && back.isConnected) back.remove();
+    vp._v29OpenQuality();
+  }, true);
 
   function makePlayer(box, p, opts) {
     opts = opts || {};
@@ -275,16 +399,24 @@
     let quality = savedQuality(), closeQ = null, effectiveP = 0;
     const paintQ = () => {
       const l = $("[data-m=quality]", root), s = $("[data-qlabel]", root);
-      if (l) l.textContent = quality === "Auto" ? "Auto" + (effectiveP ? " · " + effectiveP + "p" : "") : quality === "High" ? "High" : quality === "Saver" ? "Saver" : quality;
+      if (l) l.textContent = qShort(quality, effectiveP);
       if (s) s.textContent = qName(quality);
     };
-    const scaler = App.attachScaler(root, v, ({ effective }) => { effectiveP = effective; paintQ(); });
+    const scaler = attachQualityScaler(root, v, ({ effective }) => { effectiveP = effective; paintQ(); });
     const setQuality = (q, save) => {
-      quality = Q_ENGINE[q] ? q : "Auto";
+      quality = qNorm(q);
       if (save) { try { localStorage.setItem(QKEY, quality); } catch (e) { /* storage blocked */ } }
-      scaler.set(Q_ENGINE[quality]);
+      scaler.set(quality);
       paintQ();
     };
+    const openQ = () => {
+      const s = $(".vp-sheet", root);
+      if (s) s.hidden = true;
+      if (closeQ) closeQ();
+      closeQ = openQualitySheet(quality, effectiveP, (q) => setQuality(q, true));
+    };
+    root._v29OpenQuality = openQ;
+    root._v29QualityLabel = () => (quality === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(quality));
     setQuality(quality, false);
     const cc = App.attachCC(root, v);
     const undock = () => { docked = false; root.classList.remove("mini"); box.style.minHeight = ""; };
@@ -394,7 +526,7 @@
       else if (k === "menu") { const pop = b.closest(".vp-pop"), open = !pop.classList.contains("open"); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); pop.classList.toggle("open", open); }
       else if (k === "speed") { v.playbackRate = Number(b.dataset.s); $("[data-m=speed]", root).textContent = b.dataset.s === "1" ? "1x" : b.dataset.s + "x"; $$("[data-p=speed]", root).forEach((x) => x.classList.toggle("on", x === b)); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); }
       else if (k === "q") { setQuality(Q_OLD[b.dataset.q] || b.dataset.q, true); }
-      else if (k === "quality-sheet") { const s = $(".vp-sheet", root); if (s) s.hidden = true; if (closeQ) closeQ(); closeQ = openQualitySheet(quality, (q) => setQuality(q, true)); }
+      else if (k === "quality-sheet") { openQ(); }
       else if (k === "cc") { b.classList.toggle("on", cc.toggle()); }
       else if (k === "gear") { const s = $(".vp-sheet", root); if (s) s.hidden = !s.hidden; }
       else if (k === "sheet-close") { const s = $(".vp-sheet", root); if (s) s.hidden = true; }

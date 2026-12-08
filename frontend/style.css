@@ -53,10 +53,13 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* --------------------------------------------------------------- brand */
-.wordmark { font-weight: 800; letter-spacing: -.5px; font-size: 22px; white-space: nowrap; }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.02em; font-size: 22px; white-space: nowrap; line-height: 1; }
 .wordmark .w1 { color: #FFFFFF; }
 .wordmark .w2 { color: var(--accent-blue); }
-.wordmark.xl { font-size: 44px; }
+.wordmark.xl { font-size: clamp(32px, 8.5vw, 42px); gap: 12px; justify-content: center; }
+.brand-mark { display: block; width: 26px; height: 26px; object-fit: contain; flex: none; }
+#topbar .brand-mark { width: 26px; height: 26px; object-fit: contain; }
+#splash .brand-mark, #auth .brand-mark, #setup .brand-mark, .wordmark.xl .brand-mark { width: 56px; height: 56px; object-fit: contain; }
 
 /* -------------------------------------------------------------- splash */
 #splash { position: fixed; inset: 0; z-index: 1000; background: #000; display: grid; place-items: center; overflow: hidden; animation: sp-out .3s ease 1.5s forwards; }
@@ -630,7 +633,7 @@ body.pinned .more-menu { left: 12px; }
 @media (min-width: 768px) {
   .tb-left { width: calc(var(--rail-w) - 10px); justify-content: center; transition: width .22s ease; }
   body:not(.pinned) .tb-left .wordmark { display: none; }
-  body:not(.pinned):has(#rail:hover) .tb-left .wordmark { display: inline; }
+  body:not(.pinned):has(#rail:hover) .tb-left .wordmark { display: inline-flex; }
   body.pinned .tb-left, body:has(#rail:hover) .tb-left { width: calc(var(--rail-w-open) - 10px); justify-content: space-between; padding-right: 8px; }
   .set-mobile { display: none !important; }
 }

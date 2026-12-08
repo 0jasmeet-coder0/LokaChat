@@ -222,8 +222,8 @@
     const me = mine(), list = notes.filter((n) => n.user.id !== S.user.id);
     list.sort((a, b) => isSeen(a) - isSeen(b));                    // seen notes slide to the right; server score orders the rest
     const own = me
-      ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`
-      : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add">${I.plus}<span class="tx">Add note</span></span><span class="v23-ring">${av(S.user)}<i class="v24-plus">${I.plus}</i></span><small class="nm">Your note</small></button>`;
+      ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`
+      : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add"><span class="tx v29-ph">${["What's today...", "Share a thought...", "On your mind?", "Current vibe..."][Math.floor(Date.now() / 60000) % 4]}</span></span><span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`;
     return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}${n.liked ? `<i class="v24-hb">${I.heartOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
   }
   function paintTray() {
@@ -577,10 +577,10 @@
         <div class="v254-head"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
         <div class="v254-row">
           <span class="v23-ring">${av(n.user, "l")}</span>
-          ${t ? `<div class="v254-song" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
+          ${t ? `<div class="v254-song v29-cloud" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : n.text ? `<div class="v254-song v29-cloud"><span class="tx v29-words">${esc(n.text)}</span></div>` : ""}
         </div>
         ${lyricBoxHtml(n, t)}
-        <div class="v254-cap center"><div class="v255-line">${cap}${esc(n.text || "")}</div></div>
+        <div class="v254-cap center"><div class="v255-line">${cap}${t ? esc(n.text || "") : ""}</div></div>
         <form class="v25-nreply" data-form="v23-reply">
           <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
             ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>

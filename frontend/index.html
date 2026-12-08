@@ -11,12 +11,10 @@
 <meta name="apple-mobile-web-app-title" content="LokaChat">
 <meta name="description" content="LokaChat - videos, reels, stories and private chat.">
 <title>LokaChat</title>
-<!-- Favicon: inline sky-blue/white droplet-chat icon (no /favicon.ico request, so no 404) -->
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 7C32 7 14 28 14 40a18 18 0 0 0 36 0C50 28 32 7 32 7z' fill='%2338BDF8'/%3E%3Cpath d='M23 38h18M23 45h11' stroke='%23fff' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<!-- Favicon & PWA icons -->
+<link rel="icon" type="image/png" href="assets/logo-mark.png">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="assets/icon-192.png">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="v9.css">
 <link rel="stylesheet" href="v10.css">
@@ -108,7 +106,7 @@
 <!-- ============ Splash: v24 plays ONLY the Figma Lottie (v10.js); the wordmark below is a static fallback if it can't load ============ -->
 <div id="splash" aria-hidden="true">
   <div class="sp-brand">
-    <div class="wordmark xl"><span class="w1">Loka</span><span class="w2">Chat</span></div>
+    <div class="wordmark xl"><img src="assets/logo-mark.png" alt="LokaChat" class="brand-mark"><span><span class="w1">Loka</span><span class="w2">Chat</span></span></div>
     <div class="sp-dots"><i></i><i></i><i></i></div>
   </div>
 </div>
@@ -116,7 +114,7 @@
 <!-- ============ Setup screen (shown only until config.js is filled in) ============ -->
 <section id="setup" class="screen" hidden>
   <div class="auth-card">
-    <div class="wordmark xl"><span class="w1">Loka</span><span class="w2">Chat</span></div>
+    <div class="wordmark xl"><img src="assets/logo-mark.png" alt="LokaChat" class="brand-mark"><span><span class="w1">Loka</span><span class="w2">Chat</span></span></div>
     <h2>Finish setup</h2>
     <p class="muted">Open <code>frontend/config.js</code> and paste your <b>Supabase URL</b> and <b>Supabase anon key</b> (and set <b>API_URL</b>), then reload this page.</p>
     <ul class="setup-list" id="setup-missing"></ul>
@@ -126,7 +124,7 @@
 <!-- ============ Sign in / Create account gate ============ -->
 <section id="auth" class="screen" hidden>
   <div class="auth-card">
-    <div class="wordmark xl"><span class="w1">Loka</span><span class="w2">Chat</span></div>
+    <div class="wordmark xl"><img src="assets/logo-mark.png" alt="LokaChat" class="brand-mark"><span><span class="w1">Loka</span><span class="w2">Chat</span></span></div>
     <p class="muted auth-tag">Videos, stories, clips and private chat.</p>
     <div id="auth-body"></div>
   </div>
@@ -136,7 +134,7 @@
 <div id="app" hidden>
   <header id="topbar">
     <div class="tb-left">
-      <a class="wordmark" href="#/home" aria-label="LokaChat home"><span class="w1">Loka</span><span class="w2">Chat</span></a>
+      <a class="wordmark" href="#/home" aria-label="LokaChat home"><img src="assets/logo-mark.png" alt="LokaChat" class="brand-mark"><span><span class="w1">Loka</span><span class="w2">Chat</span></span></a>
       <b class="tb-page" id="tb-page" aria-live="polite"></b>
       <button class="icon-btn" id="rail-toggle" data-action="toggle-pin" aria-label="Pin or collapse sidebar"></button>
     </div>

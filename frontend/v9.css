@@ -52,7 +52,7 @@
   #topbar .tb-m.tb-gear { order: 7; }
   #topbar #acct-trigger { display: none; }
 
-  body[data-route="home"] #topbar .tb-left > .wordmark { display: inline; }
+  body[data-route="home"] #topbar .tb-left > .wordmark { display: inline-flex; }
   body[data-route="home"] #topbar .tb-page { visibility: hidden; }
   body[data-route="home"] #topbar .tb-m.tb-search { display: inline-grid; }
 

@@ -13,6 +13,7 @@ import os
 import random
 import re
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
@@ -20,6 +21,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import JWTError, jwk, jwt
 from pydantic import BaseModel
 
 # Make sibling modules (config, database, models, auth_2fa) importable however the runtime sets cwd.
@@ -412,32 +414,259 @@ def safe_google_avatar(url) -> Optional[str]:
     return str(url) if ok and len(str(url)) <= 400 else None
 
 
-def google_identity(access_token: str) -> dict:
-    """Ask Supabase Auth who owns this access token (it validates signature + expiry). Only a Google identity with a
-    verified email is accepted - a plain Supabase email/password sign-up can never become a LokaChat session."""
+_JWKS_CACHE = {"url": "", "keys": [], "at": 0.0}
+_ASYMMETRIC_ALGS = ("ES256", "ES384", "ES512", "RS256", "RS384", "RS512")
+
+
+def _supabase_url() -> str:
+    return (settings.SUPABASE_URL or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").strip().rstrip("/")
+
+
+def _supabase_service_key() -> str:
+    return (
+        settings.SUPABASE_SERVICE_KEY
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_SERVICE_KEY")
+        or ""
+    ).strip()
+
+
+def _supabase_anon_key() -> str:
+    return (os.getenv("SUPABASE_ANON_KEY") or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY") or "").strip()
+
+
+def _supabase_jwt_secret() -> str:
+    return (settings.SUPABASE_JWT_SECRET or os.getenv("SUPABASE_JWT_SECRET") or "").strip()
+
+
+def _get_jwks(supabase_url: str, force: bool = False) -> list:
     import httpx
+    now_ts = time.time()
+    if (
+        not force
+        and _JWKS_CACHE["url"] == supabase_url
+        and _JWKS_CACHE["keys"]
+        and now_ts - _JWKS_CACHE["at"] < 600
+    ):
+        return _JWKS_CACHE["keys"]
     try:
-        r = httpx.get(f"{settings.SUPABASE_URL}/auth/v1/user", timeout=10,
-                      headers={"apikey": settings.SUPABASE_SERVICE_KEY, "Authorization": f"Bearer {access_token}"})
+        r = httpx.get(f"{supabase_url}/auth/v1/.well-known/jwks.json", timeout=6)
+        if r.status_code == 200:
+            keys = r.json().get("keys") or []
+            if isinstance(keys, list) and keys:
+                _JWKS_CACHE["url"] = supabase_url
+                _JWKS_CACHE["keys"] = keys
+                _JWKS_CACHE["at"] = now_ts
+                return keys
+    except (httpx.HTTPError, ValueError):
+        log.warning("Couldn't fetch Supabase JWKS")
+    return _JWKS_CACHE["keys"] if _JWKS_CACHE["url"] == supabase_url else []
+
+
+def _decode_with_jwk(token: str, key_data: dict, alg: str) -> dict:
+    key_obj = jwk.construct(key_data, algorithm=alg)
+    return jwt.decode(
+        token,
+        key_obj,
+        algorithms=[alg],
+        audience="authenticated",
+        options={"leeway": 60},
+    )
+
+
+def _verify_supabase_jwt(token: str, supabase_url: str, jwt_secret: str) -> tuple[Optional[dict], Optional[str]]:
+    """Cryptographically verify a Supabase user JWT (HS256 via secret, or ES256/RS256 via JWKS) with 60s leeway."""
+    if token.count(".") != 2:
+        return None, "malformed"
+    try:
+        header = jwt.get_unverified_header(token)
+    except JWTError:
+        return None, "bad_header"
+    alg = str(header.get("alg") or "")
+    kid = header.get("kid")
+    claims = None
+
+    try:
+        if alg == "HS256":
+            if not jwt_secret:
+                return None, "no_secret"
+            claims = jwt.decode(
+                token,
+                jwt_secret,
+                algorithms=["HS256"],
+                audience="authenticated",
+                options={"leeway": 60},
+            )
+        elif alg in _ASYMMETRIC_ALGS:
+            if not supabase_url:
+                return None, "no_url"
+            keys = _get_jwks(supabase_url)
+            if kid and not any(k.get("kid") == kid for k in keys):
+                keys = _get_jwks(supabase_url, force=True)
+            want_kty = "EC" if alg.startswith("ES") else "RSA"
+            candidates = [k for k in keys if (not kid or k.get("kid") == kid) and (not k.get("kty") or k.get("kty") == want_kty)]
+            if not candidates and kid:
+                candidates = [k for k in keys if not k.get("kty") or k.get("kty") == want_kty]
+            if not candidates:
+                return None, "no_jwks_key"
+            last_err = None
+            for k in candidates:
+                try:
+                    claims = _decode_with_jwk(token, k, alg)
+                    break
+                except jwt.ExpiredSignatureError:
+                    raise
+                except JWTError as e:
+                    last_err = e
+            if claims is None:
+                return None, f"jwks_verify:{type(last_err).__name__ if last_err else 'none'}"
+        else:
+            return None, f"unsupported_alg:{alg}"
+    except jwt.ExpiredSignatureError:
+        return None, "expired"
+    except JWTError as e:
+        return None, f"jwt_error:{type(e).__name__}"
+
+    sub = str(claims.get("sub") or "").strip()
+    if not sub:
+        return None, "missing_sub"
+    iss = str(claims.get("iss") or "").strip().rstrip("/")
+    if iss and supabase_url and iss != f"{supabase_url}/auth/v1":
+        return None, "issuer_mismatch"
+    if claims.get("role") and claims.get("role") != "authenticated":
+        return None, "invalid_role"
+    return claims, None
+
+
+def _fetch_supabase_user(token: str, supabase_url: str, service_key: str, anon_key: str) -> tuple[Optional[dict], Optional[int], bool]:
+    """Query Supabase /auth/v1/user trying service_role and anon apikeys."""
+    import httpx
+    if not supabase_url:
+        return None, None, False
+    apikeys = [k for k in dict.fromkeys([service_key, anon_key]) if k]
+    if not apikeys:
+        apikeys = [""]
+    last_status = None
+    had_net_err = False
+    for key in apikeys:
+        headers = {"Authorization": f"Bearer {token}"}
+        if key:
+            headers["apikey"] = key
+        try:
+            r = httpx.get(f"{supabase_url}/auth/v1/user", timeout=10, headers=headers)
+        except httpx.HTTPError:
+            had_net_err = True
+            continue
+        if r.status_code == 200:
+            try:
+                return r.json(), 200, False
+            except ValueError:
+                last_status = 502
+                continue
+        last_status = r.status_code
+        log.warning("Supabase /auth/v1/user returned HTTP %s", r.status_code)   # status only, never the token
+        if r.status_code not in (401, 403):
+            break
+    return None, last_status, had_net_err
+
+
+def _fetch_admin_user(uid: str, supabase_url: str, service_key: str) -> tuple[Optional[dict], Optional[int]]:
+    """Fetch full Supabase user record (including identities) via the service_role admin endpoint."""
+    import httpx
+    if not (supabase_url and service_key and uid):
+        return None, None
+    try:
+        r = httpx.get(
+            f"{supabase_url}/auth/v1/admin/users/{uid}",
+            timeout=8,
+            headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+        )
     except httpx.HTTPError:
-        raise HTTPException(502, "Couldn't reach Google sign-in. Please try again.")
-    if r.status_code != 200:
-        log.warning("Supabase rejected a Google token: HTTP %s", r.status_code)   # status only, never the token
-        raise HTTPException(401, "Google sign-in expired. Please try again.")
-    u = r.json()
+        return None, None
+    if r.status_code == 200:
+        try:
+            return r.json(), 200
+        except ValueError:
+            return None, 502
+    return None, r.status_code
+
+
+def _extract_google_user_obj(u: dict) -> dict:
     ident = next((i for i in u.get("identities") or [] if i.get("provider") == "google"), None)
     if not ident:
         raise HTTPException(400, "That sign-in is not a Google account")
     d, meta = ident.get("identity_data") or {}, u.get("user_metadata") or {}
-    email = str(d.get("email") or u.get("email") or "").strip().lower()
-    sub = str(d.get("sub") or ident.get("provider_id") or "")
+    email = str(d.get("email") or u.get("email") or meta.get("email") or "").strip().lower()
+    sub = str(d.get("sub") or ident.get("provider_id") or meta.get("sub") or meta.get("provider_id") or "")
     if not email or not sub:
         raise HTTPException(400, "Google did not share an email address")
-    if not (d.get("email_verified") or u.get("email_confirmed_at")):
+    if not (d.get("email_verified") or u.get("email_confirmed_at") or meta.get("email_verified")):
         raise HTTPException(403, "Your Google email address is not verified")
     name = str(d.get("full_name") or d.get("name") or meta.get("full_name") or meta.get("name") or "").strip()[:40]
     pic = safe_google_avatar(d.get("avatar_url") or d.get("picture") or meta.get("avatar_url") or meta.get("picture"))
     return {"sub": sub, "email": email, "name": name, "picture": pic}
+
+
+def _extract_google_claims(claims: dict) -> dict:
+    app_meta = claims.get("app_metadata") or {}
+    meta = claims.get("user_metadata") or {}
+    providers = [str(p).lower() for p in (app_meta.get("providers") or [])]
+    is_google = (
+        str(app_meta.get("provider") or "").lower() == "google"
+        or "google" in providers
+        or "accounts.google.com" in str(meta.get("iss") or "").lower()
+    )
+    if not is_google:
+        raise HTTPException(400, "That sign-in is not a Google account")
+    email = str(meta.get("email") or claims.get("email") or "").strip().lower()
+    sub = str(meta.get("sub") or meta.get("provider_id") or claims.get("sub") or "").strip()
+    if not email or not sub:
+        raise HTTPException(400, "Google did not share an email address")
+    if not (meta.get("email_verified") or claims.get("email_verified") or claims.get("email_confirmed_at")):
+        raise HTTPException(403, "Your Google email address is not verified")
+    name = str(meta.get("full_name") or meta.get("name") or "").strip()[:40]
+    pic = safe_google_avatar(meta.get("avatar_url") or meta.get("picture"))
+    return {"sub": sub, "email": email, "name": name, "picture": pic}
+
+
+def google_identity(access_token: str) -> dict:
+    """Validate a Supabase Google OAuth access token via local JWT verification (HS256 or JWKS ES256/RS256
+    with 60s clock-skew leeway) and Supabase admin/user endpoints. Only verified Google identities are accepted."""
+    token = (access_token or "").strip()
+    if token.lower().startswith("bearer "):
+        token = token[7:].strip()
+
+    supabase_url = _supabase_url()
+    service_key = _supabase_service_key()
+    anon_key = _supabase_anon_key()
+    jwt_secret = _supabase_jwt_secret()
+
+    claims, jwt_err = _verify_supabase_jwt(token, supabase_url, jwt_secret)
+    if claims:
+        admin_user, admin_status = _fetch_admin_user(str(claims["sub"]), supabase_url, service_key)
+        if admin_user:
+            return _extract_google_user_obj(admin_user)
+        if admin_status == 404:
+            raise HTTPException(401, "Google sign-in expired. Please try again.")
+        meta = claims.get("user_metadata") or {}
+        if meta.get("email_verified") is False or claims.get("email_verified") is False:
+            raise HTTPException(403, "Your Google email address is not verified")
+        if not (meta.get("email_verified") or claims.get("email_verified") or claims.get("email_confirmed_at")):
+            user_obj, _, _ = _fetch_supabase_user(token, supabase_url, service_key, anon_key)
+            if user_obj:
+                return _extract_google_user_obj(user_obj)
+        return _extract_google_claims(claims)
+
+    if jwt_err == "expired":
+        raise HTTPException(401, "Google sign-in expired. Please try again.")
+
+    user_obj, user_status, had_net_err = _fetch_supabase_user(token, supabase_url, service_key, anon_key)
+    if user_obj:
+        return _extract_google_user_obj(user_obj)
+    if had_net_err and user_status is None:
+        raise HTTPException(502, "Couldn't reach Google sign-in. Please try again.")
+    log.warning("Google token verification failed (jwt=%s, user_http=%s)", jwt_err, user_status)
+    raise HTTPException(401, "Google sign-in expired. Please try again.")
 
 
 def suggest_username(seed: str) -> str:

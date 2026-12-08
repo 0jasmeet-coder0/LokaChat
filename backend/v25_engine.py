@@ -26,6 +26,12 @@ def build_router(h):
     r = APIRouter()
     me = Depends(h.current_user)
 
+    def is_manager(conv: dict, role, uid: str) -> bool:
+        return (
+            str(role or "").strip().lower() in MANAGERS
+            or uid in (conv.get("owner_id"), conv.get("created_by"), conv.get("creator_id"))
+        )
+
     def manager(conversation_id: str, user: dict) -> str:
         try:
             cid = check_uuid(conversation_id)
@@ -35,7 +41,7 @@ def build_router(h):
         conv = h.first(h.table("conversations").select("*").eq("id", cid))
         if not conv or conv["type"] not in ("group", "channel"):
             raise HTTPException(404, "Conversation not found")
-        if str(mem.get("role") or "").lower() not in MANAGERS and conv.get("creator_id") != user["id"]:
+        if not is_manager(conv, mem.get("role"), user["id"]):
             raise HTTPException(403, "Only admins can do that")
         return cid
 
@@ -55,10 +61,27 @@ def build_router(h):
         return {"items": [{
             "id": c["id"], "type": c["type"], "title": c.get("title") or "",
             "avatar_url": public_url(c.get("avatar_path")),
-            "can_manage": str(roles[c["id"]] or "").lower() in MANAGERS or c.get("creator_id") == user["id"],
+            "can_manage": is_manager(c, roles.get(c["id"]), user["id"]),
             "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
                         for s in stories if s["conversation_id"] == c["id"]],
         } for c in convs]}
+
+    @r.delete("/chats/{conversation_id}/messages")
+    def clear_chat_messages(conversation_id: str, user: dict = me):
+        """Clear chat history for a conversation (server-side for direct chats or group/channel admins)."""
+        try:
+            cid = check_uuid(conversation_id)
+        except ValueError:
+            raise HTTPException(404, "Conversation not found")
+        mem = h.membership(cid, user)
+        conv = h.first(h.table("conversations").select("*").eq("id", cid))
+        if not conv:
+            raise HTTPException(404, "Conversation not found")
+        if conv["type"] == "direct" or is_manager(conv, mem.get("role"), user["id"]):
+            h.table("conversations").update({"pinned_message_id": None}).eq("id", cid).execute()
+            h.table("messages").delete().eq("conversation_id", cid).execute()
+            return {"cleared": True, "scope": "conversation"}
+        return {"cleared": True, "scope": "local"}
 
     @r.put("/v25/channels/{conversation_id}/avatar")
     def set_picture(conversation_id: str, body: PictureIn, user: dict = me):
