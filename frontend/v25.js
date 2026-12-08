@@ -500,8 +500,8 @@
   }
   window.addEventListener("resize", fitReelBox);
 
-  // ============================================================ 5. automatic key sync across devices (v25.6)
-  // The bundle is sealed with a per-account secret that the server hands out on /auth/me. No password, no switch.
+  // ============================================================ 5. automatic key sync across devices (v25.6, switch in v29)
+  // The bundle is sealed with a per-account secret that the server hands out on /auth/me. No password.
   // This means the server is able to open the backup: it is convenience sync, not end-to-end protection from the server.
   const KEYS = "loka_device_keys_v8", DEV = "loka_device_id_v8", PREV = "loka_device_prev_v8";
   const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -511,12 +511,14 @@
   async function syncKeys() {
     const me = await api.get("/auth/me"), C = window.LokaCrypto;
     if (!me.e2ee_wrap_secret || !S.user || S.user.id !== me.id) return;
+    S.user.key_backup = me.key_backup;
+    if (me.key_backup === "off") return;   // v29: switched off in Settings, keys stay on this device
     const pass = me.e2ee_wrap_secret + ":" + me.id, mark = "loka_sync:" + me.id;
     await C.ensureDevice();
     const local = { id: ls(DEV), keys: parse(KEYS, null) };
     if (!local.id || !local.keys) return;
     let data = null;
-    if (me.key_backup && me.key_backup !== "off") {
+    if (me.key_backup) {
       try { data = await C.backupOpen(pass, me.key_backup); }
       catch (e) {
         // sealed another way (an old passphrase backup): only replace it from a browser that already synced those keys
@@ -542,10 +544,36 @@
   }
 
   const synced = new Set();
+  let running = Promise.resolve();
   function autoSync() {
     if (!S.user || synced.has(S.user.id)) return;
     const id = S.user.id; synced.add(id);
-    syncKeys().catch((e) => { synced.delete(id); console.warn("v25 key sync", e); });
+    running = syncKeys().catch((e) => { synced.delete(id); console.warn("v25 key sync", e); });
+  }
+  async function setSync(on) {
+    await running;
+    if (!on) await api.del("/e2ee/backup").catch((e) => console.warn("v29 backup delete", e));
+    const r = await api.post("/e2ee/sync", { enabled: on });
+    S.user.key_backup = r.key_backup;
+    if (on) { synced.delete(S.user.id); autoSync(); await running; }
+  }
+  function paintSyncRow() {
+    const page = $("#set-page");
+    if (!page || !S.user || $("#v29-sync", page)) return;
+    const box = document.createElement("div");
+    box.id = "v29-sync";
+    box.innerHTML = `<div class="set-sec">Privacy &amp; Security</div><div class="set-list"><button type="button" class="set-row" role="switch" aria-checked="${S.user.key_backup !== "off"}">
+      <span class="grow"><b>Sync encrypted messages across devices</b><small>Backs up your chat keys. LokaChat's server is able to open this backup.</small></span><span class="v25-sw"></span></button></div>`;
+    const btn = $("button", box);
+    btn.addEventListener("click", async () => {
+      const on = btn.getAttribute("aria-checked") !== "true";
+      btn.disabled = true; btn.setAttribute("aria-checked", String(on));
+      try { await setSync(on); toast(on ? "Sync is on" : "Sync is off. Keys stay on this device."); }
+      catch (e) { btn.setAttribute("aria-checked", String(!on)); fail(e, "Couldn't change sync"); }
+      btn.disabled = false;
+    });
+    const out = $('[data-action="logout"]', page);
+    if (out) out.before(box); else page.append(box);
   }
   const routed = App.onRouted;
   App.onRouted = function (name) {
@@ -562,6 +590,7 @@
     try {
       const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
+      if (r === "settings") paintSyncRow();
       if (r === "messages") loadMeta();
       else if (r === "home") $$(".p1-media").forEach(dressVideo);
       else if (r === "reels") fitReelBox();

@@ -112,7 +112,7 @@
 }
 .v27-tok-pill svg { width: 16px; height: 16px; flex: none; }
 
-/* ---------- You Page: Fixed Bottom Nav + Scrolling 3-Item Action Pill Dock ---------- */
+/* ---------- You Page: Fixed Bottom Nav + Scroll-Aware Floating 3-Item Dock (v28.8) ---------- */
 body[data-route="you"] #bottomnav {
   position: fixed !important;
   bottom: 0 !important;
@@ -120,49 +120,73 @@ body[data-route="you"] #bottomnav {
   opacity: 1 !important;
   pointer-events: auto !important;
 }
-.profile-page, #v18-you.v18-page { padding-bottom: 96px !important; }
-.v27-you-dock {
+.profile-page, #v18-you.v18-page { padding-bottom: calc(var(--v25-nav-h, 58px) + 96px) !important; }
+/* One body-level node, mounted once; only shown on #/you */
+#v27-you-dock.v27-you-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--v25-nav-h, 58px) + 12px + env(safe-area-inset-bottom, 0px));
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 32px);
   display: flex;
-  position: relative;
-  margin: 10px auto 14px;
-  background: #1E2129;
-  border: 1px solid rgba(255, 255, 255, .1);
-  border-radius: 18px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
-  padding: 8px 12px;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-  width: min(350px, calc(100% - 24px));
-  justify-content: space-around;
+  padding: 6px 10px;
+  background: #1E2129;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
+  z-index: var(--z-dock, 45) !important;
+  transform: translateY(0);
+  opacity: 1;
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .22s ease;
+  will-change: transform, opacity;
 }
+#v27-you-dock.v27-you-dock.v27-dock-away {
+  transform: translateY(140%);
+  opacity: 0;
+  pointer-events: none;
+}
+body:not([data-route="you"]) #v27-you-dock,
+body.in-chat #v27-you-dock { display: none !important; }
 .v27-dock-btn {
-  flex: 1;
+  flex: none;
+  min-width: 64px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 7px 6px;
+  gap: 3px;
+  padding: 6px 10px;
   border: 0;
   background: none;
   color: #F4F6FA;
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .01em;
   cursor: pointer;
   border-radius: 12px;
   position: relative;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
-.v27-dock-btn:hover { background: rgba(255, 255, 255, .06); }
+.v27-dock-btn:hover, .v27-dock-btn:active { background: rgba(255, 255, 255, .07); }
 .v27-dock-btn svg {
-  width: 24px;
-  height: 24px;
-  stroke-width: 2.2;
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+@media (prefers-reduced-motion: reduce) {
+  #v27-you-dock.v27-you-dock { transition: none; }
+}
 .v27-dock-dot {
   position: absolute;
-  top: 5px;
+  top: 4px;
   right: calc(50% - 15px);
   width: 7px;
   height: 7px;
@@ -511,7 +535,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   align-items: flex-end;
   justify-content: center;
 }
-.v27-scrim.v27-scrim-full { z-index: 9995; }
+.v27-scrim.v27-scrim-full { z-index: 250 !important; align-items: stretch; }
 .v27-scrim.stack2 { z-index: 9998; }
 .modal.sheet11.v27-sheet {
   position: relative;
@@ -531,11 +555,35 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   color: var(--v27-txt);
   overflow: hidden;
 }
+/* v28.8: Shop + Quests take the whole screen; close by dragging the top handle down (no X) */
 .modal.sheet11.v27-sheet.v27-sheet-full {
-  height: 96dvh;
-  max-height: 96dvh;
-  border-radius: 20px 20px 0 0;
-  z-index: 9995;
+  position: relative !important;
+  top: 0 !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  border-radius: 0 !important;
+  border: 0 !important;
+  z-index: 250 !important;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.v27-sheet.v27-sheet-full::before { display: none; }
+.v27-grab-zone {
+  flex: none;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.v27-grab-zone i {
+  display: block;
+  width: 40px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .28);
 }
 .v27-sheet::before {
   content: "";

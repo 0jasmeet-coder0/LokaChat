@@ -136,7 +136,7 @@
         <small class="muted">Private accounts approve followers first, and only followers see their posts.</small></div>
       <div class="field"><label>Who can message you</label>${seg("who_can_message", u.who_can_message || "everyone", [["everyone", "Everyone"], ["followers", "Followers"], ["nobody", "No one"]])}</div>
       <div class="field"><label>Who can comment on your posts</label>${seg("who_can_comment", u.who_can_comment || "everyone", [["everyone", "Everyone"], ["followers", "Followers"], ["nobody", "No one"]])}</div>
-      <p class="muted small">Your email and phone number are never shown on your profile. Direct and group chats are end-to-end encrypted; channels are public broadcasts.</p>
+      <p class="muted small">Your email and phone number are never shown on your profile. Direct and group chats are encrypted. While cross-device sync is on, LokaChat's server is able to open your key backup. Channels are public broadcasts.</p>
       <div class="set-sec">Blocked accounts</div>
       <div id="pv-blocks"><div class="spinner"></div></div>
       <div class="modal-actions"><button class="btn" data-action="close-modal">Done</button></div>`, { cls: "wide", noFocus: true });

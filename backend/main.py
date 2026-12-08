@@ -20,6 +20,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 
 # Make sibling modules (config, database, models, auth_2fa) importable however the runtime sets cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -387,6 +388,20 @@ def me(user: dict = Depends(current_user)):
     return {**me_shape(user), "e2ee_wrap_secret": e2ee_wrap_secret(user["id"])}
 
 
+class SyncIn(BaseModel):
+    enabled: bool
+
+
+@app.post("/e2ee/sync")
+def e2ee_sync(body: SyncIn, user: dict = Depends(current_user)):
+    """v29: account-wide cross-device key sync switch. 'off' in key_backup stops every device from re-uploading."""
+    current = user.get("key_backup")
+    value = (None if current == "off" else current) if body.enabled else "off"
+    if value != current:
+        table("users").update({"key_backup": value}).eq("id", user["id"]).execute()
+    return {"key_backup": value}
+
+
 # ====================================================== auth: Google (Supabase OAuth)
 def safe_google_avatar(url) -> Optional[str]:
     """Only https googleusercontent.com pictures are stored/shown (the value ends up in <img src>)."""
@@ -407,6 +422,7 @@ def google_identity(access_token: str) -> dict:
     except httpx.HTTPError:
         raise HTTPException(502, "Couldn't reach Google sign-in. Please try again.")
     if r.status_code != 200:
+        log.warning("Supabase rejected a Google token: HTTP %s", r.status_code)   # status only, never the token
         raise HTTPException(401, "Google sign-in expired. Please try again.")
     u = r.json()
     ident = next((i for i in u.get("identities") or [] if i.get("provider") == "google"), None)

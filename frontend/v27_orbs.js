@@ -1031,36 +1031,72 @@
     $$("#topbar .v27-orb-pill").forEach((el) => el.remove());
   }
 
+  // v28.8: the Token card and the dock are singletons, built once and never removed, hidden or
+  // re-rendered by this file. Only the number span's textContent changes, and only when the integer differs.
+  const BAL_KEY = (uid) => `loka_v28_bal_${uid}`;
+  let youCard = null, youCardNum = null, youCardUid = "", youDock = null;
+
+  function cachedBalance() {
+    if (ST.wallet && Number.isFinite(Number(ST.wallet.balance))) return Math.trunc(Number(ST.wallet.balance));
+    const uid = S.user && S.user.id;
+    if (!uid) return 0;
+    const b = Number(readJson(BAL_KEY(uid), NaN));
+    if (Number.isFinite(b)) return Math.trunc(b);
+    const me = readJson(ME_KEY(uid), null);
+    const mb = me && me.wallet ? Number(me.wallet.balance) : NaN;
+    return Number.isFinite(mb) ? Math.trunc(mb) : 0;
+  }
+
+  function setBalText(el, bal) {
+    if (!el || el.dataset.bal === String(bal)) return;
+    el.dataset.bal = String(bal);
+    const txt = String(App.num(bal));
+    if (el.textContent !== txt) el.textContent = txt;
+  }
+
   function updateBalanceUI() {
     cleanTopbarPill();
-    const bal = ST.wallet ? ST.wallet.balance : 0;
-    const cardNum = $("#v27-you-bal-num");
-    const txt = String(App.num(bal));
-    if (cardNum && cardNum.textContent !== txt) cardNum.textContent = txt;
-    $$("[data-v27-bal]").forEach((el) => { if (el.textContent !== txt) el.textContent = txt; });
+    if (!ST.wallet) return;   // never blank or zero a shown balance before real data arrives
+    const bal = Math.trunc(Number(ST.wallet.balance) || 0);
+    if (S.user) writeJson(BAL_KEY(S.user.id), bal);
+    setBalText(youCardNum, bal);
+    $$("[data-v27-bal]").forEach((el) => setBalText(el, bal));
   }
 
-  function buildYouCard(bal) {
-    const card = document.createElement("div");
-    card.id = "v27-you-tok-card";
-    card.className = "v27-tok-card";
-    card.setAttribute("role", "button");
-    card.setAttribute("tabindex", "0");
-    card.innerHTML = `<span class="lbl">Token Balance</span><span class="v27-tok-pill">${I.token(16)}<span id="v27-you-bal-num">${App.num(bal)}</span></span>`;
-    card.addEventListener("click", () => openShop("token_shop"));
-    return card;
+  function getYouCard() {
+    if (!youCard) {
+      youCard = document.createElement("div");
+      youCard.id = "v27-you-tok-card";
+      youCard.className = "v27-tok-card";
+      youCard.setAttribute("role", "button");
+      youCard.setAttribute("tabindex", "0");
+      youCard.innerHTML = `<span class="lbl">Token Balance</span><span class="v27-tok-pill">${I.token(16)}<span id="v27-you-bal-num"></span></span>`;
+      youCardNum = youCard.querySelector("#v27-you-bal-num");
+      youCard.addEventListener("click", () => openShop("token_shop"));
+      youCard.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openShop("token_shop"); }
+      });
+    }
+    const uid = (S.user && S.user.id) || "";
+    if (youCardUid !== uid) {   // first mount or account switch: cached number at 0ms
+      youCardUid = uid;
+      youCardNum.dataset.bal = "";
+      setBalText(youCardNum, cachedBalance());
+    }
+    return youCard;
   }
 
-  function buildYouDock() {
-    const dock = document.createElement("nav");
-    dock.id = "v27-you-dock";
-    dock.className = "v27-you-dock";
-    dock.setAttribute("aria-label", "Profile quick actions");
-    dock.innerHTML = `
-      <button type="button" class="v27-dock-btn" data-dock="quests">${I.quests(24, 2.2)}<span>Quests</span></button>
-      <button type="button" class="v27-dock-btn" data-dock="shop">${I.shop(24, 2.2)}<i class="v27-dock-dot"></i><span>Shop</span></button>
-      <button type="button" class="v27-dock-btn" data-dock="premium">${I.premium(24, 2.2)}<span>Premium</span></button>`;
-    dock.addEventListener("click", (e) => {
+  function getYouDock() {
+    if (youDock) return youDock;
+    youDock = document.createElement("nav");
+    youDock.id = "v27-you-dock";
+    youDock.className = "v27-you-dock";
+    youDock.setAttribute("aria-label", "Profile quick actions");
+    youDock.innerHTML = `
+      <button type="button" class="v27-dock-btn" data-dock="quests">${I.quests(22, 2.4)}<span>Quests</span></button>
+      <button type="button" class="v27-dock-btn" data-dock="shop">${I.shop(22, 2.4)}<i class="v27-dock-dot"></i><span>Shop</span></button>
+      <button type="button" class="v27-dock-btn" data-dock="premium">${I.premium(22, 2.4)}<span>Premium</span></button>`;
+    youDock.addEventListener("click", (e) => {
       const b = e.target.closest("[data-dock]");
       if (!b) return;
       const k = b.dataset.dock;
@@ -1068,39 +1104,91 @@
       else if (k === "shop") openShop("main");
       else if (k === "premium") openPremiumQuick();
     });
-    return dock;
+    return youDock;
+  }
+
+  function youAnchor() {
+    const v18You = $("#v18-you");
+    if (v18You) {
+      const a = $(".v18-two", v18You) || $(".v18-me", v18You);
+      if (a && a.parentNode) return { after: a };
+    }
+    const youHead = $("#you-head");
+    if (youHead) return { parent: youHead };
+    return null;
+  }
+
+  // Mounts the same card node; never moves it once it sits inside a You page.
+  function mountYouCard() {
+    if (!S.user) return false;
+    const card = getYouCard();
+    if (card.isConnected && card.closest("#v18-you, #you-head")) return true;
+    const a = youAnchor();
+    if (!a) return false;
+    if (a.after) a.after.after(card); else a.parent.appendChild(card);
+    return true;
+  }
+
+  // If the host page re-renders and drops the card, re-attach the SAME node in the same microtask
+  // (before paint), so it never visibly disappears. Scoped to the You pane, not document.body.
+  let pinMo = null, pinRoot = null, pinHits = 0, pinWindow = 0;
+  function watchYouCard() {
+    if (!youCard || !youCard.isConnected || !window.MutationObserver) return;
+    let root = youCard.closest("[data-pane]") || (youCard.parentNode && youCard.parentNode.parentNode);
+    if (!root || root === document.body || root === document.documentElement || root === pinRoot) return;
+    if (pinMo) pinMo.disconnect();
+    pinRoot = root;
+    pinMo = new MutationObserver(() => {
+      if (!youCard || youCard.isConnected) return;
+      const now = Date.now();
+      if (now - pinWindow > 1000) { pinWindow = now; pinHits = 0; }
+      if (++pinHits > 12) { requestAnimationFrame(mountYouCard); return; }   // guard against a re-render loop
+      mountYouCard();
+    });
+    pinMo.observe(root, { childList: true, subtree: true });
+  }
+
+  function mountYouDock() {
+    const dock = getYouDock();
+    if (!dock.isConnected) document.body.appendChild(dock);   // fixed layer; CSS shows it on #/you only
   }
 
   function injectYouUI() {
     cleanTopbarPill();
     if (!S.user) return;
-    $$("body > #v27-you-dock").forEach((n) => n.remove());
-    const bal = ST.wallet ? ST.wallet.balance : 0;
-
-    // Case 1: Legacy #you-head inside .profile-page
-    const youHead = $("#you-head");
-    const profPage = $(".profile-page");
-    if (youHead) {
-      if (!$("#v27-you-tok-card", youHead)) youHead.appendChild(buildYouCard(bal));
-      if (profPage && !$("#v27-you-dock", profPage)) youHead.after(buildYouDock());
-    }
-
-    // Case 2: v18 You Hub (#v18-you)
-    const v18You = $("#v18-you");
-    if (v18You) {
-      const anchor = $(".v18-two", v18You) || $(".v18-me", v18You);
-      if (anchor) {
-        let card = $("#v27-you-tok-card", v18You);
-        if (!card) {
-          card = buildYouCard(bal);
-          anchor.after(card);
-        }
-        if (!$("#v27-you-dock", v18You)) {
-          card.after(buildYouDock());
-        }
-      }
-    }
+    $$("#v27-you-tok-card").forEach((n) => { if (n !== youCard) n.remove(); });   // strays from older builds only
+    $$("#v27-you-dock").forEach((n) => { if (n !== youDock) n.remove(); });
+    if (mountYouCard()) watchYouCard();
+    mountYouDock();
   }
+
+  // Scroll-aware dock: slides away on scroll down, back above #bottomnav on scroll up.
+  const dockScroll = new WeakMap();   // scroller -> { last, anchor, dir }
+  let dockAway = false;
+  function setDockAway(away) {
+    if (!youDock || dockAway === away) return;
+    dockAway = away;
+    youDock.classList.toggle("v27-dock-away", away);
+  }
+  document.addEventListener("scroll", (e) => {
+    if (!youDock || !document.body || document.body.dataset.route !== "you") return;
+    const t = e.target;
+    const el = (t === document || t === document.documentElement || t === document.body)
+      ? (document.scrollingElement || document.documentElement) : t;
+    if (!el || el.nodeType !== 1) return;
+    if (el.closest("#modal-root, #drawer-root, #v27-you-dock")) return;
+    const y = el.scrollTop;
+    const st = dockScroll.get(el);
+    if (!st) { dockScroll.set(el, { last: y, anchor: y, dir: 0 }); return; }
+    const d = y - st.last;
+    if (!d) return;   // horizontal scroller
+    const dir = d > 0 ? 1 : -1;
+    if (dir !== st.dir) { st.dir = dir; st.anchor = st.last; }
+    st.last = y;
+    if (y < 24) setDockAway(false);
+    else if (dir > 0 && y - st.anchor > 10) setDockAway(true);
+    else if (dir < 0 && st.anchor - y > 6) setDockAway(false);
+  }, { capture: true, passive: true });
 
   // ============================================================ Sheet Helper
   const sheets = [];
@@ -1108,7 +1196,7 @@
     const root = $("#modal-root"); if (!root) return null;
     const scrim = document.createElement("div");
     scrim.className = `v27-scrim${opts.full ? " v27-scrim-full" : ""}${opts.stack ? " stack2" : ""}`;
-    scrim.innerHTML = `<div class="modal sheet11 v27-sheet${opts.full ? " v27-sheet-full" : ""}" role="dialog" aria-modal="true"><div class="v27-sb"></div></div>`;
+    scrim.innerHTML = `<div class="modal sheet11 v27-sheet${opts.full ? " v27-sheet-full" : ""}" role="dialog" aria-modal="true">${opts.full ? `<div class="v27-grab-zone" aria-hidden="true"><i></i></div>` : ""}<div class="v27-sb"></div></div>`;
     const body = $(".v27-sb", scrim);
     const close = () => {
       const i = sheets.indexOf(h); if (i < 0) return;
@@ -1118,8 +1206,49 @@
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
     root.appendChild(scrim);
     sheets.push(h);
+    if (opts.full) wireSwipeDown(h);
     render(body, h);
     return h;
+  }
+
+  // v28.8: full-height sheets close by dragging the top handle down (no X button).
+  // Drag starts only in the top strip of the sheet, so it still works if another file strips the handle node.
+  function wireSwipeDown(h) {
+    const sheet = h.el;
+    let drag = false, pid = null, y0 = 0, dy = 0, t0 = 0;
+    const zoneH = () => {
+      const pt = parseFloat(getComputedStyle(sheet).paddingTop) || 0;
+      return pt + 34;
+    };
+    sheet.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      const r = sheet.getBoundingClientRect();
+      if (e.clientY - r.top > zoneH()) return;
+      if (e.target.closest("button, a, input, textarea, select")) return;
+      drag = true; pid = e.pointerId; y0 = e.clientY; dy = 0; t0 = performance.now();
+      try { sheet.setPointerCapture(pid); } catch (err) { /* ignore */ }
+      sheet.style.transition = "none";
+    });
+    sheet.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== pid) return;
+      dy = Math.max(0, e.clientY - y0);
+      sheet.style.transform = dy ? `translateY(${dy}px)` : "";
+    });
+    const end = (e) => {
+      if (!drag || (e && e.pointerId !== pid)) return;
+      drag = false;
+      try { sheet.releasePointerCapture(pid); } catch (err) { /* ignore */ }
+      const v = dy / Math.max(1, performance.now() - t0);
+      sheet.style.transition = "transform .22s ease";
+      if (dy > 110 || (v > 0.6 && dy > 30)) {
+        sheet.style.transform = "translateY(100%)";
+        setTimeout(h.close, 200);
+      } else {
+        sheet.style.transform = "";
+      }
+    };
+    sheet.addEventListener("pointerup", end);
+    sheet.addEventListener("pointercancel", end);
   }
   const prevClose = App.actions["close-modal"];
   App.actions["close-modal"] = (el) => {
@@ -1869,6 +1998,7 @@
   const prevOnRouted = App.onRouted;
   App.onRouted = function (name) {
     if (prevOnRouted) prevOnRouted.apply(this, arguments);
+    if (name === "you") setDockAway(false);
     if (S.user) {
       ensureCatalog();
       scheduleScan(true);
@@ -1907,7 +2037,7 @@
 
   if (Bus) {
     Bus.onDomChange(onBatch);
-    Bus.onRoute(() => scheduleScan(true));
+    Bus.onRoute((name) => { if (name === "you") setDockAway(false); scheduleScan(true); });
   } else {
     // fallback only if v28_core_perf.js failed to load
     fallbackMo = new MutationObserver(() => scheduleScan(false));

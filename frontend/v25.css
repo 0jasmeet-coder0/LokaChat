@@ -145,14 +145,16 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 
 /* v25.3 #3: chat PFP preview overlay (blurred backdrop, large circle, SVG actions) */
 .v25-pfp { position: fixed; inset: 0; z-index: 9998; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px; background: rgba(0,0,0,.5); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); animation: v25-up .16s ease; }
-.v25-pfp-circle { position: relative; width: min(60vw, 224px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #181B22; display: grid; place-items: center; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
-.v25-pfp-circle > img, .v25-pfp-circle .v25-pic { width: 100%; height: 100%; object-fit: cover; }
+.v25-pfp-circle { position: relative; width: min(60vw, 224px); aspect-ratio: 1; border-radius: 50%; overflow: visible; background: #181B22; display: grid; place-items: center; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.v25-pfp-circle > img, .v25-pfp-circle .v25-pic { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.v25-pfp-circle > .avatar, .v25-pfp-circle > .avatar img { border-radius: 50%; }
+.v25-pfp-circle > .avatar { overflow: hidden; }
 .v25-pfp-circle .ic { width: 52%; height: 52%; color: #fff; }
 .v25-pfp-name { color: #fff; font-weight: 700; font-size: 17px; text-align: center; max-width: 80vw; }
 .v25-pfp-acts { display: flex; gap: 10px; }
 .v25-pfp-acts button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 10px 4px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1); color: #fff; font-size: 12px; font-weight: 600; }
 .v25-pfp-acts button svg { width: 24px; height: 24px; }
-.v25-pfp-edit { position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.5); border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
+.v25-pfp-edit { position: absolute; right: 12px; bottom: 12px; z-index: 5; width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.5); border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
 .v25-pfp-edit svg { width: 22px; height: 22px; }
 
 /* v25.3 #4: home feed inline autoplay: circular pills, red progress bar + scrubber dot */
@@ -268,6 +270,21 @@ body[data-route="messages"]:not(.in-chat) #bottomnav, body[data-route="you"] #bo
 .v285-upnext { bottom: 54px; display: flex; align-items: center; gap: 8px; max-width: 92%; padding: 5px 6px 5px 14px; }
 .v285-upnext b { min-width: 0; max-width: 160px; font-weight: 500; opacity: .8; }
 .v285-upnext button { flex: none; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 700; font-size: 12px; padding: 6px 12px; }
+
+/* v29: chat rows with a nameplate keep the picture inside the frame */
+.v17-row:has(.v27-banner-img, [class*="nameplate"]) .avatar, .v17-row[class*="nameplate"] .avatar,
+.chat-item:has(.v27-banner-img, [class*="nameplate"]) .avatar, .chat-item[class*="nameplate"] .avatar { margin-left: 10px !important; }
+
+/* v29: video quality sheet + ad hook */
+.v29-qwrap { position: fixed; inset: 0; z-index: 9996; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .55); }
+.v29-qsheet { width: min(100%, 480px); max-height: 80dvh; overflow-y: auto; background: #181B22; color: #fff; border-radius: 20px 20px 0 0; padding: 14px 8px calc(env(safe-area-inset-bottom, 0px) + 12px); animation: v25-up .16s ease; }
+.v29-qsheet h4 { margin: 0 12px 8px; font-size: 14px; font-weight: 800; color: #8E95A5; }
+.v29-qsheet button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 12px; border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-align: left; }
+.v29-qsheet button > span:nth-child(2) { flex: 1; }
+.v29-qck { width: 22px; height: 22px; flex: none; }
+.v29-qsheet p { margin: 8px 12px 0; font-size: 12px; color: #8E95A5; }
+#v28-ad-slot:empty { display: none; }
+#v28-ad-slot { margin: 10px 0; }
 
 /* v28: Eliminate 300ms mobile tap delay on all interactive controls */
 button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn, .rail-item, [data-k], [data-item], [data-dock], [data-v17], .v17-row, .avatar {

@@ -209,6 +209,39 @@
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   const QUALITIES = ["Auto", "1080p", "720p", "480p", "360p"];
 
+  // ---------- v29: two-step quality sheet, choice remembered across videos ----------
+  const QKEY = "loka_video_quality";
+  const Q_ENGINE = { Auto: "Auto", High: "1080p", Saver: "360p", "1440p60": "1080p", "1080p60": "1080p", "720p60": "720p", "480p": "480p", "360p": "360p", "240p": "360p", "144p": "360p" };
+  const Q_NAME = { Auto: "Auto", High: "Higher picture quality", Saver: "Data saver" };
+  const Q_OLD = { "1080p": "1080p60", "720p": "720p60" };
+  const qName = (q) => Q_NAME[q] || q;
+  const savedQuality = () => { try { const q = localStorage.getItem(QKEY); return Q_ENGINE[q] ? q : "Auto"; } catch (e) { return "Auto"; } };
+  const qSvg = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  function openQualitySheet(current, pick) {
+    const el = document.createElement("div");
+    el.className = "v29-qwrap"; el.dataset.noswipe = "";
+    const close = () => { el.remove(); window.removeEventListener("hashchange", close); };
+    const row = (q, on) => `<button type="button" data-q="${q}" aria-pressed="${on}"><span class="v29-qck">${on ? qSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span><span>${q === "Auto" ? "Auto (recommended)" : qName(q)}</span></button>`;
+    const render = (advanced) => {
+      const basic = ["Auto", "High", "Saver"], exact = ["1440p60", "1080p60", "720p60", "480p", "360p", "240p", "144p"];
+      el.innerHTML = `<div class="v29-qsheet"><h4>${advanced ? "Advanced" : "Quality for current video · " + qName(current)}</h4>
+        ${(advanced ? exact : basic).map((q) => row(q, q === current)).join("")}
+        ${advanced ? "" : `<button type="button" data-adv><span class="v29-qck">${exact.includes(current) ? qSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span><span>Advanced</span>${qSvg('<path d="m9 5 7 7-7 7"/>')}</button>`}
+        <p>Scaled on this device from the one uploaded file. It does not change data use.</p></div>`;
+    };
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target === el) { close(); return; }
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.hasAttribute("data-adv")) { render(true); return; }
+      pick(b.dataset.q); close();
+    });
+    window.addEventListener("hashchange", close);
+    render(false);
+    (document.fullscreenElement || document.body).appendChild(el);
+    return close;
+  }
+
   function makePlayer(box, p, opts) {
     opts = opts || {};
     box.innerHTML = `<div class="vplayer" tabindex="0" data-dbl="like-post" data-id="${esc(p.id)}">
@@ -218,7 +251,8 @@
       <button type="button" class="p1-unmute" data-p="unmute" data-nodbl hidden>${icon("mute")}Tap to unmute</button>
       <div class="vp-top" data-nodbl><button class="vp-gear" type="button" data-p="gear" aria-label="Quality, speed and captions" title="Settings">${icon("gear")}</button></div>
       <div class="vp-sheet" data-nodbl hidden>
-        <div class="vp-sec"><h4>Quality</h4><div class="vp-opts">${QUALITIES.map((q) => `<button type="button" data-p="q" data-q="${q}" class="${q === "Auto" ? "on" : ""}">${q}</button>`).join("")}</div></div>
+        <div class="vp-sec"><h4>Quality</h4><div class="vp-opts"><button type="button" data-p="quality-sheet" data-qlabel>Auto</button></div>
+          <span hidden>${QUALITIES.map((q) => `<button type="button" data-p="q" data-q="${q}">${q}</button>`).join("")}</span></div>
         <div class="vp-sec"><h4>Speed</h4><div class="vp-opts">${SPEEDS.map((s) => `<button type="button" data-p="speed" data-s="${s}" class="${s === 1 ? "on" : ""}">${s === 1 ? "Normal" : s + "x"}</button>`).join("")}</div></div>
         <div class="vp-sec"><h4>Captions</h4><div class="vp-opts"><button type="button" data-p="cc">Auto-CC ${icon("check")}</button></div></div>
         <button type="button" class="vp-close" data-p="sheet-close">Done</button></div>
@@ -231,16 +265,27 @@
           <input class="vp-vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
           <span class="vp-time">0:00 / 0:00</span><span class="grow"></span>
           <button class="vp-b vp-txt" data-p="cc" aria-label="Captions">CC</button>
-          <span class="vp-pop" data-pm="quality"><button class="vp-b vp-txt" data-p="menu" data-m="quality">Auto</button><div class="vp-menu"><div class="vp-mh">Quality</div>
-            ${QUALITIES.map((q) => `<button data-p="q" data-q="${q}" class="${q === "Auto" ? "on" : ""}">${q}${q === "Auto" ? " (adaptive)" : q === "360p" ? " Data Saver" : q === "1080p" ? " HD" : ""}</button>`).join("")}
-            <div class="vp-note">Resolution is scaled on this device from the one stored file.</div></div></span>
+          <button class="vp-b vp-txt" type="button" data-p="quality-sheet" data-m="quality" aria-label="Quality">Auto</button>
           <span class="vp-pop" data-pm="speed"><button class="vp-b vp-txt" data-p="menu" data-m="speed">1x</button><div class="vp-menu"><div class="vp-mh">Speed</div>
             ${SPEEDS.map((s) => `<button data-p="speed" data-s="${s}" class="${s === 1 ? "on" : ""}">${s === 1 ? "Normal" : s + "x"}</button>`).join("")}</div></span>
           <button class="vp-b" data-p="pip" aria-label="Picture in picture">${icon("pip")}</button>
           <button class="vp-b" data-p="full" aria-label="Fullscreen">${icon("full")}</button></div></div></div>`;
     const root = $(".vplayer", box), v = $("video", root), seek = $(".vp-seek", root), vol = $(".vp-vol", root), time = $(".vp-time", root);
     let dragging = false, idleT = 0, clickT = 0, lastSent = 0, counted = false, docked = false, dismissed = false, releasedFromDrag = 0, floated = false;
-    const scaler = App.attachScaler(root, v, ({ q, effective }) => { const l = $("[data-m=quality]", root); if (l) l.textContent = q === "Auto" ? "Auto" + (effective ? " · " + effective + "p" : "") : q; });
+    let quality = savedQuality(), closeQ = null, effectiveP = 0;
+    const paintQ = () => {
+      const l = $("[data-m=quality]", root), s = $("[data-qlabel]", root);
+      if (l) l.textContent = quality === "Auto" ? "Auto" + (effectiveP ? " · " + effectiveP + "p" : "") : quality === "High" ? "High" : quality === "Saver" ? "Saver" : quality;
+      if (s) s.textContent = qName(quality);
+    };
+    const scaler = App.attachScaler(root, v, ({ effective }) => { effectiveP = effective; paintQ(); });
+    const setQuality = (q, save) => {
+      quality = Q_ENGINE[q] ? q : "Auto";
+      if (save) { try { localStorage.setItem(QKEY, quality); } catch (e) { /* storage blocked */ } }
+      scaler.set(Q_ENGINE[quality]);
+      paintQ();
+    };
+    setQuality(quality, false);
     const cc = App.attachCC(root, v);
     const undock = () => { docked = false; root.classList.remove("mini"); box.style.minHeight = ""; };
     // v8: swipe-down collapses the stage into the floating miniplayer, swipe-up goes fullscreen
@@ -348,7 +393,8 @@
       else if (k === "mute") { v.muted = !v.muted; }
       else if (k === "menu") { const pop = b.closest(".vp-pop"), open = !pop.classList.contains("open"); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); pop.classList.toggle("open", open); }
       else if (k === "speed") { v.playbackRate = Number(b.dataset.s); $("[data-m=speed]", root).textContent = b.dataset.s === "1" ? "1x" : b.dataset.s + "x"; $$("[data-p=speed]", root).forEach((x) => x.classList.toggle("on", x === b)); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); }
-      else if (k === "q") { scaler.set(b.dataset.q); $$("[data-p=q]", root).forEach((x) => x.classList.toggle("on", x === b)); $$(".vp-pop", root).forEach((x) => x.classList.remove("open")); }
+      else if (k === "q") { setQuality(Q_OLD[b.dataset.q] || b.dataset.q, true); }
+      else if (k === "quality-sheet") { const s = $(".vp-sheet", root); if (s) s.hidden = true; if (closeQ) closeQ(); closeQ = openQualitySheet(quality, (q) => setQuality(q, true)); }
       else if (k === "cc") { b.classList.toggle("on", cc.toggle()); }
       else if (k === "gear") { const s = $(".vp-sheet", root); if (s) s.hidden = !s.hidden; }
       else if (k === "sheet-close") { const s = $(".vp-sheet", root); if (s) s.hidden = true; }
@@ -508,7 +554,7 @@
           v.play().then(() => { $(".p1-unmute", root).hidden = false; }).catch(() => {});
         });
       },
-      destroy() { scaler.destroy(); cc.destroy(); document.removeEventListener("keydown", key); clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick); if (adNode) { adNode.remove(); adNode = null; } try { v.pause(); } catch (e) { /* ignore */ } if (counted) send(false); v.removeAttribute("src"); v.load(); },
+      destroy() { if (closeQ) closeQ(); scaler.destroy(); cc.destroy(); document.removeEventListener("keydown", key); clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick); if (adNode) { adNode.remove(); adNode = null; } try { v.pause(); } catch (e) { /* ignore */ } if (counted) send(false); v.removeAttribute("src"); v.load(); },
     };
   }
   App.makePlayer = makePlayer;
@@ -532,6 +578,8 @@
     const vid = isVideo(p);
     pane.innerHTML = `<div class="watch"><div class="w-main">
       <div class="w-stage ${p.type === "clip" ? "tall" : ""}" id="w-stage"></div>
+      <!-- Ad hook (AdSense / Ad Manager): append your ad unit here from JS. Hidden while empty; never delays the player. -->
+      <div id="v28-ad-slot" data-post="${esc(p.id)}"></div>
       <h1 class="w-title">${esc(p.title || "Untitled")}</h1>
       ${p.is_sponsored ? `<div class="w-sponsor"><span class="spons">Sponsored</span><span class="muted small grow">Promoted by ${esc(p.author.display_name)}</span>${p.cta_label && p.cta_label !== "Watch" ? App.adCta(p) : ""}</div>` : ""}
       <div class="w-meta"><span class="row" data-action="open-profile" data-user="${esc(p.author.username)}" style="cursor:pointer">${avatar(p.author, "m")}<span><b>${esc(p.author.display_name)}</b><div class="muted small">@${esc(p.author.username)}</div></span></span>

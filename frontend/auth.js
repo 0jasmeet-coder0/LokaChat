@@ -58,21 +58,149 @@
   const G_LOGO = '<svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
 
   // A dedicated client: PKCE needs to remember its code verifier across the redirect, which the app's main client
-  // (persistSession:false) does not do. It is signed out again as soon as the code has been exchanged.
+  // (persistSession:false) does not do. It is signed out again as soon as the OAuth token has been exchanged.
   let oauthClient = null;
   function oauth() {
     if (!oauthClient) {
       const c = window.LOKA_CONFIG;
+      if (!window.supabase || !c || !c.SUPABASE_URL || !c.SUPABASE_ANON_KEY) {
+        throw new Error("Google sign-in is not configured");
+      }
       oauthClient = window.supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY, {
-        auth: { flowType: "pkce", persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "loka-oauth" },
+        auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "loka-oauth" },
       });
     }
     return oauthClient;
   }
   const setPending = (on) => { try { on ? localStorage.setItem(PENDING, String(Date.now())) : localStorage.removeItem(PENDING); } catch (e) { /* ignore */ } };
 
+  const OAUTH_QUERY_KEYS = ["code", "error", "error_code", "error_description", "state"];
+  const OAUTH_DETECT_QUERY = ["code", "error", "error_code", "error_description"];
+  const OAUTH_DETECT_HASH = ["access_token", "refresh_token", "error", "error_code", "error_description"];
+
+  /** Capture OAuth callback parameters from the current URL before any router or expiry check mutates them. */
+  function captureOAuthFromUrl() {
+    let url;
+    try { url = new URL(location.href); } catch (e) { return null; }
+    const q = url.searchParams;
+    const rawHash = url.hash.replace(/^#/, "");
+    const hashQuery = rawHash.includes("#") ? rawHash.slice(rawHash.lastIndexOf("#") + 1) : rawHash;
+    const h = new URLSearchParams(hashQuery);
+
+    const hasQuery = OAUTH_DETECT_QUERY.some((k) => q.has(k));
+    const hasHash = OAUTH_DETECT_HASH.some((k) => h.has(k));
+    if (!hasQuery && !hasHash) return null;
+
+    const code = q.get("code");
+    const accessToken = h.get("access_token");
+    const refreshToken = h.get("refresh_token");
+    const problem = q.get("error_description") || q.get("error") || h.get("error_description") || h.get("error")
+      || q.get("error_code") || h.get("error_code");
+    return { url, code, accessToken, refreshToken, problem };
+  }
+
+  /** Remove one-time OAuth query params and hash tokens from the URL. */
+  function stripOAuthFromUrl(cap) {
+    const url = new URL(cap.url.href);
+    OAUTH_QUERY_KEYS.forEach((k) => url.searchParams.delete(k));
+    const clean = url.pathname + url.search + "#/messages";   // tokens/errors are dropped; land in Messages (v25.6)
+    try { history.replaceState(null, "", clean); } catch (e) { /* ignore */ }
+  }
+
+  /** Resolve a fresh Supabase access token from the captured callback parameters. */
+  async function resolveSupabaseToken(cap) {
+    if (cap.problem && !cap.code && !cap.accessToken && !cap.refreshToken) {
+      throw new Error(cap.problem.replace(/\+/g, " "));
+    }
+    if (!googleOk()) {
+      throw new Error((cap.problem || "Google sign-in is not available").replace(/\+/g, " "));
+    }
+
+    const c = oauth();
+    try {
+      if (cap.code) {
+        const { data, error } = await c.auth.exchangeCodeForSession(cap.code);
+        let session = data && data.session;
+        if (!session && !error) {
+          const s = await c.auth.getSession();
+          session = s && s.data && s.data.session;
+        }
+        if (error || !session || !session.access_token) {
+          const why = (error && error.message) || "Google sign-in failed";
+          if (/verifier/i.test(why)) {
+            throw new Error("Google sign-in must start and finish on the same address. You are now on " + location.origin + ". Add the address you started from to Supabase > Authentication > URL Configuration > Redirect URLs.");
+          }
+          throw new Error(why);
+        }
+        return session.access_token;
+      }
+
+      if (cap.accessToken && cap.refreshToken) {
+        const { data, error } = await c.auth.setSession({
+          access_token: cap.accessToken,
+          refresh_token: cap.refreshToken,
+        });
+        if (error) throw new Error(error.message || "Google sign-in expired. Please try again.");
+        const s = await c.auth.getSession();
+        let session = (s && s.data && s.data.session) || (data && data.session);
+        if (session && session.expires_at && session.expires_at * 1000 - Date.now() < 60000 && (session.refresh_token || cap.refreshToken)) {
+          const r = await c.auth.refreshSession({ refresh_token: session.refresh_token || cap.refreshToken });
+          if (r && r.data && r.data.session) session = r.data.session;
+        }
+        return (session && session.access_token) || cap.accessToken;
+      }
+
+      if (cap.refreshToken) {
+        const { data, error } = await c.auth.refreshSession({ refresh_token: cap.refreshToken });
+        if (error || !data || !data.session || !data.session.access_token) {
+          throw new Error((error && error.message) || "Google sign-in expired. Please try again.");
+        }
+        return data.session.access_token;
+      }
+
+      if (cap.accessToken) {
+        const s = await c.auth.getSession();
+        return cap.accessToken || (s && s.data && s.data.session && s.data.session.access_token);
+      }
+    } finally {
+      try { await c.auth.signOut({ scope: "local" }); } catch (e) { /* the token is only needed once */ }
+    }
+
+    throw new Error((cap.problem || "Google sign-in was cancelled").replace(/\+/g, " "));
+  }
+
+  /** Exchange/capture Supabase OAuth token, POST to /auth/google, and save the returned LokaChat session token. */
+  async function finishOAuth(cap) {
+    setPending(false);
+    stripOAuthFromUrl(cap);
+    const accessToken = await resolveSupabaseToken(cap);
+    const res = await api.post("/auth/google", { access_token: accessToken }, { auth: false });
+    if (res && res.token) {
+      api.setToken(res.token);
+      if (res.user) accounts.save(res.user, res.token);
+    }
+    return res;
+  }
+
+  // Immediately capture and begin exchanging any OAuth callback on initial boot before redirect/expiry checks run.
+  let bootOAuthPromise = null;
+  let bootOAuthPending = false;
+  const initialOAuth = captureOAuthFromUrl();
+  if (initialOAuth) {
+    bootOAuthPending = true;
+    setPending(false);
+    stripOAuthFromUrl(initialOAuth);
+    bootOAuthPromise = finishOAuth(initialOAuth);
+    bootOAuthPromise.catch(() => {});
+  } else {
+    let t = 0;
+    try { t = Number(localStorage.getItem(PENDING)) || 0; } catch (e) { /* ignore */ }
+    if (t && Date.now() - t > 15 * 60 * 1000) setPending(false);
+  }
+
   App.actions["auth-google"] = (el) => App.busy(el, async () => {
     setPending(true);
+    try { await oauth().auth.signOut({ scope: "local" }); } catch (e) { /* clear any stale oauth session */ }
     const { error } = await oauth().auth.signInWithOAuth({
       provider: "google",
       // select_account: lets people pick a different Google account when adding a second LokaChat account
@@ -81,47 +209,23 @@
     if (error) { setPending(false); throw error; }
   });
 
-  /** True when this page load is the redirect back from Google (we started it, and a ?code / #access_token / error is present). */
-  App.oauthPending = () => {
-    let t = 0;
-    try { t = Number(localStorage.getItem(PENDING)) || 0; } catch (e) { /* ignore */ }
-    const fresh = !!t && Date.now() - t <= 15 * 60 * 1000;
-    if (t && !fresh) setPending(false);
-    const q = new URLSearchParams(location.search);
-    const h = new URLSearchParams(location.hash.replace(/^#/, ""));
-    // v18: never ignore a ?code / error callback silently, even without our flag: the user must see why it failed.
-    if (q.has("code") || q.has("error") || q.has("error_description") || h.has("error") || h.has("error_description")) return true;
-    return fresh && h.has("access_token");   // a raw token is only accepted for a sign-in started here
-  };
+  /** True when this page load is the redirect back from Google (?code / #access_token / #refresh_token / error). */
+  App.oauthPending = () => bootOAuthPending || !!captureOAuthFromUrl();
 
-  /** Finish the OAuth redirect: PKCE (?code) is exchanged for a session; the implicit flow (#access_token) is read
-   *  straight from the hash. Either way we hand the resulting Supabase access token to our API and return its answer
-   *  ({token,user} | {step:"totp",mfa_token} | {step:"setup",...}). */
+  /** Finish the OAuth redirect and return the /auth/google answer ({token,user} | {step:"totp",mfa_token} | {step:"setup",...}). */
   App.oauthComplete = async () => {
-    const url = new URL(location.href), q = url.searchParams, h = new URLSearchParams(url.hash.replace(/^#/, ""));
-    const code = q.get("code");
-    const implicitToken = h.get("access_token");
-    const problem = q.get("error_description") || q.get("error") || h.get("error_description") || h.get("error");
-    setPending(false);
-    // Strip the one-time OAuth params from BOTH the query and the hash before doing anything else.
-    ["code", "error", "error_code", "error_description", "state"].forEach((k) => q.delete(k));
-    const clean = url.pathname + url.search + "#/messages";   // tokens/errors are dropped; land in Messages (v25.6)
-    try { history.replaceState(null, "", clean); } catch (e) { /* ignore */ }
-
-    let accessToken = implicitToken;
-    if (!accessToken && code) {
-      const c = oauth();
-      const { data, error } = await c.auth.exchangeCodeForSession(code);
-      if (error || !data || !data.session) {
-        const why = (error && error.message) || "Google sign-in failed";
-        if (/verifier/i.test(why)) throw new Error("Google sign-in must start and finish on the same address. You are now on " + location.origin + ". Add the address you started from to Supabase > Authentication > URL Configuration > Redirect URLs.");
-        throw new Error(why);
-      }
-      accessToken = data.session.access_token;
-      try { await c.auth.signOut({ scope: "local" }); } catch (e) { /* the token is only needed once */ }
+    const liveCap = captureOAuthFromUrl();
+    if (liveCap) {
+      bootOAuthPending = false;
+      bootOAuthPromise = finishOAuth(liveCap);
+      bootOAuthPromise.catch(() => {});
+      return bootOAuthPromise;
     }
-    if (!accessToken) throw new Error((problem || "Google sign-in was cancelled").replace(/\+/g, " "));
-    return api.post("/auth/google", { access_token: accessToken }, { auth: false });
+    if (bootOAuthPromise && bootOAuthPending) {
+      bootOAuthPending = false;
+      return bootOAuthPromise;
+    }
+    throw new Error("Google sign-in was cancelled");
   };
 
   /** app.js boot: continue the sign-in with the step the API asked for. */
