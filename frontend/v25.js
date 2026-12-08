@@ -72,30 +72,24 @@
     while (walker.nextNode()) found.push(walker.currentNode);
     found.forEach(cleanText);
   }
-  const pendingScrub = new Set();
-  let scrubTimer = 0;
-  const scrubMo = new MutationObserver((list) => {
-    for (const m of list) {
-      if (m.type === "characterData") pendingScrub.add(m.target);
-      else m.addedNodes.forEach((n) => {
-        if (n.nodeType === 1 && !n.classList.contains("v25-i")) pendingScrub.add(n);
-        else if (n.nodeType === 3) pendingScrub.add(n);
-      });
-    }
-    if (!scrubTimer && pendingScrub.size) {
-      scrubTimer = setTimeout(() => {
-        scrubTimer = 0;
-        const nodes = Array.from(pendingScrub);
-        pendingScrub.clear();
-        scrubMo.disconnect();
-        try { nodes.forEach((n) => { if (n.isConnected) scrub(n); }); }
-        finally { scrubMo.observe(document.body, { subtree: true, childList: true, characterData: true }); }
-      }, 120);
-    }
+  // v28.7: no private body observer any more; the shared LokaBus (v28_core_perf.js) hands us each 120ms batch
+  // with its observer already paused, so the scrub's own writes are never re-observed.
+  const Bus = window.LokaBus;
+  const onDom = (fn) => {
+    if (Bus) return Bus.onDomChange(fn);
+    let t = 0;   // fallback only if v28_core_perf.js failed to load
+    const mo = new MutationObserver(() => { if (!t) t = setTimeout(() => { t = 0; mo.disconnect(); try { fn({ added: [document.body], text: [], removed: [], attrs: true }); } finally { mo.observe(document.body, { subtree: true, childList: true }); } }, 120); });
+    mo.observe(document.body, { subtree: true, childList: true });
+  };
+  const onRoute = (fn) => (Bus ? Bus.onRoute(fn) : window.addEventListener("hashchange", () => fn(document.body.dataset.route)));
+  onDom((batch) => {
+    batch.added.forEach((n) => {
+      if (!n.isConnected) return;
+      if (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains("v25-i"))) scrub(n);
+    });
+    batch.text.forEach((n) => { if (n.isConnected) scrub(n); });
   });
-  scrubMo.observe(document.body, { subtree: true, childList: true, characterData: true });
-  scrub(document.body);
-  scrubMo.takeRecords();
+  if (Bus) Bus.mute(() => scrub(document.body)); else scrub(document.body);
   // without a GIPHY key the GIF drawer only holds emoji stickers, so its buttons are hidden
   if (!(window.LOKA_CONFIG || {}).GIPHY_KEY) {
     const css = document.createElement("style");
@@ -563,26 +557,19 @@
   };
   setTimeout(autoSync, 800);
 
-  let moTimer = 0;
-  const mo = new MutationObserver(() => {
-    if (moTimer) return;
-    moTimer = setTimeout(() => {
-      moTimer = 0;
-      mo.disconnect();
-      try {
-        const r = document.body.dataset.route;
-        paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
-        if (r === "messages") loadMeta();
-        else if (r === "home") $$(".p1-media").forEach(dressVideo);
-        else if (r === "reels") fitReelBox();
-      } catch (e) { console.warn("v25 paint", e); }
-      mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });
-    }, 120);
+  // v28.7: runs on the shared LokaBus batch (observer paused during the callback) instead of a private body observer
+  onDom(() => {
+    try {
+      const r = document.body.dataset.route;
+      paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
+      if (r === "messages") loadMeta();
+      else if (r === "home") $$(".p1-media").forEach(dressVideo);
+      else if (r === "reels") fitReelBox();
+    } catch (e) { console.warn("v25 paint", e); }
   });
-  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] });
 
-  // v25.4 #2: re-evaluate FAB visibility on hash changes and bottom-nav taps (immediate, no observer delay).
-  window.addEventListener("hashchange", paint);
+  // v25.4 #2: re-evaluate FAB visibility on route changes and bottom-nav taps (immediate, no observer delay).
+  onRoute(() => paint());
   document.addEventListener("click", (e) => {
     if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);
   }, true);

@@ -1405,12 +1405,15 @@
     if (prevV15Chip) prevV15Chip(el);
   };
 
-  // Route transitions: auto-minimize Video Live to miniplayer, clean up Reels Live & Go Live when leaving
-  window.addEventListener("hashchange", () => {
+  // Route transitions: auto-minimize Video Live to miniplayer, clean up Reels Live & Go Live when leaving.
+  // v28.7: on the shared LokaBus route bus (runs after the app has set S.route); v26 has no body MutationObserver.
+  const onRouteChange = () => {
     if (ST.goLiveClose) ST.goLiveClose();
     if (ST.room && ST.room.kind === "reel" && S.route !== "reels") closeActiveRoom();
     if (ST.room && ST.room.kind === "video" && S.route !== "home" && ST.room.minimize) ST.room.minimize();
-  });
+  };
+  if (window.LokaBus) window.LokaBus.onRoute(onRouteChange);
+  else window.addEventListener("hashchange", onRouteChange);
 
   App.openLiveHub = (mode) => {
     if (mode) ST.mode = mode;

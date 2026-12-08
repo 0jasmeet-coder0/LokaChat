@@ -1,0 +1,57 @@
+/* LokaChat v28.7: one z-index ladder + layout containment. Loaded LAST so it wins over v9-v27.
+   Tiers (low -> high): base 1 < header 20 < nav 40 < dock 45 < takeover 90 < sheet 100 < overlay 200 < toast 300.
+   Console check: LokaLayers.audit() lists body-level fixed layers still using a z-index outside these tiers. */
+:root {
+  --z-base: 1;
+  --z-header: 20;
+  --z-nav: 40;
+  --z-dock: 45;
+  --z-takeover: calc(var(--z-sheet) - 10);   /* full-screen pages (Go Live, live room): above chrome, below sheets */
+  --z-sheet: 100;
+  --z-overlay: 200;
+  --z-toast: 300;
+}
+
+/* ---------- chrome ---------- */
+#topbar { z-index: var(--z-header) !important; }
+#rail, #bottomnav { z-index: var(--z-nav) !important; }
+
+/* ---------- floating docks: Messages pill, channel FAB, miniplayers ---------- */
+#msg-pill-wrap,
+.v25-fab,
+.vplayer.mini,
+.vplayer.v9-float { z-index: var(--z-dock) !important; }
+#more-menu { z-index: calc(var(--z-sheet) - 5) !important; }
+
+/* ---------- full-screen takeovers ---------- */
+#v26-golive,
+.v26-videowrap:not(.minimized) { z-index: var(--z-takeover) !important; }
+
+/* ---------- sheets, drawers, modals: each root is one stacking context at the sheet tier.
+   position:relative keeps fixed children anchored to the viewport; their own z-indexes now only order them
+   inside the root (later-opened sheets still stack on top, drawers sit under modals by DOM order). ---------- */
+#drawer-root,
+#modal-root { position: relative; z-index: var(--z-sheet) !important; }
+
+/* ---------- overlays above sheets: PFP preview, cropper / story viewer, gift bursts ---------- */
+.v25-pfp,
+.v25-full,
+.v27-burst { z-index: var(--z-overlay) !important; }
+
+/* ---------- toasts always on top ---------- */
+#toast-root,
+#toast-root > * { z-index: var(--z-toast) !important; }
+
+/* ---------- layout containment: a change inside one card / row / sheet never relayouts the rest of the page.
+   (layout + style only; no paint containment, so avatar decors and nameplates may still overflow visually) ---------- */
+#feed > *,
+.p1-media,
+.v26-card,
+.v27-card,
+.ex-tile,
+.chat-item,
+.v17-row,
+.mrow,
+#w-comments .cm,
+.modal,
+.drawer { contain: layout style; }

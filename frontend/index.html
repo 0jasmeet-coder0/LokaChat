@@ -27,13 +27,15 @@
 <link rel="stylesheet" href="v17.css">
 <link rel="stylesheet" href="v18.css">
 <link rel="stylesheet" href="v20.css">
-  <link rel="stylesheet" href="v21.css">
-  <link rel="stylesheet" href="v22.css">
+<link rel="stylesheet" href="v21.css">
+<link rel="stylesheet" href="v22.css">
 <link rel="stylesheet" href="v23.css">
 <link rel="stylesheet" href="v24.css">
 <link rel="stylesheet" href="v25.css">
 <link rel="stylesheet" href="v26_live.css">
 <link rel="stylesheet" href="v27_orbs.css">
+<!-- v28.7: z-index tiers + layout containment; must stay the LAST stylesheet -->
+<link rel="stylesheet" href="v28_clean.css">
 </head>
 <body>
 
@@ -201,6 +203,8 @@
 <div id="modal-root"></div>
 <div id="toast-root" aria-live="polite"></div>
 
+<!-- v28.7: shared DOM/route bus + single-media lock; must load BEFORE every other script -->
+<script src="v28_core_perf.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="crypto.js"></script>
@@ -224,12 +228,12 @@
 <script src="v18.js"></script>
 <script src="v19_ai.js"></script>
 <script src="v20.js"></script>
-  <script src="v21.js"></script>
-  <script src="v22.js"></script>
-  <script src="v23.js"></script>
-  <script src="v24.js"></script>
-  <script src="v25.js"></script>
-  <script src="v26_live.js"></script>
-  <script src="v27_orbs.js"></script>
+<script src="v21.js"></script>
+<script src="v22.js"></script>
+<script src="v23.js"></script>
+<script src="v24.js"></script>
+<script src="v25.js"></script>
+<script src="v26_live.js"></script>
+<script src="v27_orbs.js"></script>
 </body>
 </html>

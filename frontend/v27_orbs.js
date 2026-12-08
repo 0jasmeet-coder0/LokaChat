@@ -1832,11 +1832,14 @@
   }
 
   let scanTimer = 0;
-  // v28.3: the observer is off while we mutate, so our own writes never re-queue a scan
+  // v28.7: scans outside a LokaBus batch run with the shared observer muted, so our own writes never re-queue a scan
+  const Bus = window.LokaBus;
+  let fallbackMo = null;
   const runScan = () => {
-    scanMo.disconnect();
+    if (Bus) { Bus.mute(applyAll); return; }
+    if (fallbackMo) fallbackMo.disconnect();
     try { applyAll(); }
-    finally { scanMo.observe(document.body, { childList: true, subtree: true }); }
+    finally { if (fallbackMo) fallbackMo.observe(document.body, { childList: true, subtree: true }); }
   };
   const scheduleScan = (immediate = false) => {
     if (!S.user) return;
@@ -1850,23 +1853,17 @@
     }, 150);
   };
 
-  const scanMo = new MutationObserver((list) => {
+  // v28.7: no private body observer; the shared LokaBus batch (already 120ms-debounced, observer paused) drives the scan
+  const isV27Node = (n) => n && n.nodeType === 1 && /\bv27-/.test((n.getAttribute && n.getAttribute("class")) || "");
+  const onBatch = (batch) => {
     if (!S.user) return;
-    const isV27Node = (n) => n && n.nodeType === 1 && /\bv27-/.test((n.getAttribute && n.getAttribute("class")) || "");
-    const relevant = list.some((m) => {
-      const added = Array.from(m.addedNodes);
-      const removed = Array.from(m.removedNodes);
-      if (added.some((n) => (n.nodeType === 1 && !isV27Node(n)) || (n.nodeType === 3 && m.target && m.target.classList && m.target.classList.contains("avatar")))) {
-        return true;
-      }
-      if (removed.some((n) => isV27Node(n)) && m.target && m.target.isConnected) {
-        return true;
-      }
-      return false;
-    });
+    const relevant = batch.added.some((n) => (n.nodeType === 1 && !isV27Node(n))
+        || (n.nodeType === 3 && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains("avatar")))
+      || batch.removed.some((r) => isV27Node(r.node) && r.parent && r.parent.isConnected);
     if (!relevant) return;
-    scheduleScan(false);
-  });
+    clearTimeout(scanTimer); scanTimer = 0;
+    applyAll();                       // observer is already paused for the whole batch
+  };
 
   // Preserve & hook App.onRouted so every tab/page/back route applies cosmetics at 0ms
   const prevOnRouted = App.onRouted;
@@ -1908,10 +1905,21 @@
     openShop("main", "nameplate");
   }, true);
 
-  scanMo.observe(document.body, { childList: true, subtree: true });
-  window.addEventListener("hashchange", () => scheduleScan(true));
-  window.addEventListener("popstate", () => scheduleScan(true));
-  window.addEventListener("scroll", () => { trackReelScroll(); }, { capture: true, passive: true });
+  if (Bus) {
+    Bus.onDomChange(onBatch);
+    Bus.onRoute(() => scheduleScan(true));
+  } else {
+    // fallback only if v28_core_perf.js failed to load
+    fallbackMo = new MutationObserver(() => scheduleScan(false));
+    fallbackMo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("hashchange", () => scheduleScan(true));
+    window.addEventListener("popstate", () => scheduleScan(true));
+  }
+  // v28.7: reel tracking reads layout, so it runs at most once per frame instead of on every scroll event
+  let reelRaf = 0;
+  window.addEventListener("scroll", () => {
+    if (!reelRaf) reelRaf = requestAnimationFrame(() => { reelRaf = 0; trackReelScroll(); });
+  }, { capture: true, passive: true });
   if (S.user) {
     hydrateCache();
     ensureCatalog();
