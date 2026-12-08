@@ -284,9 +284,9 @@
   // ============================================================ Note composer: Music / Location / GIF / colour
   // Notes store text + a track + a bubble colour (the GIF button adds a sticker; animated GIFs would need a new column).
   const NOTE_COLORS = {
-    grey: "#1C202B", magenta: "#9F1239", sky: "#0369A1", violet: "#5B21B6",
+    grey: "#1C202B", magenta: "#9F1239", sky: "#50C8D0", violet: "#5B21B6",
     emerald: "#065F46", amber: "#9A3412",
-    dual: "linear-gradient(135deg,#0369A1 0%,#FB7185 100%)",
+    dual: "linear-gradient(135deg,#403060 0%,#50C8D0 52%,#F84878 100%)",
   };
   App.NOTE_COLORS = NOTE_COLORS;
   /** Shared with the note bubbles in Messages: colour key -> CSS background (empty when unknown). */

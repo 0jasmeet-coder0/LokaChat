@@ -19,7 +19,7 @@ Flow: browser → FastAPI (auth, OTP, 2FA, follows, posts, comments, chats). Fas
 **Realtime** (RLS-filtered). Browser DB access is read-only; all writes go through the API. `users`, `otp_codes`, `comments`, `saved_posts`,
 `notes` are never readable from the browser. The service_role key and JWT secret never go in the frontend.
 
-## Palette (monochrome + sky blue) — `style.css :root`
+## Palette (monochrome + sky blue — superseded by v29.5 Luminous Portal below) — `style.css :root`
 `--bg-base #000` · `--bg-sidebar #050505` · `--bg-card #0F1115` · `--bg-elevated #181B22` · `--border-subtle #222630` ·
 `--text-main #FFF` · `--text-muted #8E95A5` · `--accent-blue #38BDF8`.
 Wordmark everywhere: **Loka** white + **Chat** `#38BDF8`. It **never** collapses to "LC".
@@ -450,3 +450,13 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
 - Rasterized the updated SVG brand assets in `frontend/assets/logo-mark.png` (`472x432`), `frontend/assets/icon-192.png` (`192x192`), and `frontend/assets/icon-512.png` (`512x512`) into genuine PNG binaries so browsers and PWA installers decode them cleanly.
 - Favicon & PWA (`index.html`, `manifest.json`): `<link rel="icon">` points to `assets/logo-mark.png`, `<link rel="apple-touch-icon">` points to `assets/icon-192.png`; `manifest.json` sets `"theme_color": "#0F1115"`, `"background_color": "#2C1E4A"`, and `assets/icon-192.png` + `assets/icon-512.png` with `"purpose": "any maskable"`.
 - Service worker (`service-worker.js`): `SHELL` includes `"assets/logo-mark.png"`, `"assets/icon-192.png"`, and `"assets/icon-512.png"`; `VERSION` bumped to `"lokachat-v29-4"`.
+
+## v29.5
+- Luminous Portal Brand Palette (`style.css :root` + override block at the bottom of `v28_clean.css`, propagated across `v9.css`–`v27_orbs.css` and UI SVG/theme constants in `core.js`, `v10.js`, `v11.js`, `v13.js`, `v21.js`, `v22.js`, `v26_live.js`, `v27_orbs.js`, `chat.js`):
+  - `--loka-cyan: #78F8F8` (Electric Cyan), `--loka-turq: #50C8D0` (Vibrant Turquoise), `--loka-mint: #70E0C0` (Neon Mint), `--loka-pink: #F84878` (Hot Coral Pink), `--loka-cosmic: #403060` (Deep Cosmic Purple), `--loka-lavender: #C8B8D0` (Smoky Lavender + `rgba(200, 184, 208, 0.14)` subtle glass borders) over `#0B0D11` / `#0F1115` dark OLED canvas.
+  - `--loka-grad-primary`: `linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)` with `#090C10` bold text (`font-weight: 700`) and `0 0 18px rgba(120, 248, 248, 0.28)` outer luminescence.
+  - `--loka-grad-portal`: `conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8)` / `linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%)` on story/channel rings (`.ring`, `.v25-ring`), live stream rings, Token Shop hero accents, Hype Train/Goal progress bars, and video/reel scrubbers.
+  - Cosmic atmospheric depth (`linear-gradient(180deg, rgba(64, 48, 96, 0.34) 0%, rgba(15, 17, 21, 0.94) 100%)` + `1px solid rgba(120, 248, 248, 0.14)` / `rgba(200, 184, 208, 0.12)`) on elevated cards, active chat rows, Shop banners, and `#v27-you-dock`.
+- Two-tone wordmark & `#topbar` rule (`index.html`, `style.css`, `v9.css`, `v28_clean.css`): `Loka` `#FFFFFF` + `Chat` gradient `#78F8F8 -> #70E0C0 -> #50C8D0` with `0 0 10px rgba(120, 248, 248, 0.25)` drop-shadow, zero gap, `font-weight: 800; letter-spacing: -0.025em`. Removed `logo-mark.png` from `#topbar` (and hid `.brand-mark` inside `#topbar` in CSS); kept `assets/logo-mark.png` on `#splash`, Sign-In/Sign-Up (`#auth`), `#setup`, and favicon.
+- Manifest & meta (`manifest.json`, `index.html`): `"theme_color": "#0F1115"`, `"background_color": "#403060"`, `<meta name="theme-color" content="#0F1115">`.
+- Service worker (`service-worker.js`): `VERSION` bumped to `"lokachat-v29-5"`. Syntax-checked edited JS files (`auth.js`, `service-worker.js`, `core.js`, `chat.js`, `v10.js`, `v11.js`, `v13.js`, `v21.js`, `v22.js`, `v26_live.js`, `v27_orbs.js`) via `node --check`.

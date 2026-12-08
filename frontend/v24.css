@@ -53,7 +53,7 @@ body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 
 .v24-music .mlib-row.playing { background: #2A2D36; }
 .v24-music .mlib-row .cv { width: 52px; height: 52px; border-radius: 6px; }
 .v24-music .mlib-row b { font-size: 16px; font-weight: 600; color: #fff; }
-.v24-music .mlib-row.playing b { color: #8CC8FF; }
+.v24-music .mlib-row.playing b { color: var(--loka-cyan, #78F8F8); }
 .v24-music .mlib-row .muted { color: #A0A5B1; font-size: 14px; }
 .v24-music .lib10-bm { width: 44px; height: 44px; color: #fff; }
 .v24-music .lib10-bm svg { width: 26px; height: 26px; }
@@ -71,7 +71,7 @@ body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 
 /* ---------- 5. messages tray: sleek dark note bubbles + "+" badge on your picture ---------- */
 .v23-bub { border-radius: 16px; }
 .t-default { background: #1C202B; }
-.v23-ring .v24-plus { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; background: #0A84FF; color: #fff; border: 2px solid #000; display: grid; place-items: center; line-height: 0; }
+.v23-ring .v24-plus { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%; background: var(--loka-turq, #50C8D0); color: #090C10; border: 2px solid #0B0D11; display: grid; place-items: center; line-height: 0; }
 .v23-ring .v24-plus svg { width: 11px; height: 11px; stroke-width: 3; }
 
 /* ---------- 6. share sheet + New group ---------- */
@@ -83,10 +83,10 @@ body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 
 .v23-share .v21-top .v24-addgroup svg { width: 24px; height: 24px; }
 .v23-share .v21-acts { justify-content: center; gap: 34px; }
 .v23-share .v21-acts button > span:first-child { background: #262A33; color: #fff; }
-.v24-send { width: 100%; height: 48px; border: 0; border-radius: 12px; background: #0A84FF; color: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+.v24-send { width: 100%; height: 48px; border: 0; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; font-size: 16px; cursor: pointer; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 .v24-send:disabled { opacity: .4; cursor: default; }
 .v23-share .v21-sendbox:not([hidden]) { animation: v24-up .24s cubic-bezier(.22, 1, .36, 1); }
-.v23-share .v21-sendbox .v21-send { width: 100%; height: 48px; border-radius: 12px; background: #0A84FF; color: #fff; border: 0; font-weight: 700; font-size: 16px; }
+.v23-share .v21-sendbox .v21-send { width: 100%; height: 48px; border-radius: 12px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; border: 0; font-weight: 700; font-size: 16px; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
 @keyframes v24-up { from { transform: translate3d(0, 100%, 0); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .modal.v24-group { display: flex; flex-direction: column; gap: 10px; background: #12141A; color: #fff; padding-left: 14px; padding-right: 14px; }
@@ -105,7 +105,7 @@ body .modal.lib10.v24-music { width: 100%; max-width: 520px; height: min(88dvh, 
 .v24-gr small { color: #8E95A5; font-size: 12px; }
 .v24-ck { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #4B5060; display: grid; place-items: center; color: transparent; line-height: 0; flex: none; }
 .v24-ck svg { width: 14px; height: 14px; stroke-width: 3; }
-.v24-gr.on .v24-ck { background: #0A84FF; border-color: #0A84FF; color: #fff; }
+.v24-gr.on .v24-ck { background: var(--loka-turq, #50C8D0); border-color: var(--loka-turq, #50C8D0); color: #090C10; }
 .v24-gbar { flex: none; padding-top: 6px; }
 
 /* ---------- 7. attached reply unit: label + thread bar + thumbnail sit directly above the bubble ---------- */

@@ -39,28 +39,28 @@
 
   // ============================================================ Multi-Layered Animated Gift Stickers (Live Only)
   const GIFT_PALETTES = {
-    spark: { glow: "rgba(250,204,21,.65)", cols: ["#FDE047", "#F59E0B", "#38BDF8", "#FFF"] },
-    rose: { glow: "rgba(255,45,85,.65)", cols: ["#FF2D55", "#FB7185", "#4ADE80", "#FDE047"] },
-    crown: { glow: "rgba(245,158,11,.7)", cols: ["#FDE047", "#F59E0B", "#FF2D55", "#38BDF8"] },
-    rocket: { glow: "rgba(56,189,248,.65)", cols: ["#38BDF8", "#818CF8", "#F97316", "#FDE047"] },
-    galaxy: { glow: "rgba(168,85,247,.7)", cols: ["#C084FC", "#38BDF8", "#F472B6", "#FFF"] },
-    diamond: { glow: "rgba(56,189,248,.75)", cols: ["#67E8F9", "#38BDF8", "#E0F2FE", "#A855F7"] },
+    spark: { glow: "rgba(250,204,21,.65)", cols: ["#FDE047", "#F59E0B", "#78F8F8", "#FFF"] },
+    rose: { glow: "rgba(248,72,120,.65)", cols: ["#F84878", "#FF6A94", "#70E0C0", "#FDE047"] },
+    crown: { glow: "rgba(245,158,11,.7)", cols: ["#FDE047", "#F59E0B", "#F84878", "#78F8F8"] },
+    rocket: { glow: "rgba(120,248,248,.65)", cols: ["#78F8F8", "#70E0C0", "#50C8D0", "#FDE047"] },
+    galaxy: { glow: "rgba(120,248,248,.7)", cols: ["#78F8F8", "#70E0C0", "#F84878", "#FFF"] },
+    diamond: { glow: "rgba(120,248,248,.75)", cols: ["#78F8F8", "#50C8D0", "#70E0C0", "#F84878"] },
   };
   const GIFT_STICKERS = {
     spark: (sz = 44) => `<svg width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true">
       <defs><radialGradient id="gs_sp" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF"/><stop offset="45%" stop-color="#FDE047"/><stop offset="100%" stop-color="#F59E0B"/></radialGradient></defs>
       <circle cx="32" cy="32" r="26" fill="url(#gs_sp)" opacity=".2"/>
       <path d="M32 4 L37 25 L58 32 L37 39 L32 60 L27 39 L6 32 L27 25 Z" fill="url(#gs_sp)" stroke="#FFF" stroke-width="1.5"/>
-      <path d="M16 14 L18 20 L24 22 L18 24 L16 30 L14 24 L8 22 L14 20 Z" fill="#38BDF8"/>
+      <path d="M16 14 L18 20 L24 22 L18 24 L16 30 L14 24 L8 22 L14 20 Z" fill="#78F8F8"/>
       <circle cx="49" cy="15" r="3" fill="#FFF"/><circle cx="48" cy="48" r="2.5" fill="#FDE047"/>
     </svg>`,
     rose: (sz = 44) => `<svg width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true">
-      <defs><linearGradient id="gs_rs" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FF2D55"/><stop offset="100%" stop-color="#BE123C"/></linearGradient></defs>
-      <path d="M32 34 V58" stroke="#22C55E" stroke-width="4" stroke-linecap="round"/>
-      <path d="M32 47 C24 46 19 41 21 37 C25 38 30 41 32 47 Z" fill="#4ADE80"/>
-      <path d="M32 44 C40 43 45 38 43 34 C39 35 34 38 32 44 Z" fill="#22C55E"/>
+      <defs><linearGradient id="gs_rs" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F84878"/><stop offset="100%" stop-color="#BE123C"/></linearGradient></defs>
+      <path d="M32 34 V58" stroke="#70E0C0" stroke-width="4" stroke-linecap="round"/>
+      <path d="M32 47 C24 46 19 41 21 37 C25 38 30 41 32 47 Z" fill="#70E0C0"/>
+      <path d="M32 44 C40 43 45 38 43 34 C39 35 34 38 32 44 Z" fill="#50C8D0"/>
       <path d="M18 22 C18 12 46 12 46 22 C46 33 38 38 32 38 C26 38 18 33 18 22 Z" fill="url(#gs_rs)"/>
-      <path d="M23 19 C23 13 41 13 41 19 C41 26 36 30 32 30 C28 30 23 26 23 19 Z" fill="#FB7185"/>
+      <path d="M23 19 C23 13 41 13 41 19 C41 26 36 30 32 30 C28 30 23 26 23 19 Z" fill="#F84878"/>
       <path d="M28 17 C28 14 36 14 36 17 C36 21 34 23 32 23 C30 23 28 21 28 17 Z" fill="#FFE4E6"/>
       <circle cx="15" cy="14" r="2" fill="#FDE047"/><circle cx="50" cy="18" r="2.5" fill="#FFF"/>
     </svg>`,
@@ -68,32 +68,32 @@
       <defs><linearGradient id="gs_cr" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FEF08A"/><stop offset="50%" stop-color="#F59E0B"/><stop offset="100%" stop-color="#B45309"/></linearGradient></defs>
       <path d="M10 46 L6 20 L21 31 L32 13 L43 31 L58 20 L54 46 Z" fill="url(#gs_cr)" stroke="#FEF08A" stroke-width="1.5" stroke-linejoin="round"/>
       <rect x="11" y="46" width="42" height="7" rx="3" fill="#D97706" stroke="#FEF08A" stroke-width="1.2"/>
-      <circle cx="32" cy="11" r="3.5" fill="#38BDF8"/><circle cx="6" cy="18" r="3" fill="#FF2D55"/><circle cx="58" cy="18" r="3" fill="#FF2D55"/>
-      <circle cx="32" cy="36" r="4" fill="#FF2D55" stroke="#FFF" stroke-width="1"/>
+      <circle cx="32" cy="11" r="3.5" fill="#78F8F8"/><circle cx="6" cy="18" r="3" fill="#F84878"/><circle cx="58" cy="18" r="3" fill="#F84878"/>
+      <circle cx="32" cy="36" r="4" fill="#F84878" stroke="#FFF" stroke-width="1"/>
     </svg>`,
     rocket: (sz = 44) => `<svg width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true">
-      <defs><linearGradient id="gs_rk" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#4F5BD5"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient></defs>
+      <defs><linearGradient id="gs_rk" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#50C8D0"/><stop offset="100%" stop-color="#78F8F8"/></linearGradient></defs>
       <path d="M14 42 C8 46 8 54 8 54 C8 54 16 54 20 48 Z" fill="#F97316"/><path d="M15 43 C11 46 11 51 11 51 C11 51 16 51 19 47 Z" fill="#FDE047"/>
-      <path d="M22 30 L12 32 L18 40 Z" fill="#FF2D55"/><path d="M34 42 L32 52 L24 46 Z" fill="#FF2D55"/>
+      <path d="M22 30 L12 32 L18 40 Z" fill="#F84878"/><path d="M34 42 L32 52 L24 46 Z" fill="#F84878"/>
       <path d="M20 34 C24 20 38 10 54 10 C54 26 44 40 30 44 Z" fill="url(#gs_rk)" stroke="#E0F2FE" stroke-width="1.5"/>
-      <circle cx="38" cy="26" r="5.5" fill="#0F1115" stroke="#BAE6FD" stroke-width="2"/>
-      <circle cx="14" cy="16" r="2" fill="#FDE047"/><circle cx="50" cy="48" r="2.5" fill="#38BDF8"/>
+      <circle cx="38" cy="26" r="5.5" fill="#0F1115" stroke="#78F8F8" stroke-width="2"/>
+      <circle cx="14" cy="16" r="2" fill="#FDE047"/><circle cx="50" cy="48" r="2.5" fill="#78F8F8"/>
     </svg>`,
     galaxy: (sz = 44) => `<svg width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true">
-      <defs><radialGradient id="gs_gx" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF"/><stop offset="35%" stop-color="#C084FC"/><stop offset="100%" stop-color="#4F5BD5" stop-opacity="0"/></radialGradient></defs>
+      <defs><radialGradient id="gs_gx" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF"/><stop offset="35%" stop-color="#78F8F8"/><stop offset="100%" stop-color="#403060" stop-opacity="0"/></radialGradient></defs>
       <circle cx="32" cy="32" r="26" fill="url(#gs_gx)"/>
-      <ellipse cx="32" cy="32" rx="26" ry="10" transform="rotate(-24 32 32)" fill="none" stroke="#38BDF8" stroke-width="2.5" opacity=".85"/>
-      <ellipse cx="32" cy="32" rx="20" ry="7" transform="rotate(28 32 32)" fill="none" stroke="#F472B6" stroke-width="2" opacity=".85"/>
+      <ellipse cx="32" cy="32" rx="26" ry="10" transform="rotate(-24 32 32)" fill="none" stroke="#78F8F8" stroke-width="2.5" opacity=".85"/>
+      <ellipse cx="32" cy="32" rx="20" ry="7" transform="rotate(28 32 32)" fill="none" stroke="#F84878" stroke-width="2" opacity=".85"/>
       <circle cx="32" cy="32" r="6" fill="#FFF"/>
-      <circle cx="15" cy="18" r="2" fill="#FFF"/><circle cx="50" cy="16" r="2.5" fill="#38BDF8"/><circle cx="48" cy="49" r="2" fill="#F472B6"/>
+      <circle cx="15" cy="18" r="2" fill="#FFF"/><circle cx="50" cy="16" r="2.5" fill="#78F8F8"/><circle cx="48" cy="49" r="2" fill="#F84878"/>
     </svg>`,
     diamond: (sz = 44) => `<svg width="${sz}" height="${sz}" viewBox="0 0 64 64" aria-hidden="true">
-      <defs><linearGradient id="gs_dm" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E0F2FE"/><stop offset="45%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#6366F1"/></linearGradient></defs>
+      <defs><linearGradient id="gs_dm" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#78F8F8"/><stop offset="45%" stop-color="#70E0C0"/><stop offset="100%" stop-color="#50C8D0"/></linearGradient></defs>
       <polygon points="18,12 46,12 58,26 32,56 6,26" fill="url(#gs_dm)" stroke="#FFF" stroke-width="1.5" stroke-linejoin="round"/>
-      <polygon points="18,12 46,12 38,26 26,26" fill="#E0F2FE" opacity=".65"/>
-      <polygon points="26,26 38,26 32,56" fill="#BAE6FD" opacity=".55"/>
+      <polygon points="18,12 46,12 38,26 26,26" fill="#78F8F8" opacity=".65"/>
+      <polygon points="26,26 38,26 32,56" fill="#70E0C0" opacity=".55"/>
       <path d="M6 26 H58" stroke="#FFF" stroke-width="1.2" opacity=".7"/>
-      <circle cx="12" cy="12" r="2.5" fill="#FFF"/><circle cx="54" cy="14" r="2" fill="#67E8F9"/>
+      <circle cx="12" cy="12" r="2.5" fill="#FFF"/><circle cx="54" cy="14" r="2" fill="#78F8F8"/>
     </svg>`,
   };
   const giftStickerHtml = (key, sz = 44) => (GIFT_STICKERS[key] || GIFT_STICKERS.spark)(sz);
@@ -159,14 +159,14 @@
   }
 
   const BADGE_MAP = {
-    host: { c: "#FF2D55", i: () => I.live(), l: "Host" },
-    mod: { c: "#22C55E", i: () => I.shield(), l: "Mod" },
-    sub1: { c: "#38BDF8", i: () => I.star(14), l: "Tier 1" },
-    sub2: { c: "#818CF8", i: () => I.star(14), l: "Tier 2" },
+    host: { c: "#F84878", i: () => I.live(), l: "Host" },
+    mod: { c: "#70E0C0", i: () => I.shield(), l: "Mod" },
+    sub1: { c: "#78F8F8", i: () => I.star(14), l: "Tier 1" },
+    sub2: { c: "#50C8D0", i: () => I.star(14), l: "Tier 2" },
     sub3: { c: "#F59E0B", i: () => I.crown(14), l: "Tier 3" },
-    c1: { c: "#8E95A5", i: () => I.bits(14), l: "Cheer" },
-    c100: { c: "#38BDF8", i: () => I.bits(14), l: "100+ Bits" },
-    c1k: { c: "#22C55E", i: () => I.bits(14), l: "1K+ Bits" },
+    c1: { c: "#C8B8D0", i: () => I.bits(14), l: "Cheer" },
+    c100: { c: "#78F8F8", i: () => I.bits(14), l: "100+ Bits" },
+    c1k: { c: "#70E0C0", i: () => I.bits(14), l: "1K+ Bits" },
     c5k: { c: "#A855F7", i: () => I.bits(14), l: "5K+ Bits" },
     c10k: { c: "#F59E0B", i: () => I.bits(14), l: "10K+ Bits" },
   };

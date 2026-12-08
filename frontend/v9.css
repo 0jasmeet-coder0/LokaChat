@@ -4,19 +4,21 @@
    DM shared cards / typing bubble / note composer, gesture + speed tweaks.
    ===================================================================== */
 :root {
-  --accent-pink: #FF3B6B;
-  --brand-gradient: linear-gradient(135deg, #38BDF8 0%, #FF3B6B 100%);
+  --accent-pink: #F84878;
+  --brand-gradient: linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%);
 }
 
 /* ---------- palette ---------- */
-.wordmark .w2 { background: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
-.ring { background: var(--brand-gradient); }
+.wordmark .w2 { background: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 10px rgba(120, 248, 248, 0.25)); }
+.ring { background: var(--loka-grad-portal, conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8)); }
 .ring.seen { background: var(--ring-seen); }
-.story-add .plus, .notif-btn .dot, .badge, .rail-item .badge, .pill-badge, .unread, .live-pill, .ad-cta { background: var(--brand-gradient); color: #fff; }
-.btn.primary, .btn.primary:hover { background: var(--brand-gradient); border-color: transparent; color: #fff; }
-.btn.primary:hover { filter: brightness(1.08); }
+.story-add .plus { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; }
+.notif-btn .dot, .badge, .rail-item .badge, .pill-badge, .unread, .live-pill { background: var(--loka-pink, #F84878); color: #fff; }
+.ad-cta { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.btn.primary, .btn.primary:hover { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%)); border-color: transparent; color: #090C10; font-weight: 700; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28); }
+.btn.primary:hover { filter: brightness(1.06); }
 .live-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
-.conv[data-theme="dual"] { --c-bubble: linear-gradient(135deg, #38BDF8, #FF3B6B); --c-bubble-fg: #fff; --c-accent: #FF3B6B; }
+.conv[data-theme="dual"] { --c-bubble: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 70%, #F84878 100%); --c-bubble-fg: #090C10; --c-accent: #F84878; }
 
 /* ---------- Home: clean underlined Home | Follow | Live | More ---------- */
 .sticky-tabs { display: flex; align-items: center; gap: 8px; transition: top .26s ease; }
@@ -32,7 +34,7 @@
 @media (max-width: 767px) {
   /* 5-tab bottom nav */
   #bottomnav { grid-template-columns: repeat(5, 1fr); }
-  #bottomnav a.active .ic { stroke: var(--accent-pink); }
+  #bottomnav a.active .ic { stroke: var(--loka-cyan, #78F8F8); }
   body.chrome-hidden #bottomnav { transform: translateY(100%); }
   body.in-chat #bottomnav { display: none; }
 
@@ -56,7 +58,7 @@
   body[data-route="home"] #topbar .tb-page { visibility: hidden; }
   body[data-route="home"] #topbar .tb-m.tb-search { display: inline-grid; }
 
-  body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar { border-bottom: 0; background: #000; backdrop-filter: none; }
+  body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar { border-bottom: 0; background: #0B0D11; backdrop-filter: none; }
   body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar .menu-root { order: 0; }
   body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar .menu { left: 0; right: auto; }
   body[data-route="reels"] #topbar .tb-page { text-align: center; max-width: none; }
@@ -99,7 +101,7 @@
 .ci-acts button { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; font-size: 12px; }
 .ci-media { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
 .ci-media > * { aspect-ratio: 1; width: 100%; object-fit: cover; background: var(--bg-elevated); }
-.ci-link { display: block; padding: 8px 4px; font-size: 13px; color: var(--accent-blue); overflow-wrap: anywhere; }
+.ci-link { display: block; padding: 8px 4px; font-size: 13px; color: var(--loka-turq, #50C8D0); overflow-wrap: anywhere; }
 
 /* ---------- full-screen note composer ---------- */
 .modal.note9 { max-width: 520px; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; background: #000; display: flex; flex-direction: column; }

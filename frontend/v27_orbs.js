@@ -19,7 +19,7 @@
       `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <defs>
           <linearGradient id="v28gem" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#818CF8"/><stop offset="100%" stop-color="#EC4899"/>
+            <stop offset="0%" stop-color="#78F8F8"/><stop offset="45%" stop-color="#70E0C0"/><stop offset="100%" stop-color="#F84878"/>
           </linearGradient>
         </defs>
         <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="url(#v28gem)" stroke="rgba(255,255,255,0.55)" stroke-width="1.6"/>
@@ -148,7 +148,7 @@
       const v = item.variants.find((x) => x.id === variantId) || item.variants[0];
       if (v && v.colors) return v.colors;
     }
-    return (item && item.style && (item.style.ring || item.style.gradient || item.style.bubble)) || ["#38BDF8", "#FF2E93", "#F59E0B"];
+    return (item && item.style && (item.style.ring || item.style.gradient || item.style.bubble)) || ["#78F8F8", "#70E0C0", "#F84878"];
   }
 
   function safeAssetUrl(url) {
@@ -177,7 +177,7 @@
     if (!safe) return "";
     const clean = esc(safe);
     const cols = itemColors(item, variantId);
-    const c1 = cols[0] || "#38BDF8", c2 = cols[1] || c1;
+    const c1 = cols[0] || "#78F8F8", c2 = cols[1] || c1;
     const style = `style="--v27-glow:${esc(c1)}99;--v27-glow2:${esc(c2)}cc"`;
     if (/\.webm(\?|$)/i.test(safe)) {
       return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline ${style} aria-hidden="true"></video>`;
@@ -191,7 +191,7 @@
   const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function makeParticle(kind, cols, w, h, randomY) {
-    const col = cols[Math.floor(Math.random() * cols.length)] || "#38BDF8";
+    const col = cols[Math.floor(Math.random() * cols.length)] || "#78F8F8";
     if (kind === "sakura") {
       return {
         x: Math.random() * w,
@@ -331,7 +331,7 @@
     const kind = inferParticleKind(item);
     if (!kind) return;
     const cols = itemColors(item, variantId).filter((c) => !/^#0[0-9a-f]{5}$/i.test(c) && !/^#1[0-9a-f]{5}$/i.test(c));
-    const palette = cols.length ? cols : ["#38BDF8", "#F59E0B", "#FF2E93"];
+    const palette = cols.length ? cols : ["#78F8F8", "#70E0C0", "#F84878"];
     const fxKey = `${item.id}:${variantId || "d"}:${kind}`;
     const existing = host.querySelector(":scope > .v27-fx-canvas");
     if (existing && existing.dataset.v27Fx === fxKey && activeCanvases.has(existing)) return;
@@ -508,11 +508,11 @@
     const cols = itemColors(nt);
     const eff = (nt.style && nt.style.effect) || nt.id;
     bub.classList.add("v27-note-fx", `v27-nt-${eff}`);
-    bub.style.setProperty("--v27-c1", cols[0] || "#38BDF8");
-    bub.style.setProperty("--v27-c2", cols[1] || cols[0] || "#FF2E93");
-    bub.style.setProperty("--v27-c3", cols[2] || cols[1] || cols[0] || "#818CF8");
-    bub.style.setProperty("--v27-glow", `${cols[0] || "#38BDF8"}66`);
-    bub.style.setProperty("--v27-glow2", `${cols[1] || cols[0] || "#FF2E93"}55`);
+    bub.style.setProperty("--v27-c1", cols[0] || "#78F8F8");
+    bub.style.setProperty("--v27-c2", cols[1] || cols[0] || "#70E0C0");
+    bub.style.setProperty("--v27-c3", cols[2] || cols[1] || cols[0] || "#F84878");
+    bub.style.setProperty("--v27-glow", `${cols[0] || "#78F8F8"}66`);
+    bub.style.setProperty("--v27-glow2", `${cols[1] || cols[0] || "#F84878"}55`);
     bub.insertAdjacentHTML("beforeend", noteEffectsHtml(nt));
     attachParticles(bub, nt, null, 7);
   }
@@ -525,23 +525,23 @@
         + `<span class="v27-shimmer" aria-hidden="true"></span>`;
     }
     const eff = (item && item.style && item.style.effect) || "";
-    const g = (item && item.style && item.style.gradient) || ["#1E293B", "#38BDF8"];
+    const g = (item && item.style && item.style.gradient) || ["#403060", "#50C8D0"];
     if (eff === "np_globe" || eff === "np_europe") {
       return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="np_${esc(item.id)}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#111318"/><stop offset="55%" stop-color="${g[1]}" stop-opacity=".65"/><stop offset="100%" stop-color="${g[2] || g[1]}" stop-opacity=".85"/></linearGradient></defs>
         <rect width="320" height="64" fill="url(#np_${esc(item.id)})"/>
-        <circle cx="272" cy="32" r="24" fill="#38BDF8" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
-        <path d="M258 24 Q272 16 286 28 Q276 42 262 38 Z" fill="#22C55E"/>
-        <path d="M270 32 L280 28 L284 36 L274 40 Z" fill="#EF4444"/>
+        <circle cx="272" cy="32" r="24" fill="#50C8D0" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
+        <path d="M258 24 Q272 16 286 28 Q276 42 262 38 Z" fill="#70E0C0"/>
+        <path d="M270 32 L280 28 L284 36 L274 40 Z" fill="#F84878"/>
       </svg>`;
     }
     if (eff === "np_yule_cat") {
       return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
         <rect width="320" height="64" fill="#0F172A"/>
-        <circle cx="250" cy="18" r="2" fill="#fff"/><circle cx="290" cy="12" r="2.5" fill="#BAE6FD"/><circle cx="210" cy="24" r="1.5" fill="#fff"/>
+        <circle cx="250" cy="18" r="2" fill="#fff"/><circle cx="290" cy="12" r="2.5" fill="#78F8F8"/><circle cx="210" cy="24" r="1.5" fill="#fff"/>
         <circle cx="274" cy="38" r="14" fill="#0B0C10"/><path d="M262 30 L264 18 L272 26 Z M286 30 L284 18 L276 26 Z" fill="#0B0C10"/>
         <circle cx="269" cy="36" r="2.2" fill="#FACC15"/><circle cx="279" cy="36" r="2.2" fill="#FACC15"/>
-        <path d="M264 46 Q274 52 284 46" stroke="#EF4444" stroke-width="3" fill="none"/>
+        <path d="M264 46 Q274 52 284 46" stroke="#F84878" stroke-width="3" fill="none"/>
       </svg>`;
     }
     return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
@@ -554,14 +554,14 @@
   function bannerHtml(item, cls = "v27-banner") {
     if (!item) return "";
     if (item.asset_url) {
-      const g = (item.style && item.style.gradient) || ["#0F1115", "#38BDF8"];
+      const g = (item.style && item.style.gradient) || ["#0F1115", "#50C8D0"];
       const anim = (item.style && item.style.anim) || "drift";
       const bg = `linear-gradient(120deg, ${g.join(", ")})`;
       const scrim = cls.includes("v27-chat-banner") || cls.includes("v27-np-bg");
       return `<div class="${cls} anim-${esc(anim)}" data-v27-bn="${esc(item.id)}" data-v27-fx="${esc(item.id)}" data-v27-fxc="10" style="background-image:${bg}">${nameplateArtSvg(item, scrim)}</div>`;
     }
     if (!item.style) return "";
-    const g = item.style.gradient || ["#38BDF8", "#0F1115"];
+    const g = item.style.gradient || ["#50C8D0", "#0F1115"];
     const anim = item.style.anim || "none";
     const bg = `linear-gradient(120deg, ${g.join(", ")})`;
     const pattern = anim === "grid"
@@ -757,7 +757,7 @@
       return;
     }
     row.classList.add("v27-has-np");
-    const g = (bn.style && bn.style.gradient) || ["#1E293B", "#38BDF8"];
+    const g = (bn.style && bn.style.gradient) || ["#403060", "#50C8D0"];
     const art = bn.asset_url ? nameplateArtSvg(bn, true) : (bn.ui_kind === "nameplate" ? nameplateArtSvg(bn, false) : "");
     row.insertAdjacentHTML("afterbegin",
       `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${art}</div>`);
@@ -980,7 +980,7 @@
       if (hdr) {
         const oldBadge = $(".v27-cm-np", hdr);
         if (bn && (bn.ui_kind === "nameplate" || bn.asset_url)) {
-          const g = (bn.style && bn.style.gradient) || ["#1E293B", "#38BDF8"];
+          const g = (bn.style && bn.style.gradient) || ["#403060", "#50C8D0"];
           if (!oldBadge || oldBadge.dataset.v27Np !== bn.id) {
             if (oldBadge) oldBadge.remove();
             hdr.insertAdjacentHTML("beforeend", `<span class="v27-cm-np" data-v27-np="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${esc(bn.name)}</span>`);
@@ -1005,7 +1005,7 @@
         if (!bg || bg.dataset.v27Bn !== bn.id) {
           if (bg) bg.remove();
           msg.classList.add("v27-msg-np");
-          const g = (bn.style && bn.style.gradient) || ["#1E293B", "#38BDF8"];
+          const g = (bn.style && bn.style.gradient) || ["#403060", "#50C8D0"];
           msg.insertAdjacentHTML("afterbegin", `<div class="v27-msg-np-bg" data-v27-bn="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${nameplateArtSvg(bn, true)}</div>`);
         }
       } else if (bg) {
@@ -1260,7 +1260,7 @@
   function notePreviewCloudHtml(it, label = "24h Note", sub = "Now playing") {
     const cols = itemColors(it);
     const eff = (it.style && it.style.effect) || it.id;
-    const style = `style="--v27-c1:${esc(cols[0] || "#38BDF8")};--v27-c2:${esc(cols[1] || cols[0] || "#FF2E93")};--v27-c3:${esc(cols[2] || cols[1] || cols[0] || "#818CF8")};--v27-glow:${esc(cols[0] || "#38BDF8")}66;--v27-glow2:${esc(cols[1] || cols[0] || "#FF2E93")}55"`;
+    const style = `style="--v27-c1:${esc(cols[0] || "#78F8F8")};--v27-c2:${esc(cols[1] || cols[0] || "#70E0C0")};--v27-c3:${esc(cols[2] || cols[1] || cols[0] || "#F84878")};--v27-glow:${esc(cols[0] || "#78F8F8")}66;--v27-glow2:${esc(cols[1] || cols[0] || "#F84878")}55"`;
     return `<div class="v27-note-preview v27-nt-${esc(eff)}" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" ${style}>
       <span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}${noteEffectsHtml(it)}
     </div>`;
@@ -1269,10 +1269,10 @@
   function cardPreviewHtml(it) {
     const uk = it.ui_kind || it.kind;
     if (uk === "premium_pass") {
-      return `<div style="display:grid;place-items:center;width:100%;height:100%;background:radial-gradient(circle,rgba(129,140,248,.28),transparent 70%)">${I.tokenGem(56)}</div>`;
+      return `<div style="display:grid;place-items:center;width:100%;height:100%;background:radial-gradient(circle,rgba(120,248,248,.24),transparent 70%)">${I.tokenGem(56)}</div>`;
     }
     if (uk === "nameplate") {
-      const g = (it.style && it.style.gradient) || ["#1E293B", "#38BDF8"];
+      const g = (it.style && it.style.gradient) || ["#403060", "#50C8D0"];
       return `<div class="v27-mini-np">
         <div class="v27-mini-np-ghost"><i></i><b></b></div>
         <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" style="background-image:linear-gradient(120deg,${g.join(",")});padding:6px 8px">
@@ -1362,7 +1362,7 @@
             </div>`;
         } else if (uk === "nameplate" || (uk === "banner" && it.asset_url)) {
           primaryLabel = "Buy Nameplate";
-          const g = (it.style && it.style.gradient) || ["#1E293B", "#38BDF8"];
+          const g = (it.style && it.style.gradient) || ["#403060", "#50C8D0"];
           stageHtml = `
             <div class="v27-dt-stage" style="padding:18px 14px">
               <div class="v27-dt-actions-top">
@@ -1376,7 +1376,7 @@
                   ${nameplateArtSvg(it)}
                   <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
                 </div>
-                <div class="v27-np-member"><div class="av" style="background:#EC4899;color:#fff">L</div><span>Locke</span></div>
+                <div class="v27-np-member"><div class="av" style="background:#F84878;color:#fff">L</div><span>Locke</span></div>
                 <div class="v27-np-sec">Online — 12</div>
               </div>
             </div>`;
@@ -1396,7 +1396,7 @@
           const activeSub = bItems[selectedBundleIdx] || bItems[0];
           const subPreview = activeSub
             ? (activeSub.ui_kind === "nameplate"
-              ? `<div class="v27-np-row" data-v27-fx="${esc(activeSub.id)}" data-v27-fxc="14" style="width:100%;background-image:linear-gradient(120deg,${((activeSub.style && activeSub.style.gradient) || ["#1E293B", "#38BDF8"]).join(",")})">${nameplateArtSvg(activeSub)}<div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div></div>`
+              ? `<div class="v27-np-row" data-v27-fx="${esc(activeSub.id)}" data-v27-fxc="14" style="width:100%;background-image:linear-gradient(120deg,${((activeSub.style && activeSub.style.gradient) || ["#403060", "#50C8D0"]).join(",")})">${nameplateArtSvg(activeSub)}<div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div></div>`
               : activeSub.kind === "banner"
                 ? bannerHtml(activeSub)
                 : activeSub.kind === "note_decor"
@@ -1572,12 +1572,12 @@
 
   // ============================================================ Shop Sheet (Main Shop + Token Shop, Screenshots 5, 7, 8, 10)
   const COLLECTIONS = [
-    { id: "ink_sakura", title: "Etched in Ink", sub: "Obsidian kintsugi, sakura petals & ink", g: ["#18181B", "#3F3F46", "#EC4899"] },
-    { id: "cosmic", title: "Cosmic & Mystics", sub: "Molten halos, cyber kitsune & starlight", g: ["#1E1B4B", "#4F46E5", "#A855F7"] },
-    { id: "world", title: "World Nameplates", sub: "Animated koi ponds, ravens & world banners", g: ["#064E3B", "#0F766E", "#3B82F6"] },
-    { id: "cozy_fantasy", title: "Cozy & Fantasy", sub: "Rose bearers, mooncaps & autumn", g: ["#4C0519", "#BE185D", "#F472B6"] },
-    { id: "winter", title: "12 Days of Winter", sub: "Snow flurries & cozy winter plates", g: ["#0C4A6E", "#0284C7", "#38BDF8"] },
-    { id: "neon_cyber", title: "Neon & Cyber", sub: "Glitch circuits, neon rings & night grids", g: ["#0F172A", "#1E293B", "#38BDF8"] },
+    { id: "ink_sakura", title: "Etched in Ink", sub: "Obsidian kintsugi, sakura petals & ink", g: ["#18181B", "#403060", "#F84878"] },
+    { id: "cosmic", title: "Cosmic & Mystics", sub: "Molten halos, cyber kitsune & starlight", g: ["#403060", "#50C8D0", "#78F8F8"] },
+    { id: "world", title: "World Nameplates", sub: "Animated koi ponds, ravens & world banners", g: ["#064E3B", "#50C8D0", "#70E0C0"] },
+    { id: "cozy_fantasy", title: "Cozy & Fantasy", sub: "Rose bearers, mooncaps & autumn", g: ["#403060", "#BE185D", "#F84878"] },
+    { id: "winter", title: "12 Days of Winter", sub: "Snow flurries & cozy winter plates", g: ["#0F1115", "#50C8D0", "#78F8F8"] },
+    { id: "neon_cyber", title: "Neon & Cyber", sub: "Glitch circuits, neon rings & night grids", g: ["#0F1115", "#403060", "#78F8F8"] },
   ];
 
   let sheetOpening = false;   // v28.3: one open per tap while data loads
@@ -1687,17 +1687,17 @@
   function questCoverArt(q) {
     const cover = q.cover || q.period || "daily";
     const pal = cover === "spotlight_neon"
-      ? ["#1E1B4B", "#0F172A", "#22C55E"]
+      ? ["#403060", "#0F1115", "#70E0C0"]
       : cover === "spotlight_arcade"
-        ? ["#0C4A6E", "#1E293B", "#38BDF8"]
+        ? ["#403060", "#0F1115", "#78F8F8"]
         : cover === "weekly"
-          ? ["#3B0764", "#1E1B4B", "#A855F7"]
-          : ["#0F172A", "#1E293B", "#5865F2"];
+          ? ["#403060", "#141126", "#F84878"]
+          : ["#0F1115", "#403060", "#50C8D0"];
     return `<svg class="v27-qart" viewBox="0 0 360 202" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="qg_${esc(q.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${pal[0]}"/><stop offset="60%" stop-color="${pal[1]}"/><stop offset="100%" stop-color="${pal[2]}" stop-opacity=".65"/></linearGradient></defs>
       <rect width="360" height="202" fill="url(#qg_${esc(q.id)})"/>
       <circle cx="290" cy="48" r="68" fill="${pal[2]}" opacity=".22"/>
-      <circle cx="70" cy="148" r="54" fill="#5865F2" opacity=".18"/>
+      <circle cx="70" cy="148" r="54" fill="#50C8D0" opacity=".18"/>
     </svg>`;
   }
 
@@ -1888,7 +1888,7 @@
   function spawnBurst(gift) {
     const el = document.createElement("div");
     el.className = "v27-burst";
-    el.style.color = gift.tier >= 4 ? "#F59E0B" : gift.tier >= 3 ? "#38BDF8" : "#FF2E93";
+    el.style.color = gift.tier >= 4 ? "#F59E0B" : gift.tier >= 3 ? "#78F8F8" : "#F84878";
     el.innerHTML = `${(I[gift.id] || I.spark)(72)}<span>${esc(gift.name)} · ${gift.orbs}</span>`;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 1700);

@@ -58,8 +58,9 @@
 
 /* ---------- v29.2 ---------- */
 .btn.primary, .btn.danger, .v25-fab, .v18-send, .v13-send, .v27-btn-primary, .v27-btn-redeem, .v27-qbtn-pri, .v27-earn-btn {
-  border: 0 !important; outline: none; box-shadow: none !important; background-clip: padding-box; }
-.btn:focus-visible, button:focus-visible { outline: 2px solid #38BDF8; outline-offset: 2px; }
+  border: 0 !important; outline: none; background-clip: padding-box; }
+.btn.danger, .v13-send, .v27-btn-redeem, .v27-earn-btn { box-shadow: none !important; }
+.btn:focus-visible, button:focus-visible { outline: 2px solid var(--loka-cyan, #78F8F8); outline-offset: 2px; }
 
 #v18-you { padding-bottom: 96px; }
 .v29-stats { display: flex; justify-content: space-around; text-align: center; margin: 14px 0; }
@@ -104,9 +105,9 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v254-their .v29-cloud .v29-words { white-space: normal; overflow-wrap: anywhere; color: #fff; font-weight: 600; }
 .v254-their .v29-cloud.v23-playing > svg { animation: v25-spin 3s linear infinite; }
 
-.v29-tabs .v18-chips { gap: 4px; border-bottom: 1px solid #222630; }
-.v29-tabs .v18-chips button { background: none !important; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: #8E95A5; font-weight: 700; padding: 10px 12px; flex: none; }
-.v29-tabs .v18-chips button.on { color: #fff; border-bottom-color: #fff; }
+.v29-tabs .v18-chips { gap: 4px; border-bottom: 1px solid rgba(200, 184, 208, 0.14); }
+.v29-tabs .v18-chips button { background: none !important; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--loka-lavender, #C8B8D0); font-weight: 700; padding: 10px 12px; flex: none; }
+.v29-tabs .v18-chips button.on { color: #fff; border-bottom-color: var(--loka-cyan, #78F8F8); }
 
 .v29-pfp { display: block; position: relative; width: max-content; margin: 0 auto 16px; cursor: pointer; }
 .v29-pfp .avatar { width: 96px; height: 96px; }
@@ -119,3 +120,293 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 .v29-plrow { display: flex; align-items: center; gap: 4px; }
 #v18-you .v29-plrow .v18-folder { flex: 1; min-width: 0; }
 .v29-more { flex: none; width: 44px; height: 44px; border: 0; background: none; color: #fff; display: grid; place-items: center; }
+
+/* ==========================================================================
+   v29.5 Luminous Portal Brand Palette & Two-Tone Wordmark Override Block
+   ========================================================================== */
+:root {
+  --loka-cyan: #78F8F8;
+  --loka-turq: #50C8D0;
+  --loka-mint: #70E0C0;
+  --loka-pink: #F84878;
+  --loka-cosmic: #403060;
+  --loka-lavender: #C8B8D0;
+  --loka-grad-primary: linear-gradient(135deg, #78F8F8 0%, #50C8D0 52%, #70E0C0 100%);
+  --loka-grad-portal: conic-gradient(from 210deg, #78F8F8, #70E0C0, #50C8D0, #F84878, #78F8F8);
+  --loka-grad-portal-linear: linear-gradient(90deg, #78F8F8 0%, #70E0C0 42%, #50C8D0 68%, #F84878 100%);
+  --loka-cosmic-surface: linear-gradient(180deg, rgba(64, 48, 96, 0.34) 0%, rgba(15, 17, 21, 0.94) 100%);
+  --loka-glow-cyan: 0 0 18px rgba(120, 248, 248, 0.28);
+
+  --bg-base: #0B0D11;
+  --bg-sidebar: #0B0D11;
+  --bg-card: #0F1115;
+  --bg-elevated: #171525;
+  --border-subtle: rgba(200, 184, 208, 0.14);
+  --text-main: #FFFFFF;
+  --text-muted: var(--loka-lavender);
+  --accent-blue: var(--loka-cyan);
+  --accent-deep: var(--loka-turq);
+  --accent-pink: var(--loka-pink);
+  --brand-gradient: var(--loka-grad-portal-linear);
+  --ring-seen: #2E2942;
+  --danger: var(--loka-pink);
+
+  --v26-bg: #0F1115;
+  --v26-card: #161423;
+  --v26-bd: 1px solid rgba(200, 184, 208, 0.14);
+  --v26-live: var(--loka-pink);
+  --v26-a: var(--loka-cyan);
+  --v26-b: var(--loka-turq);
+  --v26-mut: var(--loka-lavender);
+
+  --v27-bg: #0B0D11;
+  --v27-card: #141222;
+  --v27-elev: #1C182E;
+  --v27-blurple: var(--loka-turq);
+  --v27-blurple-hover: var(--loka-cyan);
+  --v27-coral: var(--loka-pink);
+  --v27-sky: var(--loka-cyan);
+  --v27-green: var(--loka-mint);
+  --v27-mut: var(--loka-lavender);
+  --v27-bd: 1px solid rgba(200, 184, 208, 0.14);
+}
+
+/* Two-tone wordmark + no logo-mark icon on #topbar */
+.wordmark { font-weight: 800; letter-spacing: -0.025em; }
+.wordmark .w1 { color: #FFFFFF; }
+.wordmark .w2 {
+  background: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(120, 248, 248, 0.25));
+}
+#topbar .wordmark { gap: 0; }
+#topbar .brand-mark, #topbar .wordmark img { display: none !important; }
+@media (max-width: 767px) {
+  #topbar .brand-mark, #topbar .wordmark img { display: none !important; }
+}
+
+/* Primary Brand Action Fill (--loka-grad-primary) */
+.btn.primary,
+.btn.primary:hover,
+.ad-cta,
+.v17-pill.primary,
+.v18-send,
+.v21-send,
+.v22-fw .btn.primary,
+.v23-share .v21-send,
+.v23-share .v21-sendbox .v21-send,
+.v24-send,
+.v25-primary,
+.v25-fab,
+.v26-btn,
+.v26-ibt.p,
+.v26-seg button.on,
+.v27-btn-primary,
+.v27-btn-gift,
+.v27-qbtn-pri,
+.v27-icon-btn.blurple,
+.s-primary,
+.lib10-now button.ok,
+.vp-sheet .vp-opts button.on {
+  background: var(--loka-grad-primary) !important;
+  color: #090C10 !important;
+  font-weight: 700 !important;
+  box-shadow: var(--loka-glow-cyan) !important;
+}
+.v25-fab { box-shadow: 0 8px 24px rgba(0, 0, 0, .5), var(--loka-glow-cyan) !important; }
+.v13-badge,
+.v13-pbadge,
+.v13-q-msg,
+.story-add .plus {
+  background: var(--loka-grad-primary);
+  color: #090C10;
+}
+
+/* Signature Portal Ribbon Rings & Energy Accents (--loka-grad-portal) */
+.ring,
+#story-bar .story-item .ring {
+  background: var(--loka-grad-portal) !important;
+}
+.ring.seen,
+#story-bar .story-item .ring.seen {
+  background: var(--ring-seen) !important;
+}
+.v25-ring,
+.v25-stories span.v25-ring,
+.v26-thumb .big,
+.v26-hostpill .v26-av {
+  border: 2.5px solid transparent;
+  background: linear-gradient(#0B0D11, #0B0D11) padding-box, var(--loka-grad-portal) border-box;
+  box-shadow: 0 0 14px rgba(120, 248, 248, 0.30);
+}
+.v25-ring,
+.v25-stories span.v25-ring,
+.v26-thumb .big {
+  padding: 2px;
+}
+.v26-prog i,
+.v26-hype .v26-prog i,
+.v27-qprog-bar i,
+.v25-vprog b,
+.p1-prog b,
+.v21-scrub b,
+.hprog b,
+.v18-card .th i,
+.v18-row .th i,
+.subtabs .ind,
+.v27-unlock-pill {
+  background: var(--loka-grad-portal-linear) !important;
+}
+.v27-unlock-pill { color: #090C10 !important; }
+.vp-seek,
+.vp-vol {
+  background: linear-gradient(90deg, transparent var(--p, 0%), rgba(200, 184, 208, 0.25) var(--p, 0%)), var(--loka-grad-portal-linear);
+}
+
+/* Active Navigation, Highlights & Focus Glows (--loka-cyan) */
+#rail .rail-item.active .ic,
+#bottomnav a.active .ic,
+.prof-tabs button.on .ic {
+  stroke: var(--loka-cyan) !important;
+}
+#bottomnav a.active .v17-me {
+  box-shadow: 0 0 0 2px #0B0D11, 0 0 0 3.5px var(--loka-cyan);
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--loka-cyan);
+  box-shadow: 0 0 0 2px rgba(120, 248, 248, 0.16);
+}
+.subtabs button.on,
+.prof-tabs button.on,
+.tabs.ul button.on,
+.lib10-tabs button.on,
+.explore-page .ex-filters button.on,
+.auth-tabs button.on {
+  border-color: var(--loka-cyan);
+}
+
+/* Hot Coral Pink Badges, LIVE Pills & Liked States (--loka-pink) */
+.notif-btn .dot,
+.badge,
+.rail-item .badge,
+.pill-badge,
+.unread,
+#bottomnav .badge,
+.v26-live,
+.live-pill,
+.v26-pill.go,
+.v26-hostpill button,
+#v23-tray .v23-ring .v24-hb,
+.v254-hbadge,
+.v27-dock-dot {
+  background: var(--loka-pink);
+  color: #FFFFFF;
+}
+.chip-btn.liked,
+.reel-side .chip-btn.liked,
+.v254-heart.on,
+.v27-wish-btn.on,
+.lib10-bm.on,
+.mlib-row .heart.on {
+  color: var(--loka-pink);
+}
+.chip-btn.liked .ic,
+.mlib-row .heart.on .ic {
+  fill: var(--loka-pink);
+  stroke: var(--loka-pink);
+}
+.cm-heart > .ic,
+.cm-a button .cm-heart > .ic {
+  color: var(--loka-pink);
+  fill: var(--loka-pink);
+}
+
+/* Vibrant Turquoise Toggles, Links & Default Sent Chat Bubbles (--loka-turq) */
+[aria-checked="true"] > .v25-sw,
+.switch input:checked + i,
+.p1-auto.on,
+.v17-check.on,
+.v24-gr.on .v24-ck,
+.v23-share .v23-badge,
+.v23-ring .v24-plus,
+.v18-pav i,
+.v21-p.on .v21-pa::after {
+  background: var(--loka-turq);
+  color: #090C10;
+}
+.link-btn,
+.ci-link,
+.v18-links2 a,
+.v21-link,
+.v17-mh .v17-req,
+.v17-sec button,
+.s11-add,
+.v25-textbtn,
+.mlib-acts .t-blue,
+.sw-add,
+.sw-go {
+  color: var(--loka-turq);
+}
+.conv {
+  --c-bubble: linear-gradient(135deg, #50C8D0 0%, #70E0C0 100%);
+  --c-bubble-fg: #090C10;
+  --c-accent: #78F8F8;
+}
+.conv[data-theme="dual"] {
+  --c-bubble: linear-gradient(135deg, #78F8F8 0%, #70E0C0 45%, #50C8D0 70%, #F84878 100%);
+  --c-bubble-fg: #090C10;
+  --c-accent: #F84878;
+}
+
+/* Cosmic Atmospheric Depth for Elevated Cards, Active Rows, Banners & #v27-you-dock */
+.card,
+.auth-card,
+.w-card,
+.x-feed > section,
+.x-feed > .x-ad,
+.x-feed .x-vbox,
+.v26-card,
+.v26-gl-card,
+.v27-card,
+.v27-qcard,
+.v27-tok-card,
+.v27-lt-banner,
+#v27-you-dock.v27-you-dock {
+  background: var(--loka-cosmic-surface);
+  border: 1px solid rgba(120, 248, 248, 0.14);
+}
+.v27-card,
+.v27-qcard,
+.w-card,
+.card {
+  border-color: rgba(200, 184, 208, 0.12);
+}
+.v27-card.owned {
+  border-color: rgba(120, 248, 248, 0.42);
+}
+.p1-card,
+.p1-box,
+.p1-ad,
+.p1-shelf {
+  background: var(--loka-cosmic-surface);
+  box-shadow: inset 0 0 0 1px rgba(200, 184, 208, 0.12);
+}
+.chat-item.on,
+.v17-row.on {
+  background: var(--loka-cosmic-surface);
+  box-shadow: inset 0 0 0 1px rgba(120, 248, 248, 0.14);
+}
+.v27-col-banner {
+  border: 1px solid rgba(120, 248, 248, 0.14);
+}
+.v27-tok-hero {
+  background: radial-gradient(circle at 88% 35%, rgba(120, 248, 248, .26), transparent 52%),
+              radial-gradient(circle at 16% 85%, rgba(248, 72, 120, .18), transparent 48%),
+              linear-gradient(180deg, rgba(64, 48, 96, 0.56) 0%, #0F1115 100%);
+  border: 1px solid rgba(120, 248, 248, 0.22);
+}

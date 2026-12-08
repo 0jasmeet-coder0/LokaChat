@@ -190,7 +190,7 @@
   };
 
   // ============================================================ 3b. story editor
-  const BGS = [["#111", "#111"], ["#0369A1", "#FB7185"], ["#5B21B6", "#F59E0B"], ["#065F46", "#38BDF8"]];
+  const BGS = [["#0B0D11", "#0B0D11"], ["#403060", "#F84878"], ["#403060", "#50C8D0"], ["#065F46", "#78F8F8"]];
   App.storyEditor = (opts) => {
     opts = opts || {};
     $$(".v21-story").forEach((x) => x.remove());
@@ -512,7 +512,7 @@
   // ============================================================ 5b. music library with a fixed 30 s window
   const CLIP = 30, TABS = [["foryou", "For you"], ["trending", "Trending"], ["saved", "Saved"], ["original", "Original audio"]];
   const TERMS = { foryou: ["Arijit Singh", "Billie Eilish", "lofi chill beats"], trending: ["The Weeknd", "Taylor Swift", "Diljit Dosanjh"] };
-  const DUOS = [["#F97316", "#DB2777"], ["#06B6D4", "#6366F1"], ["#22C55E", "#0EA5E9"], ["#A855F7", "#F43F5E"], ["#EAB308", "#EF4444"], ["#14B8A6", "#7C3AED"]];
+  const DUOS = [["#F97316", "#F84878"], ["#78F8F8", "#403060"], ["#70E0C0", "#50C8D0"], ["#403060", "#F84878"], ["#EAB308", "#F84878"], ["#50C8D0", "#70E0C0"]];
   const art = (t) => {
     let h = 0; for (const c of String(t.title)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const d = DUOS[h % DUOS.length], bg = `background:linear-gradient(135deg,${d[0]},${d[1]})`;
