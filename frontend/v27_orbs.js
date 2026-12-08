@@ -78,6 +78,8 @@
     batchTimer: 0,
     spotlightTimers: new Map(),
     hydratedUid: "",
+    chatNp: new Map(), // conversation id -> { id: nameplate item id, at }
+    chatNpPending: new Set(),
   };
 
   function hydrateCache() {
@@ -134,6 +136,8 @@
     ST.cosmetics.clear();
     ST.uidByName.clear();
     ST.pendingUids.clear();
+    ST.chatNp.clear();
+    ST.chatNpPending.clear();
     ST.hydratedUid = "";
     clearParticles();
   }
@@ -380,7 +384,19 @@
         </filter>
       </defs>`;
 
-    if (eff === "sakura_ink") {
+    const ears = (d, e) => `<path d="${d}" fill="${c1}" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${e}" fill="${c2}"/>`;
+    const dots = (pts, r, fill) => pts.map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.65}" fill="${fill}"/>`).join("");
+    const cute = {
+      cute_cat: ears("M58 100 L54 14 L128 50 Z M262 100 L266 14 L192 50 Z", "M70 78 L68 36 L106 54 Z M250 78 L252 36 L214 54 Z")
+        + `<path d="M18 170 L72 180 M20 204 L72 198 M302 170 L248 180 M300 204 L248 198" stroke="${c2}" stroke-width="6" stroke-linecap="round"/>`,
+      cute_bunny: ears("M100 66 C58 -8 98 -18 136 50 Z M220 66 C262 -8 222 -18 184 50 Z", "M104 48 C86 10 100 8 122 46 Z M216 48 C234 10 220 8 198 46 Z"),
+      cute_cloud: `<ellipse cx="160" cy="30" rx="78" ry="18" fill="none" stroke="${c1}" stroke-width="10"/>` + dots([[84, 36], [112, 24], [236, 36], [208, 24]], 22, "#fff"),
+      cute_blush: dots([[82, 202], [238, 202]], 26, `${c1}99`) + dots([[40, 70], [282, 92], [60, 270]], 9, c2),
+      cute_petals: dots([[70, 66], [104, 40], [250, 66], [284, 160], [238, 268], [46, 190]], 17, c1) + dots([[88, 52], [268, 82]], 9, c2),
+    };
+    if (cute[eff]) {
+      inner += cute[eff];
+    } else if (eff === "sakura_ink") {
       inner += `
         <circle cx="160" cy="160" r="134" fill="none" stroke="#0B0C10" stroke-width="18" opacity=".88"/>
         <path d="M52 210 C22 140, 58 46, 152 30 C235 16, 294 82, 286 168 C280 232, 224 282, 146 286" fill="none" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
@@ -462,30 +478,14 @@
   function noteEffectsHtml(item) {
     if (!item) return "";
     if (item.asset_url) return customAssetLayer(item.asset_url, "v27-note-top v27-custom-asset", item);
-    const cols = itemColors(item);
-    const c1 = cols[0] || "#38BDF8", c2 = cols[1] || c1, c3 = cols[2] || c2;
-    const eff = (item.style && item.style.effect) || item.id;
-    let tr = I.star4(18), tl = I.star4(14), br = "";
-    if (eff === "celestial_frost" || eff === "nt_glass") {
-      tr = I.crystal(18); tl = I.star4(14); br = I.crystal(13);
-    } else if (eff === "coral_neon") {
-      tr = I.petal(18); tl = I.star4(14); br = I.petal(13);
-    } else if (eff === "golden_starlight" || eff === "nt_crown") {
-      tr = eff === "nt_crown" ? I.crown(18) : I.star4(18); tl = I.star4(14); br = I.star4(13);
-    } else if (eff === "cyber_glitch" || eff === "nt_circuit" || eff === "nt_neon_outline") {
-      tr = I.bolt(17); tl = I.star4(13); br = I.bolt(13);
-    }
-    return `<span class="v27-note-halo" aria-hidden="true"></span>`
-      + `<span class="v27-note-top" style="color:${esc(c2)}" aria-hidden="true">${tr}</span>`
-      + `<span class="v27-note-corner tl" style="color:${esc(c1)}" aria-hidden="true">${tl}</span>`
-      + (br ? `<span class="v27-note-corner br" style="color:${esc(c3)}" aria-hidden="true">${br}</span>` : "");
+    return `<span class="v27-note-halo" aria-hidden="true"></span>`;
   }
 
   function applyNoteDecor(bub, nt) {
     if (!bub) return;
     const targetId = nt ? nt.id : "";
     const curId = bub.dataset.v27Nt || "";
-    const hasFx = !!$(".v27-note-top", bub);
+    const hasFx = !!$(".v27-note-halo, .v27-note-top", bub);
     if (curId === targetId && (!targetId || hasFx)) {
       if (nt) attachParticles(bub, nt, null, 7);
       return;
@@ -631,6 +631,56 @@
     }, 45);
   }
 
+  // Group & Channel nameplates: cached per conversation, re-checked after 60s
+  let chatNpTimer = 0;
+  function queueChatNameplate(id) {
+    const hit = ST.chatNp.get(id);
+    if (hit && Date.now() - hit.at < 60000) return;
+    ST.chatNpPending.add(id);
+    if (chatNpTimer) return;
+    chatNpTimer = setTimeout(async () => {
+      chatNpTimer = 0;
+      const ids = Array.from(ST.chatNpPending).slice(0, 100);
+      ids.forEach((x) => ST.chatNpPending.delete(x));
+      let found = null;
+      try { found = (await api.post("/v27/chats/nameplates", { conversation_ids: ids })).chats || {}; }
+      catch (e) { /* keep what we had */ }
+      ids.forEach((x) => {
+        const old = ST.chatNp.get(x);
+        ST.chatNp.set(x, { id: found ? found[x] || null : (old && old.id) || null, at: Date.now() });
+      });
+      applyCosmetics();
+    }, 60);
+  }
+
+  async function openChatNameplatePicker(item) {
+    let chats;
+    try { chats = (await api.get("/v27/chats/manageable")).chats || []; }
+    catch (err) { fail(err); return; }
+    openSheet((body) => {
+      const render = () => {
+        body.innerHTML = `<div class="v27-topbar"><span class="v27-title">Groups and channels</span></div>`
+          + (chats.length
+            ? chats.map((c) => `<div class="v27-cta-stack"><b>${esc(c.title || c.type)}</b><button type="button" class="v27-btn-primary" data-chat="${esc(c.id)}">${c.banner_id === item.id ? "Equipped" : "Equip"}</button></div>`).join("")
+            : `<p>You don’t manage any groups or channels.</p>`);
+      };
+      render();
+      body.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-chat]");
+        const chat = btn && chats.find((c) => c.id === btn.dataset.chat);
+        if (!chat) return;
+        btn.disabled = true;
+        try {
+          const r = await api.post(`/v27/chats/${encodeURIComponent(chat.id)}/nameplate`, { item_id: chat.banner_id === item.id ? null : item.id });
+          chat.banner_id = r.banner_id;
+          ST.chatNp.set(chat.id, { id: r.banner_id, at: Date.now() });
+          render();
+          applyCosmetics();
+        } catch (err) { fail(err); btn.disabled = false; }
+      });
+    }, { stack: true });
+  }
+
   function indexKnownUsers() {
     if (S.user && S.user.username) ST.uidByName.set(S.user.username, S.user.id);
     (S.chats || []).forEach((c) => (c.members || []).forEach((m) => { if (m && m.id && m.username) ST.uidByName.set(m.username, m.id); }));
@@ -717,6 +767,7 @@
 
   function applyBannerInto(host, bn, cls = "v27-banner") {
     if (!host) return;
+    if (bn && (bn.ui_kind === "nameplate" || bn.asset_url)) bn = null; // nameplates belong to chat rows only
     const targetId = bn ? bn.id : "";
     const existing = host.querySelector(`:scope > .${cls.split(" ")[0]}`);
     if (existing && existing.dataset.v27Bn === targetId) {
@@ -767,14 +818,7 @@
     const v18You = $("#v18-you");
     if (v18You) {
       let wrap = $(".v27-you-banner-wrap", v18You);
-      if (myBn) {
-        if (!wrap) {
-          wrap = document.createElement("div");
-          wrap.className = "v27-you-banner-wrap";
-          v18You.prepend(wrap);
-        }
-        applyBannerInto(wrap, myBn, "v27-banner");
-      } else if (wrap) {
+      if (wrap) {
         $$(".v27-fx-canvas", wrap).forEach((c) => activeCanvases.delete(c));
         wrap.remove();
       }
@@ -784,7 +828,8 @@
       const uname = ($("[data-user]", profHead)?.dataset.user) || S.user.username;
       const uid = ST.uidByName.get(uname) || S.user.id;
       const c = ST.cosmetics.get(uid);
-      const bn = c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const ownYou = profHead.matches("#you-head, .you-head") || !!profHead.closest("#v18-you");
+      const bn = !ownYou && c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
       applyBannerInto(profHead, bn, "v27-banner");
     }
     [["#v18-channel", S.user.id], ["#v18-user", null]].forEach(([sel, fixedUid]) => {
@@ -857,7 +902,7 @@
         }
         const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
         const bn = bnId ? ST.itemsById.get(bnId) : null;
-        applyRowNameplate(head, bn, "v27-np-bg");
+        applyRowNameplate(head, null, "v27-np-bg");
       }
       $$(".user-row[data-user]", drawer).forEach((urow) => {
         const uid = ST.uidByName.get(urow.dataset.user);
@@ -865,15 +910,22 @@
         if (!ST.cosmetics.has(uid)) toFetch.push(uid);
         const c = ST.cosmetics.get(uid);
         const bn = c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
-        applyRowNameplate(urow, bn && (bn.ui_kind === "nameplate" || bn.asset_url) ? bn : null, "v27-np-bg");
+        applyRowNameplate(urow, null, "v27-np-bg");
       });
     });
 
     // 5. Chat List rows (#v17-list .v17-row AND #chat-scroll .chat-item)
     $$("#v17-list .v17-row, #chat-scroll .chat-item").forEach((row) => {
       let uid = row.dataset.uid || (row.dataset.user ? ST.uidByName.get(row.dataset.user) : null);
+      const conv = row.dataset.id && (S.chats || []).find((c) => c.id === row.dataset.id);
+      if (row.dataset.id && (conv ? conv.type !== "direct" : !uid)) {
+        queueChatNameplate(row.dataset.id);
+        const hit = ST.chatNp.get(row.dataset.id);
+        if (hit) applyRowNameplate(row, (hit.id && ST.itemsById.get(hit.id)) || null, "v27-np-bg");
+        return;
+      }
       if (!uid && row.dataset.id) {
-        const chat = (S.chats || []).find((c) => c.id === row.dataset.id);
+        const chat = conv;
         const peer = chatPeer(chat);
         if (peer && peer.id) uid = peer.id;
       }
@@ -923,7 +975,7 @@
       if (!uid) return;
       if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
       const c = ST.cosmetics.get(uid);
-      const bn = c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const bn = null; // comments show clean names
       const hdr = $(".cm-h", cm);
       if (hdr) {
         const oldBadge = $(".v27-cm-np", hdr);
@@ -947,7 +999,7 @@
       if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
       const c = ST.cosmetics.get(uid);
       if (!c) return;
-      const bn = c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const bn = null;
       const bg = $(".v27-msg-np-bg", msg);
       if (bn && (bn.ui_kind === "nameplate" || bn.asset_url)) {
         if (!bg || bg.dataset.v27Bn !== bn.id) {
@@ -983,8 +1035,9 @@
     cleanTopbarPill();
     const bal = ST.wallet ? ST.wallet.balance : 0;
     const cardNum = $("#v27-you-bal-num");
-    if (cardNum) cardNum.textContent = App.num(bal);
-    $$("[data-v27-bal]").forEach((el) => { el.textContent = App.num(bal); });
+    const txt = String(App.num(bal));
+    if (cardNum && cardNum.textContent !== txt) cardNum.textContent = txt;
+    $$("[data-v27-bal]").forEach((el) => { if (el.textContent !== txt) el.textContent = txt; });
   }
 
   function buildYouCard(bal) {
@@ -1125,8 +1178,8 @@
     const statusHtml = it.equipped
       ? `${I.equipped(13)}<span>Equipped</span>`
       : it.owned
-        ? `${I.check(13)}<span>Owned</span>`
-        : `${I.token(12)}<span>${App.num(it.price)}</span>`;
+        ? `<span>Equip</span>`
+        : `<span>Redeem</span>${I.token(12)}<span>${App.num(it.price)}</span>`;
     const barCls = it.equipped ? "is-eq" : it.owned ? "is-own" : "";
     return `<div class="v27-card ${it.owned ? "owned" : ""}" data-item="${esc(it.id)}">
       <div class="v27-card-top">
@@ -1279,9 +1332,9 @@
 
         let ctaHtml = "";
         if (it.equipped) {
-          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-duneq>${I.equipped(16)}<span>Equipped - Tap to Unequip</span></button></div>`;
+          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-duneq>${I.equipped(16)}<span>Equipped</span></button></div>`;
         } else if (it.owned && uk !== "premium_pass") {
-          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-deq>${I.check(16)}<span>Equip Now</span></button></div>`;
+          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-deq>${I.check(16)}<span>Equip</span></button></div>`;
         } else if (uk === "premium_pass") {
           const canAfford = w.balance >= it.price;
           ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dbuy ${canAfford ? "" : "disabled"}>Redeem ${I.token(15)} ${App.num(it.price)}</button></div>`;
@@ -1290,7 +1343,7 @@
           ctaHtml = `
             <div class="v27-cta-stack">
               <div class="v27-cta-row">
-                <button type="button" class="v27-btn-primary" data-dbuy ${canAfford ? "" : "disabled"}>${esc(primaryLabel)}</button>
+                <button type="button" class="v27-btn-primary" data-dbuy ${canAfford ? "" : "disabled"}>Buy</button>
                 <button type="button" class="v27-btn-gift" data-dgift aria-label="Gift">${I.gift(18)}</button>
               </div>
               <button type="button" class="v27-btn-redeem" data-dbuy ${canAfford ? "" : "disabled"}>Redeem ${I.token(15)} ${App.num(it.price)}</button>
@@ -1304,7 +1357,8 @@
             ${desc ? `<p style="margin:0;font-size:13.5px;color:var(--v27-mut)">${esc(desc)}</p>` : ""}
           </div>
           ${extraMeta}
-          ${ctaHtml}`;
+          ${ctaHtml}
+          ${it.owned && it.kind === "banner" && (uk === "nameplate" || it.asset_url) ? `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dchat>Equip on a group or channel</button></div>` : ""}`;
         mountDeclaredFx(body);
       };
       render();
@@ -1326,6 +1380,7 @@
           toast(`Previewing ${it.name}`);
           return;
         }
+        if (e.target.closest("[data-dchat]")) { openChatNameplatePicker(it); return; }
         const vb = e.target.closest("[data-var]");
         if (vb) { ST.variantPick.set(it.id, vb.dataset.var); render(); return; }
         const bb = e.target.closest("[data-bidx]");
@@ -1515,8 +1570,6 @@
       <rect width="360" height="202" fill="url(#qg_${esc(q.id)})"/>
       <circle cx="290" cy="48" r="68" fill="${pal[2]}" opacity=".22"/>
       <circle cx="70" cy="148" r="54" fill="#5865F2" opacity=".18"/>
-      <text x="20" y="96" fill="rgba(255,255,255,0.92)" font-size="22" font-weight="900" font-family="system-ui,sans-serif">${esc((q.tag || "LOKACHAT QUEST").split(" ")[0])}</text>
-      <text x="20" y="120" fill="rgba(255,255,255,0.58)" font-size="12" font-weight="700" font-family="system-ui,sans-serif">${esc(q.promoter || "LokaChat Spotlight")}</text>
     </svg>`;
   }
 
@@ -1571,7 +1624,6 @@
               <div class="v27-qcover">
                 ${questCoverArt(q)}
                 <div class="v27-qmeta">
-                  <span class="v27-qprom">Promoted by ${I.verified(14)} <b>${esc(q.promoter || "LokaChat")}</b></span>
                   <span>${esc(q.ends || "")}</span>
                 </div>
               </div>
@@ -1589,7 +1641,7 @@
               </div>
               <div class="v27-qacts">
                 <button type="button" class="v27-qbtn-sec" data-qcta="${esc(q.id)}">${esc(q.cta || "Open")}</button>
-                <button type="button" class="v27-qbtn-pri" data-qpri="${esc(q.id)}" ${q.claimed || (!q.claimable && !q.spotlight) ? "disabled" : ""}>${esc(priText)}</button>
+                <button type="button" class="v27-qbtn-pri" data-qpri="${esc(q.id)}" ${q.claimed || (!q.claimable && !q.spotlight) ? "disabled" : ""}>${q.claimable && !q.claimed ? `Claim ${I.token(14)} ${App.num(q.reward_with_bonus)}` : esc(priText)}</button>
                 <button type="button" class="v27-qbtn-more" aria-label="More">${I.more(16)}</button>
               </div>
             </div>`;
@@ -1795,7 +1847,7 @@
     scanTimer = setTimeout(() => {
       scanTimer = 0;
       runScan();
-    }, 120);
+    }, 150);
   };
 
   const scanMo = new MutationObserver((list) => {

@@ -21,6 +21,10 @@ begin
   end if;
 end $$;
 
+-- ---------------------------------------------------------------- group / channel nameplate
+alter table conversations
+  add column if not exists banner_id text;
+
 -- ---------------------------------------------------------------- inventory (owned shop items)
 create table if not exists user_inventory (
   id uuid primary key default gen_random_uuid(),

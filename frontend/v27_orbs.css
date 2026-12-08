@@ -173,6 +173,11 @@ body[data-route="you"] #bottomnav {
 
 /* ---------- High-Craft Avatar Decor (PNG + SVG, GPU Accelerated + Canvas Particles) ---------- */
 .v27-av-host { position: relative !important; overflow: visible !important; }
+.v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img { width: 138% !important; height: 138% !important; max-width: none !important; max-height: none !important; object-fit: contain; pointer-events: none; }
+body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
+.v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
+.v27-qcover .v27-qart { width: 100%; height: 100%; }
+.v27-qbtn-pri { background: #5865F2 !important; }
 .v27-av-svg, .v27-decor-img {
   position: absolute;
   left: 50%;
@@ -291,6 +296,7 @@ body[data-route="you"] #bottomnav {
   position: relative;
   z-index: 2;
 }
+.v23-bub .v27-note-halo, .v27-note-preview .v27-note-halo { background: none !important; border: 1px solid rgba(255,255,255,.22) !important; box-shadow: 0 0 14px var(--v27-glow), 0 0 26px var(--v27-glow2) !important; }
 .v27-note-halo {
   position: absolute;
   inset: -6px;

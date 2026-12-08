@@ -173,6 +173,11 @@ SHOP_CATALOG: list[dict[str, Any]] = [
     _avatar("av_snow_flurries", "Snow Flurries", 210, "rare", ["#BAE6FD", "#E0F2FE", "#60A5FA"], "spin",
             effect="snow_flurries", collection="winter", particle="stardust"),
     # Classic 12 avatar decors (kept for backward compatibility)
+    _avatar("av_cute_cat", "Cat Ears & Whiskers", 120, "common", ["#3F3F46", "#F9A8D4"], "none", effect="cute_cat"),
+    _avatar("av_cute_bunny", "Cyber Bunny Ears", 160, "rare", ["#A5B4FC", "#F0ABFC"], "none", effect="cute_bunny"),
+    _avatar("av_cute_cloud", "Cloud Halo", 140, "common", ["#FDE68A", "#FFFFFF"], "float", effect="cute_cloud"),
+    _avatar("av_cute_blush", "Pixel Blush & Sparkles", 90, "common", ["#FB7185", "#FDE68A"], "none", effect="cute_blush"),
+    _avatar("av_cute_petals", "Sakura Petals", 150, "rare", ["#F9A8D4", "#FBCFE8"], "float", effect="cute_petals"),
     _avatar("av_sky_halo", "Sky Halo", 60, "common", ["#38BDF8", "#FFFFFF"], "none", collection="neon_cyber"),
     _avatar("av_neon_ring", "Neon Ring", 90, "common", ["#38BDF8", "#FF3B6B"], "spin", collection="neon_cyber"),
     _avatar("av_frost", "Frost Edge", 120, "common", ["#E0F2FE", "#7DD3FC"], "pulse", collection="winter"),
@@ -268,10 +273,10 @@ BUNDLES: dict[str, dict[str, Any]] = {
 
 # Quests. `period`: daily | weekly | streak. Units: seconds of watch time, counts, or days.
 QUESTS: list[dict[str, Any]] = [
-    {"id": "sp_creator_spotlight", "title": "Watch the creator reel for 30s to win 200!", "tag": "CREATOR SPOTLIGHT QUEST",
+    {"id": "sp_creator_spotlight", "title": "Watch today's featured video for 30s", "tag": "CREATOR SPOTLIGHT QUEST",
      "promoter": "LokaChat", "ends": "Ends 12/14", "cta": "Open Reels", "period": "daily", "target": 30, "unit": "seconds",
      "reward": 200, "spotlight": True, "cover": "spotlight_neon"},
-    {"id": "sp_arcade_drop", "title": "Watch the preview for 30s to win 200!", "tag": "ARCADE DROP QUEST",
+    {"id": "sp_arcade_drop", "title": "Watch the arcade preview for 30s", "tag": "ARCADE DROP QUEST",
      "promoter": "LokaChat Studio", "ends": "Ends 12/20", "cta": "Play Now", "period": "daily", "target": 30, "unit": "seconds",
      "reward": 200, "spotlight": True, "cover": "spotlight_arcade"},
     {"id": "d_watch_video", "title": "Watch 10 minutes of videos", "tag": "DAILY VIDEO QUEST",
@@ -280,13 +285,13 @@ QUESTS: list[dict[str, Any]] = [
      "promoter": "LokaChat Live", "ends": "Resets daily", "cta": "Join Live", "period": "daily", "target": 600, "unit": "seconds", "reward": 50},
     {"id": "d_scroll_reels", "title": "Scroll 15 Reels", "tag": "REELS DISCOVERY",
      "promoter": "LokaChat", "ends": "Resets daily", "cta": "Browse Reels", "period": "daily", "target": 15, "unit": "count", "reward": 30},
-    {"id": "d_post_note", "title": "Post a 24h Note", "tag": "SOCIAL NOTE QUEST",
+    {"id": "d_post_note", "title": "Share a 24h Note with friends", "tag": "SOCIAL NOTE QUEST",
      "promoter": "LokaChat", "ends": "Resets daily", "cta": "Leave Note", "period": "daily", "target": 1, "unit": "count", "reward": 20},
     {"id": "d_send_chats", "title": "Send 10 chat messages", "tag": "CHAT STREAK QUEST",
      "promoter": "LokaChat", "ends": "Resets daily", "cta": "Open Chats", "period": "daily", "target": 10, "unit": "count", "reward": 30},
     {"id": "w_watch_60", "title": "Watch 60 minutes of videos or Live this week", "tag": "WEEKLY MARATHON",
      "promoter": "LokaChat", "ends": "Resets Monday", "cta": "Explore", "period": "weekly", "target": 3600, "unit": "seconds", "reward": 150},
-    {"id": "w_streak_7", "title": "7-day activity streak", "tag": "STREAK MILESTONE",
+    {"id": "w_streak_7", "title": "Daily Check-In Streak", "tag": "STREAK MILESTONE",
      "promoter": "LokaChat", "ends": "7-day cycle", "cta": "Keep Going", "period": "streak", "target": 7, "unit": "days", "reward": 200},
 ]
 QUEST_BY_ID = {q["id"]: q for q in QUESTS}
@@ -297,6 +302,7 @@ OWNER_COLS = ("host_id", "creator_id", "user_id", "author_id")
 
 
 # ------------------------------------------------------------------ small utils
+import uuid
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -357,6 +363,10 @@ def _premium_active(row: dict) -> bool:
 # ------------------------------------------------------------------ request models
 class BuyBody(BaseModel):
     item_id: str = Field(min_length=1, max_length=64)
+
+
+class ChatNameplateBody(BaseModel):
+    item_id: Optional[str] = None
 
 
 class EquipBody(BaseModel):
@@ -629,6 +639,59 @@ def build_router(h) -> APIRouter:
     @router.post("/shop/cosmetics-batch")                # alias: same handler under /shop
     def cosmetics_batch_alias(body: CosmeticsBatchBody, user: dict = Depends(cur)):
         return cosmetics_batch_impl(body)
+
+    # -------------------------------------------------------------- group / channel nameplates
+    def my_chats(uid: str, only: Optional[list] = None) -> list[tuple[dict, bool]]:
+        """(conversation, can_manage) for the groups/channels this user belongs to."""
+        q = T("conversation_members").select("*").eq("user_id", uid)
+        if only is not None:
+            q = q.in_("conversation_id", only)
+        roles = {m["conversation_id"]: str(m.get("role") or "").lower() for m in ex(q)}
+        if not roles:
+            return []
+        convs = ex(T("conversations").select("*").in_("id", list(roles)))
+        return [(c, roles[c["id"]] in ("owner", "admin")
+                 or uid in (c.get("owner_id"), c.get("created_by"), c.get("creator_id")))
+                for c in convs if c.get("type") in ("group", "channel")]
+
+    def valid_uuids(values) -> list[str]:
+        out = []
+        for v in values:
+            try:
+                out.append(str(uuid.UUID(str(v))))
+            except ValueError:
+                continue
+        return list(dict.fromkeys(out))[:100]
+
+    @router.get("/chats/manageable")
+    def manageable_chats(user: dict = Depends(cur)):
+        return {"chats": [{"id": c["id"], "type": c["type"], "title": c.get("title") or "", "banner_id": c.get("banner_id")}
+                          for c, can in my_chats(user["id"]) if can]}
+
+    @router.post("/chats/nameplates")
+    def chat_nameplates(body: dict, user: dict = Depends(cur)):
+        ids = valid_uuids(body.get("conversation_ids") or [])
+        if not ids:
+            return {"chats": {}}
+        return {"chats": {c["id"]: c.get("banner_id") for c, _ in my_chats(user["id"], ids)}}
+
+    @router.post("/chats/{conversation_id}/nameplate")
+    def set_chat_nameplate(conversation_id: str, body: ChatNameplateBody, user: dict = Depends(cur)):
+        uid = user["id"]
+        ids = valid_uuids([conversation_id])
+        found = my_chats(uid, ids) if ids else []
+        if not found:
+            raise HTTPException(404, "Conversation not found")
+        if not found[0][1]:
+            raise HTTPException(403, "Only admins can do that")
+        if body.item_id is not None:
+            item = ITEMS.get(body.item_id)
+            if not item or item["kind"] != "banner" or not (item.get("ui_kind") == "nameplate" or item.get("asset_url")):
+                raise HTTPException(422, "That item is not a nameplate")
+            if body.item_id not in owned_ids(uid):
+                raise HTTPException(403, "You do not own this item")
+        ex(T("conversations").update({"banner_id": body.item_id}).eq("id", ids[0]))
+        return {"ok": True, "banner_id": body.item_id}
 
     # -------------------------------------------------------------- gifts
     def owner_of(row: dict) -> Optional[str]:
