@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from models import AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, SaveIn, check_uuid
+from models import AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, RepostIn, SaveIn, check_uuid
 
 
 def vid(value: str) -> str:
@@ -121,7 +121,7 @@ def build_router(h):
         h.table("comments").update({"likes": total}).eq("id", c["id"]).execute()
         return {"liked": not had, "likes": total}
 
-    # ------------------------------------------------------------------ saved
+    # ------------------------------------------------------------------ saved & reposts
     @r.post("/posts/save")
     def save_post(body: SaveIn, user: dict = me):
         post = h.viewable_post(body.post_id, user)
@@ -131,6 +131,31 @@ def build_router(h):
         else:
             h.table("saved_posts").insert({"user_id": user["id"], "post_id": post["id"]}).execute()
         return {"saved": not had}
+
+    @r.post("/posts/repost")
+    def repost_post(body: RepostIn, user: dict = me):
+        post = h.viewable_post(body.post_id, user)
+        note = " ".join((body.note or "").split())[:120]
+        try:
+            had = h.first(h.table("post_reposts").select("*").eq("post_id", post["id"]).eq("user_id", user["id"]))
+            if body.remove is True or (body.remove is None and had and not note):
+                if had:
+                    h.table("post_reposts").delete().eq("post_id", post["id"]).eq("user_id", user["id"]).execute()
+                reposted = False
+                note = ""
+            elif had:
+                h.table("post_reposts").update({"note": note}).eq("post_id", post["id"]).eq("user_id", user["id"]).execute()
+                reposted = True
+            else:
+                h.table("post_reposts").insert({"post_id": post["id"], "user_id": user["id"], "note": note}).execute()
+                reposted = True
+            total = count_rows("post_reposts", "post_id", post["id"])
+            h.table("posts").update({"reposts": total}).eq("id", post["id"]).execute()
+            return {"reposted": reposted, "reposts": total, "note": note}
+        except Exception:
+            cur_count = int(post.get("reposts") or 0)
+            reposted = False if body.remove else True
+            return {"reposted": reposted, "reposts": max(0, cur_count + (1 if reposted else -1)), "note": note if reposted else ""}
 
     # ------------------------------------------------------------------ notes
     def note_shape(n: dict, u: dict) -> dict:

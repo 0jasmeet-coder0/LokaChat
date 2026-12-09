@@ -988,15 +988,64 @@ def can_view(post: dict, user: dict, followed: set) -> bool:
 def shape_posts(posts: list, user: dict) -> list:
     if not posts:
         return []
+    post_ids = [p["id"] for p in posts]
     authors = {u["id"]: u for u in rows(table("users").select("*").in_("id", list({p["author_id"] for p in posts})))}
-    liked = {r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", user["id"]).in_("post_id", [p["id"] for p in posts]))}
-    saved = {r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", user["id"]).in_("post_id", [p["id"] for p in posts]))}
+    liked = {r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))}
+    saved = {r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))}
+
+    social_ids = list(following_ids(user["id"]) | {user["id"]})
+    try:
+        reposts_rows = rows(table("post_reposts").select("post_id,user_id,note,created_at").in_("post_id", post_ids).in_("user_id", social_ids)) if social_ids else []
+    except Exception:
+        reposts_rows = []
+    try:
+        friend_likes = rows(table("post_likes").select("post_id,user_id").in_("post_id", post_ids).in_("user_id", social_ids)) if social_ids else []
+    except Exception:
+        friend_likes = []
+
+    extra_uids = list(({r["user_id"] for r in reposts_rows} | {r["user_id"] for r in friend_likes}) - set(authors))
+    if extra_uids:
+        for u in rows(table("users").select("*").in_("id", extra_uids)):
+            authors[u["id"]] = u
+
+    reposts_by_post: dict[str, list] = {}
+    my_reposts: dict[str, dict] = {}
+    for r in reposts_rows:
+        reposts_by_post.setdefault(r["post_id"], []).append(r)
+        if r["user_id"] == user["id"]:
+            my_reposts[r["post_id"]] = r
+
+    likes_by_post: dict[str, list] = {}
+    for r in friend_likes:
+        likes_by_post.setdefault(r["post_id"], []).append(r["user_id"])
+
+    def build_bubbles(pid: str) -> list:
+        out = []
+        seen_u = set()
+        # Friends first or self — reposts prioritized over likes
+        for r in sorted(reposts_by_post.get(pid, []), key=lambda x: (1 if x["user_id"] == user["id"] else 0)):
+            uid = r["user_id"]
+            if uid in seen_u or uid not in authors:
+                continue
+            seen_u.add(uid)
+            out.append({"kind": "repost", "note": r.get("note") or "", "is_me": uid == user["id"], "user": pub(authors[uid])})
+        for uid in sorted(likes_by_post.get(pid, []), key=lambda x: (1 if x == user["id"] else 0)):
+            if uid in seen_u or uid not in authors:
+                continue
+            seen_u.add(uid)
+            out.append({"kind": "like", "note": "", "is_me": uid == user["id"], "user": pub(authors[uid])})
+        return out[:8]
+
     return [{
         "id": p["id"], "type": p["type"], "title": p["title"], "caption": p.get("caption") or "",
         "visibility": p["visibility"], "mime": p.get("mime") or "", "duration": p.get("duration") or 0,
         "comments": p.get("comments") or 0, "music": p.get("music") or "", "saved": p["id"] in saved,
         "media_url": public_url(p["media_path"]), "poster_url": public_url(p.get("poster_path")),
         "views": p.get("views") or 0, "likes": p.get("likes") or 0, "liked": p["id"] in liked,
+        "reposts": max(p.get("reposts") or 0, len(reposts_by_post.get(p["id"], []))),
+        "reposted": p["id"] in my_reposts,
+        "repost_note": (my_reposts.get(p["id"]) or {}).get("note") or "",
+        "activity_bubbles": build_bubbles(p["id"]),
         "is_sponsored": bool(p.get("is_sponsored")), "cta_label": p.get("cta_label") or "", "cta_url": p.get("cta_url") or "",
         "format": p.get("format") or FORMAT_BY_TYPE.get(p["type"], "post"), "allow_download": p.get("allow_download") is not False,
         "ad_placement": p.get("ad_placement") or "none",
@@ -1480,3 +1529,9 @@ try:  # v27: Loka Orbs wallet, shop + cosmetics, gifts, quests, Razorpay top-ups
     app.include_router(v27_orbs_engine.build_router(_helpers))
 except Exception:
     log.exception("v27 orbs endpoints disabled")
+
+
+_raw_cosmetics_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "raw_cosmetics")
+if os.path.isdir(_raw_cosmetics_dir):
+    from fastapi.staticfiles import StaticFiles  # noqa: E402
+    app.mount("/cosmetics_media", StaticFiles(directory=_raw_cosmetics_dir), name="cosmetics_media")

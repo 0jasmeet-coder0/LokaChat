@@ -785,10 +785,130 @@
     },
   };
 
-  // ============================================================ Reels
+  // ============================================================ Reels + v30 Repost & Activity Bubbles
   const isMine = (p) => !!(p.author.is_me || p.author.id === S.user.id);
   const reelDisc = (p) => { const t = App.parseMusic(p.music); return t && t.cover ? `<span class="avatar av-xs"><img src="${esc(t.cover)}" alt=""></span>` : avatar(p.author, "xs"); };
-  const REMIX = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round"><path d="M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+  const REPOST = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+  const REPOST_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+  const HEART_SM = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
+  const QR_ICONS = {
+    plead: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FACC15"/><circle cx="8.5" cy="10.5" r="2.2" fill="#1E1B18"/><circle cx="15.5" cy="10.5" r="2.2" fill="#1E1B18"/><circle cx="7.8" cy="9.8" r=".7" fill="#fff"/><circle cx="14.8" cy="9.8" r=".7" fill="#fff"/><path d="M9.5 16c1.5-1 3.5-1 5 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    cry: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FACC15"/><path d="M7.5 9.5q1.5 1.3 3 0M13.5 9.5q1.5 1.3 3 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/><path d="M8.5 11.5v5.5M15.5 11.5v5.5" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 15.5c1.5-1.2 3.5-1.2 5 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#FF3040"/></svg>',
+  };
+
+  const repostKey = () => `loka_v30_reposts_${(S.user && S.user.id) || "anon"}`;
+  function readRepostCache() { try { return JSON.parse(localStorage.getItem(repostKey()) || "{}"); } catch (e) { return {}; } }
+  function saveRepostCache(id, entry) {
+    const map = readRepostCache();
+    if (entry && entry.reposted) map[id] = entry; else delete map[id];
+    try { localStorage.setItem(repostKey(), JSON.stringify(map)); } catch (e) {}
+  }
+  function hydrateLocalReposts(posts) {
+    const map = readRepostCache();
+    (posts || []).forEach((p) => {
+      if (!p) return;
+      if (p.reposted) {
+        saveRepostCache(p.id, { reposted: true, reposts: p.reposts || 1, note: p.repost_note || "" });
+      } else if (map[p.id] && map[p.id].reposted && !p.reposts) {
+        p.reposted = true;
+        p.reposts = Math.max(1, map[p.id].reposts || 1);
+        p.repost_note = map[p.id].note || "";
+      }
+    });
+    return posts;
+  }
+
+  function mergedActivity(p) {
+    const raw = Array.isArray(p.activity_bubbles) ? p.activity_bubbles : [];
+    const friends = [];
+    const meId = S.user && S.user.id;
+    raw.forEach((b) => {
+      if (!b || !b.user) return;
+      const isMe = b.is_me || (meId && b.user.id === meId);
+      if (isMe) return;
+      if (App.isFollowing(b.user)) friends.push({ ...b, is_me: false });
+    });
+    const mine = [];
+    if (p.reposted && S.user) {
+      mine.push({ kind: "repost", note: p.repost_note || "", is_me: true, user: S.user });
+    } else if (p.liked && S.user) {
+      mine.push({ kind: "like", note: "", is_me: true, user: S.user });
+    }
+    return [...friends, ...mine].slice(0, 8);
+  }
+
+  function activityBubblesHtml(p) {
+    const list = mergedActivity(p);
+    if (!list.length) return "";
+    return list.map((b) => {
+      const isMe = !!b.is_me;
+      const isRep = b.kind === "repost";
+      const badge = isRep
+        ? `<span class="v30-rb-ic repost">${REPOST_SM}</span>`
+        : `<span class="v30-rb-ic like">${HEART_SM}</span>`;
+      const thought = isMe && isRep
+        ? `<div class="v30-tag-wrap"><button type="button" class="v30-tag-pill" data-nodbl data-action="reel-repost-note" data-id="${esc(p.id)}">${esc(b.note ? b.note : "Tag a friend...")}</button><div class="v30-tag-dots" aria-hidden="true"></div></div>`
+        : "";
+      const act = isMe && isRep
+        ? `data-action="reel-repost-note" data-id="${esc(p.id)}" aria-label="Edit repost note"`
+        : isRep
+          ? `data-action="v30-reply-repost" data-id="${esc(p.id)}" data-user="${esc(b.user.username)}" data-name="${esc(b.user.display_name || b.user.username)}" aria-label="Reply to ${esc(b.user.display_name || b.user.username)}'s repost"`
+          : `data-action="open-profile" data-user="${esc(b.user.username)}" aria-label="${esc(b.user.display_name || b.user.username)} liked this reel"`;
+      return `<div class="v30-rbub-item ${isMe ? "is-me" : ""}">${thought}<button type="button" class="v30-rb-btn" data-nodbl ${act}><span class="v30-rb-av">${avatar(b.user, "s")}</span>${badge}</button></div>`;
+    }).join("");
+  }
+
+  function reelFootHtml(p) {
+    const bubbles = mergedActivity(p);
+    const friendRep = bubbles.find((b) => !b.is_me && b.kind === "repost");
+    if (friendRep) {
+      const fn = friendRep.user.display_name || friendRep.user.username || "friend";
+      return `<div class="v30-foot-pill">
+        <button type="button" class="v30-foot-input" data-nodbl data-action="v30-reply-repost" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}">Reply to ${esc(fn)}'s repost...</button>
+        <div class="v30-qreacts">
+          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="pleading" aria-label="React warmly">${QR_ICONS.plead}</button>
+          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="crying laughing" aria-label="React crying">${QR_ICONS.cry}</button>
+          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="heart" aria-label="Send love">${QR_ICONS.heart}</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="v30-foot-pill"><button type="button" class="v30-foot-input" data-nodbl data-action="comments" data-id="${esc(p.id)}">Add comment...</button></div>`;
+  }
+
+  function paintReelActivity(p) {
+    if (!p) return;
+    $$(`[data-repost="${p.id}"]`).forEach((b) => {
+      b.classList.toggle("reposted", !!p.reposted);
+      b.setAttribute("aria-pressed", p.reposted ? "true" : "false");
+    });
+    $$(`[data-rcount="${p.id}"]`).forEach((n) => { n.textContent = App.num(p.reposts || 0); });
+    $$(`[data-rbubs="${p.id}"]`).forEach((box) => { box.innerHTML = activityBubblesHtml(p); });
+    $$(`[data-rfoot="${p.id}"]`).forEach((foot) => { foot.innerHTML = reelFootHtml(p); });
+    syncTopFriendsAvatars(lastReels);
+  }
+  App.onLikePainted = paintReelActivity;
+
+  function syncTopFriendsAvatars(posts) {
+    const stack = $("#v30-top-avs");
+    if (!stack) return;
+    const seen = new Set();
+    const friends = [];
+    (posts || []).forEach((p) => {
+      mergedActivity(p).forEach((b) => {
+        if (!b.is_me && b.user && !seen.has(b.user.username)) { seen.add(b.user.username); friends.push(b.user); }
+      });
+    });
+    if (!friends.length && Array.isArray(posts)) {
+      posts.forEach((p) => {
+        if (p && p.author && !p.author.is_me && p.author.id !== (S.user && S.user.id) && App.isFollowing(p.author) && !seen.has(p.author.username)) {
+          seen.add(p.author.username); friends.push(p.author);
+        }
+      });
+    }
+    stack.innerHTML = friends.slice(0, 3).map((u) => avatar(u, "xs")).join("");
+  }
+
   const reelHtml = (p) => `<section class="reel ${isMine(p) ? "v15-mine" : ""}" data-id="${esc(p.id)}">
     <div class="reel-stage" data-dbl="like-post" data-id="${esc(p.id)}"><video data-src="${esc(p.media_url)}" ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} loop playsinline preload="none"></video>
       <div class="reel-pause">${icon("play")}</div>
@@ -796,33 +916,45 @@
     <div class="reel-side">
       ${App.likeBtn(p, "stack")}
       <button class="chip-btn stack" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
-      ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack').replace("</button>", '<span class="n">Save</span></button>')}
+      <button class="chip-btn stack v30-rep-btn ${p.reposted ? "reposted" : ""}" data-action="reel-repost" data-repost="${esc(p.id)}" aria-pressed="${p.reposted ? "true" : "false"}" aria-label="Repost">${REPOST}<span class="n" data-rcount="${esc(p.id)}">${App.num(p.reposts || 0)}</span></button>
       <button class="chip-btn stack" data-action="share" data-id="${esc(p.id)}" aria-label="Share">${icon("share")}<span class="n">Share</span></button>
-      <button class="chip-btn stack" data-action="v15-remix" aria-label="Remix">${REMIX}<span class="n">Remix</span></button>
+      ${App.saveBtn(p).replace('class="chip-btn', 'class="chip-btn stack').replace("</button>", '<span class="n">Save</span></button>')}
       <button type="button" class="v13-more" data-action="v13-reel-menu" data-id="${esc(p.id)}" aria-label="Reel settings"><i></i><i></i></button>
       <span class="v13-disc" aria-hidden="true">${reelDisc(p)}</span></div>
-    <div class="reel-info">${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button></div>` : ""}<div class="row v16-author"><span class="v13-av ${isMine(p) ? "" : "v16-pill"}"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
+    <div class="reel-info">
+      <div class="v30-rbubs" data-rbubs="${esc(p.id)}">${activityBubblesHtml(p)}</div>
+      ${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button></div>` : ""}<div class="row v16-author"><span class="v13-av ${isMine(p) ? "" : "v16-pill"}"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
       <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${isMine(p) ? `<button type="button" class="v15-pill v16-analytics" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button>` : ""}</div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
-      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div></section>`;
+      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div>
+    <div class="v30-reel-foot" data-rfoot="${esc(p.id)}">${reelFootHtml(p)}</div></section>`;
 
   let reelIO = null, reelLoadIO = null, activeReel = null;
   const reelVideos = () => $$("#reels video");
-  // v15: top-bar chips filter the loaded reels on this device
+  // v15/v30: top-bar tabs + chips filter the loaded reels on this device
   let reelChip = "", lastReels = [];
-  const byChip = (posts) => (reelChip === "subs" ? posts.filter((p) => App.isFollowing(p.author)) : posts);
+  const byChip = (posts) => (reelChip === "subs"
+    ? posts.filter((p) => App.isFollowing(p.author) || mergedActivity(p).some((b) => !b.is_me))
+    : posts);
   /** v16: the Follow / Live chips show only while the reel on screen is paused by the viewer. */
   function syncPaused() {
     const top = $(".v15-top"); if (!top) return;
     top.classList.toggle("paused", !!(activeReel && document.body.contains(activeReel) && $(".reel-stage.paused", activeReel)));
   }
-  const paintChips = () => $$("[data-action=v15-chip]").forEach((b) => b.classList.toggle("on", b.dataset.chip === reelChip));
+  const paintChips = () => {
+    $$("[data-action=v15-chip]").forEach((b) => b.classList.toggle("on", b.dataset.chip === reelChip));
+    const allTab = $("[data-v30-rtab='all']"), frTab = $("[data-v30-rtab='subs']");
+    if (allTab) allTab.classList.toggle("on", reelChip === "");
+    if (frTab) frTab.classList.toggle("on", reelChip === "subs");
+  };
   App.actions["v15-chip"] = (el) => {
-    const k = el.dataset.chip;
+    const k = el.dataset.chip || "";
     if (k === "live") { toast("No one is live right now"); return; }
-    const next = reelChip === k ? "" : k;
-    if (next === "subs" && !lastReels.some((p) => App.isFollowing(p.author))) { toast("No reels from people you follow yet"); return; }
+    const next = k === "" ? "" : (reelChip === k && !el.dataset.v30Rtab ? "" : k);
+    if (next === "subs" && !byChip(lastReels).length) {
+      toast("No reels from people you follow yet"); return;
+    }
     reelChip = next; paintChips();
     reelVideos().forEach((v) => v.pause()); activeReel = null;
     const wrap = $("#reels"); if (wrap) wrap.scrollTop = 0;
@@ -831,12 +963,141 @@
   };
   App.actions["v15-back"] = () => { if (history.length > 1) history.back(); else App.go("/home"); };
   App.actions["v15-search"] = () => App.go("/search");
-  App.actions["v15-remix"] = () => toast("Remix isn't available yet");
+
+  App.actions["reel-repost"] = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const id = el.dataset.repost || el.dataset.id;
+    const p = S.postCache.get(id); if (!p) return;
+    const prev = { reposted: !!p.reposted, reposts: p.reposts || 0, repost_note: p.repost_note || "" };
+    p.reposted = !prev.reposted;
+    p.reposts = Math.max(0, prev.reposts + (p.reposted ? 1 : -1));
+    if (!p.reposted) p.repost_note = "";
+    saveRepostCache(id, { reposted: p.reposted, reposts: p.reposts, note: p.repost_note });
+    paintReelActivity(p);
+    toast(p.reposted ? "Reposted to friends · Tap 'Tag a friend...' to add a note" : "Removed repost");
+    try {
+      const res = await api.post("/posts/repost", { post_id: id, remove: !p.reposted, note: p.repost_note });
+      if (typeof res.reposted === "boolean") {
+        p.reposted = res.reposted;
+        p.reposts = Math.max(0, res.reposts ?? p.reposts);
+        p.repost_note = res.note ?? p.repost_note;
+        saveRepostCache(id, { reposted: p.reposted, reposts: p.reposts, note: p.repost_note });
+        paintReelActivity(p);
+      }
+    } catch (err) {
+      Object.assign(p, prev);
+      saveRepostCache(id, prev);
+      paintReelActivity(p);
+      fail(err, "Couldn't update repost");
+    }
+  };
+
+  App.actions["reel-repost-note"] = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const id = el.dataset.id;
+    const p = S.postCache.get(id); if (!p) return;
+    const { body, close } = App.modal(`<div class="v30-tag-sheet">
+      <h3 style="margin:0;font-size:17px;font-weight:800">Tag a friend or add a note</h3>
+      <form data-v30-nform style="display:flex;gap:8px">
+        <input class="in" name="note" maxlength="100" value="${esc(p.repost_note || "")}" placeholder="Tag a friend... (e.g. @alex)" autocomplete="off">
+        <button type="submit" class="btn primary" style="width:auto;padding:0 16px">Save</button>
+      </form>
+      <div class="v30-tag-friends" data-v30-flist><div class="muted small">Loading friends...</div></div>
+      ${p.reposted ? `<button type="button" class="btn" style="color:#F87171" data-v30-unrepost>Remove repost</button>` : ""}
+    </div>`);
+    const flist = $("[data-v30-flist]", body);
+    const saveNote = async (noteText) => {
+      const clean = String(noteText || "").trim().slice(0, 100);
+      p.reposted = true;
+      p.repost_note = clean;
+      if (!p.reposts) p.reposts = 1;
+      saveRepostCache(id, { reposted: true, reposts: p.reposts, note: clean });
+      paintReelActivity(p);
+      close();
+      try {
+        const res = await api.post("/posts/repost", { post_id: id, remove: false, note: clean });
+        if (typeof res.reposts === "number") p.reposts = res.reposts;
+        if (typeof res.note === "string") p.repost_note = res.note;
+        saveRepostCache(id, { reposted: true, reposts: p.reposts, note: p.repost_note });
+        paintReelActivity(p);
+      } catch (e) { /* kept locally */ }
+    };
+    $("[data-v30-nform]", body).addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveNote($("input[name=note]", body).value);
+    });
+    const unrep = $("[data-v30-unrepost]", body);
+    if (unrep) unrep.addEventListener("click", () => { close(); App.actions["reel-repost"]({ dataset: { id } }); });
+
+    const seen = new Set();
+    const candidates = [];
+    const addU = (u) => { if (u && u.username && !u.is_me && u.id !== (S.user && S.user.id) && !seen.has(u.username)) { seen.add(u.username); candidates.push(u); } };
+    (S.chats || []).forEach((c) => (c.members || []).forEach(addU));
+    S.postCache.forEach((post) => addU(post.author));
+    if (!candidates.length) {
+      try { ((await api.get("/people/suggested")) || []).forEach(addU); } catch (e) {}
+    }
+    if (flist) {
+      flist.innerHTML = candidates.length
+        ? candidates.slice(0, 12).map((u) => `<button type="button" class="v30-tag-frow" data-tag-u="${esc(u.username)}">${avatar(u, "s")}<span>${esc(u.display_name || u.username)}</span><small>@${esc(u.username)}</small></button>`).join("")
+        : `<p class="muted small" style="margin:4px 0">Type any friend's @username above.</p>`;
+      $$("[data-tag-u]", flist).forEach((b) => b.addEventListener("click", () => saveNote(`@${b.dataset.tagU}`)));
+    }
+  };
+
+  App.actions["v30-reply-repost"] = (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const id = el.dataset.id, uname = el.dataset.user || "", dname = el.dataset.name || uname;
+    const { body, close } = App.modal(`<div class="v30-tag-sheet">
+      <h3 style="margin:0;font-size:17px;font-weight:800">Reply to ${esc(dname)}'s repost</h3>
+      <form data-v30-repform style="display:flex;gap:8px">
+        <input class="in" name="text" maxlength="280" placeholder="Send a reply mentioning @${esc(uname)}..." autocomplete="off">
+        <button type="submit" class="btn primary" style="width:auto;padding:0 16px">Send</button>
+      </form>
+      <div style="display:flex;gap:8px">
+        <button type="button" class="btn" data-v30-open-cm>View comments</button>
+        <button type="button" class="btn" data-v30-open-prof>@${esc(uname)}</button>
+      </div>
+    </div>`);
+    $("[data-v30-open-cm]", body).addEventListener("click", () => { close(); App.openComments(id); });
+    $("[data-v30-open-prof]", body).addEventListener("click", () => { close(); App.go(`/u/${encodeURIComponent(uname)}`); });
+    $("[data-v30-repform]", body).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = ($("input[name=text]", body).value || "").trim();
+      if (!raw) return;
+      const msg = raw.includes(`@${uname}`) ? raw : `@${uname} ${raw}`;
+      try {
+        await api.post("/comments", { post_id: id, text: msg });
+        const p = S.postCache.get(id);
+        if (p) { p.comments = (p.comments || 0) + 1; $$(`[data-ccount="${id}"]`).forEach((n) => { n.textContent = App.num(p.comments); }); }
+        toast(`Replied to ${dname}'s repost`);
+        close();
+      } catch (err) { fail(err, "Couldn't send reply"); }
+    });
+  };
+
+  App.actions["v30-quick-react"] = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const id = el.dataset.id, uname = el.dataset.user, dname = el.dataset.name || uname, react = el.dataset.react || "heart";
+    const reel = el.closest(".reel");
+    if (reel) {
+      const stage = $(".reel-stage", reel);
+      const r = el.getBoundingClientRect();
+      if (stage) App.spawnHeart(stage, r.left, r.top - 40);
+    }
+    toast(`Sent reaction to ${dname}'s repost`);
+    try {
+      await api.post("/comments", { post_id: id, text: `@${uname} reacted (${react})` });
+      const p = S.postCache.get(id);
+      if (p) { p.comments = (p.comments || 0) + 1; $$(`[data-ccount="${id}"]`).forEach((n) => { n.textContent = App.num(p.comments); }); }
+    } catch (e) { /* silent background */ }
+  };
+
   App.actions["v15-promote"] = () => toast("Promoting an existing post isn't available yet");
   App.actions["v15-analytics"] = (el) => {
     const p = postOf(el.dataset.id); if (!p) return;
     const box = (v, l) => `<div><b>${App.num(v)}</b><span class="muted small">${l}</span></div>`;
-    App.p1Sheet({ title: "Analytics", html: `<div class="p1-stats">${box(p.views, "Views")}${box(p.likes, "Likes")}${box(p.comments, "Comments")}</div>` });
+    App.p1Sheet({ title: "Analytics", html: `<div class="p1-stats">${box(p.views, "Views")}${box(p.likes, "Likes")}${box(p.reposts || 0, "Reposts")}${box(p.comments, "Comments")}</div>` });
   };
   function playOnlyReel(targetReel) {
     if (!targetReel || S.route !== "reels" || document.hidden) {
@@ -868,7 +1129,9 @@
 
   function paintReels(posts) {
     const wrap = $("#reels"); if (!wrap) return;
+    hydrateLocalReposts(posts);
     lastReels = posts;
+    syncTopFriendsAvatars(posts);
     posts = byChip(posts);
     if (!posts.length && reelChip) { reelChip = ""; paintChips(); posts = lastReels; }
     if (!posts.length) { wrap.dataset.key = ""; wrap.innerHTML = App.emptyBox("clips", "No reels yet", "Short vertical videos appear here.", `<button class="btn primary" data-action="create-type" data-type="clip">Post a reel</button>`); return; }
@@ -923,7 +1186,12 @@
     mount(pane) {
       pane.innerHTML = `<div class="reels" id="reels" data-keep><div class="spinner"></div></div>
         <div class="v15-top" data-noswipe><div class="v15-bar">
-          <button type="button" data-action="v15-back" aria-label="Back">${icon("back")}</button><b>Reels</b><span class="grow"></span>
+          <button type="button" data-action="v15-back" aria-label="Back">${icon("back")}</button>
+          <div class="v30-top-tabs">
+            <button type="button" class="v30-top-tab on" data-action="v15-chip" data-chip="" data-v30-rtab="all">Reels</button>
+            <button type="button" class="v30-top-tab" data-action="v15-chip" data-chip="subs" data-v30-rtab="subs">Friends <span class="v30-top-avatars" id="v30-top-avs"></span></button>
+          </div>
+          <span class="grow"></span>
           <div class="v16-actions"><button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
           <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button></div></div>
           <div class="v15-chips">${[["subs", "Follow"], ["live", "Live"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;

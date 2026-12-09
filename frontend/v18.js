@@ -222,7 +222,7 @@
   function paintYou() {
     const box = $("#v18-you"); if (!box || !S.user) return;
     const u = S.user;
-    const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+    const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
     const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
     const mine = App.cacheGet("mine:all") || [], audios = App.cacheGet("audios") || [], dls = downloads();
     /** One 16:9 stacked-folder row. o: { sub, badge (bottom-right pill), center (centered icon), split (2-up reel collage), menu (... button), ic (fallback icon) } */
@@ -231,15 +231,15 @@
       const cover = o.split && thumbs.length > 1 ? `<span class="v30-split">${thumbs.slice(0, 2).map((s) => img(s)).join("")}</span>` : img(thumbs[0]);
       const main = `<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
         <span class="th">${cover || icon(o.ic)}${o.center ? `<em class="v30-center">${o.center}</em>` : ""}${o.badge ? `<em class="v30-badge">${o.badge}</em>` : ""}</span><span class="grow"><b>${esc(name)}</b>${o.sub ? `<small>${o.sub}</small>` : ""}</span></button>`;
-      return o.menu ? `<div class="v29-plrow">${main}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options">${DH}</button></div>` : main;
+      return `<div class="v29-plrow">${main}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options">${DV}</button></div>`;
     };
     const dlPosts = dls.map((id) => S.postCache.get(id)).filter(Boolean);
     const dm = defMeta();
     const lists = read("loka_collections:" + myId(), []).map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id) || S.postCache.get(id)).filter(Boolean), { sub: "Private · Playlist", badge: G.list, menu: true, ic: "bookmark" })).join("");
     const watchLater = saved.filter((p) => inLater(p, dm)), savedReels = saved.filter((p) => inReels(p, dm));
-    const dlRow = folder("/lib/downloads", "Downloads", dlPosts, { center: G.down, ic: "download" });
+    const dlRow = folder("/lib/downloads", "Downloads", dlPosts, { sub: "Private", center: G.down, ic: "download" });
     const base = folder("/lib/later", "Watch later", watchLater, { sub: "Private", badge: G.clock, menu: true, ic: "clock" })
-      + folder("/channel", "Your videos", mine, { center: G.play, ic: "play" })
+      + folder("/channel", "Your videos", mine, { sub: mine.length + (mine.length === 1 ? " video" : " videos"), center: G.play, ic: "play" })
       + folder("/lib/liked", "Liked videos", liked, { sub: "Private", badge: G.like, menu: true, ic: "heart" })
       + dlRow
       + folder("/lib/reels", "Saved Reels", savedReels, { sub: "Private", badge: G.reels, split: true, menu: true, ic: "clips" })
@@ -254,9 +254,9 @@
     const preview = (reelsSeen.length ? deckCard(reelsSeen) : "")
       + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post)).join("");
     const html = `<div class="v18-me">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><span class="muted">@${esc(u.username)}</span>
-        <div class="v29-stats">${[[u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div></div></div>
-      <div class="v18-two"><button type="button" class="v18-pill" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill" data-action="v29-edit">Edit profile</button></div>
-      <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button><button type="button" data-action="v18-premium">Get Premium</button></div>
+        <div class="v29-stats">${[[mine.length ? mine.filter((p) => p.type !== "story").length : u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div></div></div>
+      <div class="v18-two v31-acts"><button type="button" class="v18-pill v31-white" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill v31-dark" data-action="v18-premium">Get Premium</button></div>
+      <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div>
       <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
       ${preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
       <div class="v18-h"><b>Library</b></div>
@@ -280,7 +280,10 @@
   };
   App.refreshYou = () => { if (S.route === "you") paintYou(); };
   App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); };
-  App.actions["v18-premium"] = () => toast("Premium isn't available yet");
+  App.actions["v18-premium"] = () => {            // opens the Loka Premium sheet through the You dock (v27)
+    const b = document.querySelector('#v27-you-dock [data-dock="premium"]');
+    if (b) b.click(); else toast("Premium isn't available yet");
+  };
   App.actions["v18-google"] = () => window.open("https://myaccount.google.com/", "_blank", "noopener,noreferrer");
   App.actions["more-saved"] = () => { App.closeMenus(); App.go("/saved"); };
   App.actions["more-liked"] = () => { App.closeMenus(); App.go("/lib/liked"); };
@@ -459,7 +462,7 @@
   App.actions["v29-pl"] = (el) => {
     const to = el.dataset.to, id = to.startsWith("/lib/pl/") ? to.slice(8) : "";
     const saved = App.cacheGet("feed:saved") || [], pl = playlists().find((c) => c.id === id);
-    const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : pl ? saved.filter((p) => pl.ids.includes(p.id))
+    const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : to === "/lib/downloads" ? downloads().map((pid) => S.postCache.get(pid)).filter(Boolean) : pl ? saved.filter((p) => pl.ids.includes(p.id))
       : to === "/lib/liked" ? (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || [])
       : saved.filter((p) => (to === "/lib/reels" ? inReels(p) : inLater(p)));
     const m = modal(`<h3>${esc(el.dataset.name)}</h3><div class="v18-menu"><button type="button" data-o="play">Play all</button><button type="button" data-o="share">Share</button>

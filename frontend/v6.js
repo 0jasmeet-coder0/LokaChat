@@ -674,12 +674,14 @@
   };
   const slide = (sel, dir) => { const el = $(sel) || $("#view"); if (!el) return; el.classList.remove("swipe-in-l", "swipe-in-r"); void el.offsetWidth; el.classList.add(dir > 0 ? "swipe-in-l" : "swipe-in-r"); };
   function swipe(dir) {              // dir +1 = swiped left (go forward), -1 = swiped right (go back)
+    if ($("#loka-cam")) return;
     const route = S.route, sub = SUBS[route] && SUBS[route]();
     if (route === "messages" && $("#chat-wrap") && $("#chat-wrap").classList.contains("has-conv")) return;
     if (route === "reels") { App.go(dir > 0 ? "/home" : "/search"); slide("#view", -dir); return; }   // v8: left -> Home, right -> Search
     if (sub) {
       const j = sub.keys.indexOf(sub.cur) + dir;
       if (j >= 0 && j < sub.keys.length) { sub.set(sub.keys[j]); slide(sub.anim, dir); return; }
+      if (route === "home" && j < 0 && App.openCamera) { App.openCamera("STORY"); return; }
     }
     const i = SECTIONS.indexOf(route), j = i + dir;
     if (i >= 0 && j >= 0 && j < SECTIONS.length) { App.go("/" + SECTIONS[j]); slide("#view", dir); }

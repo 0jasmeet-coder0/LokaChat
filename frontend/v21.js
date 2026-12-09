@@ -665,10 +665,8 @@
   }
   function decorateYou() {
     const you = $("#v18-you"), me = you && $(".v18-me", you); if (!me || !S.user) return;
-    if (!$(".v21-stats", you)) {
+    if (!$(".v21-bio", you)) {   // v31: the stats row is rendered once by v18.js (.v29-stats); v21 only adds the bio
       loadStats();
-      const col = $(".grow", me) || me;
-      col.insertAdjacentHTML("beforeend", `<div class="v21-stats">${["posts", "followers", "following"].map((k) => `<span><b style="color:#fff">${esc(String(stats ? stats[k] : "·"))}</b>${k.charAt(0).toUpperCase() + k.slice(1)}</span>`).join("")}</div>`);
       if (stats && stats.bio && !$(".v21-bio", you)) me.insertAdjacentHTML("afterend", `<p class="v21-bio">${esc(stats.bio)}</p>`);
     }
     const hist = $('[data-to="/history"] b', you);

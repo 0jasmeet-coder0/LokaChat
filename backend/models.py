@@ -217,6 +217,16 @@ class LikeIn(BaseModel):
     def _id(cls, v): return check_uuid(v)
 
 
+class RepostIn(BaseModel):
+    post_id: str
+    note: str = Field(default="", max_length=120)
+    remove: Optional[bool] = None
+
+    @field_validator("post_id")
+    @classmethod
+    def _id(cls, v): return check_uuid(v)
+
+
 class ViewIn(BaseModel):
     post_id: str
     position: float = Field(default=0, ge=0)

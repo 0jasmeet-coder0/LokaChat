@@ -52,10 +52,11 @@
     petal: (w = 16, sw = 2.2) => svg('<path d="M12 3c4.5 3.5 6 8.5 3.5 13.5C13.5 19.5 10.5 19.5 8.5 16.5 6 11.5 7.5 6.5 12 3z"/>', w, w, "currentColor", sw),
     bolt: (w = 16, sw = 2.2) => svg('<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>', w, w, "currentColor", sw),
     noteFx: (w = 16, sw = 2.2) => svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/><path d="M12 7.5l1.2 2.8 2.8 1.2-2.8 1.2L12 15.5l-1.2-2.8L8 11.5l2.8-1.2z" fill="currentColor" stroke="none"/>', w, w, "none", sw),
+    search: (w = 16, sw = 2.2) => svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', w, w, "none", sw),
   };
 
   // ============================================================ Persistent Memory + localStorage Cache (0ms Render)
-  const CAT_KEY = "loka_v28_catalog_v1";
+  const CAT_KEY = "loka_v30_catalog_v1";
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
   const WISH_KEY = () => `loka_wish_${(S.user && S.user.id) || "anon"}`;
@@ -155,10 +156,11 @@
     if (!url) return "";
     const s = String(url).trim().replace(/\\/g, "/");
     if (!s || s.includes("..")) return "";
-    if (/^https?:\/\//i.test(s) || s.startsWith("/")) return s;
-    if (/^assets\/[a-z0-9._\-\/ ()]+$/i.test(s)) {
-      return s.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+    if (s.startsWith("/cosmetics_media/")) {
+      const root = ((api && api.apiRoot && api.apiRoot()) || "").replace(/\/+$/, "");
+      return root + s;
     }
+    if (/^https?:\/\//i.test(s) || s.startsWith("/")) return s;
     return "";
   }
 
@@ -167,9 +169,27 @@
     if (item.style && item.style.particle) return item.style.particle;
     const key = `${item.id || ""} ${(item.style && item.style.effect) || ""} ${item.collection || ""}`.toLowerCase();
     if (/sakura|rose|coral|autumn/.test(key)) return "sakura";
-    if (/obsidian|molten|ember|raven|crow|glitch/.test(key)) return "embers";
-    if (item.asset_url || item.rarity === "legendary" || item.rarity === "epic") return "stardust";
+    if (/obsidian|molten|ember|raven|crow|glitch|flame|fire/.test(key)) return "embers";
+    if (item.asset_url && (item.rarity === "legendary" || item.rarity === "epic")) return "stardust";
     return "";
+  }
+
+  let videoObserver = null;
+  function observeDecorVideos(root) {
+    if (!root || !window.IntersectionObserver) return;
+    if (!videoObserver) {
+      videoObserver = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          const v = en.target;
+          if (!v || v.tagName !== "VIDEO") return;
+          if (en.isIntersecting) { v.play().catch(() => {}); }
+          else { try { v.pause(); } catch (e) {} }
+        });
+      }, { rootMargin: "120px" });
+    }
+    $$("video[data-loka-decor]", root).forEach((v) => {
+      if (!v.dataset.v27Obs) { v.dataset.v27Obs = "1"; videoObserver.observe(v); }
+    });
   }
 
   function customAssetLayer(url, cls = "v27-custom-asset", item = null, variantId = null) {
@@ -178,11 +198,14 @@
     const clean = esc(safe);
     const cols = itemColors(item, variantId);
     const c1 = cols[0] || "#38BDF8", c2 = cols[1] || c1;
+    const isVideo = (item && item.media_type === "video") || /\.(webm|mp4)(\?|$)/i.test(safe);
+    const screenBlend = Boolean((item && item.black_bg) || isVideo);
+    const blendCls = screenBlend ? " v27-screen-blend" : "";
     const style = `style="--v27-glow:${esc(c1)}99;--v27-glow2:${esc(c2)}cc"`;
-    if (/\.webm(\?|$)/i.test(safe)) {
-      return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline ${style} aria-hidden="true"></video>`;
+    if (isVideo) {
+      return `<video class="${cls}${blendCls}" src="${clean}" autoplay loop muted playsinline preload="metadata" data-loka-decor="1" ${style} aria-hidden="true"></video>`;
     }
-    return `<img class="${cls}" src="${clean}" alt="" loading="eager" decoding="async" ${style} aria-hidden="true">`;
+    return `<img class="${cls}${blendCls}" src="${clean}" alt="" loading="lazy" decoding="async" ${style} aria-hidden="true">`;
   }
 
   // ---- Lightweight Shared RAF Canvas Particle System ----
@@ -364,115 +387,9 @@
   });
 
   function avatarDecorSvg(item, variantId) {
-    if (!item) return "";
-    const anim = (item.style && item.style.anim) || "float";
-    if (item.asset_url) {
-      return customAssetLayer(item.asset_url, `v27-av-svg v27-decor-img v27-custom-asset anim-${esc(anim)}`, item, variantId);
-    }
-    if (!item.style) return "";
-    const cols = itemColors(item, variantId);
-    const c1 = cols[0], c2 = cols[1] || cols[0], c3 = cols[2] || c1;
-    const eff = item.style.effect || item.id;
-    const gid = `v28g_${item.id}_${variantId || "d"}`;
-    let inner = `
-      <defs>
-        <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${c1}"/><stop offset="50%" stop-color="${c2}"/><stop offset="100%" stop-color="${c3}"/>
-        </linearGradient>
-        <filter id="${gid}_glow" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-        </filter>
-      </defs>`;
-
-    const ears = (d, e) => `<path d="${d}" fill="${c1}" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${e}" fill="${c2}"/>`;
-    const dots = (pts, r, fill) => pts.map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 0.65}" fill="${fill}"/>`).join("");
-    const cute = {
-      cute_cat: ears("M58 100 L54 14 L128 50 Z M262 100 L266 14 L192 50 Z", "M70 78 L68 36 L106 54 Z M250 78 L252 36 L214 54 Z")
-        + `<path d="M18 170 L72 180 M20 204 L72 198 M302 170 L248 180 M300 204 L248 198" stroke="${c2}" stroke-width="6" stroke-linecap="round"/>`,
-      cute_bunny: ears("M100 66 C58 -8 98 -18 136 50 Z M220 66 C262 -8 222 -18 184 50 Z", "M104 48 C86 10 100 8 122 46 Z M216 48 C234 10 220 8 198 46 Z"),
-      cute_cloud: `<ellipse cx="160" cy="30" rx="78" ry="18" fill="none" stroke="${c1}" stroke-width="10"/>` + dots([[84, 36], [112, 24], [236, 36], [208, 24]], 22, "#fff"),
-      cute_blush: dots([[82, 202], [238, 202]], 26, `${c1}99`) + dots([[40, 70], [282, 92], [60, 270]], 9, c2),
-      cute_petals: dots([[70, 66], [104, 40], [250, 66], [284, 160], [238, 268], [46, 190]], 17, c1) + dots([[88, 52], [268, 82]], 9, c2),
-    };
-    if (cute[eff]) {
-      inner += cute[eff];
-    } else if (eff === "sakura_ink") {
-      inner += `
-        <circle cx="160" cy="160" r="134" fill="none" stroke="#0B0C10" stroke-width="18" opacity=".88"/>
-        <path d="M52 210 C22 140, 58 46, 152 30 C235 16, 294 82, 286 168 C280 232, 224 282, 146 286" fill="none" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
-        <path d="M74 242 C32 186, 40 82, 128 42 C202 10, 276 62, 282 142" fill="none" stroke="${c2}" stroke-width="5" stroke-linecap="round" opacity=".85"/>
-        <g class="v27-petal" fill="${c2}">
-          <ellipse cx="92" cy="48" rx="9" ry="5" transform="rotate(-25 92 48)"/>
-          <ellipse cx="222" cy="52" rx="10" ry="5" transform="rotate(32 222 52)"/>
-          <ellipse cx="268" cy="118" rx="8" ry="4.5" transform="rotate(68 268 118)"/>
-          <ellipse cx="242" cy="246" rx="9" ry="5" transform="rotate(-18 242 246)"/>
-          <ellipse cx="64" cy="198" rx="8" ry="4.5" transform="rotate(42 64 198)"/>
-          <ellipse cx="144" cy="28" rx="7" ry="4" transform="rotate(12 144 28)"/>
-        </g>`;
-    } else if (eff === "rose_bearer") {
-      inner += `
-        <circle cx="62" cy="72" r="34" fill="${c1}" stroke="#0B0C10" stroke-width="5"/>
-        <circle cx="62" cy="72" r="18" fill="${c2}" opacity=".75"/>
-        <circle cx="258" cy="72" r="34" fill="${c1}" stroke="#0B0C10" stroke-width="5"/>
-        <circle cx="258" cy="72" r="18" fill="${c2}" opacity=".75"/>
-        <circle cx="160" cy="160" r="134" fill="none" stroke="${c1}" stroke-width="18"/>
-        <circle cx="160" cy="160" r="142" fill="none" stroke="#0B0C10" stroke-width="4"/>
-        <ellipse cx="160" cy="36" rx="46" ry="20" fill="${c1}"/>
-        <circle cx="144" cy="34" r="4.5" fill="#0B0C10"/><circle cx="176" cy="34" r="4.5" fill="#0B0C10"/>
-        <ellipse cx="160" cy="40" rx="7" ry="4.5" fill="#0B0C10"/>
-        <path d="M142 276 L160 286 L178 276 L178 294 L160 286 L142 294 Z" fill="${c2}" stroke="#0B0C10" stroke-width="3"/>
-        <circle cx="72" cy="176" r="11" fill="${c2}" stroke="#0B0C10" stroke-width="3"/>`;
-    } else if (eff === "infinite_swirl") {
-      inner += `
-        <circle cx="160" cy="160" r="138" fill="none" stroke="url(#${gid})" stroke-width="10" filter="url(#${gid}_glow)"/>
-        <circle class="v27-inner-spin" cx="160" cy="160" r="148" fill="none" stroke="${c2}" stroke-width="4" stroke-dasharray="44 18 12 18" opacity=".9"/>
-        <circle cx="160" cy="160" r="126" fill="none" stroke="${c3}" stroke-width="3" stroke-dasharray="28 24" opacity=".8"/>
-        <circle cx="44" cy="86" r="6" fill="#fff"/><circle cx="278" cy="230" r="5" fill="${c2}"/>`;
-    } else if (eff === "magic_mists") {
-      inner += `
-        <circle cx="160" cy="160" r="134" fill="none" stroke="url(#${gid})" stroke-width="11" filter="url(#${gid}_glow)"/>
-        <path d="M38 140 C58 46, 178 16, 260 76" fill="none" stroke="${c1}" stroke-width="7" stroke-linecap="round" opacity=".8" filter="url(#${gid}_glow)"/>
-        <path d="M282 180 C262 274, 142 304, 60 244" fill="none" stroke="${c2}" stroke-width="7" stroke-linecap="round" opacity=".85" filter="url(#${gid}_glow)"/>`;
-    } else if (eff === "star_chart") {
-      inner += `
-        <rect x="26" y="26" width="268" height="268" rx="34" fill="none" stroke="url(#${gid})" stroke-width="6"/>
-        <rect x="34" y="34" width="252" height="252" rx="28" fill="none" stroke="${c1}" stroke-width="2" stroke-dasharray="8 6" opacity=".7"/>
-        <circle cx="160" cy="26" r="16" fill="#1E1B4B" stroke="${c1}" stroke-width="3"/>
-        <path d="M160 16 L163 23 L170 26 L163 29 L160 36 L157 29 L150 26 L157 23 Z" fill="${c1}"/>
-        <g class="v27-twk" fill="${c1}">
-          <path d="M44 44 L47 51 L54 54 L47 57 L44 64 L41 57 L34 54 L41 51 Z"/>
-          <path d="M276 44 L279 51 L286 54 L279 57 L276 64 L273 57 L266 54 L273 51 Z"/>
-          <path d="M276 256 L279 263 L286 266 L279 269 L276 276 L273 269 L266 266 L273 263 Z"/>
-        </g>`;
-    } else if (eff === "dark_roses") {
-      inner += `
-        <circle cx="160" cy="160" r="134" fill="none" stroke="url(#${gid})" stroke-width="10" filter="url(#${gid}_glow)"/>
-        <g fill="${c1}" stroke="#0B0C10" stroke-width="2.5">
-          <circle cx="66" cy="68" r="16"/><circle cx="254" cy="68" r="16"/>
-          <circle cx="52" cy="160" r="12"/><circle cx="268" cy="160" r="12"/>
-          <circle cx="76" cy="252" r="15"/><circle cx="244" cy="252" r="15"/>
-        </g>`;
-    } else if (eff === "neon_cat") {
-      inner += `
-        <path d="M52 104 L42 28 L108 62 Z" fill="${c1}" stroke="#0B0C10" stroke-width="5"/>
-        <path d="M268 104 L278 28 L212 62 Z" fill="${c2}" stroke="#0B0C10" stroke-width="5"/>
-        <circle cx="160" cy="160" r="134" fill="none" stroke="url(#${gid})" stroke-width="14" filter="url(#${gid}_glow)"/>`;
-    } else if (eff === "snow_flurries") {
-      inner += `
-        <circle cx="160" cy="160" r="134" fill="none" stroke="url(#${gid})" stroke-width="12" filter="url(#${gid}_glow)"/>
-        <circle cx="160" cy="160" r="144" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 14" opacity=".85"/>`;
-    } else {
-      inner += `<circle cx="160" cy="160" r="134" fill="none" stroke="url(#${gid})" stroke-width="10" filter="url(#${gid}_glow)"/>`;
-      if (anim === "orbit" || anim === "spin") {
-        inner += `<circle cx="160" cy="26" r="10" fill="${c2}"/><circle cx="160" cy="294" r="7" fill="${c1}"/>
-          <circle cx="160" cy="160" r="144" fill="none" stroke="${c2}" stroke-width="3" stroke-dasharray="28 18" opacity=".7"/>`;
-      } else if (anim === "trace" || anim === "glitch") {
-        inner += `<circle cx="160" cy="160" r="144" fill="none" stroke="${c1}" stroke-width="4" stroke-dasharray="16 10 6 10"/>`;
-      } else if (anim === "shine" || anim === "rift") {
-        inner += `<path d="M160 12 L168 38 L194 46 L168 54 L160 80 L152 54 L126 46 L152 38 Z" fill="${c1}"/>`;
-      }
-    }
-    return `<svg class="v27-av-svg anim-${esc(anim)}" width="320" height="320" viewBox="0 0 320 320" aria-hidden="true">${inner}</svg>`;
+    if (!item || !item.asset_url) return "";
+    const anim = (item.style && item.style.anim) || "static";
+    return customAssetLayer(item.asset_url, `v27-av-svg v27-decor-img v27-custom-asset anim-${esc(anim)}`, item, variantId);
   }
 
   function noteEffectsHtml(item) {
@@ -518,58 +435,18 @@
   }
 
   function nameplateArtSvg(item, includeScrim = true) {
-    if (item && item.asset_url) {
-      const anim = (item.style && item.style.anim) || "drift";
-      return customAssetLayer(item.asset_url, `v27-np-art v27-banner-img v27-custom-asset anim-${esc(anim)}`, item)
-        + (includeScrim ? `<span class="v27-np-scrim" aria-hidden="true"></span>` : "")
-        + `<span class="v27-shimmer" aria-hidden="true"></span>`;
-    }
-    const eff = (item && item.style && item.style.effect) || "";
-    const g = (item && item.style && item.style.gradient) || ["#1E293B", "#38BDF8"];
-    if (eff === "np_globe" || eff === "np_europe") {
-      return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="np_${esc(item.id)}" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#111318"/><stop offset="55%" stop-color="${g[1]}" stop-opacity=".65"/><stop offset="100%" stop-color="${g[2] || g[1]}" stop-opacity=".85"/></linearGradient></defs>
-        <rect width="320" height="64" fill="url(#np_${esc(item.id)})"/>
-        <circle cx="272" cy="32" r="24" fill="#38BDF8" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
-        <path d="M258 24 Q272 16 286 28 Q276 42 262 38 Z" fill="#22C55E"/>
-        <path d="M270 32 L280 28 L284 36 L274 40 Z" fill="#EF4444"/>
-      </svg>`;
-    }
-    if (eff === "np_yule_cat") {
-      return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
-        <rect width="320" height="64" fill="#0F172A"/>
-        <circle cx="250" cy="18" r="2" fill="#fff"/><circle cx="290" cy="12" r="2.5" fill="#BAE6FD"/><circle cx="210" cy="24" r="1.5" fill="#fff"/>
-        <circle cx="274" cy="38" r="14" fill="#0B0C10"/><path d="M262 30 L264 18 L272 26 Z M286 30 L284 18 L276 26 Z" fill="#0B0C10"/>
-        <circle cx="269" cy="36" r="2.2" fill="#FACC15"/><circle cx="279" cy="36" r="2.2" fill="#FACC15"/>
-        <path d="M264 46 Q274 52 284 46" stroke="#EF4444" stroke-width="3" fill="none"/>
-      </svg>`;
-    }
-    return `<svg class="v27-np-art" viewBox="0 0 320 64" preserveAspectRatio="none" aria-hidden="true">
-      <circle cx="266" cy="32" r="22" fill="${g[2] || g[1]}" opacity=".35"/>
-      <circle cx="266" cy="32" r="11" fill="#0B0C10" stroke="${g[1]}" stroke-width="2.5"/>
-      <circle cx="230" cy="18" r="2" fill="#fff" opacity=".8"/><circle cx="295" cy="46" r="2.5" fill="#fff" opacity=".7"/>
-    </svg><span class="v27-shimmer" aria-hidden="true"></span>`;
+    if (!item || !item.asset_url) return "";
+    const anim = (item.style && item.style.anim) || "drift";
+    return customAssetLayer(item.asset_url, `v27-np-art v27-banner-img v27-custom-asset anim-${esc(anim)}`, item)
+      + (includeScrim ? `<span class="v27-np-scrim" aria-hidden="true"></span>` : "")
+      + `<span class="v27-shimmer" aria-hidden="true"></span>`;
   }
 
   function bannerHtml(item, cls = "v27-banner") {
-    if (!item) return "";
-    if (item.asset_url) {
-      const g = (item.style && item.style.gradient) || ["#0F1115", "#38BDF8"];
-      const anim = (item.style && item.style.anim) || "drift";
-      const bg = `linear-gradient(120deg, ${g.join(", ")})`;
-      const scrim = cls.includes("v27-chat-banner") || cls.includes("v27-np-bg");
-      return `<div class="${cls} anim-${esc(anim)}" data-v27-bn="${esc(item.id)}" data-v27-fx="${esc(item.id)}" data-v27-fxc="10" style="background-image:${bg}">${nameplateArtSvg(item, scrim)}</div>`;
-    }
-    if (!item.style) return "";
-    const g = item.style.gradient || ["#38BDF8", "#0F1115"];
-    const anim = item.style.anim || "none";
-    const bg = `linear-gradient(120deg, ${g.join(", ")})`;
-    const pattern = anim === "grid"
-      ? `<svg width="320" height="100" viewBox="0 0 320 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 25H320M0 50H320M0 75H320M40 0V100M80 0V100M120 0V100M160 0V100M200 0V100M240 0V100M280 0V100" stroke="rgba(255,255,255,.18)" stroke-width="1"/></svg>`
-      : item.ui_kind === "nameplate"
-        ? nameplateArtSvg(item, false)
-        : `<svg width="320" height="100" viewBox="0 0 320 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 72 Q80 35 160 68 T320 55 L320 100 L0 100 Z" fill="rgba(255,255,255,.12)"/></svg>`;
-    return `<div class="${cls} anim-${esc(anim)}" data-v27-bn="${esc(item.id)}" style="background-image:${bg}">${pattern}</div>`;
+    if (!item || !item.asset_url) return "";
+    const anim = (item.style && item.style.anim) || "drift";
+    const scrim = cls.includes("v27-chat-banner") || cls.includes("v27-np-bg");
+    return `<div class="${cls} anim-${esc(anim)}" data-v27-bn="${esc(item.id)}" data-v27-fx="${esc(item.id)}" data-v27-fxc="10" style="background-color:#12141A">${nameplateArtSvg(item, scrim)}</div>`;
   }
 
   // ============================================================ Catalog + Wallet + Cosmetics Sync
@@ -730,10 +607,11 @@
       activeCanvases.delete(n);
       n.remove();
     });
-    if (item) {
+    if (item && item.asset_url) {
       el.classList.add("v27-av-host");
       el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id)));
       el.dataset.v27NoArt = $(".v27-av-svg, .v27-decor-img", el) ? "" : item.id;
+      observeDecorVideos(el);
       if (!tiny) attachParticles(el, item, ST.variantPick.get(item.id), 8);
     } else {
       el.classList.remove("v27-av-host");
@@ -742,6 +620,7 @@
 
   function applyRowNameplate(row, bn, bgCls = "v27-np-bg") {
     if (!row) return;
+    if (bn && !bn.asset_url) bn = null;
     const targetId = bn ? bn.id : "";
     const existing = row.querySelector(`:scope > .${bgCls}`);
     if (existing && existing.dataset.v27Bn === targetId) {
@@ -757,12 +636,14 @@
       return;
     }
     row.classList.add("v27-has-np");
-    const g = (bn.style && bn.style.gradient) || ["#1E293B", "#38BDF8"];
-    const art = bn.asset_url ? nameplateArtSvg(bn, true) : (bn.ui_kind === "nameplate" ? nameplateArtSvg(bn, false) : "");
+    const art = nameplateArtSvg(bn, true);
     row.insertAdjacentHTML("afterbegin",
-      `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${art}</div>`);
+      `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" style="background-color:#12141A">${art}</div>`);
     const bgEl = row.querySelector(`:scope > .${bgCls}`);
-    if (bgEl && (bn.asset_url || inferParticleKind(bn))) attachParticles(bgEl, bn, null, 8);
+    if (bgEl) {
+      observeDecorVideos(bgEl);
+      if (bn.asset_url || inferParticleKind(bn)) attachParticles(bgEl, bn, null, 8);
+    }
   }
 
   function applyBannerInto(host, bn, cls = "v27-banner") {
@@ -1272,10 +1153,9 @@
       return `<div style="display:grid;place-items:center;width:100%;height:100%;background:radial-gradient(circle,rgba(120,248,248,.24),transparent 70%)">${I.tokenGem(56)}</div>`;
     }
     if (uk === "nameplate") {
-      const g = (it.style && it.style.gradient) || ["#1E293B", "#38BDF8"];
       return `<div class="v27-mini-np">
         <div class="v27-mini-np-ghost"><i></i><b></b></div>
-        <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" style="background-image:linear-gradient(120deg,${g.join(",")});padding:6px 8px">
+        <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" style="background-color:#12141A;padding:6px 8px">
           ${nameplateArtSvg(it)}
           <span style="width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.25);display:grid;place-items:center;flex:none">${I.userGhost(12)}</span>
           <span style="height:7px;width:44px;border-radius:4px;background:rgba(255,255,255,.85)"></span>
@@ -1362,7 +1242,6 @@
             </div>`;
         } else if (uk === "nameplate" || (uk === "banner" && it.asset_url)) {
           primaryLabel = "Buy Nameplate";
-          const g = (it.style && it.style.gradient) || ["#1E293B", "#38BDF8"];
           stageHtml = `
             <div class="v27-dt-stage" style="padding:18px 14px">
               <div class="v27-dt-actions-top">
@@ -1372,7 +1251,7 @@
               <div class="v27-np-preview-box" style="margin-top:24px">
                 <div class="v27-np-sec">Admins — 3</div>
                 <div class="v27-np-member"><div class="av" style="background:#22C55E;color:#0B0C10">P</div><span>Phibi</span></div>
-                <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="14" style="background-image:linear-gradient(120deg,${g.join(",")})">
+                <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="14" style="background-color:#12141A">
                   ${nameplateArtSvg(it)}
                   <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
                 </div>
@@ -1488,6 +1367,7 @@
           ${ctaHtml}
           ${it.owned && it.kind === "banner" && (uk === "nameplate" || it.asset_url) ? `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dchat>Equip on a group or channel</button></div>` : ""}`;
         mountDeclaredFx(body);
+        observeDecorVideos(body);
       };
       render();
 
@@ -1570,14 +1450,14 @@
     else openShop("token_shop");
   }
 
-  // ============================================================ Shop Sheet (Main Shop + Token Shop, Screenshots 5, 7, 8, 10)
-  const COLLECTIONS = [
-    { id: "ink_sakura", title: "Etched in Ink", sub: "Obsidian kintsugi, sakura petals & ink", g: ["#18181B", "#3F3F46", "#EC4899"] },
-    { id: "cosmic", title: "Cosmic & Mystics", sub: "Molten halos, cyber kitsune & starlight", g: ["#1E1B4B", "#4F46E5", "#A855F7"] },
-    { id: "world", title: "World Nameplates", sub: "Animated koi ponds, ravens & world banners", g: ["#064E3B", "#0F766E", "#3B82F6"] },
-    { id: "cozy_fantasy", title: "Cozy & Fantasy", sub: "Rose bearers, mooncaps & autumn", g: ["#4C0519", "#BE185D", "#F472B6"] },
-    { id: "winter", title: "12 Days of Winter", sub: "Snow flurries & cozy winter plates", g: ["#0C4A6E", "#0284C7", "#38BDF8"] },
-    { id: "neon_cyber", title: "Neon & Cyber", sub: "Glitch circuits, neon rings & night grids", g: ["#0F172A", "#1E293B", "#38BDF8"] },
+  // ============================================================ Shop Sheet (Dynamic Custom User Cosmetics)
+  const DEFAULT_COLLECTIONS = [
+    { id: "av_featured", title: "Featured Avatar Frames", sub: "Custom collectible avatar decorations", g: ["#1E1B4B", "#4F46E5", "#38BDF8"] },
+    { id: "av_anime", title: "Anime & Characters", sub: "Expressive character rings & effects", g: ["#4C0519", "#BE185D", "#F472B6"] },
+    { id: "av_cosmic", title: "Cosmic & Fantasy", sub: "Celestial auras, butterflies & glowing halos", g: ["#3B0764", "#7C3AED", "#EC4899"] },
+    { id: "av_cyber", title: "Arcade & Cyber", sub: "Neon frames, tech HUDs & gaming drops", g: ["#0F172A", "#0284C7", "#22D3EE"] },
+    { id: "np_animated", title: "Animated Nameplates", sub: "Motion WebM nameplates for chats & profile", g: ["#0C4A6E", "#1D4ED8", "#A855F7"] },
+    { id: "np_atmospheric", title: "Scenic & World Plates", sub: "Skies, elements & zodiac motion banners", g: ["#064E3B", "#0F766E", "#38BDF8"] },
   ];
 
   let sheetOpening = false;   // v28.3: one open per tap while data loads
@@ -1590,19 +1470,65 @@
     } finally { sheetOpening = false; }
     let mode = initialMode; // "main" | "token_shop"
     let catFilter = initialCat || "all";
+    let colFilter = "";
+    let searchQ = "";
     let showCats = true;
     let wishlistOnly = false;
+    let pageLimit = 36;
 
     openSheet((body, h) => {
+      body.innerHTML = `
+        <div class="v27-topbar">
+          <div class="v27-tb-l">
+            <span class="v27-title">${I.shop(20, 2.2)}<span data-shop-title>Shop</span></span>
+          </div>
+          <div class="v27-tb-r">
+            <button type="button" class="v27-bal-chip" data-toggle-mode title="Token Shop">${I.token(15)}<span data-v27-bal>${App.num((ST.wallet && ST.wallet.balance) || 0)}</span></button>
+            <button type="button" class="v27-icon-btn" data-toggle-wish aria-label="Wishlist">${I.heart(18, false)}</button>
+            <button type="button" class="v27-icon-btn" data-toggle-cats aria-label="Categories">${I.menu(18)}</button>
+          </div>
+        </div>
+        <div class="v27-shop-search-wrap">
+          ${I.search(16)}
+          <input type="search" class="v27-shop-search" data-shop-search placeholder="Search avatar effects & nameplates..." autocomplete="off">
+        </div>
+        <div class="v27-cat-bar" data-shop-cats></div>
+        <div data-shop-content></div>`;
+
+      const titleEl = $("[data-shop-title]", body);
+      const wishBtn = $("[data-toggle-wish]", body);
+      const catsEl = $("[data-shop-cats]", body);
+      const listEl = $("[data-shop-content]", body);
+      const searchIn = $("[data-shop-search]", body);
+
       const render = () => {
         const w = ST.wallet || { balance: 0 };
         const items = (ST.catalog && ST.catalog.items) || [];
+        const collections = (ST.catalog && ST.catalog.collections && ST.catalog.collections.length) ? ST.catalog.collections : DEFAULT_COLLECTIONS;
+        if (titleEl) titleEl.textContent = mode === "token_shop" ? "Tokens" : "Shop";
+        $$("[data-v27-bal]", body).forEach((n) => { n.textContent = App.num(w.balance); });
+        if (wishBtn) {
+          wishBtn.classList.toggle("active", wishlistOnly);
+          wishBtn.innerHTML = I.heart(18, wishlistOnly);
+        }
+        if (catsEl) {
+          catsEl.style.display = showCats ? "" : "none";
+          if (showCats) {
+            catsEl.innerHTML = [["all", "All"], ["avatar_decor", "Avatar Effects"], ["nameplate", "Nameplates"], ["token_shop", "Token Shop"]].map(([k, l]) =>
+              `<button type="button" data-cat="${k}" class="${(k === "token_shop" && mode === "token_shop") || (mode === "main" && !colFilter && catFilter === k) ? "on" : ""}">${l}</button>`
+            ).join("");
+          }
+        }
+
         let list = items;
         if (wishlistOnly) list = list.filter((it) => ST.wishlist.has(it.id));
+        const q = searchQ.trim().toLowerCase();
+        if (q) list = list.filter((it) => (it.name || "").toLowerCase().includes(q) || (it.collection || "").toLowerCase().includes(q));
 
         let innerHtml = "";
         if (mode === "token_shop") {
           const tokItems = list.filter((it) => it.token_exclusive || it.ui_kind === "premium_pass");
+          const slice = tokItems.slice(0, pageLimit);
           innerHtml = `
             <div class="v27-tok-hero">
               <div style="flex:1;min-width:0">
@@ -1612,57 +1538,72 @@
               </div>
               <div style="flex:none">${I.tokenGem(74)}</div>
             </div>
-            <div class="v27-sgrid">
-              ${tokItems.map((it) => shopCardHtml(it, true)).join("")}
-            </div>`;
-        } else if (catFilter !== "all" || wishlistOnly) {
-          const filtered = list.filter((it) => catFilter === "all" || (it.ui_kind || it.kind) === catFilter);
+            <div class="v27-sgrid">${slice.map((it) => shopCardHtml(it, true)).join("")}</div>
+            ${tokItems.length > slice.length ? `<button type="button" class="v27-more-btn" data-shop-more>Show more (${tokItems.length - slice.length} left)</button>` : ""}`;
+        } else if (colFilter || catFilter !== "all" || wishlistOnly || q) {
+          const filtered = list.filter((it) => {
+            if (colFilter && it.collection !== colFilter) return false;
+            if (catFilter !== "all" && (it.ui_kind || it.kind) !== catFilter) return false;
+            return true;
+          });
+          const colObj = colFilter ? collections.find((c) => c.id === colFilter) : null;
+          const backHdr = colObj
+            ? `<div class="v27-col-banner" data-clear-col style="background:linear-gradient(125deg,${colObj.g.join(",")})"><div class="v27-col-meta"><b>${esc(colObj.title)}</b><small>${filtered.length} items · Tap to view all collections</small></div><span class="v27-col-arrow">${I.close(16)}</span></div>`
+            : "";
+          const slice = filtered.slice(0, pageLimit);
           innerHtml = filtered.length
-            ? `<div class="v27-sgrid">${filtered.map((it) => shopCardHtml(it)).join("")}</div>`
-            : `<p style="text-align:center;color:var(--v27-mut);padding:28px 0">No items in this view yet.</p>`;
+            ? `${backHdr}<div class="v27-sgrid">${slice.map((it) => shopCardHtml(it)).join("")}</div>${filtered.length > slice.length ? `<button type="button" class="v27-more-btn" data-shop-more>Show more (${filtered.length - slice.length} remaining)</button>` : ""}`
+            : `${backHdr}<p style="text-align:center;color:var(--v27-mut);padding:28px 0">No cosmetics match this filter.</p>`;
         } else {
-          innerHtml = COLLECTIONS.map((col) => {
+          innerHtml = collections.map((col) => {
             const cItems = list.filter((it) => it.collection === col.id);
             if (!cItems.length) return "";
+            const preview = cItems.slice(0, 8);
             return `
               <div class="v27-col-banner" data-col="${esc(col.id)}" style="background:linear-gradient(125deg,${col.g.join(",")})">
-                <div class="v27-col-meta"><b>${esc(col.title)}</b><small>${esc(col.sub)}</small></div>
+                <div class="v27-col-meta"><b>${esc(col.title)}</b><small>${esc(col.sub)} (${cItems.length})</small></div>
                 <span class="v27-col-arrow">${I.chevRight(18)}</span>
               </div>
-              <div class="v27-sgrid">${cItems.map((it) => shopCardHtml(it)).join("")}</div>`;
+              <div class="v27-sgrid">${preview.map((it) => shopCardHtml(it)).join("")}</div>`;
           }).join("");
         }
 
-        body.innerHTML = `
-          <div class="v27-topbar">
-            <div class="v27-tb-l">
-              <span class="v27-title">${I.shop(20, 2.2)}<span>${mode === "token_shop" ? "Tokens" : "Shop"}</span></span>
-            </div>
-            <div class="v27-tb-r">
-              <button type="button" class="v27-bal-chip" data-toggle-mode title="Token Shop">${I.token(15)}<span data-v27-bal>${App.num(w.balance)}</span></button>
-              <button type="button" class="v27-icon-btn ${wishlistOnly ? "active" : ""}" data-toggle-wish aria-label="Wishlist">${I.heart(18, wishlistOnly)}</button>
-              <button type="button" class="v27-icon-btn" data-toggle-cats aria-label="Categories">${I.menu(18)}</button>
-            </div>
-          </div>
-          ${showCats ? `<div class="v27-cat-bar">
-            ${[["all", "All"], ["bundle", "Bundles"], ["avatar_decor", "Avatar Effects"], ["nameplate", "Nameplates"], ["note_decor", "Note Effects"], ["banner", "Banners"], ["token_shop", "Token Shop"]].map(([k, l]) =>
-              `<button type="button" data-cat="${k}" class="${(k === "token_shop" && mode === "token_shop") || (mode === "main" && catFilter === k) ? "on" : ""}">${l}</button>`
-            ).join("")}
-          </div>` : ""}
-          ${innerHtml}`;
-        mountDeclaredFx(body);
+        if (listEl) listEl.innerHTML = innerHtml;
+        mountDeclaredFx(listEl || body);
+        observeDecorVideos(listEl || body);
       };
       render();
 
+      if (searchIn) {
+        searchIn.addEventListener("input", () => {
+          searchQ = searchIn.value || "";
+          pageLimit = 36;
+          render();
+        });
+      }
+
       body.addEventListener("click", (e) => {
         if (e.target.closest("[data-close-s]")) { h.close(); return; }
-        if (e.target.closest("[data-toggle-mode]")) { mode = mode === "token_shop" ? "main" : "token_shop"; render(); return; }
-        if (e.target.closest("[data-toggle-wish]")) { wishlistOnly = !wishlistOnly; render(); return; }
+        if (e.target.closest("[data-toggle-mode]")) { mode = mode === "token_shop" ? "main" : "token_shop"; pageLimit = 36; render(); return; }
+        if (e.target.closest("[data-toggle-wish]")) { wishlistOnly = !wishlistOnly; pageLimit = 36; render(); return; }
         if (e.target.closest("[data-toggle-cats]")) { showCats = !showCats; render(); return; }
         if (e.target.closest("[data-go-quests]")) { h.close(); openQuests(); return; }
+        if (e.target.closest("[data-shop-more]")) { pageLimit += 40; render(); return; }
+        if (e.target.closest("[data-clear-col]")) { colFilter = ""; pageLimit = 36; render(); return; }
+        const colEl = e.target.closest("[data-col]");
+        if (colEl && !e.target.closest("[data-item]")) {
+          colFilter = colEl.dataset.col || "";
+          mode = "main";
+          catFilter = "all";
+          pageLimit = 36;
+          render();
+          return;
+        }
         const cb = e.target.closest("[data-cat]");
         if (cb) {
           const k = cb.dataset.cat;
+          colFilter = "";
+          pageLimit = 36;
           if (k === "token_shop") { mode = "token_shop"; }
           else { mode = "main"; catFilter = k; }
           render();

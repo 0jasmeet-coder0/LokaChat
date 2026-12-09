@@ -277,6 +277,7 @@
       b.classList.toggle("liked", !!p.liked);
       const n = b.querySelector(".n"); if (n) n.textContent = likeCount(p);
     });
+    if (typeof App.onLikePainted === "function") App.onLikePainted(p);
   };
   /** Like/unlike immediately, then confirm with the server (rolls back on failure). `only`: "on" never un-likes (double-tap). */
   App.toggleLike = async (id, only) => {
