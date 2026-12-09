@@ -1,2 +1,14 @@
+# Secrets & Environment Keys (NEVER push to GitHub)
+.env
+.env.*
+backend/.env
+frontend/.env
 
+# Heavy Raw Cosmetic Assets (Hosted on Supabase Storage instead)
 raw_cosmetics/
+
+# Local / Tooling Junk
+node_modules/
+__pycache__/
+.venv/
+.screenshots/
