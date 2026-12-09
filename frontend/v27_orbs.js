@@ -1,4 +1,4 @@
-/* LokaChat v28: Loka Tokens, High-Craft Cosmetics, Shop, Token Shop, Detail Sheets, Quests & You Dock */
+/* LokaChat v31: High-Craft Cosmetics Locker (Free + Loka Premium) & Live Canvas Renderers */
 (function () {
   "use strict";
   const App = window.App, S = App.S, api = window.LokaApi;
@@ -10,57 +10,47 @@
     `<svg width="${w}" height="${h}" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
   const I = {
-    token: (w = 16, sw = 2.2) =>
-      `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9.5" fill="currentColor" fill-opacity="0.16"/>
-        <path d="M12 6.2L13.7 10.3L17.8 12L13.7 13.7L12 17.8L10.3 13.7L6.2 12L10.3 10.3Z" fill="currentColor" stroke="none"/>
-      </svg>`,
-    tokenGem: (w = 40) =>
-      `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <defs>
-          <linearGradient id="v28gem" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#38BDF8"/><stop offset="50%" stop-color="#818CF8"/><stop offset="100%" stop-color="#EC4899"/>
-          </linearGradient>
-        </defs>
-        <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="url(#v28gem)" stroke="rgba(255,255,255,0.55)" stroke-width="1.6"/>
-        <polygon points="12,4.5 18.5,8.2 18.5,15.8 12,19.5 5.5,15.8 5.5,8.2" fill="rgba(11,12,16,0.42)"/>
-        <path d="M12 7L13.8 10.6L17.4 12L13.8 13.4L12 17L10.2 13.4L6.6 12L10.2 10.6Z" fill="#FFFFFF"/>
-      </svg>`,
-    shop: (w = 24, sw = 2.2) => svg('<path d="M4 7l1.5-3.5h13L20 7v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0V7z"/><path d="M5 11v9h14v-9"/>', w, w, "none", sw),
-    quests: (w = 24, sw = 2.2) => svg('<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/>', w, w, "none", sw),
     premium: (w = 24, sw = 2.2) => svg('<path d="M12 3l2.6 5.5 6 .9-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.4 9.4l6-.9z"/>', w, w, "none", sw),
-    settings: (w = 20, sw = 2.2) => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', w, w, "none", sw),
+    lock: (w = 14, sw = 2.2) => svg('<rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', w, w, "none", sw),
     close: (w = 20, sw = 2.2) => svg('<path d="M18 6L6 18M6 6l12 12"/>', w, w, "none", sw),
     heart: (w = 18, filled = false, sw = 2.2) => svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>', w, w, filled ? "currentColor" : "none", sw),
     menu: (w = 20, sw = 2.2) => svg('<path d="M4 6h16M4 12h16M4 18h16"/>', w, w, "none", sw),
-    filter: (w = 18, sw = 2.2) => svg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>', w, w, "none", sw),
     chevRight: (w = 18, sw = 2.2) => svg('<path d="M9 6l6 6-6 6"/>', w, w, "none", sw),
     eye: (w = 18, sw = 2.2) => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', w, w, "none", sw),
-    gift: (w = 20, sw = 2.2) => svg('<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5A4.8 4.8 0 0 1 12 8a4.8 4.8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>', w, w, "none", sw),
     check: (w = 16, sw = 2.2) => svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>', w, w, "none", sw),
     equipped: (w = 14, sw = 2.2) => svg('<path d="M12 3l7 3v5c0 4.6-3 8.4-7 9.9-4-1.5-7-5.3-7-9.9V6l7-3z"/><path d="m9 12 2 2 4-4"/>', w, w, "none", sw),
-    verified: (w = 14) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="#22C55E" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.5 2.5 4.5-5" stroke="#0B0C10" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
     more: (w = 18, sw = 2.2) => svg('<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>', w, w, "none", sw),
     userGhost: (w = 28) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="currentColor" stroke="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
     spark: (w = 24, sw = 2.2) => svg('<path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/>', w, w, "none", sw),
-    neon_heart: (w = 24, sw = 2.2) => svg('<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>', w, w, "currentColor", sw),
-    cyber_rocket: (w = 24, sw = 2.2) => svg('<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>', w, w, "none", sw),
-    loka_crown: (w = 24, sw = 2.2) => svg('<path d="M3 18h18l-2-10-4 4-3-6-3 6-4-4-2 10z"/>', w, w, "currentColor", sw),
     crown: (w = 16, sw = 2.2) => svg('<path d="M3 18h18l-2-10-4 4-3-6-3 6-4-4-2 10z"/>', w, w, "none", sw),
     star4: (w = 16, sw = 2.2) => svg('<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>', w, w, "currentColor", sw),
-    crystal: (w = 16, sw = 2.2) => svg('<path d="M12 2v20M4.5 7l15 10M19.5 7l-15 10M9 4l3 2 3-2M9 20l3-2 3 2"/>', w, w, "none", sw),
-    petal: (w = 16, sw = 2.2) => svg('<path d="M12 3c4.5 3.5 6 8.5 3.5 13.5C13.5 19.5 10.5 19.5 8.5 16.5 6 11.5 7.5 6.5 12 3z"/>', w, w, "currentColor", sw),
-    bolt: (w = 16, sw = 2.2) => svg('<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>', w, w, "currentColor", sw),
-    noteFx: (w = 16, sw = 2.2) => svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/><path d="M12 7.5l1.2 2.8 2.8 1.2-2.8 1.2L12 15.5l-1.2-2.8L8 11.5l2.8-1.2z" fill="currentColor" stroke="none"/>', w, w, "none", sw),
     avatarFrame: (w = 18, sw = 2.2) => svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5a5.5 5.5 0 0 1 9 0"/>', w, w, "none", sw),
     nameplate: (w = 18, sw = 2.2) => svg('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h6M7 14h9"/>', w, w, "none", sw),
     search: (w = 16, sw = 2.2) => svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', w, w, "none", sw),
   };
 
   // ============================================================ Persistent Memory + localStorage Cache (0ms Render)
-  const CAT_KEY = "loka_v30_catalog_v3";
-  const LEGACY_CAT_KEYS = ["loka_v28_catalog_v1", "loka_v28_catalog_v2", "loka_v30_catalog_v1", "loka_v30_catalog_v2"];
+  const CAT_KEY = "loka_v31_catalog_v1";
+  const LEGACY_CAT_KEYS = ["loka_v28_catalog_v1", "loka_v28_catalog_v2", "loka_v30_catalog_v1", "loka_v30_catalog_v2", "loka_v30_catalog_v3"];
   const EXPECTED_CAT_COUNT = 873;
+  const STARTER_FREE_IDS = new Set([
+    "av_aurora", "av_angel", "av_arcane_sigil", "av_sakura",
+    "np_japan", "np_south_korea", "np_brazil", "np_canada",
+  ]);
+  const isPremiumActive = () => !!(ST && ST.wallet && ST.wallet.premium && ST.wallet.premium.active);
+  const isItemFree = (it) => !!(it && (typeof it.free === "boolean" ? it.free : STARTER_FREE_IDS.has(it.id)));
+  const isItemUnlocked = (it) => isItemFree(it) || isPremiumActive();
+  function tagCatalogFreeFlags(items) {
+    const prem = isPremiumActive();
+    (items || []).forEach((it) => {
+      if (!it || !it.id) return;
+      const free = isItemFree(it);
+      it.free = free;
+      it.premium_only = !free;
+      it.unlocked = free || prem;
+      it.owned = it.unlocked;
+    });
+  }
   const COS_TTL = 45 * 1000;
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
@@ -133,6 +123,7 @@
           try { localStorage.removeItem(CAT_KEY); } catch (e) {}
         } else {
           cat.items.forEach((it) => { if (it && it.id) ST.itemsById.set(it.id, it); });
+          tagCatalogFreeFlags(cat.items);
         }
       }
     }
@@ -592,11 +583,12 @@
         const r = await api.get("/v27/shop/catalog");
         ST.catalog = r;
         ST.wallet = r.wallet;
+        tagCatalogFreeFlags(r.items);
         ST.itemsById.clear();
         (r.items || []).forEach((it) => ST.itemsById.set(it.id, it));
         persistCatalog(r);
         persistMe();
-        updateBalanceUI();
+        syncLockerMenuSubtitles();
         applyCosmetics();
       } catch (e) { /* offline or logged out */ }
       finally { ST.catalogBusy = null; }
@@ -609,8 +601,10 @@
     hydrateCache();
     try {
       ST.wallet = await api.get("/v27/wallet");
+      if (ST.catalog && ST.catalog.items) tagCatalogFreeFlags(ST.catalog.items);
+      ST.itemsById.forEach((it) => { it.unlocked = isItemUnlocked(it); it.owned = it.unlocked; });
       persistMe();
-      updateBalanceUI();
+      syncLockerMenuSubtitles();
       applyCosmetics();
     } catch (e) { /* ignore */ }
     return ST.wallet;
@@ -1199,168 +1193,14 @@
     if (toFetchIds.length || toFetchNames.length) queueCosmetics(toFetchIds, toFetchNames);
   }
 
-  // ============================================================ Home Top Bar Cleanup + You Page Card & Floating Dock
-  function cleanTopbarPill() {
-    $$("#topbar .v27-orb-pill").forEach((el) => el.remove());
-  }
-
-  // v28.8: the Token card and the dock are singletons, built once and never removed, hidden or
-  // re-rendered by this file. Only the number span's textContent changes, and only when the integer differs.
-  const BAL_KEY = (uid) => `loka_v28_bal_${uid}`;
-  let youCard = null, youCardNum = null, youCardUid = "", youDock = null;
-
-  function cachedBalance() {
-    if (ST.wallet && Number.isFinite(Number(ST.wallet.balance))) return Math.trunc(Number(ST.wallet.balance));
-    const uid = S.user && S.user.id;
-    if (!uid) return 0;
-    const b = Number(readJson(BAL_KEY(uid), NaN));
-    if (Number.isFinite(b)) return Math.trunc(b);
-    const me = readJson(ME_KEY(uid), null);
-    const mb = me && me.wallet ? Number(me.wallet.balance) : NaN;
-    return Number.isFinite(mb) ? Math.trunc(mb) : 0;
-  }
-
-  function setBalText(el, bal) {
-    if (!el || el.dataset.bal === String(bal)) return;
-    el.dataset.bal = String(bal);
-    const txt = String(App.num(bal));
-    if (el.textContent !== txt) el.textContent = txt;
-  }
-
-  function updateBalanceUI() {
-    cleanTopbarPill();
-    if (!ST.wallet) return;   // never blank or zero a shown balance before real data arrives
-    const bal = Math.trunc(Number(ST.wallet.balance) || 0);
-    if (S.user) writeJson(BAL_KEY(S.user.id), bal);
-    setBalText(youCardNum, bal);
-    $$("[data-v27-bal]").forEach((el) => setBalText(el, bal));
-  }
-
-  function getYouCard() {
-    if (!youCard) {
-      youCard = document.createElement("div");
-      youCard.id = "v27-you-tok-card";
-      youCard.className = "v27-tok-card";
-      youCard.setAttribute("role", "button");
-      youCard.setAttribute("tabindex", "0");
-      youCard.innerHTML = `<span class="lbl">Token Balance</span><span class="v27-tok-pill">${I.token(16)}<span id="v27-you-bal-num"></span></span>`;
-      youCardNum = youCard.querySelector("#v27-you-bal-num");
-      youCard.addEventListener("click", () => openShop("token_shop"));
-      youCard.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openShop("token_shop"); }
-      });
-    }
-    const uid = (S.user && S.user.id) || "";
-    if (youCardUid !== uid) {   // first mount or account switch: cached number at 0ms
-      youCardUid = uid;
-      youCardNum.dataset.bal = "";
-      setBalText(youCardNum, cachedBalance());
-    }
-    return youCard;
-  }
-
-  function getYouDock() {
-    if (youDock) return youDock;
-    youDock = document.createElement("nav");
-    youDock.id = "v27-you-dock";
-    youDock.className = "v27-you-dock";
-    youDock.setAttribute("aria-label", "Profile quick actions");
-    youDock.innerHTML = `
-      <button type="button" class="v27-dock-btn" data-dock="quests">${I.quests(22, 2.4)}<span>Quests</span></button>
-      <button type="button" class="v27-dock-btn" data-dock="shop">${I.shop(22, 2.4)}<i class="v27-dock-dot"></i><span>Shop</span></button>
-      <button type="button" class="v27-dock-btn" data-dock="premium">${I.premium(22, 2.4)}<span>Premium</span></button>`;
-    youDock.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-dock]");
-      if (!b) return;
-      const k = b.dataset.dock;
-      if (k === "quests") openQuests();
-      else if (k === "shop") openShop("main");
-      else if (k === "premium") openPremiumQuick();
-    });
-    return youDock;
-  }
-
-  function youAnchor() {
-    const v18You = $("#v18-you");
-    if (v18You) {
-      const a = $(".v18-two", v18You) || $(".v18-me", v18You);
-      if (a && a.parentNode) return { after: a };
-    }
-    const youHead = $("#you-head");
-    if (youHead) return { parent: youHead };
-    return null;
-  }
-
-  // Mounts the same card node; never moves it once it sits inside a You page.
-  function mountYouCard() {
-    if (!S.user) return false;
-    const card = getYouCard();
-    if (card.isConnected && card.closest("#v18-you, #you-head")) return true;
-    const a = youAnchor();
-    if (!a) return false;
-    if (a.after) a.after.after(card); else a.parent.appendChild(card);
-    return true;
-  }
-
-  // If the host page re-renders and drops the card, re-attach the SAME node in the same microtask
-  // (before paint), so it never visibly disappears. Scoped to the You pane, not document.body.
-  let pinMo = null, pinRoot = null, pinHits = 0, pinWindow = 0;
-  function watchYouCard() {
-    if (!youCard || !youCard.isConnected || !window.MutationObserver) return;
-    let root = youCard.closest("[data-pane]") || (youCard.parentNode && youCard.parentNode.parentNode);
-    if (!root || root === document.body || root === document.documentElement || root === pinRoot) return;
-    if (pinMo) pinMo.disconnect();
-    pinRoot = root;
-    pinMo = new MutationObserver(() => {
-      if (!youCard || youCard.isConnected) return;
-      const now = Date.now();
-      if (now - pinWindow > 1000) { pinWindow = now; pinHits = 0; }
-      if (++pinHits > 12) { requestAnimationFrame(mountYouCard); return; }   // guard against a re-render loop
-      mountYouCard();
-    });
-    pinMo.observe(root, { childList: true, subtree: true });
-  }
-
-  function mountYouDock() {
-    const dock = getYouDock();
-    if (!dock.isConnected) document.body.appendChild(dock);   // fixed layer; CSS shows it on #/you only
+  // ============================================================ Legacy Orbs/Tokens/Dock DOM Cleanup
+  function cleanYouCosmeticChrome() {
+    $$("#topbar .v27-orb-pill, #v27-you-tok-card, #v27-you-dock, .v27-bal-chip").forEach((el) => el.remove());
   }
 
   function injectYouUI() {
-    cleanTopbarPill();
-    if (!S.user) return;
-    $$("#v27-you-tok-card").forEach((n) => n.remove());   // v29.2: no token card on #/you
-    $$("#v27-you-dock").forEach((n) => { if (n !== youDock) n.remove(); });
-    mountYouDock();
+    cleanYouCosmeticChrome();
   }
-
-  // Scroll-aware dock: slides away on scroll down, back above #bottomnav on scroll up.
-  const dockScroll = new WeakMap();   // scroller -> { last, anchor, dir }
-  let dockAway = false;
-  function setDockAway(away) {
-    if (!youDock || dockAway === away) return;
-    dockAway = away;
-    youDock.classList.toggle("v27-dock-away", away);
-  }
-  document.addEventListener("scroll", (e) => {
-    if (!youDock || !document.body || document.body.dataset.route !== "you") return;
-    const t = e.target;
-    const el = (t === document || t === document.documentElement || t === document.body)
-      ? (document.scrollingElement || document.documentElement) : t;
-    if (!el || el.nodeType !== 1) return;
-    if (el.closest("#modal-root, #drawer-root, #v27-you-dock")) return;
-    const y = el.scrollTop;
-    const st = dockScroll.get(el);
-    if (!st) { dockScroll.set(el, { last: y, anchor: y, dir: 0 }); return; }
-    const d = y - st.last;
-    if (!d) return;   // horizontal scroller
-    const dir = d > 0 ? 1 : -1;
-    if (dir !== st.dir) { st.dir = dir; st.anchor = st.last; }
-    st.last = y;
-    if (y < 24) setDockAway(false);
-    else if (dir > 0 && y - st.anchor > 10) setDockAway(true);
-    else if (dir < 0 && st.anchor - y > 6) setDockAway(false);
-  }, { capture: true, passive: true });
 
   // ============================================================ Sheet Helper
   const sheets = [];
@@ -1426,21 +1266,7 @@
     const avLabel = esc(equippedLabelFor("avatar_decor"));
     const npLabel = esc(equippedLabelFor("nameplate"));
 
-    // 1. DM Chat 2-Bars (=) Details Drawer
-    $$(".drawer.info:not(.loka-info-drawer)").forEach((drawer) => {
-      if ($("[data-v27-locker-row]", drawer)) return;
-      const anchor = $('[data-carbox="wall"]', drawer) || $(".theme-grid", drawer) || $(".ci-acts", drawer);
-      if (!anchor) return;
-      anchor.insertAdjacentHTML("afterend", `
-        <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
-          ${I.avatarFrame(18)}<span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">${avLabel}</small>${I.chevRight(16)}
-        </button>
-        <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
-          ${I.nameplate(18)}<span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">${npLabel}</small>${I.chevRight(16)}
-        </button>`);
-    });
-
-    // 2. Group Chat 2-Bars (=) Settings Tab
+    // Group Chat 2-Bars (=) Settings Tab (DM drawer keeps Media clean; DM pickers live in Options slide)
     $$('.drawer.info.loka-info-drawer [data-tab-pane="settings"]').forEach((pane) => {
       if ($("[data-v27-locker-row]", pane)) return;
       const anchor = $('[data-action="grp-customize"]', pane);
@@ -1458,7 +1284,7 @@
         </button>`);
     });
 
-    // 3. #/you Top-Right Settings & Activity Menu (#set-page)
+    // #/you Top-Right Settings & Activity Menu (#set-page)
     const setPage = $("#set-page");
     if (setPage && !$("[data-v27-locker-row]", setPage)) {
       const top = $(".s11-top", setPage);
@@ -1492,12 +1318,58 @@
     const slot = isNp ? "banner" : "avatar_decor";
     const eqKey = isNp ? "banner_id" : "avatar_decor_id";
     const title = isNp ? "Nameplates" : "Avatar Decors";
+    let tierFilter = "all";
+    let searchQ = "";
+    let pageLimit = 48;
     let busy = false;
 
     openSheet((body, h) => {
+      body.innerHTML = `
+        <div class="v27-lk-head">
+          <div class="v27-lk-title">${isNp ? I.nameplate(20) : I.avatarFrame(20)}<b>${esc(title)}</b></div>
+          <button type="button" class="v27-lk-tier-pill" data-lk-prem>${I.premium(13)}<span data-lk-prem-lbl>${isPremiumActive() ? "Loka Premium" : "Free Plan"}</span></button>
+        </div>
+        <div class="v27-locker-stage" data-lk-stage></div>
+        <div class="v27-lk-tabs" data-lk-tabs>
+          <button type="button" data-lk-tab="all" class="on">All</button>
+          <button type="button" data-lk-tab="free">Free</button>
+          <button type="button" data-lk-tab="premium">Premium</button>
+        </div>
+        <div class="v27-shop-search-wrap" style="margin:0">
+          ${I.search(16)}
+          <input type="search" class="v27-shop-search" data-lk-search placeholder="Search ${isNp ? "236 nameplates" : "637 avatar decors"}..." autocomplete="off">
+        </div>
+        <div class="v27-lk-grid" data-lk-grid></div>
+        <div class="v27-lk-foot" data-lk-foot></div>`;
+
+      const stageEl = $("[data-lk-stage]", body);
+      const gridEl = $("[data-lk-grid]", body);
+      const footEl = $("[data-lk-foot]", body);
+      const premBtn = $("[data-lk-prem]", body);
+      const premLbl = $("[data-lk-prem-lbl]", body);
+      const searchIn = $("[data-lk-search]", body);
+
       const render = () => {
+        const prem = isPremiumActive();
+        if (premLbl) premLbl.textContent = prem ? "Loka Premium" : "Free Tier";
+        if (premBtn) premBtn.classList.toggle("on", prem);
+        $$("[data-lk-tab]", body).forEach((b) => b.classList.toggle("on", b.dataset.lkTab === tierFilter));
+
         const items = (ST.catalog && ST.catalog.items) || [];
-        const owned = items.filter((it) => it && it.owned && (isNp ? (it.ui_kind === "nameplate" || it.kind === "banner") : (it.ui_kind || it.kind) === "avatar_decor"));
+        const ofKind = items.filter((it) => it && (isNp ? (it.ui_kind === "nameplate" || it.kind === "banner") : (it.ui_kind || it.kind) === "avatar_decor"));
+        const q = searchQ.trim().toLowerCase();
+        const filtered = ofKind.filter((it) => {
+          const free = isItemFree(it);
+          if (tierFilter === "free" && !free) return false;
+          if (tierFilter === "premium" && free) return false;
+          if (q && !(it.name || "").toLowerCase().includes(q) && !(it.collection || "").toLowerCase().includes(q)) return false;
+          return true;
+        });
+        // Put Free starter items first in "all" view so users discover their 4 starter items right away
+        if (tierFilter === "all" && !q) {
+          filtered.sort((a, b) => Number(isItemFree(b)) - Number(isItemFree(a)));
+        }
+
         const eq = (ST.wallet && ST.wallet.equipped) || {};
         const curId = eq[eqKey] || "";
         const curItem = curId ? liveItem(curId) : null;
@@ -1506,55 +1378,87 @@
           ? `<img src="${esc(u.avatar_url)}" alt="">`
           : esc((u.display_name || u.username || "U").charAt(0).toUpperCase());
 
-        const previewHtml = isNp
-          ? `<div class="v27-np-row" style="width:100%;max-width:300px;background-color:#12141A">
-               ${curItem ? nameplateArtSvg(curItem, { animate: true }) : ""}
-               <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
-             </div>`
-          : `<div class="v27-dt-av v27-av-host" style="width:88px;height:88px">${pfpInner}${curItem ? avatarDecorSvg(curItem, ST.variantPick.get(curItem.id), { animate: true }) : ""}</div>`;
+        if (stageEl) {
+          const previewHtml = isNp
+            ? `<div class="v27-np-row" style="width:100%;max-width:300px;background-color:#12141A">
+                 ${curItem ? nameplateArtSvg(curItem, { animate: true }) : ""}
+                 <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
+               </div>`
+            : `<div class="v27-dt-av v27-av-host" style="width:88px;height:88px">${pfpInner}${curItem ? avatarDecorSvg(curItem, ST.variantPick.get(curItem.id), { animate: true }) : ""}</div>`;
+          stageEl.innerHTML = `${previewHtml}<div class="v27-lk-active-lbl">${curItem ? `Equipped: <b>${esc(curItem.name)}</b>` : "Currently equipped: <b>None</b>"}</div>`;
+        }
 
-        body.innerHTML = `
-          <div class="v27-lk-head">
-            <div class="v27-lk-title">${isNp ? I.nameplate(20) : I.avatarFrame(20)}<b>${esc(title)}</b></div>
-            <span class="v27-lk-count">${owned.length} owned</span>
-          </div>
-          <div class="v27-locker-stage">
-            ${previewHtml}
-            <div class="v27-lk-active-lbl">${curItem ? `Equipped: <b>${esc(curItem.name)}</b>` : "Currently equipped: <b>None</b>"}</div>
-          </div>
-          <div class="v27-lk-grid">
-            <button type="button" class="v27-lk-card ${!curId ? "on" : ""}" data-lk-pick="__none__">
+        const slice = filtered.slice(0, pageLimit);
+        const noneCard = tierFilter !== "premium" && !q
+          ? `<button type="button" class="v27-lk-card ${!curId ? "on" : ""}" data-lk-pick="__none__">
               <div class="v27-lk-thumb is-none"><span>${I.close(22)}</span></div>
               <b class="v27-lk-name">None (Unequip)</b>
               <span class="v27-lk-tag">${!curId ? "Active" : "Clear"}</span>
-            </button>
-            ${owned.map((it) => {
-              const on = it.id === curId;
-              return `<button type="button" class="v27-lk-card ${on ? "on" : ""}" data-lk-pick="${esc(it.id)}">
-                <div class="v27-lk-thumb">${cardPreviewHtml(it)}</div>
-                <b class="v27-lk-name">${esc(it.name)}</b>
-                <span class="v27-lk-tag">${on ? `${I.check(12)} Equipped` : "Tap to equip"}</span>
-              </button>`;
-            }).join("")}
-          </div>
-          ${!owned.length ? `<p class="v27-lk-empty">No owned ${isNp ? "nameplates" : "avatar decors"} yet. Visit the Shop to unlock one.</p>` : ""}
-          <div class="v27-lk-foot">
-            <button type="button" class="v27-lk-shop-pill" data-lk-shop>${I.shop(15)}<span>Browse Shop</span></button>
-          </div>`;
+            </button>`
+          : "";
+
+        if (gridEl) {
+          gridEl.innerHTML = noneCard + slice.map((it) => {
+            const on = it.id === curId;
+            const free = isItemFree(it);
+            const unlocked = free || prem;
+            const badgeHtml = !unlocked
+              ? `<span class="v27-lk-lock" aria-label="Premium locked">${I.lock(12)}<span>Premium</span></span>`
+              : free
+                ? `<span class="v27-lk-free-tag">Free</span>`
+                : "";
+            const subHtml = on
+              ? `${I.check(12)} Equipped`
+              : unlocked
+                ? "Tap to equip"
+                : `${I.lock(11)} Loka Premium`;
+            return `<button type="button" class="v27-lk-card ${on ? "on" : ""} ${unlocked ? "" : "locked"}" data-lk-pick="${esc(it.id)}">
+              <div class="v27-lk-thumb">${badgeHtml}${cardPreviewHtml(it)}</div>
+              <b class="v27-lk-name">${esc(it.name)}</b>
+              <span class="v27-lk-tag">${subHtml}</span>
+            </button>`;
+          }).join("") + (!slice.length ? `<p class="v27-lk-empty" style="grid-column:1/-1">No ${isNp ? "nameplates" : "avatar decors"} match.</p>` : "");
+        }
+
+        if (footEl) {
+          const left = filtered.length - slice.length;
+          footEl.innerHTML = `
+            ${left > 0 ? `<button type="button" class="v27-more-btn" data-lk-more style="margin:0">Show more (${left} left)</button>` : ""}
+            ${!prem ? `<button type="button" class="v27-lk-shop-pill" data-lk-prem>${I.premium(15)}<span>Unlock All with Loka Premium</span></button>` : ""}
+            ${isNp && curItem && (isItemFree(curItem) || prem) ? `<button type="button" class="v27-lk-shop-pill" data-lk-chatnp><span>Use on Group / Channel</span></button>` : ""}`;
+        }
         observeDecorVideos(body);
       };
       render();
 
+      if (searchIn) {
+        searchIn.addEventListener("input", () => {
+          searchQ = searchIn.value || "";
+          pageLimit = 48;
+          render();
+        });
+      }
+
       body.addEventListener("click", async (e) => {
-        if (e.target.closest("[data-lk-shop]")) {
-          h.close();
-          openShop("main", isNp ? "nameplate" : "avatar_decor");
+        const tab = e.target.closest("[data-lk-tab]");
+        if (tab) { tierFilter = tab.dataset.lkTab || "all"; pageLimit = 48; render(); return; }
+        if (e.target.closest("[data-lk-more]")) { pageLimit += 48; render(); return; }
+        if (e.target.closest("[data-lk-prem]")) { openPremiumSheet(() => { if (body.isConnected) render(); }); return; }
+        if (e.target.closest("[data-lk-chatnp]")) {
+          const curId = (ST.wallet && ST.wallet.equipped && ST.wallet.equipped[eqKey]) || "";
+          const curItem = curId ? liveItem(curId) : null;
+          if (curItem) openChatNameplatePicker(curItem);
           return;
         }
         const btn = e.target.closest("[data-lk-pick]");
         if (!btn || busy) return;
         const pick = btn.dataset.lkPick;
         const nextId = pick === "__none__" ? null : pick;
+        const pickedItem = nextId ? liveItem(nextId) : null;
+        if (pickedItem && !isItemUnlocked(pickedItem)) {
+          openLockedPreview(pickedItem, () => { if (body.isConnected) render(); });
+          return;
+        }
         const prevWallet = ST.wallet ? JSON.parse(JSON.stringify(ST.wallet)) : { balance: 0, equipped: {} };
         const curId = (prevWallet.equipped && prevWallet.equipped[eqKey]) || null;
         if (nextId === curId) return;
@@ -1580,7 +1484,11 @@
           ST.wallet = prevWallet;
           syncCatalogEquippedFromWallet(ST.wallet);
           render();
-          fail(err);
+          if (err && err.status === 403 && pickedItem) {
+            openLockedPreview(pickedItem, () => { if (body.isConnected) render(); });
+          } else {
+            fail(err);
+          }
         } finally {
           busy = false;
         }
@@ -1677,204 +1585,46 @@
     return `<div class="v27-mini-av v27-av-host">${I.userGhost(26)}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: false })}</div>`;
   }
 
-  function shopCardHtml(it, showTokenTag = false) {
-    const wished = ST.wishlist.has(it.id);
-    const swatches = (it.variants || []).map((v) => `<i style="background:${esc(v.swatch)}"></i>`).join("");
-    const statusHtml = it.equipped
-      ? `${I.equipped(13)}<span>Equipped</span>`
-      : it.owned
-        ? `<span>Equip</span>`
-        : `<span>Redeem</span>${I.token(12)}<span>${App.num(it.price)}</span>`;
-    const barCls = it.equipped ? "is-eq" : it.owned ? "is-own" : "";
-    return `<div class="v27-card ${it.owned ? "owned" : ""}" data-item="${esc(it.id)}">
-      <div class="v27-card-top">
-        ${showTokenTag || it.token_exclusive ? `<span class="v27-tok-tag">${I.token(15)}</span>` : ""}
-        <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" data-wish="${esc(it.id)}" aria-label="Wishlist">${I.heart(15, wished)}</button>
-        ${cardPreviewHtml(it)}
-      </div>
-      <div class="v27-card-title">${esc(it.name)}</div>
-      <div class="v27-card-foot">
-        <div class="v27-card-bar ${barCls}">${statusHtml}</div>
-        ${swatches ? `<div class="v27-swatches">${swatches}</div>` : ""}
-      </div>
-    </div>`;
-  }
-
-  // ============================================================ Item Detail Slide-Down Sheet (Screenshots 2, 4, 6, 9)
-  function openItemDetail(itemId, onUpdated) {
-    const it = ST.itemsById.get(itemId);
+  // ============================================================ Locked Preview + Loka Premium Sheet
+  function openLockedPreview(it, onChanged) {
     if (!it) return;
     const uk = it.ui_kind || it.kind;
-    let selectedBundleIdx = 0;
-
     openSheet((body, h) => {
-      const render = () => {
-        const w = ST.wallet || { balance: 0, equipped: {} };
-        const u = S.user || {};
-        const wished = ST.wishlist.has(it.id);
-        const curVar = ST.variantPick.get(it.id) || (it.variants && it.variants[0] && it.variants[0].id);
-        const varObj = it.variants ? (it.variants.find((v) => v.id === curVar) || it.variants[0]) : null;
-        const pfpInner = u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="">` : esc((u.username || "U").charAt(0).toUpperCase());
+      const u = S.user || {};
+      const pfpInner = u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="">` : esc((u.display_name || u.username || "U").charAt(0).toUpperCase());
+      const isNp = uk === "nameplate" || (uk === "banner" && it.asset_url);
+      const stageHtml = isNp
+        ? `<div class="v27-dt-stage" style="padding:18px 14px">
+             <div class="v27-dt-actions-top">
+               <button type="button" class="v27-icon-btn" data-dpv aria-label="Replay preview">${I.eye(18)}</button>
+             </div>
+             <div class="v27-np-preview-box" style="margin-top:20px">
+               <div class="v27-np-row" style="background-color:#12141A">
+                 ${nameplateArtSvg(it, { animate: true })}
+                 <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
+               </div>
+             </div>
+           </div>`
+        : `<div class="v27-dt-stage">
+             <div class="v27-dt-actions-top">
+               <button type="button" class="v27-icon-btn" data-dpv aria-label="Replay preview">${I.eye(18)}</button>
+             </div>
+             <div class="v27-dt-av v27-av-host">${pfpInner}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: true })}</div>
+           </div>`;
 
-        let stageHtml = "";
-        let extraMeta = "";
-        let primaryLabel = "Buy Decoration";
+      body.innerHTML = `
+        ${stageHtml}
+        <div>
+          <div class="v27-prem-pill-inline">${I.lock(12)}<span>Loka Premium</span></div>
+          <h3 style="margin:6px 0 4px;font-size:20px;font-weight:800;color:#fff">${esc(it.name)}</h3>
+          <p style="margin:0;font-size:13.5px;color:var(--v27-mut)">Unlock with Loka Premium to equip this ${isNp ? "Nameplate" : "Avatar Decor"} plus all 873 cosmetics.</p>
+        </div>
+        <div class="v27-cta-stack">
+          <button type="button" class="v27-btn-primary" data-unlock-prem>${I.premium(16)}<span>Unlock with Loka Premium</span></button>
+        </div>`;
+      observeDecorVideos(body);
 
-        if (uk === "premium_pass") {
-          primaryLabel = "";
-          stageHtml = `
-            <div class="v27-pass-card">
-              <div style="display:flex;justify-content:space-between;align-items:center">
-                <span class="v27-pass-badge">${I.token(13)} TOKEN EXCLUSIVE</span>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              <div class="v27-pass-brand">LOKA PREMIUM</div>
-              <div class="v27-pass-list">
-                <div>${I.check(15)}<span>Custom effects anywhere</span></div>
-                <div>${I.check(15)}<span>Custom profiles &amp; banners</span></div>
-                <div>${I.check(15)}<span>1GB Uploads</span></div>
-                <div>${I.check(15)}<span>HD video streaming</span></div>
-                <div>${I.check(15)}<span>1.2x Quest Tokens &amp; app themes!</span></div>
-              </div>
-            </div>`;
-        } else if (uk === "nameplate" || (uk === "banner" && it.asset_url)) {
-          primaryLabel = "Buy Nameplate";
-          stageHtml = `
-            <div class="v27-dt-stage" style="padding:18px 14px">
-              <div class="v27-dt-actions-top">
-                <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              <div class="v27-np-preview-box" style="margin-top:24px">
-                <div class="v27-np-sec">Admins — 3</div>
-                <div class="v27-np-member"><div class="av" style="background:#22C55E;color:#0B0C10">P</div><span>Phibi</span></div>
-                <div class="v27-np-row" style="background-color:#12141A">
-                  ${nameplateArtSvg(it, { animate: true })}
-                  <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
-                </div>
-                <div class="v27-np-member"><div class="av" style="background:#EC4899;color:#fff">L</div><span>Locke</span></div>
-                <div class="v27-np-sec">Online — 12</div>
-              </div>
-            </div>`;
-        } else if (uk === "banner") {
-          primaryLabel = "Buy Banner";
-          stageHtml = `
-            <div class="v27-dt-stage" style="padding:24px 14px">
-              <div class="v27-dt-actions-top">
-                <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              <div style="width:100%;margin-top:18px">${bannerHtml(it, "v27-banner", { animate: true })}</div>
-            </div>`;
-        } else if (uk === "bundle") {
-          primaryLabel = "Buy Bundle";
-          const bItems = (it.bundle_items || []).map((bid) => ST.itemsById.get(bid)).filter(Boolean);
-          const activeSub = bItems[selectedBundleIdx] || bItems[0];
-          const subPreview = activeSub
-            ? (activeSub.ui_kind === "nameplate"
-              ? `<div class="v27-np-row" style="width:100%;background-color:#12141A">${nameplateArtSvg(activeSub, { animate: true })}<div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div></div>`
-              : activeSub.kind === "banner"
-                ? bannerHtml(activeSub, "v27-banner", { animate: true })
-                : activeSub.kind === "note_decor"
-                  ? `<div style="display:flex;flex-direction:column;align-items:center;gap:12px">${notePreviewCloudHtml(activeSub, "Mood: Starlight", "Loka Radio")}<div class="v27-dt-av" style="width:90px;height:90px">${pfpInner}</div></div>`
-                  : `<div class="v27-dt-av v27-av-host">${pfpInner}${avatarDecorSvg(activeSub, null, { animate: true })}</div>`)
-            : "";
-          stageHtml = `
-            <div class="v27-dt-stage">
-              <div class="v27-dt-actions-top">
-                <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              ${subPreview}
-            </div>`;
-          extraMeta = `
-            <div style="font-size:13px;color:var(--v27-mut);margin-top:4px">Bundle includes ${bItems.length} items</div>
-            <div class="v27-bundle-thumbs">
-              ${bItems.map((sub, idx) => `<button type="button" class="v27-bthumb ${idx === selectedBundleIdx ? "on" : ""}" data-bidx="${idx}">${cardPreviewHtml(sub)}</button>`).join("")}
-            </div>
-            ${activeSub ? `<div style="font-size:13px;color:#fff;font-weight:700">${esc(activeSub.name)} <span style="color:var(--v27-mut);font-weight:500">- ${activeSub.ui_kind === "nameplate" ? "Nameplate" : activeSub.kind === "banner" ? "Profile Banner" : activeSub.kind === "note_decor" ? "Note Effect" : "Avatar Effect"}</span></div>` : ""}`;
-        } else if (uk === "note_decor") {
-          primaryLabel = "Buy Note Effect";
-          stageHtml = `
-            <div class="v27-dt-stage" style="gap:14px">
-              <div class="v27-dt-actions-top">
-                <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              ${notePreviewCloudHtml(it, "Late night vibes", "Midnight City - M83")}
-              <div class="v27-dt-av" style="width:94px;height:94px">${pfpInner}</div>
-            </div>`;
-        } else {
-          stageHtml = `
-            <div class="v27-dt-stage">
-              <div class="v27-dt-actions-top">
-                <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
-                <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
-              </div>
-              <div class="v27-dt-av v27-av-host">${pfpInner}${avatarDecorSvg(it, curVar, { animate: true })}</div>
-            </div>`;
-          if (it.variants && it.variants.length) {
-            extraMeta = `
-              <div style="font-size:13px;font-weight:700;color:#fff">Option <span style="color:var(--v27-mut);font-weight:500;margin-left:6px">${esc(varObj.label)}</span></div>
-              <div class="v27-var-row">
-                ${it.variants.map((v) => `<button type="button" class="v27-var-dot ${v.id === curVar ? "on" : ""}" style="background:${esc(v.swatch)}" data-var="${esc(v.id)}" aria-label="${esc(v.label)}"></button>`).join("")}
-              </div>`;
-          }
-        }
-
-        const desc = uk === "premium_pass"
-          ? "A taste of the good life! Boosts all quest rewards by 1.2x."
-          : uk === "nameplate"
-            ? "Make your name stand out across chats, member lists & profiles."
-            : uk === "note_decor"
-              ? "Add animated aura and sparkling effects to your 24h Notes."
-              : uk === "banner"
-                ? "Animated banner across your profile and active chat headers."
-                : uk === "bundle"
-                  ? ""
-                  : "Give your avatar an animated cosmetic frame.";
-
-        let ctaHtml = "";
-        if (it.equipped) {
-          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-duneq>${I.equipped(16)}<span>Equipped</span></button></div>`;
-        } else if (it.owned && uk !== "premium_pass") {
-          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-primary" data-deq>${I.check(16)}<span>Equip</span></button></div>`;
-        } else if (uk === "premium_pass") {
-          const canAfford = w.balance >= it.price;
-          ctaHtml = `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dbuy ${canAfford ? "" : "disabled"}>Redeem ${I.token(15)} ${App.num(it.price)}</button></div>`;
-        } else {
-          const canAfford = w.balance >= it.price;
-          ctaHtml = `
-            <div class="v27-cta-stack">
-              <div class="v27-cta-row">
-                <button type="button" class="v27-btn-primary" data-dbuy ${canAfford ? "" : "disabled"}>Buy</button>
-                <button type="button" class="v27-btn-gift" data-dgift aria-label="Gift">${I.gift(18)}</button>
-              </div>
-              <button type="button" class="v27-btn-redeem" data-dbuy ${canAfford ? "" : "disabled"}>Redeem ${I.token(15)} ${App.num(it.price)}</button>
-            </div>`;
-        }
-
-        body.innerHTML = `
-          ${stageHtml}
-          <div>
-            <h3 style="margin:6px 0 4px;font-size:20px;font-weight:800;color:#fff">${esc(it.name)}${varObj ? ` (${esc(varObj.label)})` : ""}</h3>
-            ${desc ? `<p style="margin:0;font-size:13.5px;color:var(--v27-mut)">${esc(desc)}</p>` : ""}
-          </div>
-          ${extraMeta}
-          ${ctaHtml}
-          ${it.owned && it.kind === "banner" && (uk === "nameplate" || it.asset_url) ? `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dchat>Equip on a group or channel</button></div>` : ""}`;
-        observeDecorVideos(body);
-      };
-      render();
-
-      body.addEventListener("click", async (e) => {
-        if (e.target.closest("[data-dwish]")) {
-          if (ST.wishlist.has(it.id)) ST.wishlist.delete(it.id); else ST.wishlist.add(it.id);
-          saveWish(ST.wishlist);
-          render();
-          if (onUpdated) onUpdated();
-          return;
-        }
+      body.addEventListener("click", (e) => {
         if (e.target.closest("[data-dpv]")) {
           const stage = $(".v27-dt-stage", body);
           if (stage) {
@@ -1885,509 +1635,101 @@
           toast(`Previewing ${it.name}`);
           return;
         }
-        if (e.target.closest("[data-dchat]")) { openChatNameplatePicker(it); return; }
-        const vb = e.target.closest("[data-var]");
-        if (vb) { ST.variantPick.set(it.id, vb.dataset.var); render(); return; }
-        const bb = e.target.closest("[data-bidx]");
-        if (bb) { selectedBundleIdx = Number(bb.dataset.bidx) || 0; render(); return; }
-        if (e.target.closest("[data-dgift]")) { toast("Pick a recipient in chat or on a video to send a gift"); return; }
-        const buy = e.target.closest("[data-dbuy]");
-        if (buy) {
-          buy.disabled = true;
-          try {
-            await api.post("/v27/shop/buy", { item_id: it.id });
-            ST.catalog = null; await ensureCatalog(true);
-            toast(uk === "premium_pass" ? "Premium Pass activated!" : "Redeemed!");
-            h.close();
-            if (onUpdated) onUpdated();
-          } catch (err) { fail(err); buy.disabled = false; }
-          return;
-        }
-        const eq = e.target.closest("[data-deq]");
-        if (eq) {
-          eq.disabled = true;
-          try {
-            await api.post("/v27/shop/equip", { item_id: it.id });
-            ST.catalog = null; await ensureCatalog(true);
-            applyCosmetics();
-            toast("Equipped!");
-            h.close();
-            if (onUpdated) onUpdated();
-          } catch (err) { fail(err); eq.disabled = false; }
-          return;
-        }
-        const uneq = e.target.closest("[data-duneq]");
-        if (uneq) {
-          uneq.disabled = true;
-          try {
-            if (it.kind === "bundle") {
-              const slots = Array.from(new Set((it.bundle_items || []).map((bid) => (ST.itemsById.get(bid) || {}).kind).filter(Boolean)));
-              if (slots.length) {
-                await Promise.all(slots.map((slot) => api.post("/v27/shop/equip", { item_id: null, slot })));
-              } else {
-                await api.post("/v27/shop/equip", { item_id: null, slot: "bundle" });
-              }
-            } else {
-              await api.post("/v27/shop/equip", { item_id: null, slot: it.kind });
-            }
-            ST.catalog = null; await ensureCatalog(true);
-            applyCosmetics();
-            toast("Unequipped");
-            h.close();
-            if (onUpdated) onUpdated();
-          } catch (err) { fail(err); uneq.disabled = false; }
+        if (e.target.closest("[data-unlock-prem]")) {
+          h.close();
+          openPremiumSheet(onChanged);
         }
       });
-    }, { stack: true });
+    }, { stack: true, swipe: true });
   }
 
-  async function openPremiumQuick() {
-    await ensureCatalog();
-    if (ST.itemsById.has("pass_3d")) openItemDetail("pass_3d");
-    else openShop("token_shop");
-  }
-
-  // ============================================================ Shop Sheet (Dynamic Custom User Cosmetics)
-  const DEFAULT_COLLECTIONS = [
-    { id: "av_featured", title: "Featured Avatar Frames", sub: "Custom collectible avatar decorations", g: ["#1E1B4B", "#4F46E5", "#38BDF8"] },
-    { id: "av_anime", title: "Anime & Characters", sub: "Expressive character rings & effects", g: ["#4C0519", "#BE185D", "#F472B6"] },
-    { id: "av_cosmic", title: "Cosmic & Fantasy", sub: "Celestial auras, butterflies & glowing halos", g: ["#3B0764", "#7C3AED", "#EC4899"] },
-    { id: "av_cyber", title: "Arcade & Cyber", sub: "Neon frames, tech HUDs & gaming drops", g: ["#0F172A", "#0284C7", "#22D3EE"] },
-    { id: "np_animated", title: "Animated Nameplates", sub: "Motion WebM nameplates for chats & profile", g: ["#0C4A6E", "#1D4ED8", "#A855F7"] },
-    { id: "np_atmospheric", title: "Scenic & World Plates", sub: "Skies, elements & zodiac motion banners", g: ["#064E3B", "#0F766E", "#38BDF8"] },
-  ];
-
-  let sheetOpening = false;   // v28.3: one open per tap while data loads
-  async function openShop(initialMode = "main", initialCat = "all") {
-    if (sheetOpening) return;
-    sheetOpening = true;
+  let premOpening = false;
+  async function openPremiumSheet(onChanged) {
+    if (premOpening || !S.user) return;
+    premOpening = true;
     try {
       if (!ST.catalog) await ensureCatalog();
-      if (!ST.wallet) await refreshWallet(); else refreshWallet();
-    } finally { sheetOpening = false; }
-    let mode = initialMode; // "main" | "token_shop"
-    let catFilter = initialCat || "all";
-    let colFilter = "";
-    let searchQ = "";
-    let showCats = true;
-    let wishlistOnly = false;
-    let pageLimit = 36;
+      if (!ST.wallet) await refreshWallet();
+    } finally { premOpening = false; }
 
-    openSheet((body, h) => {
-      body.innerHTML = `
-        <div class="v27-topbar">
-          <div class="v27-tb-l">
-            <span class="v27-title">${I.shop(20, 2.2)}<span data-shop-title>Shop</span></span>
-          </div>
-          <div class="v27-tb-r">
-            <button type="button" class="v27-bal-chip" data-toggle-mode title="Token Shop">${I.token(15)}<span data-v27-bal>${App.num((ST.wallet && ST.wallet.balance) || 0)}</span></button>
-            <button type="button" class="v27-icon-btn" data-toggle-wish aria-label="Wishlist">${I.heart(18, false)}</button>
-            <button type="button" class="v27-icon-btn" data-toggle-cats aria-label="Categories">${I.menu(18)}</button>
-          </div>
-        </div>
-        <div class="v27-shop-search-wrap">
-          ${I.search(16)}
-          <input type="search" class="v27-shop-search" data-shop-search placeholder="Search avatar effects & nameplates..." autocomplete="off">
-        </div>
-        <div class="v27-cat-bar" data-shop-cats></div>
-        <div data-shop-content></div>`;
-
-      const titleEl = $("[data-shop-title]", body);
-      const wishBtn = $("[data-toggle-wish]", body);
-      const catsEl = $("[data-shop-cats]", body);
-      const listEl = $("[data-shop-content]", body);
-      const searchIn = $("[data-shop-search]", body);
-
-      const render = () => {
-        const w = ST.wallet || { balance: 0 };
-        const items = (ST.catalog && ST.catalog.items) || [];
-        const collections = (ST.catalog && ST.catalog.collections && ST.catalog.collections.length) ? ST.catalog.collections : DEFAULT_COLLECTIONS;
-        if (titleEl) titleEl.textContent = mode === "token_shop" ? "Tokens" : "Shop";
-        $$("[data-v27-bal]", body).forEach((n) => { n.textContent = App.num(w.balance); });
-        if (wishBtn) {
-          wishBtn.classList.toggle("active", wishlistOnly);
-          wishBtn.innerHTML = I.heart(18, wishlistOnly);
-        }
-        if (catsEl) {
-          catsEl.style.display = showCats ? "" : "none";
-          if (showCats) {
-            catsEl.innerHTML = [["all", "All"], ["avatar_decor", "Avatar Effects"], ["nameplate", "Nameplates"], ["token_shop", "Token Shop"]].map(([k, l]) =>
-              `<button type="button" data-cat="${k}" class="${(k === "token_shop" && mode === "token_shop") || (mode === "main" && !colFilter && catFilter === k) ? "on" : ""}">${l}</button>`
-            ).join("");
-          }
-        }
-
-        let list = items;
-        if (wishlistOnly) list = list.filter((it) => ST.wishlist.has(it.id));
-        const q = searchQ.trim().toLowerCase();
-        if (q) list = list.filter((it) => (it.name || "").toLowerCase().includes(q) || (it.collection || "").toLowerCase().includes(q));
-
-        let innerHtml = "";
-        if (mode === "token_shop") {
-          const tokItems = list.filter((it) => it.token_exclusive || it.ui_kind === "premium_pass");
-          const slice = tokItems.slice(0, pageLimit);
-          innerHtml = `
-            <div class="v27-tok-hero">
-              <div style="flex:1;min-width:0">
-                <h4>EARN THROUGH QUESTS.<br>SPEND IN THE SHOP.</h4>
-                <p>Unlock passes, nameplates &amp; effects with your Tokens.</p>
-                <button type="button" class="v27-earn-btn" data-go-quests>Earn Tokens</button>
-              </div>
-              <div style="flex:none">${I.tokenGem(74)}</div>
-            </div>
-            <div class="v27-sgrid">${slice.map((it) => shopCardHtml(it, true)).join("")}</div>
-            ${tokItems.length > slice.length ? `<button type="button" class="v27-more-btn" data-shop-more>Show more (${tokItems.length - slice.length} left)</button>` : ""}`;
-        } else if (colFilter || catFilter !== "all" || wishlistOnly || q) {
-          const filtered = list.filter((it) => {
-            if (colFilter && it.collection !== colFilter) return false;
-            if (catFilter !== "all" && (it.ui_kind || it.kind) !== catFilter) return false;
-            return true;
-          });
-          const colObj = colFilter ? collections.find((c) => c.id === colFilter) : null;
-          const backHdr = colObj
-            ? `<div class="v27-col-banner" data-clear-col style="background:linear-gradient(125deg,${colObj.g.join(",")})"><div class="v27-col-meta"><b>${esc(colObj.title)}</b><small>${filtered.length} items · Tap to view all collections</small></div><span class="v27-col-arrow">${I.close(16)}</span></div>`
-            : "";
-          const slice = filtered.slice(0, pageLimit);
-          innerHtml = filtered.length
-            ? `${backHdr}<div class="v27-sgrid">${slice.map((it) => shopCardHtml(it)).join("")}</div>${filtered.length > slice.length ? `<button type="button" class="v27-more-btn" data-shop-more>Show more (${filtered.length - slice.length} remaining)</button>` : ""}`
-            : `${backHdr}<p style="text-align:center;color:var(--v27-mut);padding:28px 0">No cosmetics match this filter.</p>`;
-        } else {
-          innerHtml = collections.map((col) => {
-            const cItems = list.filter((it) => it.collection === col.id);
-            if (!cItems.length) return "";
-            const preview = cItems.slice(0, 8);
-            return `
-              <div class="v27-col-banner" data-col="${esc(col.id)}" style="background:linear-gradient(125deg,${col.g.join(",")})">
-                <div class="v27-col-meta"><b>${esc(col.title)}</b><small>${esc(col.sub)} (${cItems.length})</small></div>
-                <span class="v27-col-arrow">${I.chevRight(18)}</span>
-              </div>
-              <div class="v27-sgrid">${preview.map((it) => shopCardHtml(it)).join("")}</div>`;
-          }).join("");
-        }
-
-        if (listEl) listEl.innerHTML = innerHtml;
-        observeDecorVideos(listEl || body);
-      };
-      render();
-
-      if (searchIn) {
-        searchIn.addEventListener("input", () => {
-          searchQ = searchIn.value || "";
-          pageLimit = 36;
-          render();
-        });
-      }
-
-      body.addEventListener("click", (e) => {
-        if (e.target.closest("[data-close-s]")) { h.close(); return; }
-        if (e.target.closest("[data-toggle-mode]")) { mode = mode === "token_shop" ? "main" : "token_shop"; pageLimit = 36; render(); return; }
-        if (e.target.closest("[data-toggle-wish]")) { wishlistOnly = !wishlistOnly; pageLimit = 36; render(); return; }
-        if (e.target.closest("[data-toggle-cats]")) { showCats = !showCats; render(); return; }
-        if (e.target.closest("[data-go-quests]")) { h.close(); openQuests(); return; }
-        if (e.target.closest("[data-shop-more]")) { pageLimit += 40; render(); return; }
-        if (e.target.closest("[data-clear-col]")) { colFilter = ""; pageLimit = 36; render(); return; }
-        const colEl = e.target.closest("[data-col]");
-        if (colEl && !e.target.closest("[data-item]")) {
-          colFilter = colEl.dataset.col || "";
-          mode = "main";
-          catFilter = "all";
-          pageLimit = 36;
-          render();
-          return;
-        }
-        const cb = e.target.closest("[data-cat]");
-        if (cb) {
-          const k = cb.dataset.cat;
-          colFilter = "";
-          pageLimit = 36;
-          if (k === "token_shop") { mode = "token_shop"; }
-          else { mode = "main"; catFilter = k; }
-          render();
-          return;
-        }
-        const wb = e.target.closest("[data-wish]");
-        if (wb) {
-          e.stopPropagation();
-          const id = wb.dataset.wish;
-          if (ST.wishlist.has(id)) ST.wishlist.delete(id); else ST.wishlist.add(id);
-          saveWish(ST.wishlist);
-          render();
-          return;
-        }
-        const card = e.target.closest("[data-item]");
-        if (card) { openItemDetail(card.dataset.item, render); }
-      });
-    }, { full: true });
-  }
-
-  // ============================================================ Quests Slide-Down Sheet (Screenshot 1)
-  function questCoverArt(q) {
-    const cover = q.cover || q.period || "daily";
-    const pal = cover === "spotlight_neon"
-      ? ["#1E1B4B", "#0F172A", "#22C55E"]
-      : cover === "spotlight_arcade"
-        ? ["#0C4A6E", "#1E293B", "#38BDF8"]
-        : cover === "weekly"
-          ? ["#3B0764", "#1E1B4B", "#A855F7"]
-          : ["#0F172A", "#1E293B", "#5865F2"];
-    return `<svg class="v27-qart" viewBox="0 0 360 202" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="qg_${esc(q.id)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${pal[0]}"/><stop offset="60%" stop-color="${pal[1]}"/><stop offset="100%" stop-color="${pal[2]}" stop-opacity=".65"/></linearGradient></defs>
-      <rect width="360" height="202" fill="url(#qg_${esc(q.id)})"/>
-      <circle cx="290" cy="48" r="68" fill="${pal[2]}" opacity=".22"/>
-      <circle cx="70" cy="148" r="54" fill="#5865F2" opacity=".18"/>
-    </svg>`;
-  }
-
-  async function openQuests() {
-    if (sheetOpening) return;
-    sheetOpening = true;
-    try {
-      if (!ST.catalog) await ensureCatalog();
-      if (!ST.wallet) await refreshWallet(); else refreshWallet();
-    } finally { sheetOpening = false; }
-    let questsData = ST.questsData || null;
-    let periodFilter = "all";
-
+    let busy = false;
     openSheet((body, h) => {
       const render = () => {
-        const w = ST.wallet || { balance: 0 };
-        const qs = ((questsData && questsData.quests) || []).filter((q) => periodFilter === "all" || q.period === periodFilter);
+        const active = isPremiumActive();
+        const untilRaw = ST.wallet && ST.wallet.premium && ST.wallet.premium.until;
+        const untilTxt = active && untilRaw ? `Active until ${new Date(untilRaw).toLocaleDateString()}` : "";
         body.innerHTML = `
           <div class="v27-topbar">
-            <div class="v27-tb-l">
-              <span class="v27-title">${I.quests(20, 2.2)}<span>Quests</span></span>
-            </div>
+            <div class="v27-tb-l"><span class="v27-title">${I.premium(20, 2.2)}<span>Loka Premium</span></span></div>
             <div class="v27-tb-r">
-              <button type="button" class="v27-bal-chip" data-open-tshop>${I.token(15)}<span data-v27-bal>${App.num(w.balance)}</span></button>
-              <button type="button" class="v27-icon-btn blurple" data-qfilter aria-label="Filter quests">${I.filter(18)}</button>
+              <span class="v27-lk-tier-pill ${active ? "on" : ""}">${active ? "Active" : "Free"}</span>
             </div>
           </div>
-
-          <div class="v27-lt-banner">
-            <b>Limited-Time Quests</b>
-            <span>Quick chances to earn tokens show up here. Check back soon.</span>
+          <div class="v27-pass-card">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="v27-pass-badge">${I.star4(13)} ${active ? "MEMBERSHIP ACTIVE" : "COSMETICS & PROFILE"}</span>
+              ${untilTxt ? `<span style="font-size:11.5px;color:#A5B4FC;font-weight:700">${esc(untilTxt)}</span>` : ""}
+            </div>
+            <div class="v27-pass-brand">LOKA PREMIUM</div>
+            <div class="v27-pass-list">
+              <div>${I.check(15)}<span>All 637 animated Avatar Decors</span></div>
+              <div>${I.check(15)}<span>All 236 country &amp; scenic Nameplates</span></div>
+              <div>${I.check(15)}<span>Group &amp; Channel Nameplate customization</span></div>
+              <div>${I.check(15)}<span>Ad-free HD video &amp; exclusive effects</span></div>
+            </div>
           </div>
-
-          <div style="display:flex;align-items:center;justify-content:space-between">
-            <h3 style="margin:0;font-size:17px;font-weight:800;color:#fff">Quests</h3>
-            <span style="font-size:12px;color:var(--v27-mut)">Streak: ${(questsData && questsData.streak && questsData.streak.count) || 0}d</span>
+          <div class="v27-cta-stack">
+            ${active
+              ? `<button type="button" class="v27-btn-primary is-active-prem" disabled>${I.check(16)}<span>Loka Premium Active — All 873 Cosmetics Unlocked</span></button>`
+              : `<button type="button" class="v27-btn-primary" data-prem-upgrade>${I.premium(16)}<span>Upgrade to Loka Premium</span></button>`}
+            <button type="button" class="v27-dev-btn" data-prem-toggle ${busy ? "disabled" : ""}>
+              ${active ? "Test / Dev: Switch to Free State" : "Test / Dev: Activate Loka Premium (1-Tap)"}
+            </button>
           </div>
-
-          ${qs.map((q) => {
-            const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
-            const st = ST.spotlightTimers.get(q.id);
-            const priText = q.claimed
-              ? "Claimed"
-              : q.claimable
-                ? "Claim"
-                : st
-                  ? `Watch ${st.sec}s`
-                  : q.spotlight
-                    ? `Watch ${q.target}s`
-                    : `${q.progress}/${q.target}`;
-            return `<div class="v27-qcard">
-              <div class="v27-qcover">
-                ${questCoverArt(q)}
-                <div class="v27-qmeta">
-                  <span>${esc(q.ends || "")}</span>
-                </div>
-              </div>
-              <div class="v27-qbody">
-                <div class="v27-qgem">${I.tokenGem(36)}</div>
-                <div class="v27-qinfo">
-                  <span class="v27-qtag">${esc(q.tag || q.period)}</span>
-                  <div class="v27-qreward">
-                    <span>Claim ${I.token(14)} ${App.num(q.reward_with_bonus)}</span>
-                    <button type="button" class="v27-unlock-pill" data-unlock-mult>Unlock 1.2x</button>
-                  </div>
-                  <div class="v27-qdesc">${esc(q.title)}</div>
-                  <div class="v27-qprog-bar"><i style="width:${pct}%"></i></div>
-                </div>
-              </div>
-              <div class="v27-qacts">
-                <button type="button" class="v27-qbtn-sec" data-qcta="${esc(q.id)}">${esc(q.cta || "Open")}</button>
-                <button type="button" class="v27-qbtn-pri" data-qpri="${esc(q.id)}" ${q.claimed || (!q.claimable && !q.spotlight) ? "disabled" : ""}>${q.claimable && !q.claimed ? `Claim ${I.token(14)} ${App.num(q.reward_with_bonus)}` : esc(priText)}</button>
-                <button type="button" class="v27-qbtn-more" aria-label="More">${I.more(16)}</button>
-              </div>
-            </div>`;
-          }).join("")}`;
+          <p class="v27-dev-note">Free accounts include 4 starter Avatar Decors and 4 starter Nameplates. Use the 1-tap test toggle above to preview both Free and Premium states.</p>`;
       };
       render();
-      api.get("/v27/quests").then((d) => { questsData = ST.questsData = d; if (body.isConnected) render(); }).catch(() => {});
+      refreshWallet().then(() => { if (body.isConnected) render(); }).catch(() => {});
 
-      body.addEventListener("click", async (e) => {
-        if (e.target.closest("[data-close-q]")) { h.close(); return; }
-        if (e.target.closest("[data-open-tshop]")) { h.close(); openShop("token_shop"); return; }
-        if (e.target.closest("[data-unlock-mult]")) { openPremiumQuick(); return; }
-        if (e.target.closest("[data-qfilter]")) {
-          periodFilter = periodFilter === "all" ? "daily" : periodFilter === "daily" ? "weekly" : "all";
-          toast(`Filter: ${periodFilter}`);
-          render();
-          return;
-        }
-        const cta = e.target.closest("[data-qcta]");
-        if (cta) {
-          const q = ((questsData && questsData.quests) || []).find((x) => x.id === cta.dataset.qcta);
-          h.close();
-          if (q && q.id === "d_scroll_reels") App.go("/reels");
-          else if (q && q.id === "d_send_chats") App.go("/messages");
-          else App.go("/home");
-          return;
-        }
-        const pri = e.target.closest("[data-qpri]");
-        if (pri) {
-          const qid = pri.dataset.qpri;
-          const q = ((questsData && questsData.quests) || []).find((x) => x.id === qid);
-          if (!q || q.claimed) return;
-          if (q.claimable) {
-            pri.disabled = true;
-            try {
-              const r = await api.post("/v27/claim", { quest_id: qid });
-              toast(`+${r.reward} Tokens claimed!`);
-              questsData = await api.get("/v27/quests");
-              await refreshWallet();
-              render();
-            } catch (err) { fail(err); pri.disabled = false; }
-            return;
-          }
-          if (q.spotlight && !ST.spotlightTimers.has(qid)) {
-            let sec = q.target || 30;
-            const entry = {
-              sec,
-              timer: setInterval(async () => {
-                entry.sec -= 1;
-                if (entry.sec <= 0) {
-                  clearInterval(entry.timer);
-                  ST.spotlightTimers.delete(qid);
-                  try {
-                    await api.post("/v27/quests/spotlight-complete", { quest_id: qid, watched_seconds: q.target || 30 });
-                    questsData = await api.get("/v27/quests");
-                    toast("Quest complete! Tap Claim.");
-                  } catch (err) { /* ignore */ }
-                }
-                if (document.body.contains(body)) render();
-              }, 1000),
-            };
-            ST.spotlightTimers.set(qid, entry);
-            render();
-          }
-        }
-      });
-    }, {
-      full: true,
-      onClose: () => {
-        ST.spotlightTimers.forEach((v) => clearInterval(v.timer));
-        ST.spotlightTimers.clear();
-      },
-    });
-  }
-
-  // ============================================================ Anti-AFK 60s Watch Heartbeat & Reel Scroll Tracker
-  let lastActivityAt = Date.now(), lastReelId = "", lastReelBeatAt = 0;
-  ["pointerdown", "keydown", "scroll", "wheel", "touchstart"].forEach((ev) =>
-    window.addEventListener(ev, () => { lastActivityAt = Date.now(); }, { passive: true })
-  );
-
-  setInterval(() => {
-    if (!S.user || document.visibilityState !== "visible") return;
-    const idle_s = Math.floor((Date.now() - lastActivityAt) / 1000);
-    if (idle_s > 90) return;
-
-    const liveVid = $(".v26-roomwrap video");
-    if (liveVid && !liveVid.paused && !liveVid.ended && liveVid.readyState >= 2) {
-      api.post("/v27/heartbeat", { kind: "live", target_id: null, visible: true, idle_s }).catch(() => {});
-      return;
-    }
-    const watchVid = $(".watch video");
-    if (watchVid && !watchVid.paused && !watchVid.ended && watchVid.readyState >= 2) {
-      const m = location.hash.match(/watch\/([^/?]+)/);
-      api.post("/v27/heartbeat", { kind: "video", target_id: m ? m[1] : null, visible: true, idle_s }).catch(() => {});
-    }
-  }, 60000);
-
-  function trackReelScroll() {
-    if (!S.user || document.visibilityState !== "visible") return;
-    const reels = $$("#reels .reel");
-    for (const r of reels) {
-      const rect = r.getBoundingClientRect();
-      if (rect.top >= -40 && rect.top < window.innerHeight * 0.5) {
-        const id = r.dataset.id;
-        if (id && id !== lastReelId && Date.now() - lastReelBeatAt > 1600) {
-          lastReelId = id; lastReelBeatAt = Date.now();
-          api.post("/v27/heartbeat", { kind: "reel", target_id: id, visible: true, idle_s: 0 }).catch(() => {});
-        }
-        break;
-      }
-    }
-  }
-
-  // ============================================================ Unified Gifting (Videos, Live)
-  function spawnBurst(gift) {
-    const el = document.createElement("div");
-    el.className = "v27-burst";
-    el.style.color = gift.tier >= 4 ? "#F59E0B" : gift.tier >= 3 ? "#38BDF8" : "#FF2E93";
-    el.innerHTML = `${(I[gift.id] || I.spark)(72)}<span>${esc(gift.name)} · ${gift.orbs}</span>`;
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1700);
-  }
-
-  async function openGiftSheet(surface, targetId, receiverId) {
-    if (surface === "reel") return;
-    await ensureCatalog();
-    await refreshWallet();
-    const gifts = (ST.catalog && ST.catalog.gifts) || [
-      { id: "spark", name: "Spark", orbs: 10, tier: 1 },
-      { id: "neon_heart", name: "Neon Heart", orbs: 50, tier: 2 },
-      { id: "cyber_rocket", name: "Cyber Rocket", orbs: 200, tier: 3 },
-      { id: "loka_crown", name: "Loka Crown", orbs: 500, tier: 4 },
-    ];
-    openSheet((body, h) => {
-      body.innerHTML = `
-        <div class="v27-topbar">
-          <div class="v27-tb-l"><span class="v27-title">${I.gift(18)}<span>Send Gift</span></span></div>
-          <div class="v27-tb-r"><span class="v27-bal-chip">${I.token(15)}<span>${App.num((ST.wallet && ST.wallet.balance) || 0)}</span></span></div>
-        </div>
-        <div class="v27-grid">${gifts.map((g) => `<button type="button" class="v27-item" data-g="${esc(g.id)}">
-          <span style="color:${g.tier >= 4 ? "var(--v27-gold)" : g.tier >= 3 ? "var(--v27-sky)" : "var(--v27-coral)"}">${(I[g.id] || I.spark)(28)}</span>
-          <b>${esc(g.name)}</b><span class="v27-rar">${I.token(12)} ${g.orbs}</span></button>`).join("")}
-        </div>`;
-      body.addEventListener("click", async (e) => {
-        const gb = e.target.closest("[data-g]"); if (!gb) return;
-        gb.disabled = true;
+      const togglePremium = async (targetState) => {
+        if (busy) return;
+        busy = true;
+        render();
         try {
-          const ref = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-          const r = await api.post("/v27/gifts/send", { surface, target_id: targetId, gift_id: gb.dataset.g, receiver_id: receiverId || null, client_ref: ref });
-          ST.wallet = r.wallet; persistMe(); updateBalanceUI();
-          ST.supporters.add(targetId);
-          spawnBurst(r.gift);
-          injectGiftButtons();
-          h.close();
-        } catch (err) { fail(err); gb.disabled = false; }
-      });
-    });
-  }
+          const r = await api.post("/v27/premium/toggle", typeof targetState === "boolean" ? { active: targetState } : {});
+          if (r && r.wallet) ST.wallet = r.wallet;
+          if (ST.catalog && ST.catalog.items) tagCatalogFreeFlags(ST.catalog.items);
+          ST.itemsById.forEach((it) => { it.unlocked = isItemUnlocked(it); it.owned = it.unlocked; });
+          syncCatalogEquippedFromWallet(ST.wallet);
+          if (ST.catalog) persistCatalog(ST.catalog);
+          persistMe();
+          applyCosmetics();
+          syncLockerMenuSubtitles();
+          render();
+          if (onChanged) onChanged();
+          toast(isPremiumActive() ? "Loka Premium activated!" : "Switched to Free state");
+        } catch (err) {
+          fail(err);
+        } finally {
+          busy = false;
+          if (body.isConnected) render();
+        }
+      };
 
-  function injectGiftButtons() {
-    // v28.5: on Watch, "Send Gift" lives in the ... sheet (page1.js)
-    const wm = $(".w-meta");
-    if (wm && !$(".v27-sup-badge", wm)) {
-      const m = location.hash.match(/watch\/([^/?]+)/);
-      if (m && ST.supporters.has(m[1])) {
-        wm.insertAdjacentHTML("beforeend", `<span class="v27-sup-badge">${I.crown(12)} Supporter</span>`);
-      }
-    }
-    $$('#reels .reel .reel-side [data-v27="gift"]').forEach((el) => el.remove());
+      body.addEventListener("click", (e) => {
+        if (e.target.closest("[data-prem-upgrade]")) { togglePremium(true); return; }
+        if (e.target.closest("[data-prem-toggle]")) { togglePremium(); return; }
+      });
+    }, { stack: true, swipe: true, cls: "v27-premium-sheet" });
   }
 
   // ============================================================ Global Wiring, Route Persistence & Debounced Observers
-  App.openOrbsShop = (tab) => openShop(tab === "quests" ? "main" : "main");
-  App.openTokensShop = openShop;
-  App.openQuests = openQuests;
-  App.openOrbsGift = openGiftSheet;
+  App.openPremium = openPremiumSheet;
   App.openCosmeticLocker = openLockerSheet;
   App.refreshCosmetics = () => scheduleScan(true);
-  App.tokenIcon = I.token;
+  App.syncCosmeticLabels = syncLockerMenuSubtitles;
   App.actions["v27-locker"] = (el) => openLockerSheet((el && el.dataset && el.dataset.kind) || "avatar_decor");
+  App.actions["v27-premium"] = () => openPremiumSheet();
 
   const prevPaintSettings11 = App.paintSettings11;
   App.paintSettings11 = function () {
@@ -2407,12 +1749,9 @@
   function applyAll() {
     if (!S.user) return;
     hydrateCache();
-    cleanTopbarPill();
-    injectYouUI();
-    injectGiftButtons();
+    cleanYouCosmeticChrome();
     applyCosmetics();
     injectMenuCustomizeRows();
-    trackReelScroll();
   }
 
   let scanTimer = 0;
@@ -2454,7 +1793,6 @@
   App.onRouted = function (name) {
     if (prevOnRouted) prevOnRouted.apply(this, arguments);
     if (hoveredAvatars.size) setHoveredAvatars([]);
-    if (name === "you") setDockAway(false);
     if (S.user) {
       ensureCatalog();
       scheduleScan(true);
@@ -2482,18 +1820,18 @@
     }
   }
 
-  // Edit Profile "Banners (New)" row opens Shop Nameplates instead of "Not available yet"
+  // Edit Profile "Banners (New)" row opens Locker Nameplates
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest(".v21-full [data-banner]");
     if (!b) return;
     e.stopImmediatePropagation();
     e.preventDefault();
-    openShop("main", "nameplate");
+    openLockerSheet("nameplate");
   }, true);
 
   if (Bus) {
     Bus.onDomChange(onBatch);
-    Bus.onRoute((name) => { if (name === "you") setDockAway(false); scheduleScan(true); });
+    Bus.onRoute(() => scheduleScan(true));
   } else {
     // fallback only if v28_core_perf.js failed to load
     fallbackMo = new MutationObserver(() => scheduleScan(false));
@@ -2501,11 +1839,6 @@
     window.addEventListener("hashchange", () => scheduleScan(true));
     window.addEventListener("popstate", () => scheduleScan(true));
   }
-  // v28.7: reel tracking reads layout, so it runs at most once per frame instead of on every scroll event
-  let reelRaf = 0;
-  window.addEventListener("scroll", () => {
-    if (!reelRaf) reelRaf = requestAnimationFrame(() => { reelRaf = 0; trackReelScroll(); });
-  }, { capture: true, passive: true });
   // Refresh expired peer cosmetics (>45s TTL) on tab return or passive idle
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) scheduleScan(false); });
   window.addEventListener("focus", () => { if (S.user) scheduleScan(false); });

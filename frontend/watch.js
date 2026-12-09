@@ -855,7 +855,8 @@
       for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
       const dur = (7.5 + ((h >>> 0) % 21) * 0.1).toFixed(2);
       const delay = (-(((h >>> 8) % 85) * 0.1 + idx * 1.37)).toFixed(2);
-      return `<div class="v30-rbub-item reel-bubble ${isMe ? "is-me" : ""}" style="--v30-dur:${dur}s;--v30-delay:${delay}s">${thought}<button type="button" class="v30-rb-btn" data-nodbl ${act}><span class="v30-rb-av">${avatar(b.user, "s")}</span>${badge}</button></div>`;
+      const bkey = esc(`${b.kind || ""}:${(b.user && b.user.username) || ""}`);
+      return `<div class="v30-rbub-item reel-bubble ${isMe ? "is-me" : ""}" data-bkey="${bkey}" style="--v30-dur:${dur}s;--v30-delay:${delay}s">${thought}<button type="button" class="v30-rb-btn" data-nodbl data-noswipe ${act}><span class="v30-rb-av">${avatar(b.user, "s")}</span>${badge}</button></div>`;
     }).join("");
   }
 
@@ -867,9 +868,80 @@
       b.setAttribute("aria-pressed", p.reposted ? "true" : "false");
     });
     $$(`[data-rcount="${eid}"]`).forEach((n) => { n.textContent = App.num(p.reposts || 0); });
-    $$(`[data-rbubs="${eid}"]`).forEach((box) => { box.innerHTML = activityBubblesHtml(p); });
+    $$(`[data-rbubs="${eid}"]`).forEach((box) => {
+      box.innerHTML = activityBubblesHtml(p);
+      // a repaint (like / repost) must not bring back a flicked bubble while this reel is still on screen
+      if (box.v31Gone) $$(".v30-rbub-item", box).forEach((it) => it.classList.toggle("flung", box.v31Gone.has(it.dataset.bkey)));
+    });
   }
   App.onLikePainted = paintReelActivity;
+
+  // ---------- v31: grab and flick the floating Like / Repost bubbles (dismissal lasts for this view only) ----------
+  let bubbleDragAt = 0;
+  const resetBubbles = (root) => {
+    if (!root) return;
+    $$("[data-rbubs]", root).forEach((box) => {
+      box.v31Gone = null;
+      $$(".v30-rbub-item", box).forEach((item) => {
+        item.classList.remove("flung", "grabbed");
+        const b = $(".v30-rb-btn", item);
+        if (b) { b.classList.remove("springing", "flying"); b.style.transform = ""; }
+      });
+    });
+  };
+  // swallow the click a drag leaves behind, before any action handler sees it
+  window.addEventListener("click", (e) => {
+    if (Date.now() - bubbleDragAt < 350 && e.target.closest && e.target.closest(".v30-rb-btn")) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  function wireBubbleFlick(wrap) {
+    let d = null;
+    wrap.addEventListener("pointerdown", (e) => {
+      const btn = e.target.closest(".v30-rb-btn");
+      if (!btn || d || (e.button && e.button !== 0)) return;
+      e.stopPropagation();
+      const item = btn.closest(".v30-rbub-item");
+      d = { id: e.pointerId, btn, item, x: e.clientX, y: e.clientY, moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
+      btn.classList.remove("springing");
+      item.classList.add("grabbed");
+      try { btn.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    });
+    wrap.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      e.stopPropagation();
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      d.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+      if (d.trail.length > 12) d.trail.shift();
+      if (!d.moved && Math.hypot(dx, dy) < 6) return;
+      d.moved = true;
+      d.btn.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    });
+    const end = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const { btn, item, x, y, moved, trail } = d; d = null;
+      item.classList.remove("grabbed");
+      if (!moved) return;                       // a plain tap keeps its normal action
+      bubbleDragAt = Date.now();
+      const dx = e.clientX - x, dy = e.clientY - y, dist = Math.hypot(dx, dy);
+      const from = trail.find((s) => e.timeStamp - s.t <= 100);
+      const dt = from ? Math.max(16, e.timeStamp - from.t) : 0;
+      const vx = dt ? (e.clientX - from.x) / dt : 0, vy = dt ? (e.clientY - from.y) / dt : 0, speed = Math.hypot(vx, vy);
+      if (e.type === "pointerup" && (speed > 0.42 || dist > 90)) {
+        const ux = speed > 0.42 ? vx / speed : dx / dist, uy = speed > 0.42 ? vy / speed : dy / dist;
+        const far = Math.max(window.innerWidth, window.innerHeight);
+        btn.classList.add("flying");
+        btn.style.transform = `translate3d(${dx + ux * far}px, ${dy + uy * far}px, 0)`;
+        item.classList.add("flung");
+        const box = item.closest("[data-rbubs]");
+        if (box) (box.v31Gone || (box.v31Gone = new Set())).add(item.dataset.bkey);
+      } else {
+        btn.classList.add("springing");
+        btn.style.transform = "";
+      }
+    };
+    wrap.addEventListener("pointerup", end);
+    wrap.addEventListener("pointercancel", end);
+    wrap.addEventListener("touchstart", (e) => { if (e.target.closest(".v30-rb-btn")) e.stopPropagation(); }, { passive: true });
+  }
 
   const likeSeq = new Map();
   App.toggleLike = async (id, only) => {
@@ -1095,6 +1167,7 @@
     }
     const targetVid = $("video", targetReel);
     reelVideos().forEach((v) => { if (v !== targetVid && !v.paused) v.pause(); });
+    if (activeReel && activeReel !== targetReel) resetBubbles(activeReel);
     activeReel = targetReel;
     syncPaused();
     if (targetVid) {
@@ -1181,6 +1254,7 @@
           <div class="v16-actions"><button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
           <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button></div></div>
           <div class="v15-chips">${[["subs", "Follow"], ["live", "Live"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
+      wireBubbleFlick($("#reels", pane));
       $("#reels", pane).addEventListener("click", (e) => {
         if (e.target.closest("button, a, input, textarea, [data-action], [data-nodbl], .reel-side, .reel-bubble, .v30-rbub-item, .v21-scrub, .v13-av")) return;
         const reel = e.target.closest(".reel");
@@ -1210,7 +1284,7 @@
         requestAnimationFrame(syncPaused);
       }, true));
     },
-    hide() { reelVideos().forEach((v) => v.pause()); App.stopClip(); },
+    hide() { reelVideos().forEach((v) => v.pause()); resetBubbles($("#reels")); App.stopClip(); },
     async show(ctx) {
       App.closeFloat();
       const target = ctx.args[0] || null;

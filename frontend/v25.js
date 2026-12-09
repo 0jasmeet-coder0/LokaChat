@@ -507,14 +507,6 @@
     const r = chatInfo.apply(this, arguments), id = el && el.dataset && el.dataset.id;
     const drawer = $$(".drawer.info").pop();
     if (drawer && drawer.classList.contains("loka-info-drawer")) return r;
-    const optsBox = drawer && $("#ci-options", drawer);
-    if (optsBox && id && !$('[data-action="v25-clear-chat"]', optsBox)) {
-      optsBox.hidden = false;
-      const leaveBtn = $('[data-action="leave-chat"]', optsBox);
-      const clearHtml = `<button type="button" class="btn block v25-clear-btn" style="margin-top:14px" data-action="v25-clear-chat" data-id="${esc(id)}">${P_CLEAR}<span>Clear chat</span></button>`;
-      if (leaveBtn) leaveBtn.insertAdjacentHTML("beforebegin", clearHtml);
-      else optsBox.insertAdjacentHTML("beforeend", clearHtml);
-    }
     if (id) {
       loadMeta(true).then(() => {
         if (!drawer || !drawer.isConnected || drawer.classList.contains("loka-info-drawer")) return;
@@ -536,23 +528,106 @@
     }
     return r;
   };
-  const ciOptions = App.actions["ci-options"];
+  const P_BELL = svg('<path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 5.5 2.5 7 2.5 7H4s2.5-1.5 2.5-7z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>');
+  const P_CLOCK = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
+  const P_LOCK = svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>');
+  const P_AV = svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5a5.5 5.5 0 0 1 9 0"/>');
+  const P_NP = svg('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h6M7 14h9"/>');
+  const P_CHEV = svg('<path d="m9 6 6 6-6 6"/>');
+  const P_BLOCK = svg('<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>');
+  const P_FLAG = svg('<path d="M5 21V4h12l-2 4 2 4H5"/>');
+  const P_EYE = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>');
+  const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const isChatMuted = (id) => {
+    try {
+      if (App.channelMeta) {
+        const st = App.channelMeta.settings && App.channelMeta.settings(id);
+        if (st && typeof st.muted === "boolean") return st.muted;
+      }
+      return !!localStorage.getItem("loka_mute:" + id);
+    } catch (e) { return false; }
+  };
   App.actions["ci-options"] = function (el) {
-    const id = el && el.dataset && el.dataset.id;
+    const convInfo = $('.conv-head [data-action="chat-info"]');
+    const id = (el && el.dataset && el.dataset.id) || (convInfo && convInfo.dataset.id);
     const chat = chatOf(id);
-    if (chat && chat.type !== "direct") {
-      App.modal(`<h3>Options</h3><div class="v22-opts">
-        <button type="button" class="danger-t" data-action="v25-clear-chat" data-id="${esc(chat.id)}">${P_CLEAR}<span>Clear chat</span></button>
-        <button type="button" class="danger-t" data-action="leave-chat" data-id="${esc(chat.id)}">${App.icon("logout")}<span>Leave conversation</span></button>
-      </div>`, { cls: "sheet11", noFocus: true });
-      return;
-    }
-    const r = ciOptions ? ciOptions.apply(this, arguments) : undefined;
-    const top = App.topModal(), opts = top && $(".v22-opts", top.el);
-    if (opts && id && !$('[data-action="v25-clear-chat"]', opts)) {
-      opts.insertAdjacentHTML("beforeend", `<button type="button" class="danger-t" data-action="v25-clear-chat" data-id="${esc(id)}">${P_CLEAR}<span>Clear chat</span></button>`);
-    }
-    return r;
+    if (!chat) return;
+    const isDm = chat.type === "direct", isCh = chat.type === "channel";
+    const o = isDm && (chat.members || []).find((u) => u.id !== S.user.id);
+    const restricted = o ? readList("loka_restrict").includes(o.username) : false;
+    const muted = isChatMuted(chat.id);
+    const exitLabel = isCh ? "Unfollow channel" : chat.type === "group" ? "Exit group" : "Leave conversation";
+    const reportAttrs = isDm && o
+      ? `data-action="report" data-type="user" data-id="${esc(o.id)}" data-label="@${esc(o.username)}"`
+      : `data-action="ch-report" data-id="${esc(chat.id)}"`;
+    const encAction = isCh ? `data-action="ci-privacy" data-id="${esc(chat.id)}"` : `data-action="grp-encryption" data-id="${esc(chat.id)}"`;
+    const disAction = chat.type === "group" ? `data-action="grp-disappear" data-id="${esc(chat.id)}"` : `data-opt-disappear="${esc(chat.id)}"`;
+
+    const m = App.modal(`<h3>Options</h3><div class="v22-opts v25-opts-sheet">
+      <button type="button" class="v25-opt-row" role="switch" aria-checked="${muted}" data-opt-mute="${esc(chat.id)}">
+        ${P_BELL}<span class="grow"><b>Mute notifications</b><small>${muted ? "Muted" : "On"}</small></span><span class="v25-sw"></span>
+      </button>
+      <button type="button" class="v25-opt-row" data-action="v27-locker" data-kind="avatar_decor">
+        ${P_AV}<span class="grow"><b>Avatar Decor</b><small data-v27-eq-label="avatar_decor">None</small></span>${P_CHEV}
+      </button>
+      <button type="button" class="v25-opt-row" data-action="v27-locker" data-kind="nameplate">
+        ${P_NP}<span class="grow"><b>Nameplate</b><small data-v27-eq-label="nameplate">None</small></span>${P_CHEV}
+      </button>
+      <button type="button" class="v25-opt-row" ${disAction}>
+        ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
+      </button>
+      <button type="button" class="v25-opt-row" ${encAction}>
+        ${P_LOCK}<span class="grow"><b>Encryption</b></span>${P_CHEV}
+      </button>
+      <button type="button" class="v25-opt-row danger-t" data-action="v25-clear-chat" data-id="${esc(chat.id)}">
+        ${P_CLEAR}<span class="grow"><b>Clear chat</b></span>
+      </button>
+      ${isDm && o ? `<button type="button" class="v25-opt-row" data-action="restrict" data-user="${esc(o.username)}" data-id="${esc(chat.id)}">${P_EYE}<span class="grow"><b>${restricted ? "Unrestrict" : "Restrict"}</b></span></button>
+      <button type="button" class="v25-opt-row danger-t" data-action="block" data-user="${esc(o.username)}">${P_BLOCK}<span class="grow"><b>Block</b></span></button>` : ""}
+      <button type="button" class="v25-opt-row danger-t" data-action="leave-chat" data-id="${esc(chat.id)}">${App.icon("logout")}<span class="grow"><b>${exitLabel}</b></span></button>
+      <button type="button" class="v25-opt-row danger-t" ${reportAttrs}>${P_FLAG}<span class="grow"><b>${isCh ? "Report channel" : chat.type === "group" ? "Report group" : "Report"}</b></span></button>
+    </div>`, { cls: "sheet11", noFocus: true });
+
+    if (App.syncCosmeticLabels) App.syncCosmeticLabels();
+
+    m.el.addEventListener("click", async (e) => {
+      const muteBtn = e.target.closest("[data-opt-mute]");
+      if (muteBtn) {
+        if (chat.type !== "direct" && App.actions["ch-mute-toggle"]) {
+          await App.actions["ch-mute-toggle"]({ dataset: { id: chat.id } });
+          const nowMuted = isChatMuted(chat.id);
+          muteBtn.setAttribute("aria-checked", String(nowMuted));
+          const sm = $("small", muteBtn);
+          if (sm) sm.textContent = nowMuted ? "Muted" : "On";
+        } else {
+          const next = !isChatMuted(chat.id);
+          try { next ? localStorage.setItem("loka_mute:" + chat.id, "1") : localStorage.removeItem("loka_mute:" + chat.id); } catch (err) {}
+          muteBtn.setAttribute("aria-checked", String(next));
+          const sm = $("small", muteBtn);
+          if (sm) sm.textContent = next ? "Muted" : "On";
+          toast(next ? "Muted on this device" : "Unmuted");
+        }
+        return;
+      }
+      const disBtn = e.target.closest("[data-opt-disappear]");
+      if (disBtn) {
+        m.close();
+        const key = "loka_disappear:" + chat.id;
+        let cur = 0; try { cur = Number(localStorage.getItem(key) || 0); } catch (err) {}
+        const opts = [[0, "Off"], [86400, "24 hours"], [604800, "7 days"], [2592000, "30 days"]];
+        const dm = App.modal(`<h3>Disappearing messages</h3><div class="v22-opts">${opts.map(([sec, lbl]) =>
+          `<button type="button" data-dsec="${sec}"><span>${lbl}</span><span class="grow"></span>${sec === cur ? svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</button>`).join("")}</div>`, { cls: "sheet11", noFocus: true });
+        dm.el.addEventListener("click", (ev) => {
+          const b = ev.target.closest("[data-dsec]"); if (!b) return;
+          try { b.dataset.dsec === "0" ? localStorage.removeItem(key) : localStorage.setItem(key, b.dataset.dsec); } catch (err) {}
+          dm.close();
+          toast(b.dataset.dsec === "0" ? "Disappearing messages turned off" : `Timer preference saved (${b.textContent.trim()})`);
+        });
+        return;
+      }
+      const closeFirst = e.target.closest('[data-action="grp-disappear"], [data-action="grp-encryption"], [data-action="ci-privacy"], [data-action="v25-clear-chat"], [data-action="block"], [data-action="report"], [data-action="ch-report"], [data-action="leave-chat"]');
+      if (closeFirst) m.close();
+    });
   };
 
   // Defensive composer reset safety net right after submit

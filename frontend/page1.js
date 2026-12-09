@@ -256,7 +256,6 @@
       const rows = [
         [svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'), "Download", () => App.actions["download-post"]({ dataset: { id: p.id } })],
         [svg('<path d="M6 3h12v18l-6-4-6 4z"/>'), "Save", () => { if (save) save.click(); }],
-        [App.tokenIcon ? App.tokenIcon(20) : "", "Send Gift", () => { if (App.openOrbsGift) App.openOrbsGift("video", p.id); }],
         [svg('<path d="M5 21V4h12l-2 4 2 4H5"/>'), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: "this video" } })],
       ];
       if (del) rows.push([icon("trash"), "Delete", () => del.click()]);

@@ -198,7 +198,19 @@
       <div class="row">${avatar(u, "l")}<div class="field grow"><label>Profile photo</label><input type="file" name="avatar" accept="image/*"></div></div>
       <div class="field"><label>Display name</label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}"></div>
       <div class="field"><label>Bio</label><textarea name="bio" maxlength="160">${esc(u.bio)}</textarea></div>
+      <div class="field"><label>Cosmetics</label>
+        <div class="v27-edit-cosmetics">
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+            <span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">None</small>
+          </button>
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+            <span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">None</small>
+          </button>
+        </div>
+      </div>
       <div class="modal-actions"><button class="btn primary" type="submit">Save</button></div></form>`);
+    if (App.syncCosmeticLabels) App.syncCosmeticLabels();
+    if (App.refreshCosmetics) App.refreshCosmetics();
   };
   App.forms["edit-profile"] = async (form, data) => {
     const body = { display_name: data.display_name.trim(), bio: (data.bio || "").trim() };

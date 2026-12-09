@@ -15,7 +15,7 @@ svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
 .conv-head > .icon-btn, .conv-head .v22-actions { flex-shrink: 0; }
 .conv-head .avatar { width: 40px !important; height: 40px !important; flex: none; cursor: pointer; }
 .conv-head .conv-title, .conv-head .grow { flex: 1; min-width: 0; overflow: hidden; }
-.conv-head .conv-title b, .conv-head .grow b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-head .conv-title b, .conv-head .grow b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conv-head .conv-title small, .conv-head .grow small { display: block; font-size: 11.5px; color: #8E95A5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* bottom sheets: fixed ceiling, own handle */

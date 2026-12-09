@@ -69,21 +69,6 @@
   const chatInfo = App.actions["chat-info"];
   App.actions["chat-info"] = function (el) {
     chatInfo.apply(this, arguments);
-    const drawer = $$(".drawer.info").pop();
-    if (drawer && drawer.classList.contains("loka-info-drawer")) return;
-    const id = el.dataset.id, grid = $$(".drawer.info .theme-grid").pop();
-    if (!grid) return;
-    const head = grid.previousElementSibling;
-    if (head && head.classList.contains("sec-title")) head.innerHTML = "<h3>Customize</h3>";
-    grid.outerHTML = `<button class="set-row" data-action="car-toggle" data-car="theme">${icon("smile")}<span class="grow">Text Color / Theme</span></button>
-      <div class="theme-grid car11" data-carbox="theme" data-noswipe hidden>${themeCards(id)}</div>
-      <button class="set-row" data-action="car-toggle" data-car="wall">${icon("image")}<span class="grow">Background / Wallpaper</span></button>
-      <div class="car11 wall-car" data-carbox="wall" data-noswipe hidden>${wallCards(id)}</div>`;
-    const chat = chatById(id), other = peer(chat), box = $("#ci-options");
-    if (box && other) box.insertAdjacentHTML("afterbegin", `<div class="opt11">
-      <button type="button" data-action="restrict" data-user="${esc(other.username)}" data-id="${esc(id)}">${icon("eye")}${read("loka_restrict", []).includes(other.username) ? "Unrestrict" : "Restrict"}</button>
-      <button type="button" data-action="block" data-user="${esc(other.username)}">${icon("close")}Block</button>
-      <button type="button" class="danger-t" data-action="report" data-type="user" data-id="${esc(other.id)}" data-label="@${esc(other.username)}">${icon("info")}Report</button></div>`);
   };
   App.actions["car-toggle"] = (el) => { const box = $(`[data-carbox="${el.dataset.car}"]`, el.parentNode); if (box) box.hidden = !box.hidden; };
   /** Restrict is device-only: it mutes that chat's alerts here. The other person is not blocked. */

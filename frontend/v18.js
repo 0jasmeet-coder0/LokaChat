@@ -369,9 +369,8 @@
   };
   App.refreshYou = () => { if (S.route === "you") { saveYouCache(); paintYou(); } };
   App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); };
-  App.actions["v18-premium"] = () => {            // opens the Loka Premium sheet through the You dock (v27)
-    const b = document.querySelector('#v27-you-dock [data-dock="premium"]');
-    if (b) b.click(); else toast("Premium isn't available yet");
+  App.actions["v18-premium"] = () => {
+    if (App.openPremium) App.openPremium(); else toast("Premium isn't available yet");
   };
   App.actions["v18-google"] = () => window.open("https://myaccount.google.com/", "_blank", "noopener,noreferrer");
   App.actions["more-saved"] = () => { App.closeMenus(); App.go("/saved"); };
@@ -547,9 +546,21 @@
       <div class="field"><label>Handle</label><input readonly value="@${esc(u.username)}"></div>
       <div class="field"><label>Channel URL</label><div class="v29-url"><input readonly value="${esc(channelUrl())}"><button type="button" data-copy aria-label="Copy channel URL">${line('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></div></div>
       <div class="field"><label>Description</label><textarea name="bio" maxlength="160">${esc(u.bio || "")}</textarea></div>
+      <div class="field"><label>Cosmetics</label>
+        <div class="v27-edit-cosmetics">
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+            ${line('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5a5.5 5.5 0 0 1 9 0"/>')}<span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">None</small>${line('<path d="M9 6l6 6-6 6"/>')}
+          </button>
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+            ${line('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h6M7 14h9"/>')}<span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">None</small>${line('<path d="M9 6l6 6-6 6"/>')}
+          </button>
+        </div>
+      </div>
       ${sw("posts", "Viewers can post")}${sw("subs", "Keep subscriptions private")}
       <p class="muted small">These two switches are saved on this device only and are not enforced yet.</p>
       <button class="btn primary block" type="submit">Save</button></form>`, { cls: "sheet11 v29-edit", noFocus: true });
+    if (App.syncCosmeticLabels) App.syncCosmeticLabels();
+    if (App.refreshCosmetics) App.refreshCosmetics();
     $("input[type=file]", m.el).addEventListener("change", async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try {

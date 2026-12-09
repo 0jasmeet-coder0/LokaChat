@@ -71,6 +71,7 @@
     palette: mkSvg('<path d="M12 3a9 9 0 1 0 0 18c2.6 0 1.4-3.4 3.4-4.6 1.6-1 5.6.4 5.6-4.4a9 9 0 0 0-9-9z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>'),
     spark: mkSvg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
     token: mkSvg('<path d="M12 2 20 8.5 12 22 4 8.5z"/><path d="M4 8.5h16M12 2v20"/>'),
+    sliders: mkSvg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
   };
 
   // ---------- helpers ----------
@@ -691,7 +692,7 @@
           <h2 class="loka-info-name">${esc(titleOf(chat))}</h2>
           <div class="loka-info-sub">Channel · ${esc(followerLabel(cnt))}</div>
 
-          <div class="loka-info-acts acts-4">
+          <div class="loka-info-acts acts-5">
             <button type="button" class="loka-act-pill on" data-action="ch-follow-toggle" data-id="${id}">
               <span>${SVGI.check}</span><b>Following</b>
             </button>
@@ -703,6 +704,9 @@
             </button>
             <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
               <span>${SVGI.search}</span><b>Search</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ci-options" data-id="${id}">
+              <span>${SVGI.sliders}</span><b>Options</b>
             </button>
           </div>
         </div>
@@ -860,14 +864,6 @@
             <span class="loka-set-chev">${SVGI.chevR}</span>
           </a>`).join("")}</div>` : ""}
           ${(!showM || !data.media.length) && (!showD || !data.docs.length) && (!showL || !data.links.length) ? `<div class="loka-info-card"><p class="muted small center" style="padding:20px 12px">No media, links, or docs shared yet.</p></div>` : ""}
-          <div class="loka-info-card loka-storage-card">
-            <div class="loka-storage-top">
-              <div><b>Manage storage</b><small class="muted">${data.fileCount} ${data.fileCount === 1 ? "file" : "files"} in loaded messages</small></div>
-              <b class="loka-storage-size">${esc(formatBytes(data.totalBytes))}</b>
-            </div>
-            <div class="loka-storage-bar"><i style="width:${Math.min(100, Math.max(data.fileCount ? 12 : 0, Math.round((data.totalBytes / (25 * 1024 * 1024)) * 100)))}%"></i></div>
-            <button type="button" class="btn sm block" data-action="ch-clear-media" data-id="${id}">Clear cached media</button>
-          </div>
         </div>`;
         return;
       }
@@ -965,7 +961,7 @@
             ? `<button type="button" class="loka-info-bio-btn" ${canManage ? `data-action="ch-edit-meta" data-id="${id}"` : ""}>${esc(desc)}</button>`
             : `<button type="button" class="loka-cyan-link" data-action="ch-edit-meta" data-id="${id}">Add group description</button>`}
 
-          <div class="loka-info-acts acts-3">
+          <div class="loka-info-acts acts-4">
             <button type="button" class="loka-act-pill" data-action="v26-gcall" data-id="${id}">
               <span>${SVGI.voice}</span><b>Voice</b>
             </button>
@@ -974,6 +970,9 @@
             </button>
             <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
               <span>${SVGI.search}</span><b>Search</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ci-options" data-id="${id}">
+              <span>${SVGI.sliders}</span><b>Options</b>
             </button>
           </div>
         </div>
@@ -1120,29 +1119,20 @@
     if (chat.type === "channel") { openChannelInfo(chat); return; }
     if (chat.type === "group") { openGroupInfo(chat, el.dataset.tab); return; }
 
-    // 1:1 Direct chat details drawer (preserved cleanly)
-    const cur = getTheme(chat.id), o = other(chat);
-    const muted = !!pref("mute", chat.id), id = esc(chat.id);
-    const row = (act, ic, label, extra) => `<button class="set-row" data-action="${act}" data-id="${id}" ${extra || ""}>${icon(ic)}<span class="grow">${label}</span></button>`;
-    const { media, links } = collectMediaLinksDocs(chat);
+    // 1:1 Direct chat details drawer (clean Media-only body + top Options action)
+    const o = other(chat);
+    const id = esc(chat.id);
+    const { media } = collectMediaLinksDocs(chat);
     App.drawer(`<h3 class="d-title">Details</h3><div class="d-body">
       <div class="info-head">${avatarOf(chat, "xl")}<b>${esc(titleOf(chat))}</b><span class="muted small">@${esc(o.username || "")}</span></div>
       <div class="ci-acts">
-        <button data-action="open-profile" data-user="${esc(o.username || "")}">${icon("user")}Profile</button>
-        <button data-action="ci-search" data-id="${id}">${icon("search")}Search</button>
-        <button data-action="ci-mute" data-id="${id}">${icon(muted ? "mute" : "bell")}<span>${muted ? "Unmute" : "Mute"}</span></button>
-        <button data-action="ci-options">${icon("menu")}Options</button></div>
-      <div class="sec-title"><h3>Customize (Theme &amp; Digital Aurora)</h3></div>
-      <div class="theme-grid" data-chat="${esc(chat.id)}">${THEMES.map(([k, name, bg]) => `<button class="theme-opt ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(chat.id)}"><span class="sw" style="background:${bg}"></span><span>${esc(name)}</span></button>`).join("")}</div>
-      ${row("ci-disappear", "clock", "Disappearing messages")}
-      ${row("ci-privacy", "shield", "Privacy &amp; safety")}
-      ${row("ci-nick", "edit", "Nicknames")}
-      ${row("new-group", "users", "Create a group chat")}
-      <div class="sec-title"><h3>Shared Media / Links</h3></div>
-      ${media.length ? `<div class="ci-media">${media.slice(0, 30).map((it) => it.k === "video" ? `<video src="${esc(it.url)}" muted preload="metadata"></video>` : `<img src="${esc(it.url)}" alt="">`).join("")}</div>` : ""}
-      ${links.slice(0, 20).map((u) => `<a class="ci-link" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">${esc(u.url)}</a>`).join("")}
-      ${media.length || links.length ? "" : '<p class="muted small">Nothing shared yet.</p>'}
-      <div id="ci-options" hidden><button class="btn danger block" style="margin-top:18px" data-action="leave-chat" data-id="${id}">${icon("logout")}Leave conversation</button></div></div>`, { cls: "info" });
+        <button type="button" data-action="open-profile" data-user="${esc(o.username || "")}">${icon("user")}Profile</button>
+        <button type="button" data-action="v21-call" data-id="${id}">${SVGI.voice}Audio</button>
+        <button type="button" data-action="ci-search" data-id="${id}">${icon("search")}Search</button>
+        <button type="button" data-action="ci-options" data-id="${id}">${SVGI.sliders}Options</button></div>
+      <div class="sec-title"><h3>Media</h3></div>
+      ${media.length ? `<div class="ci-media">${media.slice(0, 30).map((it) => it.k === "video" ? `<video src="${esc(it.url)}" muted preload="metadata"></video>` : `<img src="${esc(it.url)}" alt="">`).join("")}</div>` : '<p class="muted small">No media shared yet.</p>'}
+      </div>`, { cls: "info" });
   };
 
   // Channel & Group Info / Header Actions
@@ -2771,7 +2761,10 @@
     form.classList.toggle("has-text", has);
     if (t.tagName === "TEXTAREA") {
       t.style.height = "";
-      if (t.value) t.style.height = Math.min(120, Math.max(22, t.scrollHeight)) + "px";
+      if (t.value) {
+        t.style.height = "auto";
+        t.style.height = Math.min(120, Math.max(34, t.scrollHeight)) + "px";
+      }
     }
   });
   document.addEventListener("keydown", (e) => {

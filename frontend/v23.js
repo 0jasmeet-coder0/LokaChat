@@ -603,13 +603,22 @@
       return explicit || autoOffset;
     };
     const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
+    // karaoke: the inner inline <i> carries the gradient, so wrapped lines fill one after another
+    const setLine = (el, s) => { el.innerHTML = `<span><i class="v31-k">${esc(s)}</i></span>`; };
+    const fill = (pct) => { const k = front && $(".v31-k", front); if (k) k.style.setProperty("--lyric-pct", pct.toFixed(2) + "%"); };
+    // lyrics are line-timed only: sweep until the next line, capped so instrumental gaps don't crawl
+    const sweep = (i, sec) => {
+      const L = data.t, from = L[i][0], est = Math.max(2, L[i][1].length * 0.12);
+      const len = Math.max(0.4, i + 1 < L.length ? Math.min(L[i + 1][0] - from, est) : est);
+      fill(Math.max(0, Math.min(1, (sec - from) / len)) * 100);
+    };
     const put = (text, instant) => {
       const clean = String(text || "").trim();
       if (!clean) { box.hidden = true; return; }
       box.hidden = false;
-      if (!front) { front = A; A.textContent = clean; A.classList.add("on"); return; }
+      if (!front) { front = A; setLine(A, clean); A.classList.add("on"); return; }
       const back = front === A ? B : A, old = front;
-      back.textContent = clean; back.classList.remove("out"); back.classList.add("on");
+      setLine(back, clean); back.classList.remove("out"); back.classList.add("on");
       old.classList.remove("on"); old.classList.add("out");
       front = back;
       if (!instant) setTimeout(() => { if (old !== front) old.classList.remove("out"); }, 260);
@@ -618,8 +627,9 @@
       raf = 0;
       if (dead) return;
       if (playing === t.preview_url && !audio.paused && !audio.ended) {
-        const i = at(audio.currentTime + base());
+        const sec = audio.currentTime + base(), i = at(sec);
         if (i !== cur) { cur = i; if (i >= 0) put(data.t[i][1]); }
+        if (i >= 0) sweep(i, sec);
         raf = requestAnimationFrame(frame);
       }
     };
@@ -641,6 +651,7 @@
         if (!audio.paused && playing === t.preview_url) run();
       } else if (d.p && d.p.length <= 100) {
         put(d.p, true);
+        fill(100);                         // untimed snippet: show it fully bright
       } else {
         box.hidden = true;
       }

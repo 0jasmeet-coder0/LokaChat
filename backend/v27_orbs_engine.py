@@ -1,50 +1,36 @@
-"""v27: Loka Orbs engine - wallet, shop + cosmetics, gifts, quests, Razorpay/UPI top-ups.
+"""v27: Loka Cosmetics & Loka Premium engine.
 
 Registered in main.py as `app.include_router(v27_orbs_engine.build_router(_helpers))`.
 Routes live under `/v27/...` (the /api prefix is stripped by the app middleware).
 
 Design notes
-- Balance = earned_orbs + paid_orbs, shown to the user as ONE number. Spending always drains earned_orbs first, then paid_orbs.
-- supabase-py has no transactions, so every balance change is a compare-and-swap UPDATE on the users row
-  (`... where earned_orbs = <old> and paid_orbs = <old> and creator_earnings_paise = <old>`) with retries.
-  A lost race simply retries against the fresh row, so a balance can never go negative or be spent twice.
-- Gifts: paid_orbs spent -> creator_earnings_paise (INR paise) for the receiver; earned_orbs spent -> receiver earned_orbs.
-- Only helpers used from `_helpers`: current_user, table. Everything else is local, so this file does not depend on main.py internals.
+- All 873 custom Avatar Decors & Nameplates live in backend/custom_catalog.json (or raw_cosmetics fallback).
+- 4 starter Avatar Decors and 4 starter/country Nameplates are marked `free: True, premium_only: False`.
+- All remaining cosmetics require active Loka Premium (`premium_until > now()`).
 """
 from __future__ import annotations
 
-import base64
 import hashlib
-import hmac
 import json
 import logging
 import os
 import random
 import re
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from starlette.concurrency import run_in_threadpool
 
 log = logging.getLogger("v27")
 
-# ------------------------------------------------------------------ tunables
-STARTER_ORBS = 250                                   # default of users.earned_orbs (v27.sql)
-PREMIUM_MULTIPLIER = 1.2                             # quest rewards while premium_until > now()
-CREATOR_PAISE_PER_PAID_ORB = int(os.getenv("ORB_CREATOR_PAISE", "30"))   # creator payout per paid orb gifted
-TZ = timezone(timedelta(minutes=int(os.getenv("ORBS_TZ_OFFSET_MIN", "330"))))   # quest day boundary (default IST)
-BEAT_SECONDS = 60          # one accepted heartbeat = 60 s of watch time
-BEAT_MIN_GAP = 55          # a beat sooner than this after the last one is ignored
-BEAT_MAX_GAP = 150         # a longer silence means the viewer was away: the beat only restarts the clock
-REEL_MIN_GAP = 1.5         # seconds between two counted reel views
-MAX_IDLE_S = 90            # client-reported seconds since last touch/scroll/key; above this the beat is refused
+# ------------------------------------------------------------------ starter free cosmetics
+STARTER_FREE_DECORS: frozenset[str] = frozenset({"av_aurora", "av_angel", "av_arcane_sigil", "av_sakura"})
+STARTER_FREE_NAMEPLATES: frozenset[str] = frozenset({"np_japan", "np_south_korea", "np_brazil", "np_canada"})
+STARTER_FREE_IDS: frozenset[str] = STARTER_FREE_DECORS | STARTER_FREE_NAMEPLATES
 
 # ------------------------------------------------------------------ custom user cosmetics loader
 # Zero built-in / AI-generated presets: loads strictly user-provided avatar_decors & nameplates
@@ -181,72 +167,20 @@ def _load_custom_catalog() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
             items = _scan_raw_cosmetics_fallback(cdn_base)
     else:
         items = _scan_raw_cosmetics_fallback(cdn_base)
+    for it in items:
+        is_free = it["id"] in STARTER_FREE_IDS
+        it["free"] = is_free
+        it["premium_only"] = not is_free
     _CATALOG_CACHE = (cols, items)
     return _CATALOG_CACHE
 
 
 CUSTOM_COLLECTIONS, SHOP_CATALOG = _load_custom_catalog()
 CATALOG_ITEMS = SHOP_CATALOG
-SHOP_BUNDLES: list[dict[str, Any]] = []
-
-PASSES: list[dict[str, Any]] = [
-    {"id": "pass_3d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "3-Day Premium Pass",
-     "price": 250, "days": 3, "rarity": "pass", "token_exclusive": True, "token_redeemable": True, "collection": "token_shop"},
-    {"id": "pass_7d", "kind": "premium_pass", "ui_kind": "premium_pass", "name": "7-Day Premium Pass",
-     "price": 500, "days": 7, "rarity": "pass", "token_exclusive": True, "token_redeemable": True, "collection": "token_shop"},
-]
-
-ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in SHOP_CATALOG + SHOP_BUNDLES + PASSES}
+ITEMS: dict[str, dict[str, Any]] = {i["id"]: i for i in SHOP_CATALOG}
 SLOT_COLUMN = {"avatar_decor": "avatar_decor_id", "note_decor": "note_decor_id", "banner": "banner_id"}
 
-GIFTS: dict[str, dict[str, Any]] = {
-    "spark": {"id": "spark", "name": "Spark", "orbs": 10, "tier": 1},
-    "neon_heart": {"id": "neon_heart", "name": "Neon Heart", "orbs": 50, "tier": 2},
-    "cyber_rocket": {"id": "cyber_rocket", "name": "Cyber Rocket", "orbs": 200, "tier": 3},
-    "loka_crown": {"id": "loka_crown", "name": "Loka Crown", "orbs": 500, "tier": 4},
-}
-
-# Top-up bundles (INR). `orbs` is what lands in paid_orbs (bonus included).
-BUNDLES: dict[str, dict[str, Any]] = {
-    "orb_100": {"id": "orb_100", "inr": 49, "orbs": 100, "bonus": 0},
-    "orb_550": {"id": "orb_550", "inr": 249, "orbs": 550, "bonus": 50},
-    "orb_1200": {"id": "orb_1200", "inr": 499, "orbs": 1200, "bonus": 200},
-    "orb_2600": {"id": "orb_2600", "inr": 999, "orbs": 2600, "bonus": 600},
-    "orb_7000": {"id": "orb_7000", "inr": 2499, "orbs": 7000, "bonus": 2000},
-}
-
-# Quests. `period`: daily | weekly | streak. Units: seconds of watch time, counts, or days.
-QUESTS: list[dict[str, Any]] = [
-    {"id": "sp_creator_spotlight", "title": "Watch today's featured video for 30s", "tag": "CREATOR SPOTLIGHT QUEST",
-     "promoter": "LokaChat", "ends": "Ends 12/14", "cta": "Open Reels", "period": "daily", "target": 30, "unit": "seconds",
-     "reward": 200, "spotlight": True, "cover": "spotlight_neon"},
-    {"id": "sp_arcade_drop", "title": "Watch the arcade preview for 30s", "tag": "ARCADE DROP QUEST",
-     "promoter": "LokaChat Studio", "ends": "Ends 12/20", "cta": "Play Now", "period": "daily", "target": 30, "unit": "seconds",
-     "reward": 200, "spotlight": True, "cover": "spotlight_arcade"},
-    {"id": "d_watch_video", "title": "Watch 10 minutes of videos", "tag": "DAILY VIDEO QUEST",
-     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Watch Now", "period": "daily", "target": 600, "unit": "seconds", "reward": 40},
-    {"id": "d_watch_live", "title": "Watch 10 minutes of Live", "tag": "LIVE STREAM QUEST",
-     "promoter": "LokaChat Live", "ends": "Resets daily", "cta": "Join Live", "period": "daily", "target": 600, "unit": "seconds", "reward": 50},
-    {"id": "d_scroll_reels", "title": "Scroll 15 Reels", "tag": "REELS DISCOVERY",
-     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Browse Reels", "period": "daily", "target": 15, "unit": "count", "reward": 30},
-    {"id": "d_post_note", "title": "Share a 24h Note with friends", "tag": "SOCIAL NOTE QUEST",
-     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Leave Note", "period": "daily", "target": 1, "unit": "count", "reward": 20},
-    {"id": "d_send_chats", "title": "Send 10 chat messages", "tag": "CHAT STREAK QUEST",
-     "promoter": "LokaChat", "ends": "Resets daily", "cta": "Open Chats", "period": "daily", "target": 10, "unit": "count", "reward": 30},
-    {"id": "w_watch_60", "title": "Watch 60 minutes of videos or Live this week", "tag": "WEEKLY MARATHON",
-     "promoter": "LokaChat", "ends": "Resets Monday", "cta": "Explore", "period": "weekly", "target": 3600, "unit": "seconds", "reward": 150},
-    {"id": "w_streak_7", "title": "Daily Check-In Streak", "tag": "STREAK MILESTONE",
-     "promoter": "LokaChat", "ends": "7-day cycle", "cta": "Keep Going", "period": "streak", "target": 7, "unit": "days", "reward": 200},
-]
-QUEST_BY_ID = {q["id"]: q for q in QUESTS}
-
-# Live ids come from v26 and I do not know its table names here, so these are probed defensively.
-LIVE_SOURCES = ("live_streams", "live_sessions", "lives", "live_rooms", "posts")
-OWNER_COLS = ("host_id", "creator_id", "user_id", "author_id")
-
-
 # ------------------------------------------------------------------ small utils
-import uuid
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -267,48 +201,12 @@ def _parse(v: Any) -> Optional[datetime]:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def _local_now() -> datetime:
-    return _now().astimezone(TZ)
-
-
-def _day_key(dt: Optional[datetime] = None) -> str:
-    return (dt or _local_now()).date().isoformat()
-
-
-def _week_key(dt: Optional[datetime] = None) -> str:
-    y, w, _ = (dt or _local_now()).isocalendar()
-    return f"{y}-W{w:02d}"
-
-
-def _day_start_utc() -> datetime:
-    n = _local_now()
-    return n.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-
-
-def _next_reset(period: str) -> str:
-    n = _local_now()
-    start = n.replace(hour=0, minute=0, second=0, microsecond=0)
-    if period == "weekly":
-        nxt = start + timedelta(days=7 - n.weekday())
-    else:
-        nxt = start + timedelta(days=1)
-    return _iso(nxt.astimezone(timezone.utc))
-
-
-def _truthy(name: str) -> bool:
-    return os.getenv(name, "").strip().lower() in ("1", "true", "yes", "on")
-
-
 def _premium_active(row: dict) -> bool:
     pu = _parse(row.get("premium_until"))
     return bool(pu and pu > _now())
 
 
 # ------------------------------------------------------------------ request models
-class BuyBody(BaseModel):
-    item_id: str = Field(min_length=1, max_length=64)
-
-
 class ChatNameplateBody(BaseModel):
     item_id: Optional[str] = None
 
@@ -323,42 +221,8 @@ class CosmeticsBatchBody(BaseModel):
     usernames: list[str] = Field(default_factory=list, max_length=100)
 
 
-class GiftBody(BaseModel):
-    surface: Literal["live", "reel", "video"]
-    target_id: str = Field(min_length=1, max_length=64)
-    gift_id: str = Field(min_length=1, max_length=32)
-    receiver_id: Optional[str] = Field(default=None, max_length=64)  # only used for live when the host cannot be resolved
-    client_ref: Optional[str] = Field(default=None, max_length=64)   # idempotency key (a double tap sends it once)
-
-
-class TopupOrderBody(BaseModel):
-    bundle_id: str = Field(min_length=1, max_length=32)
-
-
-class TopupVerifyBody(BaseModel):
-    razorpay_order_id: str = Field(min_length=1, max_length=64)
-    razorpay_payment_id: str = Field(min_length=1, max_length=64)
-    razorpay_signature: str = Field(min_length=1, max_length=256)
-
-
-class BeatBody(BaseModel):
-    kind: Literal["video", "live", "reel"]
-    target_id: Optional[str] = Field(default=None, max_length=64)
-    visible: bool = True                                   # document.visibilityState === "visible"
-    idle_s: int = Field(default=0, ge=0, le=3600)          # seconds since the last touch / scroll / key
-
-
-class ClaimBody(BaseModel):
-    quest_id: str = Field(min_length=1, max_length=32)
-
-
-class EventBody(BaseModel):
-    event: Literal["note_posted", "chat_sent"]
-
-
-class SpotlightBody(BaseModel):
-    quest_id: str = Field(min_length=1, max_length=64)
-    watched_seconds: int = Field(default=30, ge=1, le=300)
+class PremiumToggleBody(BaseModel):
+    active: Optional[bool] = None
 
 
 class TransferBody(BaseModel):
@@ -437,19 +301,16 @@ def build_router(h) -> APIRouter:
             log.exception("orb_ledger insert failed (%s %s)", uid, reason)
 
     def wallet_shape(row: dict) -> dict:
-        e, p = int(row["earned_orbs"]), int(row["paid_orbs"])
+        e, p = int(row.get("earned_orbs") or 0), int(row.get("paid_orbs") or 0)
         active = _premium_active(row)
         return {
-            "balance": e + p,                       # the UI shows ONE number
-            "earned_orbs": e, "paid_orbs": p,       # breakdown, for a details view only
-            "creator_earnings_paise": int(row["creator_earnings_paise"]),
-            "premium": {"active": active, "until": row.get("premium_until") if active else None,
-                        "multiplier": PREMIUM_MULTIPLIER if active else 1.0},
+            "balance": e + p,
+            "premium": {"active": active, "until": row.get("premium_until") if active else None},
             "equipped": {"avatar_decor_id": row.get("avatar_decor_id"), "note_decor_id": row.get("note_decor_id"),
                          "banner_id": row.get("banner_id")},
         }
 
-    # -------------------------------------------------------------- GET /wallet
+    # -------------------------------------------------------------- GET /wallet & /premium/toggle
     @router.get("/wallet")
     def wallet(ledger_limit: int = Query(0, ge=0, le=50), user: dict = Depends(cur)):
         out = wallet_shape(get_row(user["id"]))
@@ -458,14 +319,27 @@ def build_router(h) -> APIRouter:
                                .eq("user_id", user["id"]).order("created_at", desc=True).limit(ledger_limit))
         return out
 
-    # -------------------------------------------------------------- shop
-    def owned_ids(uid: str) -> set[str]:
-        try:
-            return {r["item_id"] for r in ex(T("user_inventory").select("item_id").eq("user_id", uid))}
-        except Exception:
-            log.exception("owned_ids lookup failed for %s", uid)
-            return set()
+    @router.post("/premium/toggle")
+    def premium_toggle(body: Optional[PremiumToggleBody] = None, user: dict = Depends(cur)):
+        """1-tap dev/test switcher between Free and Loka Premium states."""
+        uid = user["id"]
+        row = get_row(uid)
+        cur_active = _premium_active(row)
+        target = (not cur_active) if (body is None or body.active is None) else bool(body.active)
+        if target:
+            patch: dict[str, Any] = {"premium_until": _iso(_now() + timedelta(days=30))}
+        else:
+            patch = {"premium_until": None}
+            for col in SLOT_COLUMN.values():
+                eid = row.get(col)
+                it = ITEMS.get(eid) if eid else None
+                if it and not it.get("free"):
+                    patch[col] = None
+        ex(T("users").update(patch).eq("id", uid))
+        _touch_cosmetics(uid)
+        return {"ok": True, "wallet": wallet_shape(get_row(uid))}
 
+    # -------------------------------------------------------------- locker / cosmetics catalog
     @router.get("/shop/catalog")
     def shop_catalog(user: dict = Depends(cur)):
         try:
@@ -473,78 +347,22 @@ def build_router(h) -> APIRouter:
         except HTTPException:
             raise
         except Exception:
-            log.exception("shop_catalog user row lookup failed for %s; using empty wallet fallback", user["id"])
+            log.exception("shop_catalog user row lookup failed for %s; using empty fallback", user["id"])
             row = {"id": user["id"], "earned_orbs": 0, "paid_orbs": 0, "creator_earnings_paise": 0}
-        owned = owned_ids(user["id"])
+        prem = _premium_active(row)
         eq = {row.get("avatar_decor_id"), row.get("note_decor_id"), row.get("banner_id")}
         items = []
-        for it in SHOP_CATALOG + SHOP_BUNDLES + PASSES:
+        for it in SHOP_CATALOG:
             d = dict(it)
-            d["owned"] = it["id"] in owned
+            is_free = bool(it.get("free"))
+            d["free"] = is_free
+            d["premium_only"] = bool(it.get("premium_only", not is_free))
+            d["unlocked"] = is_free or prem
+            d["owned"] = d["unlocked"]
             d["equipped"] = it["id"] in eq
             items.append(d)
-        return {"items": items, "collections": CUSTOM_COLLECTIONS, "gifts": list(GIFTS.values()),
-                "wallet": wallet_shape(row), "kinds": ["avatar_decor", "nameplate", "premium_pass"]}
-
-    @router.post("/shop/buy")
-    def shop_buy(body: BuyBody, user: dict = Depends(cur)):
-        uid = user["id"]
-        item = ITEMS.get(body.item_id)
-        if not item:
-            raise HTTPException(404, "Unknown item")
-        price = int(item["price"])
-
-        if item["kind"] == "premium_pass":
-            days = int(item["days"])
-
-            def extra(row):                        # stackable: extends from the later of now / current expiry
-                cur_until = _parse(row.get("premium_until"))
-                base = cur_until if (cur_until and cur_until > _now()) else _now()
-                return {"premium_until": _iso(base + timedelta(days=days))}
-
-            use_e, use_p, after = spend(uid, price, extra)
-            ledger(uid, "pass", -use_e, -use_p, 0, item["id"], {"days": days})
-            return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
-
-        owned = owned_ids(uid)
-        if item["kind"] == "bundle":
-            bids = [bid for bid in (item.get("bundle_items") or []) if bid in ITEMS]
-            if not bids or all(bid in owned for bid in bids):
-                raise HTTPException(409, "You already own all items in this bundle")
-            use_e, use_p, after = spend(uid, price)
-            inserted: list[str] = []
-            try:
-                for bid in bids:
-                    if bid in owned:
-                        continue
-                    sub = ITEMS[bid]
-                    ex(T("user_inventory").insert({"user_id": uid, "item_id": sub["id"], "kind": sub["kind"]}))
-                    inserted.append(sub["id"])
-            except Exception:
-                log.exception("bundle inventory insert failed, refunding %s %s", uid, item["id"])
-                for iid in inserted:
-                    try:
-                        ex(T("user_inventory").delete().eq("user_id", uid).eq("item_id", iid))
-                    except Exception:
-                        pass
-                after = credit(uid, use_e, use_p)
-                ledger(uid, "refund", use_e, use_p, 0, item["id"])
-                raise HTTPException(500, "Purchase failed, your Tokens were refunded")
-            ledger(uid, "shop_buy", -use_e, -use_p, 0, item["id"], {"bundle_items": inserted})
-            return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
-
-        if item["id"] in owned:
-            raise HTTPException(409, "You already own this item")
-        use_e, use_p, after = spend(uid, price)
-        try:
-            ex(T("user_inventory").insert({"user_id": uid, "item_id": item["id"], "kind": item["kind"]}))
-        except Exception:
-            log.exception("inventory insert failed, refunding %s %s", uid, item["id"])
-            after = credit(uid, use_e, use_p)
-            ledger(uid, "refund", use_e, use_p, 0, item["id"])
-            raise HTTPException(500, "Purchase failed, your Tokens were refunded")
-        ledger(uid, "shop_buy", -use_e, -use_p, 0, item["id"])
-        return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
+        return {"items": items, "collections": CUSTOM_COLLECTIONS, "wallet": wallet_shape(row),
+                "kinds": ["avatar_decor", "nameplate"]}
 
     _cosmetics_updated_at: dict[str, str] = {}
     _users_has_updated_at: list[Optional[bool]] = [None]
@@ -580,23 +398,12 @@ def build_router(h) -> APIRouter:
             _touch_cosmetics(uid)
             return {"ok": True, "wallet": wallet_shape(get_row(uid))}
         item = ITEMS.get(body.item_id)
-        if not item:
-            raise HTTPException(404, "Unknown cosmetic")
-        owned = owned_ids(uid)
-        if item["kind"] == "bundle":
-            bids = [bid for bid in (item.get("bundle_items") or []) if bid in ITEMS and ITEMS[bid]["kind"] in SLOT_COLUMN]
-            if not bids or any(bid not in owned for bid in bids):
-                raise HTTPException(403, "You do not own this bundle")
-            patch = {SLOT_COLUMN[ITEMS[bid]["kind"]]: bid for bid in bids}
-            ex(T("users").update(patch).eq("id", uid))
-            _touch_cosmetics(uid)
-            return {"ok": True, "wallet": wallet_shape(get_row(uid))}
-        if item["kind"] not in SLOT_COLUMN:
+        if not item or item["kind"] not in SLOT_COLUMN:
             raise HTTPException(404, "Unknown cosmetic")
         if body.slot and body.slot != item["kind"]:
             raise HTTPException(422, "Item does not fit that slot")
-        if body.item_id not in owned:
-            raise HTTPException(403, "You do not own this item")
+        if not item.get("free") and not _premium_active(get_row(uid)):
+            raise HTTPException(403, "Unlock with Loka Premium")
         ex(T("users").update({SLOT_COLUMN[item["kind"]]: item["id"]}).eq("id", uid))
         _touch_cosmetics(uid)
         return {"ok": True, "wallet": wallet_shape(get_row(uid))}
@@ -733,82 +540,10 @@ def build_router(h) -> APIRouter:
             item = ITEMS.get(body.item_id)
             if not item or item["kind"] != "banner" or not (item.get("ui_kind") == "nameplate" or item.get("asset_url")):
                 raise HTTPException(422, "That item is not a nameplate")
-            if body.item_id not in owned_ids(uid):
-                raise HTTPException(403, "You do not own this item")
+            if not item.get("free") and not _premium_active(get_row(uid)):
+                raise HTTPException(403, "Unlock with Loka Premium")
         ex(T("conversations").update({"banner_id": body.item_id}).eq("id", ids[0]))
         return {"ok": True, "banner_id": body.item_id}
-
-    # -------------------------------------------------------------- gifts
-    def owner_of(row: dict) -> Optional[str]:
-        for c in OWNER_COLS:
-            if row.get(c):
-                return str(row[c])
-        return None
-
-    def resolve_receiver(body: GiftBody) -> str:
-        if body.surface in ("reel", "video"):
-            r = ex(T("posts").select("*").eq("id", body.target_id).limit(1))
-            if not r:
-                raise HTTPException(404, "Post not found")
-            fmt = r[0].get("format")
-            if fmt and fmt in ("reel", "video") and fmt != body.surface:
-                raise HTTPException(422, f"That post is a {fmt}, not a {body.surface}")
-            owner = owner_of(r[0])
-            if not owner:
-                raise HTTPException(500, "Could not find the creator of this post")
-            return owner
-        for tname in LIVE_SOURCES:                          # live
-            try:
-                r = ex(T(tname).select("*").eq("id", body.target_id).limit(1))
-            except Exception:
-                continue
-            if r and owner_of(r[0]):
-                return owner_of(r[0])  # type: ignore[return-value]
-        if body.receiver_id:                                 # fallback until the v26 live table is wired in LIVE_SOURCES
-            if not ex(T("users").select("id").eq("id", body.receiver_id).limit(1)):
-                raise HTTPException(404, "Host not found")
-            return body.receiver_id
-        raise HTTPException(404, "Live stream not found")
-
-    @router.get("/gifts/catalog")
-    def gifts_catalog(user: dict = Depends(cur)):
-        return {"gifts": list(GIFTS.values())}
-
-    @router.post("/gifts/send")
-    def gifts_send(body: GiftBody, user: dict = Depends(cur)):
-        uid = user["id"]
-        gift = GIFTS.get(body.gift_id)
-        if not gift:
-            raise HTTPException(404, "Unknown gift")
-        if body.client_ref:
-            dup = ex(T("post_gifts").select("id").eq("sender_id", uid).eq("client_ref", body.client_ref).limit(1))
-            if dup:
-                return {"ok": True, "duplicate": True, "wallet": wallet_shape(get_row(uid))}
-        receiver = resolve_receiver(body)
-        if receiver == uid:
-            raise HTTPException(400, "You cannot gift yourself")
-        cost = int(gift["orbs"])
-        use_e, use_p, after = spend(uid, cost)
-        paise = use_p * CREATOR_PAISE_PER_PAID_ORB          # paid orbs -> cash earnings, earned orbs -> orbs
-        try:
-            credit(receiver, earned=use_e, paise=paise)
-        except Exception:
-            log.exception("gift credit failed, refunding sender %s", uid)
-            after = credit(uid, use_e, use_p)
-            ledger(uid, "refund", use_e, use_p, 0, gift["id"])
-            raise HTTPException(500, "Gift failed, your Orbs were refunded")
-        try:
-            ex(T("post_gifts").insert({"sender_id": uid, "receiver_id": receiver, "surface": body.surface,
-                                       "target_id": body.target_id, "gift_id": gift["id"], "orbs": cost,
-                                       "earned_part": use_e, "paid_part": use_p, "creator_paise": paise,
-                                       "client_ref": body.client_ref}))
-        except Exception:
-            log.exception("post_gifts insert failed")
-        meta = {"surface": body.surface, "target": body.target_id}
-        ledger(uid, "gift_sent", -use_e, -use_p, 0, gift["id"], meta)
-        ledger(receiver, "gift_received", use_e, 0, paise, gift["id"], meta)
-        return {"ok": True, "gift": gift, "split": {"earned": use_e, "paid": use_p, "creator_paise": paise},
-                "wallet": wallet_shape(after)}
 
     @router.post("/wallet/transfer")
     def wallet_transfer(body: TransferBody, user: dict = Depends(cur)):
@@ -835,360 +570,5 @@ def build_router(h) -> APIRouter:
         ledger(uid, "chat_transfer_sent", -use_e, -use_p, 0, cid, meta)
         ledger(rid, "chat_transfer_received", use_e, use_p, 0, cid, {**meta, "from": uid})
         return {"ok": True, "amount": body.amount, "wallet": wallet_shape(after)}
-
-    # -------------------------------------------------------------- top-ups (Razorpay / UPI)
-    def rzp_call(path: str, payload: dict) -> dict:
-        key, sec = os.getenv("RAZORPAY_KEY_ID"), os.getenv("RAZORPAY_KEY_SECRET")
-        if not key or not sec:
-            raise HTTPException(503, "Payments are not configured yet")
-        req = urllib.request.Request(
-            "https://api.razorpay.com/v1/" + path, data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json",
-                     "Authorization": "Basic " + base64.b64encode(f"{key}:{sec}".encode()).decode()})
-        try:
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                return json.loads(resp.read())
-        except urllib.error.HTTPError as e:
-            log.error("razorpay %s -> %s %s", path, e.code, e.read()[:300])
-            raise HTTPException(502, "Payment provider rejected the request")
-        except Exception:
-            log.exception("razorpay call failed")
-            raise HTTPException(502, "Payment provider is unreachable")
-
-    def settle_topup(order_id: str, payment_id: str, amount_paise: Optional[int] = None) -> Optional[dict]:
-        """Credit a paid order exactly once. Returns the order, or None when it was already settled / unknown."""
-        r = ex(T("topup_orders").select("*").eq("razorpay_order_id", order_id).limit(1))
-        if not r:
-            return None
-        order = r[0]
-        if amount_paise is not None and int(amount_paise) != int(order["amount_paise"]):
-            log.error("topup amount mismatch for %s", order_id)
-            return None
-        won = ex(T("topup_orders").update({"status": "paid", "payment_id": payment_id, "paid_at": _iso(_now())})
-                 .eq("razorpay_order_id", order_id).eq("status", "created"))
-        if not won:
-            return None
-        try:
-            credit(order["user_id"], paid=int(order["orbs"]))
-        except Exception:
-            ex(T("topup_orders").update({"status": "created", "payment_id": None, "paid_at": None})
-               .eq("razorpay_order_id", order_id))
-            raise
-        ledger(order["user_id"], "topup", 0, int(order["orbs"]), 0, order_id,
-               {"bundle": order["bundle_id"], "inr": int(order["amount_paise"]) // 100})
-        return order
-
-    @router.get("/topup/bundles")
-    def topup_bundles(user: dict = Depends(cur)):
-        return {"bundles": list(BUNDLES.values()), "currency": "INR",
-                "key_id": os.getenv("RAZORPAY_KEY_ID") or None, "test_mode": _truthy("ORBS_DEV_MODE") or _truthy("BILLING_DEV_MODE")}
-
-    @router.post("/topup/order")
-    def topup_order(body: TopupOrderBody, user: dict = Depends(cur)):
-        b = BUNDLES.get(body.bundle_id)
-        if not b:
-            raise HTTPException(404, "Unknown bundle")
-        paise = int(b["inr"]) * 100
-        rz = rzp_call("orders", {"amount": paise, "currency": "INR", "receipt": f"orb_{uuid.uuid4().hex[:24]}",
-                                 "notes": {"user_id": user["id"], "bundle_id": b["id"]}})
-        ex(T("topup_orders").insert({"user_id": user["id"], "bundle_id": b["id"], "razorpay_order_id": rz["id"],
-                                     "amount_paise": paise, "orbs": int(b["orbs"]), "status": "created"}))
-        return {"order_id": rz["id"], "amount": paise, "currency": "INR", "key_id": os.getenv("RAZORPAY_KEY_ID"), "bundle": b}
-
-    @router.post("/topup/verify")
-    def topup_verify(body: TopupVerifyBody, user: dict = Depends(cur)):
-        secret = os.getenv("RAZORPAY_KEY_SECRET")
-        if not secret:
-            raise HTTPException(503, "Payments are not configured yet")
-        mine = ex(T("topup_orders").select("razorpay_order_id").eq("razorpay_order_id", body.razorpay_order_id)
-                  .eq("user_id", user["id"]).limit(1))
-        if not mine:
-            raise HTTPException(404, "Order not found")
-        expected = hmac.new(secret.encode(), f"{body.razorpay_order_id}|{body.razorpay_payment_id}".encode(),
-                            hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(expected, body.razorpay_signature):
-            raise HTTPException(400, "Payment signature is invalid")
-        done = settle_topup(body.razorpay_order_id, body.razorpay_payment_id)
-        return {"ok": True, "already_credited": done is None, "wallet": wallet_shape(get_row(user["id"]))}
-
-    @router.post("/topup/webhook")
-    async def topup_webhook(request: Request):
-        """Razorpay webhook (payment.captured / order.paid). Covers UPI payments that finish after the app is closed."""
-        secret = os.getenv("RAZORPAY_WEBHOOK_SECRET")
-        if not secret:
-            raise HTTPException(503, "Webhook is not configured")
-        raw = await request.body()
-        sig = request.headers.get("x-razorpay-signature", "")
-        if not hmac.compare_digest(hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest(), sig):
-            raise HTTPException(400, "Bad signature")
-        try:
-            evt = json.loads(raw)
-            if evt.get("event") in ("payment.captured", "order.paid"):
-                ent = evt["payload"]["payment"]["entity"]
-                await run_in_threadpool(settle_topup, ent.get("order_id"), ent.get("id"), ent.get("amount"))
-        except (KeyError, ValueError, TypeError):
-            log.warning("unusable razorpay webhook payload")
-        return {"ok": True}
-
-    @router.post("/topup/test")
-    def topup_test(body: TopupOrderBody, user: dict = Depends(cur)):
-        """Credits a bundle without payment. Only works when ORBS_DEV_MODE or BILLING_DEV_MODE is set."""
-        if not (_truthy("ORBS_DEV_MODE") or _truthy("BILLING_DEV_MODE")):
-            raise HTTPException(403, "Test top-ups are disabled")
-        b = BUNDLES.get(body.bundle_id)
-        if not b:
-            raise HTTPException(404, "Unknown bundle")
-        oid = f"test_{uuid.uuid4().hex}"
-        ex(T("topup_orders").insert({"user_id": user["id"], "bundle_id": b["id"], "razorpay_order_id": oid,
-                                     "payment_id": oid, "amount_paise": int(b["inr"]) * 100, "orbs": int(b["orbs"]),
-                                     "status": "paid", "paid_at": _iso(_now())}))
-        after = credit(user["id"], paid=int(b["orbs"]))
-        ledger(user["id"], "topup_test", 0, int(b["orbs"]), 0, oid, {"bundle": b["id"]})
-        return {"ok": True, "wallet": wallet_shape(after)}
-
-    # -------------------------------------------------------------- quest storage
-    def progress_update(uid: str, qid: str, pkey: str, fn) -> int:
-        """CAS upsert of one quest_progress row. fn(progress, meta) -> (new_progress, new_meta)."""
-        for _ in range(10):
-            r = ex(T("quest_progress").select("progress,meta").eq("user_id", uid).eq("quest_id", qid).eq("period_key", pkey).limit(1))
-            if not r:
-                newp, newm = fn(0, {})
-                try:
-                    ex(T("quest_progress").insert({"user_id": uid, "quest_id": qid, "period_key": pkey,
-                                                   "progress": newp, "meta": newm}))
-                    return newp
-                except Exception:
-                    continue                               # someone inserted first: re-read
-            old, meta = int(r[0]["progress"]), r[0].get("meta") or {}
-            newp, newm = fn(old, dict(meta))
-            if newp == old and newm == meta:
-                return old
-            done = ex(T("quest_progress").update({"progress": newp, "meta": newm, "updated_at": _iso(_now())})
-                      .eq("user_id", uid).eq("quest_id", qid).eq("period_key", pkey).eq("progress", old))
-            if done:
-                return newp
-        return -1
-
-    def touch_streak(uid: str) -> tuple[int, str]:
-        """Marks today as active. Returns (streak_count, streak_start_day)."""
-        today = _day_key()
-        yesterday = _day_key(_local_now() - timedelta(days=1))
-        for _ in range(4):
-            r = ex(T("quest_progress").select("progress,meta,updated_at").eq("user_id", uid)
-                   .eq("quest_id", "_streak").eq("period_key", "state").limit(1))
-            if not r:
-                try:
-                    ex(T("quest_progress").insert({"user_id": uid, "quest_id": "_streak", "period_key": "state", "progress": 1,
-                                                   "meta": {"last": today, "count": 1, "start": today}}))
-                    return 1, today
-                except Exception:
-                    continue
-            row = r[0]
-            meta = row.get("meta") or {}
-            count, start, last = int(meta.get("count", 0)), meta.get("start") or today, meta.get("last")
-            if last == today:
-                return count, start
-            if last == yesterday and count > 0:
-                count += 1
-            else:
-                count, start = 1, today
-            done = ex(T("quest_progress").update({"progress": count, "meta": {"last": today, "count": count, "start": start},
-                                                  "updated_at": _iso(_now())})
-                      .eq("user_id", uid).eq("quest_id", "_streak").eq("period_key", "state")
-                      .eq("updated_at", row["updated_at"]))
-            if done:
-                return count, start
-        return 1, today
-
-    def streak_view(count: int, start: str) -> tuple[int, str]:
-        cycle = (count - 1) // 7 if count > 0 else 0
-        return count - cycle * 7 if count > 0 else 0, f"{start}:{cycle}"
-
-    def period_key(q: dict, streak: tuple[int, str]) -> str:
-        if q["period"] == "daily":
-            return _day_key()
-        if q["period"] == "weekly":
-            return _week_key()
-        return streak_view(*streak)[1]
-
-    def probe_count(tname: str, user_cols: tuple[str, ...], time_cols: tuple[str, ...], uid: str, since: datetime) -> Optional[int]:
-        """Counts the user's rows since `since`. Column names differ between modules, so try the likely ones;
-        None means no combination worked (the caller then falls back to reported events)."""
-        for uc in user_cols:
-            for tc in time_cols:
-                try:
-                    res = T(tname).select("id", count="exact").eq(uc, uid).gte(tc, _iso(since)).execute()
-                    return int(res.count if res.count is not None else len(res.data or []))
-                except Exception:
-                    continue
-        return None
-
-    def refresh_probed(uid: str):
-        day, since = _day_key(), _day_start_utc()
-        for qid, tname, ucols, tcols in (
-            ("d_post_note", "notes", ("user_id", "author_id"), ("updated_at", "created_at")),
-            ("d_send_chats", "messages", ("sender_id", "user_id"), ("created_at",)),
-        ):
-            n = probe_count(tname, ucols, tcols, uid, since)
-            if n is None:
-                continue
-            cap = QUEST_BY_ID[qid]["target"]
-            progress_update(uid, qid, day, lambda old, meta, n=n, cap=cap: (max(old, min(n, cap)), meta))
-
-    # -------------------------------------------------------------- quests
-    def quest_list(uid: str, row: dict) -> dict:
-        streak = touch_streak(uid)
-        refresh_probed(uid)
-        keys = list({_day_key(), _week_key(), streak_view(*streak)[1]})
-        data = ex(T("quest_progress").select("quest_id,period_key,progress,claimed")
-                  .eq("user_id", uid).in_("period_key", keys))
-        have = {(r["quest_id"], r["period_key"]): r for r in data}
-        mult = PREMIUM_MULTIPLIER if _premium_active(row) else 1.0
-        out = []
-        for q in QUESTS:
-            pk = period_key(q, streak)
-            r = have.get((q["id"], pk))
-            progress = streak_view(*streak)[0] if q["period"] == "streak" else int(r["progress"]) if r else 0
-            progress = min(progress, q["target"])
-            claimed = bool(r and r["claimed"])
-            out.append({"id": q["id"], "title": q["title"], "period": q["period"], "unit": q["unit"],
-                        "target": q["target"], "progress": progress, "reward": q["reward"],
-                        "reward_with_bonus": int(q["reward"] * mult + 0.5), "claimed": claimed,
-                        "claimable": progress >= q["target"] and not claimed,
-                        "tag": q.get("tag"), "promoter": q.get("promoter"), "ends": q.get("ends"),
-                        "cta": q.get("cta"), "spotlight": bool(q.get("spotlight")), "cover": q.get("cover"),
-                        "resets_at": _next_reset("weekly" if q["period"] == "weekly" else "daily") if q["period"] != "streak" else None})
-        return {"quests": out, "streak": {"count": streak[0]}, "multiplier": mult, "wallet": wallet_shape(row)}
-
-    @router.get("/quests")
-    def quests(user: dict = Depends(cur)):
-        return quest_list(user["id"], get_row(user["id"]))
-
-    def session_beat(uid: str, kind: str, target: Optional[str], min_gap: float) -> tuple[bool, Optional[float]]:
-        """Records a heartbeat. Returns (accepted, seconds_since_previous_or_None_for_first)."""
-        now = _now()
-        r = ex(T("watch_sessions").select("last_beat_at").eq("user_id", uid).eq("kind", kind).limit(1))
-        if not r:
-            try:
-                ex(T("watch_sessions").insert({"user_id": uid, "kind": kind, "last_beat_at": _iso(now), "target_id": target}))
-                return True, None
-            except Exception:
-                return False, None
-        stamp = r[0]["last_beat_at"]
-        last = _parse(stamp)
-        gap = (now - last).total_seconds() if last else 1e9
-        if gap < min_gap:
-            return False, gap
-        won = ex(T("watch_sessions").update({"last_beat_at": _iso(now), "target_id": target})
-                 .eq("user_id", uid).eq("kind", kind).eq("last_beat_at", stamp))
-        return (True, gap) if won else (False, gap)
-
-    @router.post("/heartbeat")
-    def heartbeat(body: BeatBody, user: dict = Depends(cur)):
-        uid = user["id"]
-        touch_streak(uid)
-        day, week = _day_key(), _week_key()
-
-        if body.kind == "reel":
-            if not body.target_id:
-                raise HTTPException(422, "target_id is required for reels")
-            ok, _ = session_beat(uid, "reel", body.target_id, REEL_MIN_GAP)
-            if not ok:
-                return {"credited": 0, "reason": "too_fast"}
-            q = QUEST_BY_ID["d_scroll_reels"]
-
-            def fn(old, meta):
-                seen = list(meta.get("seen", []))
-                if body.target_id in seen or old >= q["target"]:
-                    return old, meta
-                seen.append(body.target_id)
-                return old + 1, {"seen": seen[-60:]}
-
-            p = progress_update(uid, q["id"], day, fn)
-            return {"credited": 1, "progress": {q["id"]: {"progress": p, "target": q["target"]}}}
-
-        if not body.visible or body.idle_s > MAX_IDLE_S:
-            return {"credited": 0, "reason": "idle"}
-        ok, gap = session_beat(uid, body.kind, body.target_id, BEAT_MIN_GAP)
-        if not ok:
-            return {"credited": 0, "reason": "too_soon", "next_beat_in": BEAT_SECONDS}
-        if gap is None or gap > BEAT_MAX_GAP:
-            return {"credited": 0, "reason": "started", "next_beat_in": BEAT_SECONDS}   # the clock restarts after a gap
-
-        daily = QUEST_BY_ID["d_watch_video" if body.kind == "video" else "d_watch_live"]
-        weekly = QUEST_BY_ID["w_watch_60"]
-        pd = progress_update(uid, daily["id"], day, lambda old, meta: (min(old + BEAT_SECONDS, daily["target"]), meta))
-        pw = progress_update(uid, weekly["id"], week, lambda old, meta: (min(old + BEAT_SECONDS, weekly["target"]), meta))
-        return {"credited": BEAT_SECONDS, "next_beat_in": BEAT_SECONDS,
-                "progress": {daily["id"]: {"progress": pd, "target": daily["target"]},
-                             weekly["id"]: {"progress": pw, "target": weekly["target"]}}}
-
-    @router.post("/quests/event")
-    def quest_event(body: EventBody, user: dict = Depends(cur)):
-        """Note / chat quests are counted from the notes and messages tables. This endpoint just asks for a recount.
-        Only when those tables cannot be probed (unknown column names) does it fall back to counting the reported event."""
-        uid = user["id"]
-        qid, tname, ucols, tcols = (
-            ("d_post_note", "notes", ("user_id", "author_id"), ("updated_at", "created_at")) if body.event == "note_posted"
-            else ("d_send_chats", "messages", ("sender_id", "user_id"), ("created_at",))
-        )
-        n = probe_count(tname, ucols, tcols, uid, _day_start_utc())
-        cap = QUEST_BY_ID[qid]["target"]
-        if n is None:
-            p = progress_update(uid, qid, _day_key(), lambda old, meta: (min(old + 1, cap), meta))
-        else:
-            p = progress_update(uid, qid, _day_key(), lambda old, meta: (max(old, min(n, cap)), meta))
-        return {"quest_id": qid, "progress": p, "target": cap, "verified": n is not None}
-
-    @router.post("/quests/spotlight-complete")
-    def quest_spotlight_complete(body: SpotlightBody, user: dict = Depends(cur)):
-        uid = user["id"]
-        q = QUEST_BY_ID.get(body.quest_id)
-        if not q or not q.get("spotlight"):
-            raise HTTPException(404, "Unknown spotlight quest")
-        cap = int(q["target"])
-        p = progress_update(uid, q["id"], _day_key(), lambda old, meta: (max(old, min(body.watched_seconds, cap)), meta))
-        return {"ok": True, "quest_id": q["id"], "progress": p, "target": cap, "claimable": p >= cap}
-
-    @router.post("/claim")
-    def claim(body: ClaimBody, user: dict = Depends(cur)):
-        uid = user["id"]
-        q = QUEST_BY_ID.get(body.quest_id)
-        if not q:
-            raise HTTPException(404, "Unknown quest")
-        streak = touch_streak(uid)
-        pk = period_key(q, streak)
-        if q["period"] == "streak":
-            if streak_view(*streak)[0] < q["target"]:
-                raise HTTPException(409, "Quest is not complete yet")
-            try:                                            # the row's primary key makes the claim atomic
-                ex(T("quest_progress").insert({"user_id": uid, "quest_id": q["id"], "period_key": pk,
-                                               "progress": q["target"], "claimed": True}))
-            except Exception:
-                raise HTTPException(409, "Already claimed")
-        else:
-            try:
-                ex(T("quest_progress").insert({"user_id": uid, "quest_id": q["id"], "period_key": pk, "progress": 0}))
-            except Exception:
-                pass                                         # row already exists
-            won = ex(T("quest_progress").update({"claimed": True, "updated_at": _iso(_now())})
-                     .eq("user_id", uid).eq("quest_id", q["id"]).eq("period_key", pk)
-                     .eq("claimed", False).gte("progress", q["target"]))
-            if not won:
-                cur_row = ex(T("quest_progress").select("claimed,progress").eq("user_id", uid)
-                             .eq("quest_id", q["id"]).eq("period_key", pk).limit(1))
-                if cur_row and cur_row[0]["claimed"]:
-                    raise HTTPException(409, "Already claimed")
-                raise HTTPException(409, "Quest is not complete yet")
-        row = get_row(uid)
-        mult = PREMIUM_MULTIPLIER if _premium_active(row) else 1.0
-        reward = int(q["reward"] * mult + 0.5)
-        try:
-            after = credit(uid, earned=reward)
-        except Exception:
-            ex(T("quest_progress").update({"claimed": False}).eq("user_id", uid).eq("quest_id", q["id"]).eq("period_key", pk))
-            raise
-        ledger(uid, "quest", reward, 0, 0, f"{q['id']}@{pk}", {"base": q["reward"], "multiplier": mult})
-        return {"ok": True, "quest_id": q["id"], "reward": reward, "multiplier": mult, "wallet": wallet_shape(after)}
 
     return router

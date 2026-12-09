@@ -716,8 +716,12 @@
   };
   App.actions["v21-call"] = (el) => {
     const info = $('.conv-head [data-action="chat-info"]');
-    const chat = info && S.chats.find((c) => c.id === info.dataset.id);
-    if (chat && chat.type === "direct") start(chat, false);
+    const cid = (el && el.dataset && el.dataset.id) || (info && info.dataset.id);
+    const chat = cid && S.chats.find((c) => c.id === cid);
+    if (chat && chat.type === "direct") {
+      if (App.closeDrawers) App.closeDrawers();
+      start(chat, false);
+    }
   };
 
   // ============================================================ 4c. Details drawer -> Options sheet
@@ -727,9 +731,8 @@
     const drawer = $$(".drawer.info").pop();
     if (!drawer || drawer.classList.contains("loka-info-drawer")) return r;
     const btn = $('[data-action="ci-options"]', drawer);
-    if (btn) { btn.dataset.id = el.dataset.id; btn.innerHTML = SVG('<path d="M5 12h.01M12 12h.01M19 12h.01"/>', "v22-dots") + "Options"; }
+    if (btn && el && el.dataset && el.dataset.id) btn.dataset.id = el.dataset.id;
     const old = $(".opt11", drawer); if (old) old.remove();
-    const leave = $("#ci-options", drawer); if (leave) leave.hidden = false;
     return r;
   };
   App.actions["ci-options"] = (el) => {
