@@ -57,6 +57,9 @@
 
   // ============================================================ Persistent Memory + localStorage Cache (0ms Render)
   const CAT_KEY = "loka_v30_catalog_v3";
+  const LEGACY_CAT_KEYS = ["loka_v28_catalog_v1", "loka_v28_catalog_v2", "loka_v30_catalog_v1", "loka_v30_catalog_v2"];
+  const EXPECTED_CAT_COUNT = 873;
+  const COS_TTL = 45 * 1000;
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
   const WISH_KEY = () => `loka_wish_${(S.user && S.user.id) || "anon"}`;
@@ -64,6 +67,7 @@
   const saveWish = (set) => { try { localStorage.setItem(WISH_KEY(), JSON.stringify(Array.from(set))); } catch (e) {} };
   const readJson = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } };
   const writeJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const normUname = (u) => String(u || "").trim().replace(/^@+/, "").toLowerCase();
 
   const ST = {
     wallet: null,
@@ -73,6 +77,7 @@
     cosmetics: new Map(),
     uidByName: new Map(),
     pendingUids: new Set(),
+    pendingNames: new Set(),
     supporters: new Set(),
     wishlist: loadWish(),
     variantPick: new Map(),
@@ -83,48 +88,128 @@
     chatNpPending: new Set(),
   };
 
+  function rememberUserIdentity(uid, uname) {
+    const cleanId = String(uid || "").trim();
+    const rawName = String(uname || "").trim().replace(/^@+/, "");
+    const lowName = rawName.toLowerCase();
+    if (!cleanId || !lowName) return;
+    ST.uidByName.set(rawName, cleanId);
+    ST.uidByName.set(lowName, cleanId);
+  }
+
+  function lookupUid(uid, uname) {
+    const cleanId = String(uid || "").trim();
+    if (cleanId) return cleanId;
+    const rawName = String(uname || "").trim().replace(/^@+/, "");
+    if (!rawName) return "";
+    return ST.uidByName.get(rawName) || ST.uidByName.get(rawName.toLowerCase()) || "";
+  }
+
+  function lookupCos(uid, uname) {
+    const cleanId = String(uid || "").trim();
+    if (cleanId && ST.cosmetics.has(cleanId)) return ST.cosmetics.get(cleanId);
+    const rawName = String(uname || "").trim().replace(/^@+/, "");
+    if (!rawName) return null;
+    const low = rawName.toLowerCase();
+    const resolvedId = ST.uidByName.get(rawName) || ST.uidByName.get(low);
+    if (resolvedId && ST.cosmetics.has(resolvedId)) return ST.cosmetics.get(resolvedId);
+    return ST.cosmetics.get(rawName) || ST.cosmetics.get(low) || null;
+  }
+
+  const isFreshCos = (c, now = Date.now()) => !!(c && Number.isFinite(c._at) && (now - c._at) < COS_TTL);
+  const needsCosFetch = (uid, uname, now = Date.now()) => {
+    const c = lookupCos(uid, uname);
+    return !isFreshCos(c, now);
+  };
+
   function hydrateCache() {
+    LEGACY_CAT_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
     if (!ST.itemsById.size) {
       const cat = readJson(CAT_KEY, null);
       if (cat && Array.isArray(cat.items)) {
-        cat.items.forEach((it) => { if (it && it.id) ST.itemsById.set(it.id, it); });
+        if (cat.items.length < EXPECTED_CAT_COUNT || (!cat.count && cat.items.length !== EXPECTED_CAT_COUNT)) {
+          try { localStorage.removeItem(CAT_KEY); } catch (e) {}
+        } else {
+          cat.items.forEach((it) => { if (it && it.id) ST.itemsById.set(it.id, it); });
+        }
       }
     }
     const uid = S.user && S.user.id;
     if (!uid || ST.hydratedUid === uid) return;
     ST.hydratedUid = uid;
     ST.wishlist = loadWish();
+    rememberUserIdentity(uid, S.user.username);
     const me = readJson(ME_KEY(uid), null);
     if (me && me.equipped) {
       ST.wallet = me.wallet || ST.wallet;
-      ST.cosmetics.set(uid, { ...me.equipped, premium: !!me.premium });
+      const myEntry = { ...me.equipped, id: uid, username: S.user.username, premium: !!me.premium, _at: me.at || Date.now() };
+      ST.cosmetics.set(uid, myEntry);
+      if (S.user.username) {
+        ST.cosmetics.set(S.user.username, myEntry);
+        ST.cosmetics.set(normUname(S.user.username), myEntry);
+      }
     }
     const peers = readJson(COS_KEY(uid), {});
+    const now = Date.now();
     Object.entries(peers).forEach(([pid, val]) => {
-      if (pid && val && typeof val === "object" && !ST.cosmetics.has(pid)) ST.cosmetics.set(pid, val);
+      if (!pid || !val || typeof val !== "object" || !isFreshCos(val, now)) return;
+      const entry = { ...val };
+      const canonicalId = entry.id || pid;
+      if (!ST.cosmetics.has(canonicalId)) ST.cosmetics.set(canonicalId, entry);
+      if (pid !== canonicalId && !ST.cosmetics.has(pid)) ST.cosmetics.set(pid, entry);
+      if (entry.username) {
+        const low = normUname(entry.username);
+        if (!ST.cosmetics.has(entry.username)) ST.cosmetics.set(entry.username, entry);
+        if (low && !ST.cosmetics.has(low)) ST.cosmetics.set(low, entry);
+        rememberUserIdentity(canonicalId, entry.username);
+      }
     });
   }
 
   function persistCatalog(r) {
     if (!r || !Array.isArray(r.items)) return;
-    writeJson(CAT_KEY, { at: Date.now(), items: r.items });
+    LEGACY_CAT_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+    writeJson(CAT_KEY, { at: Date.now(), count: r.items.length, items: r.items });
   }
 
   function persistMe() {
     if (!S.user || !ST.wallet) return;
     const eq = ST.wallet.equipped || {};
     const prem = !!(ST.wallet.premium && ST.wallet.premium.active);
-    ST.cosmetics.set(S.user.id, { ...eq, premium: prem });
-    writeJson(ME_KEY(S.user.id), { wallet: ST.wallet, equipped: eq, premium: prem, at: Date.now() });
+    const now = Date.now();
+    const myEntry = { ...eq, id: S.user.id, username: S.user.username || "", premium: prem, _at: now };
+    rememberUserIdentity(S.user.id, S.user.username);
+    ST.cosmetics.set(S.user.id, myEntry);
+    if (S.user.username) {
+      ST.cosmetics.set(S.user.username, myEntry);
+      ST.cosmetics.set(normUname(S.user.username), myEntry);
+    }
+    writeJson(ME_KEY(S.user.id), { wallet: ST.wallet, equipped: eq, premium: prem, at: now });
   }
 
   function persistCosmetics() {
     if (!S.user) return;
     const out = {};
+    const now = Date.now();
+    const ownLow = normUname(S.user.username);
+    const seen = new Set();
     let n = 0;
-    for (const [uid, c] of ST.cosmetics.entries()) {
-      if (uid === S.user.id || !c) continue;
-      out[uid] = { avatar_decor_id: c.avatar_decor_id || null, note_decor_id: c.note_decor_id || null, banner_id: c.banner_id || null, premium: !!c.premium };
+    for (const [k, c] of ST.cosmetics.entries()) {
+      if (!c || !isFreshCos(c, now)) continue;
+      const storeKey = c.id || k;
+      if (!storeKey || storeKey === S.user.id || (ownLow && normUname(storeKey) === ownLow)) continue;
+      if (seen.has(storeKey)) continue;
+      seen.add(storeKey);
+      out[storeKey] = {
+        id: c.id || (k === storeKey ? storeKey : ""),
+        username: c.username || "",
+        avatar_decor_id: c.avatar_decor_id || null,
+        note_decor_id: c.note_decor_id || null,
+        banner_id: c.banner_id || null,
+        premium: !!c.premium,
+        updated_at: c.updated_at || null,
+        _at: c._at,
+      };
       if (++n >= 200) break;
     }
     writeJson(COS_KEY(S.user.id), out);
@@ -137,6 +222,7 @@
     ST.cosmetics.clear();
     ST.uidByName.clear();
     ST.pendingUids.clear();
+    ST.pendingNames.clear();
     ST.chatNp.clear();
     ST.chatNpPending.clear();
     ST.hydratedUid = "";
@@ -347,24 +433,75 @@
     return ST.wallet;
   }
 
-  function queueCosmetics(uids) {
+  function queueCosmetics(uids = [], unames = []) {
+    const now = Date.now();
     let added = false;
-    uids.forEach((id) => {
-      if (id && !ST.cosmetics.has(id) && !ST.pendingUids.has(id)) {
-        ST.pendingUids.add(id);
+    (uids || []).forEach((id) => {
+      const cleanId = String(id || "").trim();
+      if (cleanId && needsCosFetch(cleanId, "", now) && !ST.pendingUids.has(cleanId)) {
+        ST.pendingUids.add(cleanId);
+        added = true;
+      }
+    });
+    (unames || []).forEach((u) => {
+      const low = normUname(u);
+      if (!low) return;
+      const resolved = lookupUid("", low);
+      if (resolved) {
+        if (needsCosFetch(resolved, low, now) && !ST.pendingUids.has(resolved)) {
+          ST.pendingUids.add(resolved);
+          added = true;
+        }
+        return;
+      }
+      if (needsCosFetch("", low, now) && !ST.pendingNames.has(low)) {
+        ST.pendingNames.add(low);
         added = true;
       }
     });
     if (!added || ST.batchTimer) return;
     ST.batchTimer = setTimeout(async () => {
       ST.batchTimer = 0;
-      const list = Array.from(ST.pendingUids);
+      const idList = Array.from(ST.pendingUids);
+      const nameList = Array.from(ST.pendingNames);
       ST.pendingUids.clear();
+      ST.pendingNames.clear();
+      const fetchedAt = Date.now();
       let updated = false;
-      for (let i = 0; i < list.length; i += 100) {
+      const maxLen = Math.max(idList.length, nameList.length);
+      for (let i = 0; i < maxLen; i += 100) {
+        const chunkIds = idList.slice(i, i + 100);
+        const chunkNames = nameList.slice(i, i + 100);
+        if (!chunkIds.length && !chunkNames.length) continue;
         try {
-          const r = await api.post("/v27/users/cosmetics-batch", { user_ids: list.slice(i, i + 100) });
-          Object.entries(r.users || {}).forEach(([uid, c]) => { ST.cosmetics.set(uid, c); updated = true; });
+          const r = await api.post("/v27/users/cosmetics-batch", {
+            user_ids: chunkIds,
+            usernames: chunkNames,
+          });
+          const seenKeys = new Set();
+          Object.entries(r.users || {}).forEach(([k, rawC]) => {
+            if (!rawC || typeof rawC !== "object") return;
+            const entry = { ...rawC, _at: fetchedAt };
+            const isKeyId = /^[0-9a-f-]{32,36}$/i.test(k);
+            const canonicalId = entry.id || (isKeyId ? k : "");
+            const canonicalName = entry.username || (!isKeyId ? k : "");
+            if (canonicalId) entry.id = canonicalId;
+            if (canonicalName) entry.username = canonicalName;
+            rememberUserIdentity(canonicalId, canonicalName);
+            [k, canonicalId, canonicalName, normUname(canonicalName)].filter(Boolean).forEach((alias) => {
+              ST.cosmetics.set(alias, entry);
+              seenKeys.add(String(alias).toLowerCase());
+            });
+            updated = true;
+          });
+          [...chunkIds, ...chunkNames].forEach((reqKey) => {
+            const low = String(reqKey || "").toLowerCase();
+            if (low && !seenKeys.has(low)) {
+              const miss = { avatar_decor_id: null, note_decor_id: null, banner_id: null, premium: false, _at: fetchedAt };
+              ST.cosmetics.set(reqKey, miss);
+              if (low !== reqKey) ST.cosmetics.set(low, miss);
+            }
+          });
         } catch (e) { /* ignore */ }
       }
       if (updated) persistCosmetics();
@@ -423,27 +560,50 @@
   }
 
   function indexKnownUsers() {
-    if (S.user && S.user.username) ST.uidByName.set(S.user.username, S.user.id);
-    (S.chats || []).forEach((c) => (c.members || []).forEach((m) => { if (m && m.id && m.username) ST.uidByName.set(m.username, m.id); }));
+    if (S.user && S.user.username) rememberUserIdentity(S.user.id, S.user.username);
+    (S.chats || []).forEach((c) => {
+      if (c && c.peer) rememberUserIdentity(c.peer.id, c.peer.username);
+      (c && c.members || []).forEach((m) => { if (m) rememberUserIdentity(m.id, m.username); });
+    });
     const notes = App.cacheGet ? App.cacheGet("notes") : null;
-    if (Array.isArray(notes)) notes.forEach((n) => { if (n && n.user && n.user.id && n.user.username) ST.uidByName.set(n.user.username, n.user.id); });
+    if (Array.isArray(notes)) {
+      notes.forEach((n) => {
+        if (!n) return;
+        rememberUserIdentity(n.user_id || (n.user && n.user.id), (n.user && n.user.username) || n.username);
+      });
+    }
     const stories = App.cacheGet ? App.cacheGet("stories") : null;
-    if (Array.isArray(stories)) stories.forEach((g) => { if (g && g.author && g.author.id && g.author.username) ST.uidByName.set(g.author.username, g.author.id); });
+    if (Array.isArray(stories)) {
+      stories.forEach((g) => {
+        if (!g) return;
+        rememberUserIdentity(g.user_id || (g.author && g.author.id), (g.author && g.author.username) || g.username);
+      });
+    }
     if (S.postCache) {
-      S.postCache.forEach((p) => { if (p && p.author && p.author.id && p.author.username) ST.uidByName.set(p.author.username, p.author.id); });
+      S.postCache.forEach((p) => {
+        if (!p) return;
+        rememberUserIdentity(p.user_id || (p.author && p.author.id), (p.author && p.author.username) || p.username);
+      });
     }
     if (S.cache) {
       Object.entries(S.cache).forEach(([k, entry]) => {
         if (!entry || !entry.data) return;
         if (k.startsWith("comments:") && Array.isArray(entry.data)) {
-          entry.data.forEach((cm) => { if (cm && cm.author && cm.author.id && cm.author.username) ST.uidByName.set(cm.author.username, cm.author.id); });
+          entry.data.forEach((cm) => {
+            if (!cm) return;
+            rememberUserIdentity(cm.user_id || (cm.author && cm.author.id), (cm.author && cm.author.username) || cm.username);
+          });
         } else if (k.startsWith("profile:") && entry.data.id && entry.data.username) {
-          ST.uidByName.set(entry.data.username, entry.data.id);
+          rememberUserIdentity(entry.data.id, entry.data.username);
+        } else if (Array.isArray(entry.data)) {
+          entry.data.forEach((item) => {
+            if (item && item.author) rememberUserIdentity(item.user_id || item.author.id, item.author.username);
+          });
         }
       });
     }
-    $$(".v26-msg b[data-uid][data-uname]").forEach((b) => {
-      if (b.dataset.uid && b.dataset.uname) ST.uidByName.set(b.dataset.uname, b.dataset.uid);
+    $$(".v26-msg b[data-uid][data-uname], .v26-av[data-uid][data-user]").forEach((b) => {
+      rememberUserIdentity(b.dataset.uid, b.dataset.uname || b.dataset.user);
     });
   }
 
@@ -456,13 +616,13 @@
 
   function applyDecorToAvatar(el, uid) {
     if (!el || !uid || el.closest("#bottomnav, .cm-heart, .v254-liker-av, .v30-rb-av, .v13-disc, #v30-top-avs")) return;
-    if (el.tagName === "IMG") {
+    if (el.tagName === "IMG" || (el.classList && el.classList.contains("v23-av"))) {
       const ring = el.closest(".v23-ring");
-      if (!ring) return;
-      el = ring;
+      if (ring) el = ring;
+      else if (el.tagName === "IMG") return;
     }
     if (!(el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring") || el.classList.contains("v27-dt-av") || el.classList.contains("v27-mini-av"))) return;
-    const c = ST.cosmetics.get(uid);
+    const c = lookupCos(uid, uid);
     if (!c) return;
     // an equipped id that is not in the live catalog is ignored (treated as no decor, nothing rendered)
     const item = liveItem(c.avatar_decor_id);
@@ -514,27 +674,44 @@
   }
 
   function chatPeer(chat) {
-    if (!chat || chat.type !== "direct") return null;
-    return (chat.members || []).find((m) => m && m.id !== S.user.id) || (chat.members || [])[0] || null;
+    if (!chat || (chat.type && chat.type !== "direct")) return null;
+    if (chat.peer && (chat.peer.id || chat.peer.username)) return chat.peer;
+    return (chat.members || []).find((m) => m && (!S.user || m.id !== S.user.id)) || (chat.members || [])[0] || null;
   }
 
   function applyCosmetics() {
     if (!S.user) return;
     hydrateCache();
     indexKnownUsers();
-    const toFetch = [];
+    const toFetchIds = [];
+    const toFetchNames = [];
     const myC = ST.cosmetics.get(S.user.id);
     const myBn = myC && myC.banner_id ? liveItem(myC.banner_id) : null;
+    const resolveKey = (uid, uname) => {
+      const cleanId = String(uid || "").trim();
+      const lowName = normUname(uname);
+      const resolvedId = cleanId || lookupUid("", lowName);
+      const key = resolvedId || lowName;
+      if (!key) return "";
+      if (needsCosFetch(resolvedId, lowName)) {
+        if (resolvedId) toFetchIds.push(resolvedId);
+        else toFetchNames.push(lowName);
+      }
+      return key;
+    };
 
-    // 1. Elements with explicit data-uid or data-user (Comments, Profiles, Suggestions, Live avatars)
+    // 1. Elements with explicit data-uid or data-user (Comments, Reels, Profiles, Suggestions, Live avatars)
     $$("[data-uid], [data-user]").forEach((el) => {
-      const uid = el.dataset.uid || ST.uidByName.get(el.dataset.user);
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) toFetch.push(uid);
-      const av = (el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av"))
+      const key = resolveKey(el.dataset.uid, el.dataset.user);
+      if (!key) return;
+      let av = (el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring"))
         ? el
-        : $(".avatar, .v26-av, .v23-av", el);
-      if (av) applyDecorToAvatar(av, uid);
+        : $(".v23-ring, .avatar, .v26-av, .v23-av", el);
+      if (av && av.closest) {
+        const ring = av.closest(".v23-ring");
+        if (ring) av = ring;
+      }
+      if (av) applyDecorToAvatar(av, key);
     });
 
     // 2. Own avatars (Rail, You page, Channel, Edit profile)
@@ -552,35 +729,42 @@
     const profHead = $(".prof-head, .you-head, .p11");
     if (profHead) {
       const uname = ($("[data-user]", profHead)?.dataset.user) || S.user.username;
-      const uid = ST.uidByName.get(uname) || S.user.id;
-      const c = ST.cosmetics.get(uid);
+      const key = resolveKey("", uname) || S.user.id;
+      const c = lookupCos(key, uname);
       const ownYou = profHead.matches("#you-head, .you-head") || !!profHead.closest("#v18-you");
       const bn = !ownYou && c && c.banner_id ? liveItem(c.banner_id) : null;
       applyBannerInto(profHead, bn, "v27-banner");
     }
     const uProf = $("#u-prof");
     if (uProf) {
+      const hashMatch = (location.hash || "").match(/#\/u\/([^/?#]+)/);
+      const hashName = hashMatch ? decodeURIComponent(hashMatch[1]) : "";
       const uname = ($(".v13-prof-id", uProf)?.textContent || "").replace(/^@/, "").trim()
-        || ($("[data-user]", uProf)?.dataset.user || "");
-      const uid = uname && ST.uidByName.get(uname);
-      if (uid) {
-        if (!ST.cosmetics.has(uid)) toFetch.push(uid);
+        || ($("[data-user]", uProf)?.dataset.user || "")
+        || hashName;
+      const rawUid = $("[data-uid]", uProf)?.dataset.uid || "";
+      const key = resolveKey(rawUid, uname);
+      if (key) {
         const av = $(".v13-prof-av .avatar", uProf);
-        if (av) applyDecorToAvatar(av, uid);
+        if (av) applyDecorToAvatar(av, key);
       }
     }
     [["#v18-channel", S.user.id], ["#v18-user", null]].forEach(([sel, fixedUid]) => {
       const page = $(sel);
       if (!page) return;
       const barTitle = $(".v18-bar b", page)?.textContent || "";
-      const uname = barTitle.startsWith("@") ? barTitle.slice(1).trim() : "";
-      const uid = fixedUid || ST.uidByName.get(uname);
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) toFetch.push(uid);
-      const c = ST.cosmetics.get(uid);
+      const hashMatch = !fixedUid ? (location.hash || "").match(/#\/u\/([^/?#]+)/) : null;
+      const uname = (barTitle.startsWith("@") ? barTitle.slice(1).trim() : "")
+        || ($(".v18-id .muted", page)?.textContent || "").replace(/^@/, "").trim()
+        || ($("[data-user]", page)?.dataset.user || "")
+        || (hashMatch ? decodeURIComponent(hashMatch[1]) : "");
+      const rawUid = fixedUid || ($("[data-uid]", page)?.dataset.uid || "");
+      const key = resolveKey(rawUid, uname);
+      if (!key) return;
+      const c = lookupCos(key, uname);
       const bn = c && c.banner_id ? liveItem(c.banner_id) : null;
       const av = $(".v18-id .avatar", page);
-      if (av) applyDecorToAvatar(av, uid);
+      if (av) applyDecorToAvatar(av, key);
       const v18bn = $(".v18-banner", page);
       if (v18bn) {
         page.classList.toggle("v27-has-banner", !!bn);
@@ -606,21 +790,44 @@
       if (bBtn) bBtn.textContent = myBn ? myBn.name : "Browse Shop";
     }
 
-    // 4. Active Chat header (.conv-head)
+    // 4. Active Chat header (.conv-head) & Message Bubbles (.mrow / .m-share)
     const convHead = $(".conv-head");
+    let activeChat = null;
+    let activePeerKey = "";
     if (convHead) {
       const infoBtn = $('[data-action="chat-info"]', convHead);
       const chat = infoBtn && (S.chats || []).find((c) => c.id === infoBtn.dataset.id);
+      activeChat = chat || null;
       const peer = chatPeer(chat);
-      const peerUid = peer && peer.id;
-      if (peerUid && !ST.cosmetics.has(peerUid)) toFetch.push(peerUid);
-      const peerC = peerUid ? ST.cosmetics.get(peerUid) : null;
+      const headName = $('[data-action="open-profile"][data-user]', convHead)?.dataset.user
+        || (peer && peer.username) || "";
+      const peerKey = resolveKey(peer && peer.id, headName);
+      activePeerKey = peerKey;
+      const peerC = peerKey ? lookupCos(peerKey, headName) : null;
       const peerAv = $(".avatar", convHead);
-      if (peerAv && peerUid) applyDecorToAvatar(peerAv, peerUid);
+      if (peerAv && peerKey) applyDecorToAvatar(peerAv, peerKey);
       const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
       const bn = bnId ? liveItem(bnId) : null;
       applyBannerInto(convHead, bn, "v27-chat-banner");
     }
+    $$("#msgs .mrow").forEach((row) => {
+      if (row.classList.contains("mine")) return;
+      const avWrap = $(".m-av, [data-uid], [data-user]", row);
+      const av = $(".m-av .avatar", row) || $(".m-unit .avatar, .avatar", row);
+      if (!av || (av.closest && av.closest(".m-share"))) return;
+      const rowUid = row.dataset.uid || row.dataset.senderId || (avWrap && avWrap.dataset.uid) || "";
+      const rowUname = row.dataset.user || (avWrap && avWrap.dataset.user) || "";
+      let key = resolveKey(rowUid, rowUname);
+      if (!key && activeChat && activeChat.type === "direct") key = activePeerKey;
+      if (key) applyDecorToAvatar(av, key);
+    });
+    $$("#msgs .m-share .ms-h").forEach((hdr) => {
+      const av = $(".avatar", hdr);
+      const uname = (hdr.dataset && hdr.dataset.user) || ($("b", hdr)?.textContent || "").replace(/^@/, "").trim();
+      if (!av || !uname) return;
+      const key = resolveKey("", uname);
+      if (key) applyDecorToAvatar(av, key);
+    });
 
     // 4b. Chat Info Drawer (.drawer.info)
     $$(".drawer.info").forEach((drawer) => {
@@ -629,48 +836,43 @@
       const peer = chatPeer(chat);
       const head = $(".info-head", drawer);
       if (head) {
-        const peerUid = peer && peer.id;
-        if (peerUid && !ST.cosmetics.has(peerUid)) toFetch.push(peerUid);
-        const peerC = peerUid ? ST.cosmetics.get(peerUid) : null;
-        if (peerUid) {
+        const peerKey = resolveKey(peer && peer.id, peer && peer.username);
+        if (peerKey) {
           const av = $(".avatar", head);
-          if (av) applyDecorToAvatar(av, peerUid);
+          if (av) applyDecorToAvatar(av, peerKey);
         }
-        const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
-        const bn = bnId ? liveItem(bnId) : null;
         applyRowNameplate(head, null, "v27-np-bg");
       }
       $$(".user-row[data-user]", drawer).forEach((urow) => {
-        const uid = ST.uidByName.get(urow.dataset.user);
-        if (!uid) return;
-        if (!ST.cosmetics.has(uid)) toFetch.push(uid);
-        const c = ST.cosmetics.get(uid);
-        const bn = c && c.banner_id ? liveItem(c.banner_id) : null;
+        resolveKey(urow.dataset.uid, urow.dataset.user);
         applyRowNameplate(urow, null, "v27-np-bg");
       });
     });
 
     // 5. Chat List rows (#v17-list .v17-row AND #chat-scroll .chat-item)
     $$("#v17-list .v17-row, #chat-scroll .chat-item").forEach((row) => {
-      let uid = row.dataset.uid || (row.dataset.user ? ST.uidByName.get(row.dataset.user) : null);
       const conv = row.dataset.id && (S.chats || []).find((c) => c.id === row.dataset.id);
-      if (row.dataset.id && (conv ? conv.type !== "direct" : !uid)) {
+      if (row.dataset.id && conv && conv.type && conv.type !== "direct") {
         queueChatNameplate(row.dataset.id);
         const hit = ST.chatNp.get(row.dataset.id);
         if (hit) applyRowNameplate(row, (hit.id && liveItem(hit.id)) || null, "v27-np-bg");
         return;
       }
-      if (!uid && row.dataset.id) {
-        const chat = conv;
-        const peer = chatPeer(chat);
-        if (peer && peer.id) uid = peer.id;
+      const peer = chatPeer(conv);
+      const uid = row.dataset.uid || (peer && peer.id) || "";
+      const uname = row.dataset.user || (peer && peer.username) || "";
+      if (!uid && !uname && row.dataset.id && !conv) {
+        queueChatNameplate(row.dataset.id);
+        const hit = ST.chatNp.get(row.dataset.id);
+        if (hit) applyRowNameplate(row, (hit.id && liveItem(hit.id)) || null, "v27-np-bg");
+        return;
       }
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) toFetch.push(uid);
-      const c = ST.cosmetics.get(uid);
+      const key = resolveKey(uid, uname);
+      if (!key) return;
+      const c = lookupCos(key, uname);
       if (!c) return;
       const av = $(".avatar", row);
-      if (av) applyDecorToAvatar(av, uid);
+      if (av) applyDecorToAvatar(av, key);
       const bn = c.banner_id ? liveItem(c.banner_id) : null;
       const showNp = bn && (bn.ui_kind === "nameplate" || bn.asset_url);
       applyRowNameplate(row, showNp ? bn : null, "v27-np-bg");
@@ -678,15 +880,16 @@
 
     // 6. 24h Notes Tray (#v23-tray .v23-item, #notes-row .nt-item, and Note Viewer modal)
     $$("#v23-tray .v23-item, #v23-tray .v23-tile, #notes-row .nt-item").forEach((tile) => {
-      const uname = tile.dataset.user || tile.dataset.u || "";
-      const uid = tile.dataset.uid
-        || ((tile.classList.contains("own") || tile.classList.contains("me") || tile.dataset.action === "note-new") ? S.user.id : ST.uidByName.get(uname));
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
-      const c = ST.cosmetics.get(uid);
+      const uname = tile.dataset.user || tile.dataset.u || ($(".nm", tile)?.textContent || "").trim();
+      const isOwn = tile.classList.contains("own") || tile.classList.contains("me") || tile.dataset.action === "note-new";
+      const rawUid = tile.dataset.uid || tile.dataset.id || (isOwn ? S.user.id : "");
+      const key = isOwn ? S.user.id : resolveKey(rawUid, uname);
+      if (!key) return;
+      const c = lookupCos(key, uname);
       if (!c) return;
-      const av = $(".v23-ring, .avatar, .v23-av", tile);
-      if (av) applyDecorToAvatar(av, uid);
+      let av = $(".v23-ring, .avatar, .v23-av", tile);
+      if (av && av.closest && av.closest(".v23-ring")) av = av.closest(".v23-ring");
+      if (av) applyDecorToAvatar(av, key);
       const bub = $(".v23-bub:not(.add), .note-bubble:not(.empty)", tile);
       if (bub) {
         const nt = c.note_decor_id ? liveItem(c.note_decor_id) : null;
@@ -694,23 +897,25 @@
       }
     });
     $$(".v23-viewer").forEach((viewer) => {
-      const headName = $(".v254-head b", viewer)?.textContent || "";
+      const headName = ($(".v254-head b", viewer)?.textContent || "").trim();
       const isOwn = !!$(".v254-own", viewer);
-      const uid = isOwn ? S.user.id : ST.uidByName.get(headName);
-      if (uid) {
-        if (!ST.cosmetics.has(uid)) toFetch.push(uid);
+      const key = isOwn ? S.user.id : resolveKey("", headName);
+      if (key) {
         const av = $(".v23-ring", viewer) || $(".v23-ring .v23-av", viewer);
-        if (av) applyDecorToAvatar(av, uid);
+        if (av) applyDecorToAvatar(av, key);
       }
     });
 
     // 7. Video Comments (.cm) & Live Comments (.v26-msg)
     $$("#w-comments .cm, .p1-comments .cm").forEach((cm) => {
-      const uname = $("[data-user]", cm)?.dataset.user;
-      const uid = uname && ST.uidByName.get(uname);
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
-      const c = ST.cosmetics.get(uid);
+      const uname = $("[data-user]", cm)?.dataset.user || "";
+      const uid = $("[data-uid]", cm)?.dataset.uid || "";
+      const key = resolveKey(uid, uname);
+      if (!key) return;
+      const av = $(".avatar", cm);
+      if (av) applyDecorToAvatar(av, key);
+      const c = lookupCos(key, uname);
+      if (!c) return;
       const bn = null; // comments show clean names
       const hdr = $(".cm-h", cm);
       if (hdr) {
@@ -730,10 +935,9 @@
     $$(".v26-msg").forEach((msg) => {
       const b = $("b[data-uid], b[data-uname]", msg);
       if (!b) return;
-      const uid = b.dataset.uid || ST.uidByName.get(b.dataset.uname);
-      if (!uid) return;
-      if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
-      const c = ST.cosmetics.get(uid);
+      const key = resolveKey(b.dataset.uid, b.dataset.uname);
+      if (!key) return;
+      const c = lookupCos(key, b.dataset.uname);
       if (!c) return;
       const bn = null;
       const bg = $(".v27-msg-np-bg", msg);
@@ -756,7 +960,7 @@
       }
     });
 
-    if (toFetch.length) queueCosmetics(toFetch);
+    if (toFetchIds.length || toFetchNames.length) queueCosmetics(toFetchIds, toFetchNames);
   }
 
   // ============================================================ Home Top Bar Cleanup + You Page Card & Floating Dock
@@ -1842,6 +2046,10 @@
   window.addEventListener("scroll", () => {
     if (!reelRaf) reelRaf = requestAnimationFrame(() => { reelRaf = 0; trackReelScroll(); });
   }, { capture: true, passive: true });
+  // Refresh expired peer cosmetics (>45s TTL) on tab return or passive idle
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) scheduleScan(false); });
+  window.addEventListener("focus", () => { if (S.user) scheduleScan(false); });
+  setInterval(() => { if (S.user && !document.hidden) scheduleScan(false); }, COS_TTL);
   if (S.user) {
     hydrateCache();
     ensureCatalog();

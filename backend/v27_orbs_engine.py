@@ -20,6 +20,7 @@ import json
 import logging
 import os
 import random
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -318,7 +319,8 @@ class EquipBody(BaseModel):
 
 
 class CosmeticsBatchBody(BaseModel):
-    user_ids: list[str] = Field(min_length=1, max_length=100)
+    user_ids: list[str] = Field(default_factory=list, max_length=100)
+    usernames: list[str] = Field(default_factory=list, max_length=100)
 
 
 class GiftBody(BaseModel):
@@ -537,6 +539,26 @@ def build_router(h) -> APIRouter:
         ledger(uid, "shop_buy", -use_e, -use_p, 0, item["id"])
         return {"ok": True, "item": item["id"], "wallet": wallet_shape(after)}
 
+    _cosmetics_updated_at: dict[str, str] = {}
+    _users_has_updated_at: list[Optional[bool]] = [None]
+
+    def _touch_cosmetics(uid: str) -> None:
+        _cosmetics_updated_at[uid] = _iso(_now())
+
+    def _select_user_cosmetics(apply_filter):
+        cols_base = "id,username,avatar_decor_id,note_decor_id,banner_id,premium_until"
+        if _users_has_updated_at[0] is not False:
+            try:
+                rows = ex(apply_filter(T("users").select(f"{cols_base},updated_at")))
+                _users_has_updated_at[0] = True
+                return rows
+            except Exception as err:
+                if "updated_at" in str(err).lower() or "42703" in str(err):
+                    _users_has_updated_at[0] = False
+                else:
+                    raise
+        return ex(apply_filter(T("users").select(cols_base)))
+
     @router.post("/shop/equip")
     def shop_equip(body: EquipBody, user: dict = Depends(cur)):
         uid = user["id"]
@@ -548,6 +570,7 @@ def build_router(h) -> APIRouter:
             else:
                 patch = {SLOT_COLUMN[body.slot]: None}
             ex(T("users").update(patch).eq("id", uid))
+            _touch_cosmetics(uid)
             return {"ok": True, "wallet": wallet_shape(get_row(uid))}
         item = ITEMS.get(body.item_id)
         if not item:
@@ -559,6 +582,7 @@ def build_router(h) -> APIRouter:
                 raise HTTPException(403, "You do not own this bundle")
             patch = {SLOT_COLUMN[ITEMS[bid]["kind"]]: bid for bid in bids}
             ex(T("users").update(patch).eq("id", uid))
+            _touch_cosmetics(uid)
             return {"ok": True, "wallet": wallet_shape(get_row(uid))}
         if item["kind"] not in SLOT_COLUMN:
             raise HTTPException(404, "Unknown cosmetic")
@@ -567,28 +591,83 @@ def build_router(h) -> APIRouter:
         if body.item_id not in owned:
             raise HTTPException(403, "You do not own this item")
         ex(T("users").update({SLOT_COLUMN[item["kind"]]: item["id"]}).eq("id", uid))
+        _touch_cosmetics(uid)
         return {"ok": True, "wallet": wallet_shape(get_row(uid))}
 
     def cosmetics_batch_impl(body: CosmeticsBatchBody) -> dict:
-        ids = [i for i in dict.fromkeys(body.user_ids) if isinstance(i, str) and 0 < len(i) <= 64]
-        if not ids:
+        ids = [i.strip() for i in dict.fromkeys(body.user_ids) if isinstance(i, str) and 0 < len(i.strip()) <= 64]
+        raw_by_lower: dict[str, set[str]] = {}
+        unames_lower: list[str] = []
+        for raw in body.usernames:
+            if not isinstance(raw, str):
+                continue
+            cleaned = raw.strip().lstrip("@")
+            if not cleaned or len(cleaned) > 64 or not re.fullmatch(r"[A-Za-z0-9_.-]+", cleaned):
+                continue
+            low = cleaned.lower()
+            if low not in raw_by_lower:
+                raw_by_lower[low] = set()
+                unames_lower.append(low)
+            raw_by_lower[low].add(cleaned)
+        if not ids and not unames_lower:
             return {"users": {}}
-        try:
-            data = ex(T("users").select("id,avatar_decor_id,note_decor_id,banner_id,premium_until").in_("id", ids))
-        except Exception:
-            log.exception("cosmetics_batch lookup failed")
-            return {"users": {}}
+
+        matched_rows: list[dict] = []
+        if ids:
+            try:
+                for i in range(0, len(ids), 100):
+                    chunk = ids[i:i + 100]
+                    matched_rows.extend(_select_user_cosmetics(lambda q, c=chunk: q.in_("id", c)))
+            except Exception:
+                log.exception("cosmetics_batch id lookup failed")
+
+        if unames_lower:
+            wanted_lower = set(unames_lower)
+            for i in range(0, len(unames_lower), 50):
+                chunk = unames_lower[i:i + 50]
+                expr = ",".join(f"username.ilike.{u}" for u in chunk)
+                try:
+                    rows = _select_user_cosmetics(lambda q, e=expr: q.or_(e))
+                except Exception:
+                    try:
+                        rows = _select_user_cosmetics(lambda q, c=chunk: q.in_("username", c))
+                    except Exception:
+                        log.exception("cosmetics_batch username lookup failed")
+                        rows = []
+                for r in rows:
+                    uval = (r.get("username") or "").lower()
+                    if uval in wanted_lower:
+                        matched_rows.append(r)
+
         out = {}
-        for r in data:
+        seen_ids: set[str] = set()
+        fallback_ts = _iso(_now())
+        for r in matched_rows:
+            uid = r.get("id")
+            if not uid or uid in seen_ids:
+                continue
+            seen_ids.add(uid)
+            uname = r.get("username") or ""
             av = r.get("avatar_decor_id")
             nt = r.get("note_decor_id")
             bn = r.get("banner_id")
-            out[r["id"]] = {
+            shape = {
+                "id": uid,
+                "username": uname,
                 "avatar_decor_id": av if av in ITEMS else None,
                 "note_decor_id": nt if nt in ITEMS else None,
                 "banner_id": bn if bn in ITEMS else None,
                 "premium": _premium_active(r),
+                "updated_at": r.get("updated_at") or _cosmetics_updated_at.get(uid) or fallback_ts,
             }
+            out[uid] = shape
+            if uname:
+                out[uname] = shape
+                low = uname.lower()
+                if low != uname:
+                    out[low] = shape
+                for req_variant in raw_by_lower.get(low, ()):
+                    out.setdefault(req_variant, shape)
         return {"users": out}
 
     @router.post("/users/cosmetics-batch")

@@ -516,3 +516,12 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
   - Replaced vertical-only `v30BubbleDrift` with dual 5-waypoint `translate3d` + `±1.5deg` rotation keyframes (`v30BubbleDrift` and `v30BubbleDriftAlt`) over `7.5s–9.5s ease-in-out infinite`, seeded per-bubble (`--v30-dur` and negative `--v30-delay`) in `watch.js` `activityBubblesHtml()` with CSS `:nth-child` fallbacks so bubbles drift independently.
 - **Cache & Verification**:
   - Bumped `frontend/service-worker.js` `VERSION` to `"lokachat-v30-3"` and verified edited JS files with `node --check`.
+
+## v30.4 (Cross-Account Cosmetics Visibility & 45s TTL Sync)
+- **Batch Endpoint ID + Username Support (`backend/v27_orbs_engine.py`)**:
+  - Updated `CosmeticsBatchBody` (`user_ids` + `usernames`, both optional lists up to 100) and `cosmetics_batch_impl` in `v27_orbs_engine.py` (`/v27/users/cosmetics-batch` & `/v27/shop/cosmetics-batch`) with case-insensitive username matching (`.or_(username.ilike.<name>)` with `.in_` fallback and exact lowercase verification), optional `users.updated_at` selection fallback + `_cosmetics_updated_at` timestamp tracking on `/shop/equip`, and responses keyed by BOTH `id` and `username` (including `id`, `username`, `avatar_decor_id`, `note_decor_id`, `banner_id`, `premium`, `updated_at`).
+- **Universal Peer Resolution & 45s TTL Cache (`frontend/v27_orbs.js`)**:
+  - Refactored `queueCosmetics(uids, unames)` and added `resolveKey(uid, uname)` / `lookupUid` / `lookupCos` across `applyCosmetics()` so 1-on-1 DM rows (`#v17-list` / `#chat-scroll`, supporting `conv.peer` and `conv.members`), active chat headers (`.conv-head`), incoming message bubbles (`.mrow` + `.m-share`), external profiles (`#v18-user`, `#v18-channel`, `#u-prof`, `#/u/:handle`), 24h notes tray (`#v23-tray` & `.v23-viewer`), Reels/Video creators, comments (`.cm`), and live chat (`.v26-msg`) resolve and queue peers whether only `user_id` or only `username` is known.
+  - Added a `45s` (`COS_TTL`) expiry to `loka_v28_cos_<uid>` entries with background refresh on route/DOM scan, `visibilitychange`, `focus`, and 45s active-tab polling, and busted `loka_v28_catalog_v1` + incomplete cached catalogs (`< 873` items).
+- **Cache Bump & Verification**:
+  - Bumped `frontend/service-worker.js` `VERSION` to `"lokachat-v30-4"` and verified `frontend/v27_orbs.js` and `frontend/service-worker.js` with `node --check`.
