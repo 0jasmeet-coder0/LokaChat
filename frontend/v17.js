@@ -129,7 +129,7 @@
     for (const [d, u] of [[604800, "w"], [86400, "d"], [3600, "h"], [60, "m"]]) if (s >= d) return Math.floor(s / d) + u;
     return "now";
   };
-  const WORDS = { Photo: "Sent a photo", Video: "Sent a video", "Voice message": "Sent a voice message", "Music clip": "Sent a music clip", GIF: "Sent a GIF", Sticker: "Sent a sticker" };
+  const WORDS = { Photo: "Sent a photo", Video: "Sent a video", "Voice message": "Sent a voice message", "Music clip": "Sent a music clip", GIF: "Sent a GIF", Sticker: "Sent a sticker", Document: "Sent a document", Location: "Shared a location", Contact: "Shared a contact", Poll: "Created a poll", Payment: "Sent tokens", Event: "Created an event" };
   const tidy = (text) => {
     const mine = text.startsWith("You: "), body = mine ? text.slice(5) : text;
     if (WORDS[body]) return WORDS[body];
@@ -142,8 +142,15 @@
     const name = nameEl ? nameEl.textContent : c.type === "direct" ? peerOf(c).display_name : c.title;
     let text = prevEl ? tidy(prevEl.textContent) : "", at = c.last_message ? c.last_message_at : "";
     const rx = c.last_reaction;
-    if (rx && (!at || Date.parse(rx.at) > Date.parse(at))) { text = "Reacted " + rx.emoji + " to your message"; at = rx.at; }
-    return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${c.type === "direct" ? avatar(peerOf(c), "m") : `<span class="avatar av-m">${icon("users")}</span>`}
+    if (rx && (!at || Date.parse(rx.at) > Date.parse(at)) && !String(rx.emoji || "").startsWith("poll:") && !String(rx.emoji || "").startsWith("ev:")) {
+      text = "Reacted to your message"; at = rx.at;
+    }
+    const chMeta = App.channelMeta && App.channelMeta.get(c.id);
+    const avUrl = c.avatar_url || (chMeta && chMeta.avatar_url);
+    const avHtml = c.type === "direct"
+      ? avatar(peerOf(c), "m")
+      : `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon(c.type === "channel" ? "hash" : "users")}</span>`;
+    return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
       <div class="grow"><b>${esc(name)}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
       ${unread ? `<span class="unread">${unread}</span>` : ""}</div>`;
   }
@@ -193,7 +200,7 @@
     const notes = App.cacheGet("notes") || [];
     $$("#notes-row .nt-item").forEach((el) => {
       const n = notes.find((x) => x.user.id === el.dataset.id);
-      if (n && n.liked && n.user.id !== S.user.id && !$(".v17-nheart", el)) el.insertAdjacentHTML("beforeend", '<i class="v17-nheart">❤️</i>');
+      if (n && n.liked && n.user.id !== S.user.id && !$(".v17-nheart", el)) el.insertAdjacentHTML("beforeend", `<i class="v17-nheart">${icon("heart")}</i>`);
     });
   }
 

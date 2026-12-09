@@ -32,12 +32,28 @@
   background: #050608;
 }
 
-.cam-canvas {
+.cam-canvas,
+.cam-video,
+.cam-gallery-stage,
+.cam-fallback-stage {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   background: #000;
+}
+.cam-video.mirror { transform: scaleX(-1); }
+.cam-video[hidden],
+.cam-gallery-stage[hidden],
+.cam-fallback-stage[hidden],
+.cam-canvas[hidden] { display: none; }
+.cam-grade-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
 }
 
 /* 3x3 Composition Gridlines */
@@ -208,17 +224,17 @@
   top: 42%;
   transform: translate(-50%, -50%);
   z-index: 6;
-  width: min(300px, 84vw);
+  width: min(330px, 88vw);
   text-align: center;
   padding: 18px 16px;
   border-radius: 18px;
-  background: rgba(15, 17, 22, .82);
+  background: rgba(15, 17, 22, .84);
   border: 1px solid rgba(255,255,255,.14);
   backdrop-filter: blur(12px);
 }
 .cam-fallback-msg[hidden] { display: none; }
 .cam-fallback-msg p { margin: 0 0 12px; font-size: 13px; color: #C7CCD8; line-height: 1.4; }
-.cam-fallback-acts { display: flex; justify-content: center; gap: 8px; }
+.cam-fallback-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .cam-fallback-acts button {
   padding: 8px 14px; border-radius: 999px; border: 0;
   font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -353,7 +369,8 @@
 }
 .cam-qf-btn:nth-child(2) { width: 36px; height: 36px; opacity: .9; }
 .cam-qf-btn.on { border-color: #38BDF8; transform: scale(1.06); }
-.cam-qf-btn canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
+.cam-qf-btn canvas,
+.cam-qf-btn .cam-qf-thumb { width: 100%; height: 100%; display: block; object-fit: cover; }
 
 /* Bottom Mode Dock (Gallery + POST | STORY | INSTANTS + Flip Camera) */
 .cam-bottom {
@@ -543,7 +560,10 @@
   position: relative;
 }
 .cam-ef-card.on .cam-ef-thumb { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.28); }
-.cam-ef-thumb canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
+.cam-ef-thumb canvas,
+.cam-ef-thumb .cam-ef-img,
+.cam-ef-thumb .cam-ef-ov { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.cam-ef-thumb .cam-ef-ov { pointer-events: none; }
 .cam-ef-lbl {
   font-size: 12.5px;
   font-weight: 600;

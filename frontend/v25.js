@@ -43,7 +43,7 @@
   GLYPHS.forEach(([chars, d]) => Array.from(chars).forEach((c) => ICONS.set(c, d)));
   const RX = /(?![©®™#*0-9])[\p{Extended_Pictographic}►▶◀❚‖▦✓✔✕✖✦═♪♫☰⌄›‹➤→←♡♥★☆＋◎◔][️‍\u{1F3FB}-\u{1F3FF}]*/gu;
   const has = (s) => { RX.lastIndex = 0; return RX.test(s); };
-  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v255-line,.v25-nreply,.v23-snap,[contenteditable],textarea,svg,script,style";
+  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v255-line,.v25-nreply,.v23-snap,#picker .pk-grid.emo,[contenteditable],textarea,svg,script,style";
   const CHROME = "button,.btn,.menu,.att-menu,#toast-root,.tabs,h1,h2,h3,h4,label,header,.reacts,.mctx-pill,.mctx-menu,.v17-nheart,.liker,.v18-pav,.nb-trk,.v13-note,.muted";
   function cleanText(node) {
     const el = node.parentElement, text = node.nodeValue;
@@ -234,8 +234,48 @@
     } catch (e) { fail(e, "Couldn't update your picture"); }
   });
 
-  // ============================================================ 4. channels: FAB, pictures, group stories
+  // ============================================================ 4. channels: FAB, pictures, group stories, persisted settings
+  const DEFAULT_CH_SETTINGS = {
+    public_channel: true,
+    profile_privacy: true,
+    group_reactions: true,
+    disappearing_sec: 0,
+    restricted_chat: false,
+    muted: false,
+    media_visibility: "default",
+    chat_lock: false,
+    restricted_local: false,
+  };
+  const chSetKey = (cid) => "loka_ch_settings:" + ((S.user && S.user.id) || "anon") + ":" + cid;
+  const readChLocal = (cid) => {
+    try { return JSON.parse(localStorage.getItem(chSetKey(cid)) || "{}") || {}; }
+    catch (e) { return {}; }
+  };
+  const writeChLocal = (cid, obj) => {
+    try { localStorage.setItem(chSetKey(cid), JSON.stringify(obj)); } catch (e) { /* ignore */ }
+    try {
+      if (obj.muted || obj.restricted_local) localStorage.setItem("loka_mute:" + cid, "1");
+      else localStorage.removeItem("loka_mute:" + cid);
+    } catch (e) { /* ignore */ }
+  };
+
   let meta = new Map(), metaFor = "", metaAt = 0, busy = false;
+  function syncChatFromMeta(item) {
+    if (!item) return;
+    const local = readChLocal(item.id);
+    const merged = { ...DEFAULT_CH_SETTINGS, ...local, ...(item.settings || {}) };
+    if (localStorage.getItem("loka_mute:" + item.id) && item.settings && item.settings.muted === undefined) merged.muted = true;
+    item.settings = merged;
+    writeChLocal(item.id, merged);
+    const chat = (S.chats || []).find((c) => c.id === item.id);
+    if (chat) {
+      if (item.title) chat.title = item.title;
+      if (typeof item.description === "string") chat.description = item.description;
+      if (item.avatar_url) chat.avatar_url = item.avatar_url;
+      if (item.member_count) chat.member_count = item.member_count;
+      if (item.created_at && !chat.created_at) chat.created_at = item.created_at;
+    }
+  }
   function loadMeta(force) {
     if (busy) return force ? busy.then(() => loadMeta(true), () => loadMeta(true)) : busy;   // v25.6: callers can await the load in flight
     if (!S.user || (!force && metaFor === S.user.id && Date.now() - metaAt < 45000)) return Promise.resolve();
@@ -243,13 +283,88 @@
     busy = api.get("/v25/channels/meta")
       .then((r) => {
         metaAt = Date.now(); metaFor = uid;
-        meta = new Map((r.items || []).map((c) => [c.id, c]));
+        const items = r.items || [];
+        items.forEach(syncChatFromMeta);
+        meta = new Map(items.map((c) => [c.id, c]));
         paint();
       })
       .catch((e) => console.warn("v25 channels", e))
       .finally(() => { busy = false; });
     return busy;
   }
+  App.channelMeta = {
+    get: (id) => meta.get(id) || null,
+    refresh: () => loadMeta(true),
+    getSettings: (id) => {
+      const m = meta.get(id);
+      const local = readChLocal(id);
+      let muteLs = false;
+      try { muteLs = !!localStorage.getItem("loka_mute:" + id); } catch (e) { /* ignore */ }
+      return {
+        ...DEFAULT_CH_SETTINGS,
+        ...local,
+        ...(m && m.settings ? m.settings : {}),
+        ...(muteLs && (!m || !m.settings || m.settings.muted === undefined) ? { muted: true } : {}),
+      };
+    },
+    async updateSettings(id, patch) {
+      const prev = App.channelMeta.getSettings(id);
+      const next = { ...prev, ...patch };
+      writeChLocal(id, next);
+      let item = meta.get(id);
+      if (item) {
+        item.settings = next;
+        if (typeof patch.title === "string") item.title = patch.title;
+        if (typeof patch.description === "string") item.description = patch.description;
+      }
+      const chat = (S.chats || []).find((c) => c.id === id);
+      if (chat) {
+        if (typeof patch.title === "string") chat.title = patch.title;
+        if (typeof patch.description === "string") chat.description = patch.description;
+      }
+      try {
+        const res = await api.patch(`/v25/channels/${encodeURIComponent(id)}/settings`, patch);
+        if (res && res.settings) {
+          const confirmed = { ...next, ...res.settings };
+          writeChLocal(id, confirmed);
+          if (item) {
+            item.settings = confirmed;
+            if (typeof res.title === "string") item.title = res.title;
+            if (typeof res.description === "string") item.description = res.description;
+          }
+          if (chat) {
+            if (typeof res.title === "string") chat.title = res.title;
+            if (typeof res.description === "string") chat.description = res.description;
+          }
+        }
+        return res;
+      } catch (e) {
+        // Revert group-wide admin-only failures while keeping local device settings if needed
+        if (e && (e.status === 403 || e.status === 422)) {
+          writeChLocal(id, prev);
+          if (item) item.settings = prev;
+        }
+        throw e;
+      }
+    },
+    pickAvatar: (id, onDone) => pickFile("image/*", async (f) => {
+      try {
+        const blob = await App.cropImage(f); if (!blob) return;
+        if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+        const path = `${S.user.id}/channel-${Date.now()}.jpg`;
+        await api.upload(path, blob, "image/jpeg");
+        const r = await api.put(`/v25/channels/${encodeURIComponent(id)}/avatar`, { path });
+        const item = meta.get(id);
+        if (item && r && r.avatar_url) item.avatar_url = r.avatar_url;
+        const chat = (S.chats || []).find((c) => c.id === id);
+        if (chat && r && r.avatar_url) chat.avatar_url = r.avatar_url;
+        toast("Picture updated");
+        await loadMeta(true);
+        if (onDone) onDone(r && r.avatar_url);
+      } catch (e) { fail(e, "Couldn't update the picture"); }
+    }),
+    addStory: (id) => pickFile("image/*,video/*", (f) => publish(id, f, true)),
+  };
   const fab = document.createElement("button");
   fab.type = "button"; fab.className = "v25-fab"; fab.hidden = true;
   fab.setAttribute("aria-label", "Create channel");
@@ -297,8 +412,10 @@
       const chat = chatOf(open.id);
       const sub = $(".conv-head .conv-title small, .conv-head .grow small");
       if (chat && chat.type !== "direct" && sub && !sub.textContent.trim()) {
-        const cnt = (chat.members && chat.members.length) || 1;
-        sub.textContent = `${cnt} ${chat.type === "channel" ? "subscriber" : "member"}${cnt === 1 ? "" : "s"}`;
+        const cnt = open.member_count || chat.member_count || (chat.members && chat.members.length) || 1;
+        sub.textContent = chat.type === "channel"
+          ? `${App.num ? App.num(cnt).replace(/\.0([KM])$/, "$1") : cnt} ${cnt === 1 ? "follower" : "followers"}`
+          : `${cnt} ${cnt === 1 ? "member" : "members"}`;
       }
     }
     const list = $("#v17-list");
@@ -389,6 +506,7 @@
   App.actions["chat-info"] = function (el) {
     const r = chatInfo.apply(this, arguments), id = el && el.dataset && el.dataset.id;
     const drawer = $$(".drawer.info").pop();
+    if (drawer && drawer.classList.contains("loka-info-drawer")) return r;
     const optsBox = drawer && $("#ci-options", drawer);
     if (optsBox && id && !$('[data-action="v25-clear-chat"]', optsBox)) {
       optsBox.hidden = false;
@@ -399,7 +517,7 @@
     }
     if (id) {
       loadMeta(true).then(() => {
-        if (!drawer || !drawer.isConnected) return;
+        if (!drawer || !drawer.isConnected || drawer.classList.contains("loka-info-drawer")) return;
         const c = meta.get(id), chat = chatOf(id), head = $(".info-head", drawer);
         if (!head) return;
         if (c) dress($(".avatar", head), c);
@@ -436,6 +554,21 @@
     }
     return r;
   };
+
+  // Defensive composer reset safety net right after submit
+  document.addEventListener("submit", (e) => {
+    const form = e.target && e.target.closest && e.target.closest("#composer");
+    if (!form) return;
+    queueMicrotask(() => {
+      const inp = form.querySelector("textarea[name=text], input[name=text]");
+      if (inp && !inp.value.trim()) {
+        inp.style.height = "";
+        form.classList.remove("has-text", "typing");
+        const pill = form.querySelector(".pill-input");
+        if (pill) pill.classList.remove("has-text", "typing");
+      }
+    });
+  }, false);
 
   // ============================================================ 6. chat PFP preview + picture cropper (v25.3 #3)
   const svgBold = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -521,11 +654,15 @@
     const url = person ? location.origin + location.pathname + "#/u/" + encodeURIComponent(person.username || "")
       : c ? location.origin + location.pathname + "#/messages/" + c.id : location.origin + location.pathname;
     let inner;
-    if (person) inner = `<span class="avatar">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(((person.display_name || person.username || "?").trim().charAt(0) || "?").toUpperCase())}</span>`;
+    if (person) inner = `<span class="avatar" data-uid="${esc(person.id || "")}" data-user="${esc(person.username || "")}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(((person.display_name || person.username || "?").trim().charAt(0) || "?").toUpperCase())}</span>`;
     else { const m = c && meta.get(c.id); inner = m && m.avatar_url ? `<img src="${esc(m.avatar_url)}" alt="">` : svg(CH_ICON[c.type] || CH_ICON.group); }
     const name = person ? person.display_name || person.username || "" : c ? c.title || "" : "";
     const el = document.createElement("div");
     el.className = "v25-pfp"; el.dataset.noswipe = "";
+    if (person && (person.id || person.username)) {
+      if (person.id) el.dataset.uid = person.id;
+      if (person.username) el.dataset.user = person.username;
+    }
     el.innerHTML = `<div class="v25-pfp-circle">${inner}${canEditChat(c) ? `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>` : ""}</div>
       ${name ? `<div class="v25-pfp-name">${esc(name)}</div>` : ""}
       <div class="v25-pfp-acts">
@@ -551,6 +688,7 @@
       else if (c) openChatInfo(c.id);
     });
     document.body.appendChild(el); pfpEl = el;
+    if (App.refreshCosmetics) App.refreshCosmetics();
     if (c) {
       await loadMeta(true);
       const circle = $(".v25-pfp-circle", el), m = meta.get(c.id);
@@ -580,7 +718,7 @@
   App.openPfpCircle = openPfpCircle;
   let holdTimer = 0, heldAv = null, heldFired = false;
   document.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".v25-pfp")) return;
+    if (e.target.closest(".v25-pfp, .v25-pfp-edit, .loka-pfp-edit-btn, [data-no-pfp]")) return;
     const av = e.target.closest(PFP_SEL);
     if (!av) return;
     const sub = subjectFor(av); if (!sub || !sub.chat || sub.chat.type === "direct") return;
@@ -597,7 +735,7 @@
   document.addEventListener("pointerup", cancelHold, true);
   document.addEventListener("pointercancel", cancelHold, true);
   document.addEventListener("click", (e) => {
-    if (e.target.closest(".v25-pfp")) return;
+    if (e.target.closest(".v25-pfp, .v25-pfp-edit, .loka-pfp-edit-btn, [data-no-pfp]")) return;
     const av = e.target.closest(PFP_SEL);
     if (!av) return;
     const sub = subjectFor(av); if (!sub) return;

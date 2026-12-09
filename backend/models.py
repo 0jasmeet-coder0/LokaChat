@@ -448,6 +448,19 @@ def clean_track(t) -> Optional[dict]:
     if length > 0:
         out["start"] = round(min(max(start, 0.0), 3600.0), 1)
         out["len"] = round(min(max(length, 3.0), 600.0), 1)
+    try:
+        dur = float(t.get("dur") or 0)
+        if 0 < dur <= 3600:
+            out["dur"] = round(dur, 1)
+    except (TypeError, ValueError):
+        pass
+    if t.get("lyric_offset_sec") is not None:
+        try:
+            off = float(t.get("lyric_offset_sec"))
+            if 0 <= off <= 3600:
+                out["lyric_offset_sec"] = round(off, 2)
+        except (TypeError, ValueError):
+            pass
     return out
 
 

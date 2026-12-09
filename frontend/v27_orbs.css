@@ -352,7 +352,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 
 .chat-item.v27-has-np,
 #v17-list .v17-row.v27-has-np,
-.drawer.info .user-row.v27-has-np {
+.drawer.info .user-row.v27-has-np,
+.drawer.info .loka-mem-row.v27-has-np {
   position: relative;
   overflow: hidden;
   border-radius: 14px;
@@ -368,6 +369,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .chat-item .v27-np-bg,
 #v17-list .v17-row .v27-np-bg,
 .drawer.info .info-head .v27-np-bg,
+.drawer.info .loka-info-hero .v27-np-bg,
+.drawer.info .loka-mem-row .v27-np-bg,
 .drawer.info .user-row .v27-np-bg {
   position: absolute;
   inset: 0;
@@ -381,11 +384,14 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .chat-item.v27-has-np > *:not(.v27-np-bg),
 #v17-list .v17-row.v27-has-np > *:not(.v27-np-bg),
 .drawer.info .user-row.v27-has-np > *:not(.v27-np-bg),
-.drawer.info .info-head.v27-has-np > *:not(.v27-np-bg) {
+.drawer.info .loka-mem-row.v27-has-np > *:not(.v27-np-bg),
+.drawer.info .info-head.v27-has-np > *:not(.v27-np-bg),
+.drawer.info .loka-info-hero.v27-has-np > *:not(.v27-np-bg) {
   position: relative;
   z-index: 1;
 }
-.drawer.info .info-head.v27-has-np {
+.drawer.info .info-head.v27-has-np,
+.drawer.info .loka-info-hero.v27-has-np {
   position: relative;
   overflow: hidden;
   border-radius: 16px;
@@ -1126,6 +1132,68 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   background: #181B24; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
 }
 .v27-more-btn:active { transform: scale(.99); }
+
+/* ---------- Owned Cosmetics Quick-Equip Locker Sheet & Menu Rows ---------- */
+.v27-locker-row .muted { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v27-locker-sheet .v27-sb { display: flex; flex-direction: column; gap: 12px; }
+.v27-lk-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 2px 2px;
+}
+.v27-lk-title { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-size: 17px; font-weight: 800; }
+.v27-lk-count {
+  font-size: 11.5px; font-weight: 700; color: #9CA3AF;
+  padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .07);
+}
+.v27-locker-stage {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 18px 14px; border-radius: 16px;
+  background: radial-gradient(circle at 50% 35%, rgba(56, 189, 248, .12), rgba(17, 20, 28, .92) 72%);
+  border: 1px solid rgba(255, 255, 255, .09);
+}
+.v27-lk-active-lbl { font-size: 12.5px; color: #9CA3AF; text-align: center; }
+.v27-lk-active-lbl b { color: #fff; }
+.v27-lk-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px;
+  max-height: 44dvh; overflow-y: auto; padding: 2px;
+}
+.v27-lk-card {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 10px 8px; border-radius: 14px; cursor: pointer;
+  background: #141720; border: 1.5px solid rgba(255, 255, 255, .08);
+  color: #fff; text-align: center; transition: border-color .15s ease, transform .12s ease;
+}
+.v27-lk-card:active { transform: scale(.98); }
+.v27-lk-card.on {
+  border-color: #38BDF8;
+  background: linear-gradient(180deg, rgba(56, 189, 248, .14), rgba(20, 23, 32, .95));
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, .28);
+}
+.v27-lk-thumb {
+  width: 100%; height: 76px; display: grid; place-items: center;
+  border-radius: 10px; background: rgba(255, 255, 255, .03); overflow: hidden;
+}
+.v27-lk-thumb .v27-mini-av { width: 52px; height: 52px; }
+.v27-lk-thumb .v27-mini-np { width: 92%; }
+.v27-lk-thumb.is-none { color: #8E95A5; border: 1px dashed rgba(255, 255, 255, .14); }
+.v27-lk-name {
+  font-size: 12.5px; font-weight: 700; color: #fff; width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.v27-lk-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; color: #8E95A5;
+}
+.v27-lk-card.on .v27-lk-tag { color: #38BDF8; }
+.v27-lk-empty { margin: 4px 0; text-align: center; font-size: 12.5px; color: #8E95A5; }
+.v27-lk-foot { display: flex; justify-content: center; padding-top: 2px; }
+.v27-lk-shop-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 36px; padding: 0 18px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: #1B202C; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.v27-lk-shop-pill:active { transform: scale(.98); }
 
 @media (prefers-reduced-motion: reduce) {
   .v27-note-halo, .v27-note-top, .v27-note-corner,

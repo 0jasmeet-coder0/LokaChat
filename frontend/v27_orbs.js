@@ -52,6 +52,8 @@
     petal: (w = 16, sw = 2.2) => svg('<path d="M12 3c4.5 3.5 6 8.5 3.5 13.5C13.5 19.5 10.5 19.5 8.5 16.5 6 11.5 7.5 6.5 12 3z"/>', w, w, "currentColor", sw),
     bolt: (w = 16, sw = 2.2) => svg('<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>', w, w, "currentColor", sw),
     noteFx: (w = 16, sw = 2.2) => svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/><path d="M12 7.5l1.2 2.8 2.8 1.2-2.8 1.2L12 15.5l-1.2-2.8L8 11.5l2.8-1.2z" fill="currentColor" stroke="none"/>', w, w, "none", sw),
+    avatarFrame: (w = 18, sw = 2.2) => svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5a5.5 5.5 0 0 1 9 0"/>', w, w, "none", sw),
+    nameplate: (w = 18, sw = 2.2) => svg('<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h6M7 14h9"/>', w, w, "none", sw),
     search: (w = 16, sw = 2.2) => svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', w, w, "none", sw),
   };
 
@@ -263,9 +265,57 @@
     return "";
   }
 
+  // ============================================================ Static Snapshot & Hover-Only Decor Playback
+  const staticSnapCache = new Map(); // safeUrl -> dataUrl | false
+  const staticSnapPending = new Set();
+  const hoveredAvatars = new Set();
+
+  function captureStaticSnap(safeUrl) {
+    if (!safeUrl || staticSnapCache.has(safeUrl) || staticSnapPending.has(safeUrl)) return;
+    staticSnapPending.add(safeUrl);
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.decoding = "async";
+    im.onload = () => {
+      staticSnapPending.delete(safeUrl);
+      try {
+        const nw = im.naturalWidth || 128;
+        const nh = im.naturalHeight || 128;
+        const maxSide = 256;
+        const scale = Math.min(1, maxSide / Math.max(nw, nh, 1));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w;
+        cv.height = h;
+        const ctx = cv.getContext("2d");
+        if (!ctx) throw new Error("no-ctx");
+        ctx.drawImage(im, 0, 0, w, h);
+        const dataUrl = cv.toDataURL("image/png");
+        staticSnapCache.set(safeUrl, dataUrl);
+        $$('img[data-loka-decor="static"]').forEach((node) => {
+          if (node.dataset.liveSrc === safeUrl && node.getAttribute("src") !== dataUrl) {
+            node.src = dataUrl;
+          }
+        });
+      } catch (e) {
+        staticSnapCache.set(safeUrl, false);
+      }
+    };
+    im.onerror = () => {
+      staticSnapPending.delete(safeUrl);
+      staticSnapCache.set(safeUrl, false);
+    };
+    im.src = safeUrl;
+  }
+
   let videoObserver = null;
   function freezeStaticVideo(v) {
     if (!v || v.tagName !== "VIDEO") return;
+    v.autoplay = false;
+    v.loop = false;
+    v.muted = true;
+    v.playsInline = true;
     try { v.pause(); } catch (e) {}
     if (v.dataset.v27StaticDone) return;
     v.dataset.v27StaticDone = "1";
@@ -279,15 +329,142 @@
       } catch (e) {}
     };
     v.addEventListener("play", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
-    v.addEventListener("loadeddata", () => {
-      if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
-    });
+    v.addEventListener("loadeddata", seekStatic);
     v.addEventListener("seeked", () => {
       if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
     });
     if (v.readyState >= 1) seekStatic();
     else v.addEventListener("loadedmetadata", seekStatic, { once: true });
   }
+
+  function syncDecorMode(host, animate) {
+    if (!host || !host.isConnected) return;
+    const wantPlay = !!animate;
+    $$(".v27-av-svg, .v27-decor-img", host).forEach((node) => {
+      const liveSrc = node.dataset.liveSrc || "";
+      if (node.tagName === "VIDEO") {
+        const curMode = node.dataset.lokaDecor || "";
+        if (wantPlay) {
+          if (curMode === "play") return;
+          node.dataset.lokaDecor = "play";
+          node.classList.remove("v27-decor-still");
+          node.classList.add("v27-decor-live");
+          node.autoplay = true;
+          node.loop = true;
+          node.muted = true;
+          node.playsInline = true;
+          node.preload = "auto";
+          if (liveSrc && node.getAttribute("src") !== liveSrc) node.src = liveSrc;
+          observeDecorVideos(host);
+          node.play().catch(() => {});
+        } else {
+          if (curMode === "static" && node.paused) return;
+          node.dataset.lokaDecor = "static";
+          node.classList.remove("v27-decor-live");
+          node.classList.add("v27-decor-still");
+          freezeStaticVideo(node);
+          try {
+            node.pause();
+            const dur = node.duration;
+            const target = (dur && isFinite(dur) && dur < 0.1) ? Math.max(0.01, dur * 0.25) : 0.05;
+            if (Math.abs((node.currentTime || 0) - target) > 0.02) node.currentTime = target;
+          } catch (e) {}
+        }
+      } else if (node.tagName === "IMG") {
+        const curMode = node.dataset.lokaDecor || "";
+        if (wantPlay) {
+          if (curMode === "play") return;
+          node.dataset.lokaDecor = "play";
+          node.classList.remove("v27-decor-still");
+          node.classList.add("v27-decor-live");
+          if (liveSrc && node.getAttribute("src") !== liveSrc) node.src = liveSrc;
+        } else {
+          node.dataset.lokaDecor = "static";
+          node.classList.remove("v27-decor-live");
+          node.classList.add("v27-decor-still");
+          if (!liveSrc) return;
+          const snap = staticSnapCache.get(liveSrc);
+          if (typeof snap === "string" && snap) {
+            if (node.getAttribute("src") !== snap) node.src = snap;
+          } else if (snap === undefined) {
+            captureStaticSnap(liveSrc);
+          }
+        }
+      }
+    });
+  }
+
+  function shouldAnimateAvatar(el) {
+    if (!el || !el.isConnected) return false;
+    // 4b. Previewing inside Shop Detail or 2-Bar Locker Sheet
+    if (el.closest(".v27-dt-stage, .v27-locker-stage, .v27-np-stage")) return true;
+    // 2. Clicking / Tapping someone's PFP inside Large Blurred Circle Preview
+    if (el.closest(".v25-pfp, .v21-pfp")) return true;
+    // 3. Opening Chat Info / Group Info / User Options drawer
+    if (el.closest(".drawer.info, .loka-info-drawer")) return true;
+    // 4a. Viewing Full Profile / Channel Page (#/you, #/u/:handle, #v18-user, #v18-channel) when visible
+    if (el.closest("#v18-you, #v18-user, #v18-channel, #u-prof, #you-head, .prof-head, .you-head, .v21-full .pic, .v29-pfp") && !el.closest("[hidden]")) {
+      return true;
+    }
+    // 1. Hovering over someone's message bubble or PFP in chat
+    return hoveredAvatars.has(el);
+  }
+
+  function collectHoverAvatars(target) {
+    const out = [];
+    if (!target || !target.closest) return out;
+    const directAv = target.closest(".avatar.v27-av-host, .v23-ring.v27-av-host");
+    if (directAv && directAv.closest("#msgs, .conv-head, #v17-list, #chat-scroll, #v23-tray, #notes-row, .p1-comments, #w-comments, .sugg-row")) {
+      out.push(directAv);
+    }
+    const convProfile = target.closest(".conv-head [data-action='open-profile'], .conv-head .avatar.v27-av-host");
+    if (convProfile) {
+      const av = convProfile.classList.contains("avatar") ? convProfile : $(".avatar.v27-av-host", convProfile.closest(".conv-head"));
+      if (av && !out.includes(av)) out.push(av);
+    }
+    const mrow = target.closest("#msgs .mrow");
+    if (mrow) {
+      const insideAvs = $$(".avatar.v27-av-host", mrow);
+      if (insideAvs.length) {
+        insideAvs.forEach((a) => { if (!out.includes(a)) out.push(a); });
+      } else if (!mrow.classList.contains("mine")) {
+        const peerAv = $(".conv-head .avatar.v27-av-host");
+        if (peerAv && !out.includes(peerAv)) out.push(peerAv);
+      }
+    }
+    return out;
+  }
+
+  function setHoveredAvatars(nextList) {
+    const next = new Set(nextList || []);
+    hoveredAvatars.forEach((av) => {
+      if (!next.has(av)) {
+        hoveredAvatars.delete(av);
+        syncDecorMode(av, shouldAnimateAvatar(av));
+      }
+    });
+    next.forEach((av) => {
+      if (!hoveredAvatars.has(av)) {
+        hoveredAvatars.add(av);
+        syncDecorMode(av, true);
+      }
+    });
+  }
+
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch") return;
+    setHoveredAvatars(collectHoverAvatars(e.target));
+  }, { passive: true });
+  document.addEventListener("pointerout", (e) => {
+    if (e.pointerType === "touch") return;
+    if (!e.relatedTarget) {
+      if (hoveredAvatars.size) setHoveredAvatars([]);
+      return;
+    }
+    setHoveredAvatars(collectHoverAvatars(e.relatedTarget));
+  }, { passive: true });
+  document.addEventListener("pointercancel", () => { if (hoveredAvatars.size) setHoveredAvatars([]); }, { passive: true });
+  window.addEventListener("blur", () => { if (hoveredAvatars.size) setHoveredAvatars([]); });
 
   function observeDecorVideos(root = document) {
     if (!root) return;
@@ -333,22 +510,28 @@
     const safe = safeAssetUrl(url);
     if (!safe) return "";
     const clean = esc(safe);
-    // .webm/.mp4 are ALWAYS a <video autoplay loop muted playsinline>, never an <img>, whatever media_type says
     const isVideo = /\.(webm|mp4)([?#]|$)/i.test(safe) || (item && item.media_type === "video");
     const animate = opts && opts.animate === true;
+    const freezeImg = !!(opts && opts.freezeImg);
     if (isVideo) {
       if (animate) {
-        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="this.style.display='none'"></video>`;
+        return `<video class="${cls} v27-decor-live" src="${clean}" data-live-src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="this.style.display='none'"></video>`;
       }
-      return `<video class="${cls}" src="${clean}#t=0.05" autoplay loop muted playsinline preload="auto" data-loka-decor="static" aria-hidden="true" onerror="this.style.display='none'"></video>`;
+      return `<video class="${cls} v27-decor-still" src="${clean}#t=0.05" data-live-src="${clean}" muted playsinline preload="metadata" data-loka-decor="static" aria-hidden="true" onerror="this.style.display='none'"></video>`;
+    }
+    if (freezeImg && !animate) {
+      const snap = staticSnapCache.get(safe);
+      if (snap === undefined) captureStaticSnap(safe);
+      const srcVal = (typeof snap === "string" && snap) ? snap : clean;
+      return `<img class="${cls} v27-decor-still" src="${esc(srcVal)}" data-live-src="${clean}" data-loka-decor="static" alt="" decoding="async" aria-hidden="true" onerror="this.style.display='none'">`;
     }
     // v30.3: visible immediately (no opacity:0 trap); hide only on actual load failure
-    return `<img class="${cls}" src="${clean}" alt="" decoding="async" aria-hidden="true" onerror="this.style.display='none'">`;
+    return `<img class="${cls} ${animate ? "v27-decor-live" : ""}" src="${clean}" data-live-src="${clean}" ${freezeImg ? 'data-loka-decor="play"' : ""} alt="" decoding="async" aria-hidden="true" onerror="this.style.display='none'">`;
   }
 
   function avatarDecorSvg(item, variantId, opts = {}) {
     if (!item || !item.asset_url) return "";
-    return customAssetLayer(item.asset_url, "v27-av-svg v27-decor-img v27-custom-asset", item, opts);
+    return customAssetLayer(item.asset_url, "v27-av-svg v27-decor-img v27-custom-asset", item, { ...opts, freezeImg: true });
   }
 
   function noteEffectsHtml(item) {
@@ -622,7 +805,8 @@
       else if (el.tagName === "IMG") return;
     }
     if (!(el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring") || el.classList.contains("v27-dt-av") || el.classList.contains("v27-mini-av"))) return;
-    const c = lookupCos(uid, uid);
+    const altName = el.dataset.user || (el.closest && el.closest("[data-user]") ? el.closest("[data-user]").dataset.user : "") || "";
+    const c = lookupCos(uid, altName || uid);
     if (!c) return;
     // an equipped id that is not in the live catalog is ignored (treated as no decor, nothing rendered)
     const item = liveItem(c.avatar_decor_id);
@@ -630,12 +814,16 @@
     const curId = el.dataset.v27Av || "";
     const hasDecor = !!$(".v27-av-svg, .v27-decor-img", el);
     const noArt = !!targetId && el.dataset.v27NoArt === targetId;   // v28.3: item with no usable art must not rewrite forever
-    if (curId === targetId && (!targetId || hasDecor || noArt)) return;
+    const animate = shouldAnimateAvatar(el);
+    if (curId === targetId && (!targetId || hasDecor || noArt)) {
+      if (hasDecor) syncDecorMode(el, animate);
+      return;
+    }
     el.dataset.v27Av = targetId;
     $$(".v27-av-svg, .v27-decor-img", el).forEach((n) => n.remove());
     if (item && item.asset_url) {
       el.classList.add("v27-av-host");
-      el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id), { animate: true }));
+      el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id), { animate }));
       el.dataset.v27NoArt = $(".v27-av-svg, .v27-decor-img", el) ? "" : item.id;
       observeDecorVideos(el);
     } else {
@@ -664,13 +852,14 @@
 
   function applyBannerInto(host, bn, cls = "v27-banner") {
     if (!host) return;
-    if (bn && (bn.ui_kind === "nameplate" || bn.asset_url)) bn = null; // nameplates belong to chat rows only
+    if (bn && !bn.asset_url) bn = null;
     const targetId = bn ? bn.id : "";
     const existing = host.querySelector(`:scope > .${cls.split(" ")[0]}`);
     if (existing && existing.dataset.v27Bn === targetId) return;
     if (existing) existing.remove();
     if (!bn) return;
     host.insertAdjacentHTML("afterbegin", bannerHtml(bn, cls, { animate: true }));
+    observeDecorVideos(host);
   }
 
   function chatPeer(chat) {
@@ -765,10 +954,23 @@
       const bn = c && c.banner_id ? liveItem(c.banner_id) : null;
       const av = $(".v18-id .avatar", page);
       if (av) applyDecorToAvatar(av, key);
-      const v18bn = $(".v18-banner", page);
+      let v18bn = $(".v18-banner", page);
+      if (bn && !v18bn) {
+        v18bn = document.createElement("div");
+        v18bn.className = "v18-banner";
+        v18bn.dataset.v27Inj = "1";
+        const bar = $(".v18-bar", page);
+        if (bar && bar.parentNode === page) bar.after(v18bn);
+        else page.prepend(v18bn);
+      } else if (!bn && v18bn && v18bn.dataset.v27Inj) {
+        v18bn.remove();
+        v18bn = null;
+      }
       if (v18bn) {
         page.classList.toggle("v27-has-banner", !!bn);
         applyBannerInto(v18bn, bn, "v27-banner");
+      } else {
+        page.classList.remove("v27-has-banner");
       }
     });
 
@@ -806,19 +1008,31 @@
       const peerC = peerKey ? lookupCos(peerKey, headName) : null;
       const peerAv = $(".avatar", convHead);
       if (peerAv && peerKey) applyDecorToAvatar(peerAv, peerKey);
-      const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
-      const bn = bnId ? liveItem(bnId) : null;
+      let bn = null;
+      if (chat && chat.type && chat.type !== "direct") {
+        queueChatNameplate(chat.id);
+        const hit = ST.chatNp.get(chat.id);
+        if (hit && hit.id) bn = liveItem(hit.id);
+      } else {
+        const bnId = peerC && peerC.banner_id;
+        if (bnId) bn = liveItem(bnId);
+      }
       applyBannerInto(convHead, bn, "v27-chat-banner");
     }
     $$("#msgs .mrow").forEach((row) => {
-      if (row.classList.contains("mine")) return;
       const avWrap = $(".m-av, [data-uid], [data-user]", row);
       const av = $(".m-av .avatar", row) || $(".m-unit .avatar, .avatar", row);
       if (!av || (av.closest && av.closest(".m-share"))) return;
-      const rowUid = row.dataset.uid || row.dataset.senderId || (avWrap && avWrap.dataset.uid) || "";
-      const rowUname = row.dataset.user || (avWrap && avWrap.dataset.user) || "";
+      const isMine = row.classList.contains("mine");
+      let rowUid = row.dataset.uid || row.dataset.senderId || (avWrap && avWrap.dataset.uid) || (isMine ? S.user.id : "") || "";
+      const rowUname = row.dataset.user || (avWrap && avWrap.dataset.user) || (isMine ? S.user.username : "") || "";
+      if (!rowUid && rowUname && activeChat && activeChat.members) {
+        const low = normUname(rowUname);
+        const mHit = activeChat.members.find((m) => m && normUname(m.username) === low);
+        if (mHit && mHit.id) rowUid = mHit.id;
+      }
       let key = resolveKey(rowUid, rowUname);
-      if (!key && activeChat && activeChat.type === "direct") key = activePeerKey;
+      if (!key && !isMine && activeChat && activeChat.type === "direct") key = activePeerKey;
       if (key) applyDecorToAvatar(av, key);
     });
     $$("#msgs .m-share .ms-h").forEach((hdr) => {
@@ -829,23 +1043,45 @@
       if (key) applyDecorToAvatar(av, key);
     });
 
-    // 4b. Chat Info Drawer (.drawer.info)
+    // 4b. Chat Info Drawer (.drawer.info & .drawer.info.loka-info-drawer)
     $$(".drawer.info").forEach((drawer) => {
       const idEl = $("[data-id]", drawer);
-      const chat = idEl && (S.chats || []).find((c) => c.id === idEl.dataset.id);
+      const chatId = drawer.dataset.chatId || (idEl && idEl.dataset.id) || "";
+      const chat = chatId && (S.chats || []).find((c) => c.id === chatId);
       const peer = chatPeer(chat);
       const head = $(".info-head", drawer);
       if (head) {
         const peerKey = resolveKey(peer && peer.id, peer && peer.username);
+        const peerC = peerKey ? lookupCos(peerKey, peer && peer.username) : null;
         if (peerKey) {
           const av = $(".avatar", head);
           if (av) applyDecorToAvatar(av, peerKey);
         }
-        applyRowNameplate(head, null, "v27-np-bg");
+        const peerBn = peerC && peerC.banner_id ? liveItem(peerC.banner_id) : null;
+        const showNp = peerBn && (peerBn.ui_kind === "nameplate" || peerBn.asset_url);
+        applyRowNameplate(head, showNp ? peerBn : null, "v27-np-bg");
       }
-      $$(".user-row[data-user]", drawer).forEach((urow) => {
-        resolveKey(urow.dataset.uid, urow.dataset.user);
-        applyRowNameplate(urow, null, "v27-np-bg");
+      const hero = $(".loka-info-hero", drawer);
+      if (hero && chat && chat.type && chat.type !== "direct") {
+        queueChatNameplate(chat.id);
+        const hit = ST.chatNp.get(chat.id);
+        const chatBn = hit && hit.id ? liveItem(hit.id) : null;
+        const showHeroNp = chatBn && (chatBn.ui_kind === "nameplate" || chatBn.asset_url);
+        applyRowNameplate(hero, showHeroNp ? chatBn : null, "v27-np-bg");
+      }
+      $$(".loka-mem-row, .user-row", drawer).forEach((urow) => {
+        const isSelfRow = !urow.dataset.uid && !urow.dataset.user
+          && ($(".loka-mem-top b", urow)?.textContent || "").trim() === "You";
+        const uUid = urow.dataset.uid || (isSelfRow ? S.user.id : "");
+        const uName = urow.dataset.user || (isSelfRow ? S.user.username : "");
+        const mKey = resolveKey(uUid, uName);
+        if (!mKey) return;
+        const av = $(".avatar", urow);
+        if (av) applyDecorToAvatar(av, mKey);
+        const mc = lookupCos(mKey, uName);
+        const mBn = mc && mc.banner_id ? liveItem(mc.banner_id) : null;
+        const showNp = mBn && (mBn.ui_kind === "nameplate" || mBn.asset_url);
+        applyRowNameplate(urow, showNp ? mBn : null, "v27-np-bg");
       });
     });
 
@@ -1132,7 +1368,9 @@
     const root = $("#modal-root"); if (!root) return null;
     const scrim = document.createElement("div");
     scrim.className = `v27-scrim${opts.full ? " v27-scrim-full" : ""}${opts.stack ? " stack2" : ""}`;
-    scrim.innerHTML = `<div class="modal sheet11 v27-sheet${opts.full ? " v27-sheet-full" : ""}" role="dialog" aria-modal="true">${opts.full ? `<div class="v27-grab-zone" aria-hidden="true"><i></i></div>` : ""}<div class="v27-sb"></div></div>`;
+    const extraCls = opts.cls ? " " + esc(opts.cls) : "";
+    const hasGrab = !!(opts.full || opts.swipe);
+    scrim.innerHTML = `<div class="modal sheet11 v27-sheet${opts.full ? " v27-sheet-full" : ""}${extraCls}" role="dialog" aria-modal="true">${hasGrab ? `<div class="v27-grab-zone" aria-hidden="true"><i></i></div>` : ""}<div class="v27-sb"></div></div>`;
     const body = $(".v27-sb", scrim);
     const close = () => {
       const i = sheets.indexOf(h); if (i < 0) return;
@@ -1143,9 +1381,211 @@
     scrim.addEventListener("mousedown", (e) => { if (e.target === scrim) close(); });
     root.appendChild(scrim);
     sheets.push(h);
-    if (opts.full) wireSwipeDown(h);
+    if (hasGrab) wireSwipeDown(h);
     render(body, h);
     return h;
+  }
+
+  function syncCatalogEquippedFromWallet(wallet) {
+    if (!wallet || !wallet.equipped) return;
+    const eq = wallet.equipped;
+    const avId = eq.avatar_decor_id || null;
+    const ntId = eq.note_decor_id || null;
+    const bnId = eq.banner_id || null;
+    const mark = (it) => {
+      if (!it) return;
+      const k = it.kind;
+      it.equipped = (k === "avatar_decor" && it.id === avId)
+        || (k === "note_decor" && it.id === ntId)
+        || (k === "banner" && it.id === bnId);
+    };
+    ST.itemsById.forEach(mark);
+    if (ST.catalog && Array.isArray(ST.catalog.items)) ST.catalog.items.forEach(mark);
+  }
+
+  function equippedLabelFor(kind) {
+    const eq = (ST.wallet && ST.wallet.equipped) || {};
+    const id = kind === "nameplate" ? eq.banner_id : eq.avatar_decor_id;
+    const it = id ? liveItem(id) : null;
+    return it ? it.name : "None";
+  }
+
+  function syncLockerMenuSubtitles() {
+    $$('[data-v27-eq-label="avatar_decor"]').forEach((el) => {
+      const label = equippedLabelFor("avatar_decor");
+      if (el.textContent !== label) el.textContent = label;
+    });
+    $$('[data-v27-eq-label="nameplate"]').forEach((el) => {
+      const label = equippedLabelFor("nameplate");
+      if (el.textContent !== label) el.textContent = label;
+    });
+  }
+
+  function injectMenuCustomizeRows() {
+    if (!S.user) return;
+    const avLabel = esc(equippedLabelFor("avatar_decor"));
+    const npLabel = esc(equippedLabelFor("nameplate"));
+
+    // 1. DM Chat 2-Bars (=) Details Drawer
+    $$(".drawer.info:not(.loka-info-drawer)").forEach((drawer) => {
+      if ($("[data-v27-locker-row]", drawer)) return;
+      const anchor = $('[data-carbox="wall"]', drawer) || $(".theme-grid", drawer) || $(".ci-acts", drawer);
+      if (!anchor) return;
+      anchor.insertAdjacentHTML("afterend", `
+        <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+          ${I.avatarFrame(18)}<span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">${avLabel}</small>${I.chevRight(16)}
+        </button>
+        <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+          ${I.nameplate(18)}<span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">${npLabel}</small>${I.chevRight(16)}
+        </button>`);
+    });
+
+    // 2. Group Chat 2-Bars (=) Settings Tab
+    $$('.drawer.info.loka-info-drawer [data-tab-pane="settings"]').forEach((pane) => {
+      if ($("[data-v27-locker-row]", pane)) return;
+      const anchor = $('[data-action="grp-customize"]', pane);
+      if (!anchor) return;
+      anchor.insertAdjacentHTML("afterend", `
+        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+          <span class="loka-set-ico">${I.avatarFrame(18)}</span>
+          <span class="grow"><b>Avatar Decor</b><small data-v27-eq-label="avatar_decor">${avLabel}</small></span>
+          <span class="loka-set-chev">${I.chevRight(16)}</span>
+        </button>
+        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+          <span class="loka-set-ico">${I.nameplate(18)}</span>
+          <span class="grow"><b>Nameplate</b><small data-v27-eq-label="nameplate">${npLabel}</small></span>
+          <span class="loka-set-chev">${I.chevRight(16)}</span>
+        </button>`);
+    });
+
+    // 3. #/you Top-Right Settings & Activity Menu (#set-page)
+    const setPage = $("#set-page");
+    if (setPage && !$("[data-v27-locker-row]", setPage)) {
+      const top = $(".s11-top", setPage);
+      const secHtml = `
+        <div class="s11-sec v27-set-cust">
+          <div class="set-sec">Appearance &amp; Cosmetics</div>
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+            ${I.avatarFrame(18)}<span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">${avLabel}</small>${I.chevRight(16)}
+          </button>
+          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+            ${I.nameplate(18)}<span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">${npLabel}</small>${I.chevRight(16)}
+          </button>
+        </div>`;
+      if (top) top.insertAdjacentHTML("afterend", secHtml);
+      else setPage.insertAdjacentHTML("afterbegin", secHtml);
+    }
+
+    syncLockerMenuSubtitles();
+  }
+
+  let lockerOpening = false;
+  async function openLockerSheet(kind = "avatar_decor") {
+    if (lockerOpening || !S.user) return;
+    lockerOpening = true;
+    try {
+      await ensureCatalog();
+      if (!ST.wallet) await refreshWallet();
+    } finally { lockerOpening = false; }
+
+    const isNp = kind === "nameplate";
+    const slot = isNp ? "banner" : "avatar_decor";
+    const eqKey = isNp ? "banner_id" : "avatar_decor_id";
+    const title = isNp ? "Nameplates" : "Avatar Decors";
+    let busy = false;
+
+    openSheet((body, h) => {
+      const render = () => {
+        const items = (ST.catalog && ST.catalog.items) || [];
+        const owned = items.filter((it) => it && it.owned && (isNp ? (it.ui_kind === "nameplate" || it.kind === "banner") : (it.ui_kind || it.kind) === "avatar_decor"));
+        const eq = (ST.wallet && ST.wallet.equipped) || {};
+        const curId = eq[eqKey] || "";
+        const curItem = curId ? liveItem(curId) : null;
+        const u = S.user || {};
+        const pfpInner = u.avatar_url
+          ? `<img src="${esc(u.avatar_url)}" alt="">`
+          : esc((u.display_name || u.username || "U").charAt(0).toUpperCase());
+
+        const previewHtml = isNp
+          ? `<div class="v27-np-row" style="width:100%;max-width:300px;background-color:#12141A">
+               ${curItem ? nameplateArtSvg(curItem, { animate: true }) : ""}
+               <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
+             </div>`
+          : `<div class="v27-dt-av v27-av-host" style="width:88px;height:88px">${pfpInner}${curItem ? avatarDecorSvg(curItem, ST.variantPick.get(curItem.id), { animate: true }) : ""}</div>`;
+
+        body.innerHTML = `
+          <div class="v27-lk-head">
+            <div class="v27-lk-title">${isNp ? I.nameplate(20) : I.avatarFrame(20)}<b>${esc(title)}</b></div>
+            <span class="v27-lk-count">${owned.length} owned</span>
+          </div>
+          <div class="v27-locker-stage">
+            ${previewHtml}
+            <div class="v27-lk-active-lbl">${curItem ? `Equipped: <b>${esc(curItem.name)}</b>` : "Currently equipped: <b>None</b>"}</div>
+          </div>
+          <div class="v27-lk-grid">
+            <button type="button" class="v27-lk-card ${!curId ? "on" : ""}" data-lk-pick="__none__">
+              <div class="v27-lk-thumb is-none"><span>${I.close(22)}</span></div>
+              <b class="v27-lk-name">None (Unequip)</b>
+              <span class="v27-lk-tag">${!curId ? "Active" : "Clear"}</span>
+            </button>
+            ${owned.map((it) => {
+              const on = it.id === curId;
+              return `<button type="button" class="v27-lk-card ${on ? "on" : ""}" data-lk-pick="${esc(it.id)}">
+                <div class="v27-lk-thumb">${cardPreviewHtml(it)}</div>
+                <b class="v27-lk-name">${esc(it.name)}</b>
+                <span class="v27-lk-tag">${on ? `${I.check(12)} Equipped` : "Tap to equip"}</span>
+              </button>`;
+            }).join("")}
+          </div>
+          ${!owned.length ? `<p class="v27-lk-empty">No owned ${isNp ? "nameplates" : "avatar decors"} yet. Visit the Shop to unlock one.</p>` : ""}
+          <div class="v27-lk-foot">
+            <button type="button" class="v27-lk-shop-pill" data-lk-shop>${I.shop(15)}<span>Browse Shop</span></button>
+          </div>`;
+        observeDecorVideos(body);
+      };
+      render();
+
+      body.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-lk-shop]")) {
+          h.close();
+          openShop("main", isNp ? "nameplate" : "avatar_decor");
+          return;
+        }
+        const btn = e.target.closest("[data-lk-pick]");
+        if (!btn || busy) return;
+        const pick = btn.dataset.lkPick;
+        const nextId = pick === "__none__" ? null : pick;
+        const prevWallet = ST.wallet ? JSON.parse(JSON.stringify(ST.wallet)) : { balance: 0, equipped: {} };
+        const curId = (prevWallet.equipped && prevWallet.equipped[eqKey]) || null;
+        if (nextId === curId) return;
+
+        busy = true;
+        if (!ST.wallet) ST.wallet = { balance: 0, equipped: {} };
+        if (!ST.wallet.equipped) ST.wallet.equipped = {};
+        ST.wallet.equipped[eqKey] = nextId;
+        syncCatalogEquippedFromWallet(ST.wallet);
+        render();
+
+        try {
+          const r = await api.post("/v27/shop/equip", nextId ? { item_id: nextId } : { item_id: null, slot });
+          if (r && r.wallet) ST.wallet = r.wallet;
+          syncCatalogEquippedFromWallet(ST.wallet);
+          if (ST.catalog) persistCatalog(ST.catalog);
+          persistMe();
+          applyCosmetics();
+          syncLockerMenuSubtitles();
+          render();
+          toast(nextId ? "Equipped!" : "Unequipped");
+        } catch (err) {
+          ST.wallet = prevWallet;
+          syncCatalogEquippedFromWallet(ST.wallet);
+          render();
+          fail(err);
+        } finally {
+          busy = false;
+        }
+      });
+    }, { stack: true, swipe: true, cls: "v27-locker-sheet" });
   }
 
   // v28.8: full-height sheets close by dragging the top handle down (no X button).
@@ -1944,7 +2384,25 @@
   App.openTokensShop = openShop;
   App.openQuests = openQuests;
   App.openOrbsGift = openGiftSheet;
+  App.openCosmeticLocker = openLockerSheet;
+  App.refreshCosmetics = () => scheduleScan(true);
   App.tokenIcon = I.token;
+  App.actions["v27-locker"] = (el) => openLockerSheet((el && el.dataset && el.dataset.kind) || "avatar_decor");
+
+  const prevPaintSettings11 = App.paintSettings11;
+  App.paintSettings11 = function () {
+    if (prevPaintSettings11) prevPaintSettings11.apply(this, arguments);
+    injectMenuCustomizeRows();
+  };
+  const prevChatInfo = App.actions["chat-info"];
+  if (prevChatInfo) {
+    App.actions["chat-info"] = function () {
+      const r = prevChatInfo.apply(this, arguments);
+      injectMenuCustomizeRows();
+      scheduleScan(true);
+      return r;
+    };
+  }
 
   function applyAll() {
     if (!S.user) return;
@@ -1953,6 +2411,7 @@
     injectYouUI();
     injectGiftButtons();
     applyCosmetics();
+    injectMenuCustomizeRows();
     trackReelScroll();
   }
 
@@ -1994,6 +2453,7 @@
   const prevOnRouted = App.onRouted;
   App.onRouted = function (name) {
     if (prevOnRouted) prevOnRouted.apply(this, arguments);
+    if (hoveredAvatars.size) setHoveredAvatars([]);
     if (name === "you") setDockAway(false);
     if (S.user) {
       ensureCatalog();

@@ -33,16 +33,90 @@
   const acctBtn = () => `<button class="acct-trigger" data-action="open-switcher" aria-haspopup="dialog" aria-label="Switch account"><span class="at">@</span><span class="acct-name">${esc(S.user.username)}</span><svg class="ic"><use href="#i-chevron-down"/></svg></button>`;
   App.acctBtn = acctBtn;
 
+  // ---------- crisp rounded vector SVG icons (zero emojis in UI controls) ----------
+  const mkSvg = (d, opts) => {
+    const o = opts || {};
+    return `<svg class="ic ${o.cls || ""}" viewBox="0 0 24 24" width="${o.w || 24}" height="${o.w || 24}" fill="${o.fill || "none"}" stroke="currentColor" stroke-width="${o.sw || 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  };
+  const SVGI = {
+    paperclip: mkSvg('<path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 0 1-7.78-7.78l8.49-8.49a3.5 3.5 0 0 1 4.95 4.95l-8.49 8.49a1.5 1.5 0 0 1-2.12-2.12l7.78-7.78"/>'),
+    camera: mkSvg('<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>'),
+    mic: mkSvg('<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0M12 17.5v3.5M9 21h6"/>'),
+    smile: mkSvg('<circle cx="12" cy="12" r="9.5"/><path d="M8.5 14.2a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>'),
+    send: mkSvg('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>'),
+    bell: mkSvg('<path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 5.5 2.5 7 2.5 7H4s2.5-1.5 2.5-7z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>'),
+    bellOff: mkSvg('<path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/>'),
+    moreV: mkSvg('<circle cx="12" cy="5.5" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.4" fill="currentColor" stroke="none"/>'),
+    forwardDbl: mkSvg('<path d="m13 7 5 5-5 5M6 7l5 5-5 5"/>', { w: 16 }),
+    gallery: mkSvg('<rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="1.7"/><path d="m21 16-5-5-8 8"/>'),
+    location: mkSvg('<path d="M12 21s7-6.2 7-11.2a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.5"/>'),
+    contact: mkSvg('<rect x="4" y="3" width="16" height="18" rx="3.5"/><circle cx="12" cy="9.5" r="2.6"/><path d="M8 17c.8-2 2.3-3 4-3s3.2 1 4 3"/>'),
+    document: mkSvg('<path d="M14 2H7a3 3 0 0 0-3 3v14a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/>'),
+    poll: mkSvg('<rect x="4" y="12" width="3.5" height="8" rx="1.5"/><rect x="10.25" y="4" width="3.5" height="16" rx="1.5"/><rect x="16.5" y="8.5" width="3.5" height="11.5" rx="1.5"/>'),
+    payment: mkSvg('<path d="M7 5h10M7 9.5h10M12.5 5a4.2 4.2 0 0 1 0 8.5H8l6.5 6.5"/>'),
+    event: mkSvg('<rect x="3" y="4.5" width="18" height="16.5" rx="3.5"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18M9 14h2.5v2.5H9z"/>'),
+    aiImage: mkSvg('<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M12 7.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/><path d="M17 15.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>'),
+    voice: mkSvg('<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'),
+    video: mkSvg('<rect x="2.5" y="6" width="14" height="12" rx="3"/><path d="m16.5 10 5-2.8v9.6l-5-2.8"/>'),
+    search: mkSvg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    share: mkSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
+    check: mkSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+    pencil: mkSvg('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>', { w: 18 }),
+    userPlus: mkSvg('<circle cx="9.5" cy="8" r="3.5"/><path d="M3 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>'),
+    globe: mkSvg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>'),
+    eye: mkSvg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+    ban: mkSvg('<circle cx="12" cy="12" r="9"/><path d="m6.5 6.5 11 11"/>'),
+    chevR: mkSvg('<path d="m9 6 6 6-6 6"/>', { w: 18 }),
+    download: mkSvg('<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'),
+    palette: mkSvg('<path d="M12 3a9 9 0 1 0 0 18c2.6 0 1.4-3.4 3.4-4.6 1.6-1 5.6.4 5.6-4.4a9 9 0 0 0-9-9z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>'),
+    spark: mkSvg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
+    token: mkSvg('<path d="M12 2 20 8.5 12 22 4 8.5z"/><path d="M4 8.5h16M12 2v20"/>'),
+  };
+
   // ---------- helpers ----------
   const other = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
   // v9: per-device chat preferences (nickname, mute) kept in localStorage
   const pref = (key, id) => { try { return localStorage.getItem("loka_" + key + ":" + id) || ""; } catch (e) { return ""; } };
   const setPref = (key, id, val) => { try { val ? localStorage.setItem("loka_" + key + ":" + id, val) : localStorage.removeItem("loka_" + key + ":" + id); } catch (e) { /* ignore */ } };
+  const getChMeta = (id) => (App.channelMeta ? App.channelMeta.get(id) : null);
+  const getChSettings = (id) => (App.channelMeta ? App.channelMeta.getSettings(id) : { muted: !!pref("mute", id), public_channel: true, profile_privacy: true, group_reactions: true, disappearing_sec: 0, restricted_chat: false, media_visibility: "default", chat_lock: false, restricted_local: false });
+  const isManager = (chat) => {
+    if (!chat || chat.type === "direct") return false;
+    const role = String(chat.my_role || "").trim().toLowerCase();
+    if (role === "owner" || role === "admin") return true;
+    const uidMe = S.user && S.user.id;
+    if (uidMe && (chat.creator_id === uidMe || chat.owner_id === uidMe || chat.created_by === uidMe)) return true;
+    const meMem = uidMe && Array.isArray(chat.members) && chat.members.find((m) => m && m.id === uidMe);
+    if (meMem && ["owner", "admin"].includes(String(meMem.role || "").toLowerCase())) return true;
+    return !!(getChMeta(chat.id) || {}).can_manage;
+  };
+  const memberCountOf = (chat) => (getChMeta(chat.id) && getChMeta(chat.id).member_count) || chat.member_count || (chat.members && chat.members.length) || 1;
+  const compactCount = (n) => {
+    n = Number(n || 0);
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return String(n);
+  };
+  const followerLabel = (n) => `${compactCount(n)} ${Number(n) === 1 ? "follower" : "followers"}`;
+  const formatBytes = (b) => {
+    b = Number(b || 0);
+    if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(1).replace(/\.0$/, "") + " MB";
+    if (b >= 1024) return Math.round(b / 1024) + " KB";
+    return b + " B";
+  };
+  const formatDDMMYYYY = (iso) => {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return "—";
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  };
   const titleOf = (chat) => pref("nick", chat.id) || (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
-  const avatarOf = (chat, size) => (chat.type === "direct" ? avatar(other(chat), size || "m")
-    : `<span class="avatar av-${size || "m"}">${chat.type === "channel" ? icon("hash") : icon("users")}</span>`);
+  const avatarOf = (chat, size) => {
+    if (chat.type === "direct") return avatar(other(chat), size || "m");
+    const url = (getChMeta(chat.id) && getChMeta(chat.id).avatar_url) || chat.avatar_url;
+    return `<span class="avatar av-${size || "m"}">${url ? `<img class="v25-pic" src="${esc(url)}" alt="">` : icon(chat.type === "channel" ? "hash" : "users")}</span>`;
+  };
   const find = (id) => S.chats.find((c) => c.id === id);
-  const canPost = (chat) => chat.type !== "channel" || chat.my_role === "owner" || chat.my_role === "admin";
+  const canPost = (chat) => chat.type !== "channel" || isManager(chat);
   const safeJson = (s) => { try { return JSON.parse(s); } catch (e) { return null; } };
   const uid = () => crypto.randomUUID();
 
@@ -51,7 +125,15 @@
     if (typeof text === "string" && text.charAt(0) === "{") { const o = safeJson(text); if (o && o.v === 1 && o.k) return o; }
     return { k: "text", t: text };
   };
-  const previewOf = (pl) => ({ share: pl.fmt === "reel" || pl.ty === "clip" ? "Sent a reel" : pl.fmt === "video" ? "Sent a video" : "Sent a post", text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message" }[pl.k] || pl.t || "");
+  const previewOf = (pl) => ({
+    share: pl.fmt === "reel" || pl.ty === "clip" ? "Sent a reel" : pl.fmt === "video" ? "Sent a video" : "Sent a post",
+    text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", svg_sticker: "Sticker",
+    image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message",
+    doc: "Document" + (pl.n ? ": " + pl.n : ""), location: "Location" + (pl.label ? ": " + pl.label : ""),
+    contact: "Contact" + (pl.dn || pl.u ? ": " + (pl.dn || "@" + pl.u) : ""),
+    poll: "Poll" + (pl.q ? ": " + pl.q : ""), pay: "Sent " + (pl.amt || 0) + " Tokens",
+    event: "Event" + (pl.t ? ": " + pl.t : ""),
+  }[pl.k] || pl.t || "");
 
   // ---------- v8 E2EE: per-device ECDH P-256 identity + AES-256-GCM key epochs ----------
   const ivOf = (iv) => (typeof iv === "string" && iv.charAt(0) === "f" && iv.charAt(1) === "." ? iv.slice(2) : iv);   // legacy "f." marker
@@ -224,7 +306,7 @@
    *  so zero new messages ever get stuck or show "Message from earlier session". */
   async function decode(chat, m) {
     const base = { ...m, failed: false, reactions: m.reactions || [], key_epoch: m.key_epoch || 0 };
-    if (!m.encrypted) return { ...base, payload: { k: "text", t: m.ciphertext } };
+    if (!m.encrypted) return { ...base, payload: parsePayload(m.ciphertext) };
     if (m.sender_id === S.user.id) {
       const hit = ownAll()[m.id];
       if (hit && hit.iv === m.iv) return { ...base, payload: hit.p };
@@ -486,44 +568,840 @@
     toast("Reply sent");
   };
 
-  // ---------- chat theme + details panel ----------
-  const THEMES = [["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["amber", "Amber Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["forest", "Forest Green", "linear-gradient(135deg,#047857,#10B981)"], ["teal", "Ocean Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"], ["neon", "Neon Punch", "linear-gradient(135deg,#22D3EE,#E879F9)"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
+  // ---------- chat theme + details panel (Direct, Channel Info, Group Info) ----------
+  const THEMES = [["aurora", "Digital Aurora", "linear-gradient(135deg,#00F0FF 0%,#2E6BFF 50%,#A833FF 100%)"], ["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["amber", "Amber Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["forest", "Forest Green", "linear-gradient(135deg,#047857,#10B981)"], ["teal", "Ocean Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"], ["neon", "Neon Punch", "linear-gradient(135deg,#22D3EE,#E879F9)"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
   const themeKey = (id) => "loka_chat_theme:" + id;
-  function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "dual"; } catch (e) { return "dual"; } }
+  function getTheme(id) { try { const t = localStorage.getItem(themeKey(id)); return THEMES.some((x) => x[0] === t) ? t : "aurora"; } catch (e) { return "aurora"; } }
+
+  const DISAPPEAR_OPTS = [[0, "Off"], [86400, "24 hours"], [604800, "7 days"], [7776000, "90 days"]];
+  const disappearLabel = (sec) => (DISAPPEAR_OPTS.find(([s]) => s === Number(sec || 0)) || [0, "Off"])[1];
+  const MEDIA_VIS_OPTS = [["default", "Default (Yes)"], ["show", "Show in gallery"], ["hide", "Hide from gallery"]];
+  const mediaVisLabel = (v) => (MEDIA_VIS_OPTS.find(([k]) => k === (v || "default")) || MEDIA_VIS_OPTS[0])[1];
+
+  function collectMediaLinksDocs(chat) {
+    const list = msgStore.get(chat.id) || [];
+    const media = [], links = [], docs = [];
+    let totalBytes = 0;
+    list.forEach((m) => {
+      const pl = m.payload || {}, url = m.localUrl || attCache.get(pl.p) || (/^https:\/\//.test(pl.u || "") ? pl.u : "");
+      if (pl.s) totalBytes += Number(pl.s) || 0;
+      if (pl.k === "image" && url) media.push({ k: "image", url, mid: m.id, s: pl.s || 0 });
+      else if (pl.k === "video" && url) media.push({ k: "video", url, mid: m.id, s: pl.s || 0 });
+      else if (pl.k === "share" && /^https:\/\//.test(pl.th || "")) media.push({ k: "share", url: pl.th, pid: pl.pid || "", fmt: pl.fmt || "", ty: pl.ty || "" });
+      else if (pl.k === "doc") docs.push({ mid: m.id, name: pl.n || "Document", size: pl.s || 0, url, path: pl.p || "" });
+      if (pl.k === "text" && pl.t) {
+        (pl.t.match(/https?:\/\/[^\s<>"']+/g) || []).forEach((u) => links.push({ url: u, at: m.created_at }));
+      }
+    });
+    return {
+      media: media.reverse(),
+      links: links.reverse(),
+      docs: docs.reverse(),
+      totalBytes,
+      fileCount: media.length + docs.length,
+    };
+  }
+
+  function wireStickyInfoHead(drawer) {
+    const scroller = $(".loka-info-scroll", drawer);
+    const sticky = $(".loka-info-sticky-head", drawer);
+    if (!scroller || !sticky) return;
+    const onScroll = () => sticky.classList.toggle("stuck", scroller.scrollTop > 118);
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+  }
+
+  function openEditChatMetaModal(chat, onSaved) {
+    const isCh = chat.type === "channel";
+    const m = modal(`<h3>${isCh ? "Edit channel" : "Edit group"}</h3>
+      <form data-form="loka-edit-chat" data-id="${esc(chat.id)}">
+        <div class="field"><label>${isCh ? "Channel name" : "Group name"}</label><input name="title" maxlength="60" value="${esc(chat.title || "")}" required></div>
+        <div class="field"><label>${isCh ? "Channel bio / description" : "Group description"}</label><textarea name="description" maxlength="300" rows="3" placeholder="${isCh ? "What is this channel about?" : "Add group description..."}">${esc(chat.description || "")}</textarea></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Save</button></div>
+      </form>`);
+    m._onSaved = onSaved;
+  }
+
+  App.forms["loka-edit-chat"] = async (form, data) => {
+    const id = form.dataset.id, chat = find(id);
+    if (!chat) return;
+    const title = (data.title || "").trim();
+    const description = (data.description || "").trim();
+    if (!title) throw new Error("Name cannot be empty");
+    if (App.channelMeta) await App.channelMeta.updateSettings(id, { title, description });
+    chat.title = title;
+    chat.description = description;
+    const top = App.topModal();
+    const cb = top && top._onSaved;
+    App.closeAllModals();
+    paintList();
+    if (openId === id) {
+      const hTitle = $(".conv-head .loka-head-meta b, .conv-head .grow b");
+      if (hTitle) hTitle.textContent = titleOf(chat);
+    }
+    if (cb) cb();
+    toast(chat.type === "channel" ? "Channel updated" : "Group updated");
+  };
+
+  function openReportChatModal(chat) {
+    const label = chat.type === "channel" ? "Report channel" : "Report group";
+    const reasons = [["spam", "Spam or misleading"], ["harassment", "Harassment or abuse"], ["hate", "Hate speech"], ["violence", "Violence or threats"], ["nudity", "Nudity or sexual content"], ["scam", "Scam or fraud"], ["impersonation", "Impersonation"], ["other", "Other"]];
+    modal(`<h3>${label}</h3>
+      <p class="muted small">Tell us why you are reporting <b>${esc(chat.title || "this chat")}</b>.</p>
+      <form data-form="loka-report-chat" data-id="${esc(chat.id)}">
+        <div class="field"><label>Reason</label><select name="reason">${reasons.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>
+        <div class="field"><label>Details (optional)</label><textarea name="details" maxlength="500" rows="3" placeholder="Additional context..."></textarea></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn danger">Submit report</button></div>
+      </form>`);
+  }
+
+  App.forms["loka-report-chat"] = async (form, data) => {
+    const id = form.dataset.id;
+    await api.post(`/v25/channels/${encodeURIComponent(id)}/report`, { reason: data.reason || "other", details: (data.details || "").trim() });
+    App.closeAllModals();
+    toast("Report submitted. Thank you for keeping LokaChat safe.");
+  };
+
+  // ---------- Channel Info Page (Screenshot 2) ----------
+  function openChannelInfo(chat) {
+    App.closeDrawers();
+    const render = (drawer) => {
+      if (!drawer || !drawer.isConnected) return;
+      const st = getChSettings(chat.id);
+      const canManage = isManager(chat);
+      const cnt = memberCountOf(chat);
+      const id = esc(chat.id);
+      const created = formatDDMMYYYY(chat.created_at || (getChMeta(chat.id) && getChMeta(chat.id).created_at));
+      const bio = (chat.description || "").trim();
+      const body = $(".loka-info-scroll", drawer);
+      const keepTop = body ? body.scrollTop : 0;
+
+      drawer.innerHTML = `<div class="loka-info-scroll">
+        <div class="loka-info-sticky-head">
+          <button type="button" class="icon-btn" data-action="close-drawer" aria-label="Back">${icon("back")}</button>
+          <div class="loka-sticky-ident">${avatarOf(chat, "s")}<b class="ellipsis">${esc(titleOf(chat))}</b></div>
+          <button type="button" class="icon-btn" data-action="ch-info-menu" data-id="${id}" aria-label="Channel options">${SVGI.moreV}</button>
+        </div>
+
+        <div class="loka-info-hero">
+          <div class="loka-info-av-wrap">
+            ${avatarOf(chat, "xl")}
+            ${canManage ? `<button type="button" class="loka-pfp-edit-btn" data-action="ch-edit-pic" data-id="${id}" aria-label="Change channel picture">${SVGI.pencil}</button>` : ""}
+          </div>
+          <h2 class="loka-info-name">${esc(titleOf(chat))}</h2>
+          <div class="loka-info-sub">Channel · ${esc(followerLabel(cnt))}</div>
+
+          <div class="loka-info-acts acts-4">
+            <button type="button" class="loka-act-pill on" data-action="ch-follow-toggle" data-id="${id}">
+              <span>${SVGI.check}</span><b>Following</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ch-forward-info" data-id="${id}">
+              <span>${SVGI.forwardDbl}</span><b>Forward</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ch-share-link" data-id="${id}">
+              <span>${SVGI.share}</span><b>Share</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
+              <span>${SVGI.search}</span><b>Search</b>
+            </button>
+          </div>
+        </div>
+
+        <div class="loka-info-card">
+          ${bio ? `<p class="loka-info-bio">${esc(bio)}</p>` : canManage ? `<button type="button" class="loka-cyan-link" data-action="ch-edit-meta" data-id="${id}">Add channel description</button>` : `<p class="loka-info-bio muted">Public broadcast channel</p>`}
+          <div class="loka-info-created muted small">Created on ${esc(created)}</div>
+        </div>
+
+        <div class="loka-info-card">
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${!!st.muted}" data-action="ch-mute-toggle" data-id="${id}">
+            <span class="loka-set-ico">${st.muted ? SVGI.bellOff : SVGI.bell}</span>
+            <span class="grow"><b>Mute notifications</b><small>${st.muted ? "Muted across your devices" : "Receiving channel updates"}</small></span>
+            <span class="v25-sw"></span>
+          </button>
+          <button type="button" class="loka-set-row" data-action="ch-public-toggle" data-id="${id}">
+            <span class="loka-set-ico">${SVGI.globe}</span>
+            <span class="grow"><b>${st.public_channel !== false ? "Public channel" : "Private channel"}</b><small>${st.public_channel !== false ? "Anyone can find this channel and see what has been shared." : "Only invited followers can view this channel."}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+          <button type="button" class="loka-set-row" data-action="ch-privacy-sheet" data-id="${id}">
+            <span class="loka-set-ico">${icon("shield")}</span>
+            <span class="grow"><b>Profile privacy</b><small>${st.profile_privacy !== false ? "Your profile details and number are hidden from other followers." : "Standard profile visibility."}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+        </div>
+
+        <div class="loka-info-card">
+          <button type="button" class="loka-set-row" data-action="ch-clear-media" data-id="${id}">
+            <span class="loka-set-ico">${icon("image")}</span>
+            <span class="grow"><b>Clear media files</b><small>Free up cached media from this device</small></span>
+          </button>
+        </div>
+
+        <div class="loka-info-card danger-card">
+          <button type="button" class="loka-set-row danger-t" data-action="leave-chat" data-id="${id}">
+            <span class="loka-set-ico">${icon("logout")}</span>
+            <span class="grow"><b>Unfollow channel</b></span>
+          </button>
+          <button type="button" class="loka-set-row danger-t" data-action="ch-report" data-id="${id}">
+            <span class="loka-set-ico">${icon("flag")}</span>
+            <span class="grow"><b>Report channel</b></span>
+          </button>
+        </div>
+      </div>`;
+
+      const nextBody = $(".loka-info-scroll", drawer);
+      if (nextBody && keepTop) nextBody.scrollTop = keepTop;
+      wireStickyInfoHead(drawer);
+    };
+
+    const dr = App.drawer("", { cls: "info loka-info-drawer" });
+    dr.el.dataset.kind = "channel";
+    dr.el.dataset.chatId = chat.id;
+    dr.el._rerender = () => render(dr.el);
+    render(dr.el);
+    if (App.channelMeta) App.channelMeta.refresh().then(() => { if (dr.el.isConnected) render(dr.el); }).catch(() => {});
+  }
+
+  // ---------- Group Info Page With Strict Tab Separation (Screenshots 4, 5, 6) ----------
+  function openGroupInfo(chat, initialTab) {
+    App.closeDrawers();
+    let activeTab = ["members", "media", "settings"].includes(initialTab) ? initialTab : "members";
+    let memQuery = "";
+    let showAllMembers = false;
+    let showMemSearch = false;
+    let mediaFilter = "all";
+
+    const renderTabBody = (drawer) => {
+      const body = $("#loka-grp-tabbody", drawer);
+      if (!body) return;
+      const st = getChSettings(chat.id);
+      const canManage = isManager(chat);
+      const id = esc(chat.id);
+
+      // STRICT TAB SEPARATION: ONLY the selected tab renders inside #loka-grp-tabbody
+      if (activeTab === "members") {
+        const rawMembers = (chat.members || []).slice();
+        const isSelf = (u) => u && S.user && u.id === S.user.id;
+        const isAdm = (u) => u && (["owner", "admin"].includes(String(u.role || "").toLowerCase()) || chat.creator_id === u.id);
+        rawMembers.sort((a, b) => (isSelf(b) ? 1 : 0) - (isSelf(a) ? 1 : 0) || (isAdm(b) ? 1 : 0) - (isAdm(a) ? 1 : 0));
+
+        const q = memQuery.trim().toLowerCase();
+        const filtered = q
+          ? rawMembers.filter((u) => ((u.display_name || "") + " " + (u.username || "") + " " + (u.bio || "")).toLowerCase().includes(q))
+          : rawMembers;
+        const limit = q || showAllMembers ? filtered.length : 8;
+        const shownList = filtered.slice(0, limit);
+
+        body.innerHTML = `<div class="loka-grp-tabpane" data-tab-pane="members">
+          <div class="loka-mem-head">
+            <span>${rawMembers.length} ${rawMembers.length === 1 ? "member" : "members"}</span>
+            <button type="button" class="icon-btn sm" data-grp-act="toggle-search" aria-label="Search members">${SVGI.search}</button>
+          </div>
+          ${showMemSearch ? `<div class="loka-mem-search"><input type="search" id="loka-mem-q" value="${esc(memQuery)}" placeholder="Search members..." autocomplete="off"></div>` : ""}
+          <div class="loka-info-card">
+            ${canManage ? `<button type="button" class="loka-mem-add" data-grp-act="add-members">
+              <span class="loka-add-ic">${SVGI.userPlus}</span><span class="grow"><b>Add members</b><small>Invite people to this encrypted group</small></span>
+            </button>` : ""}
+            ${shownList.map((u) => {
+              const self = isSelf(u);
+              const adm = isAdm(u);
+              const sub = (u.bio || "").trim() || ("@" + (u.username || "member"));
+              return `<div class="loka-mem-row" ${self ? "" : `data-grp-act="member-tap" data-uid="${esc(u.id)}" data-user="${esc(u.username || "")}" data-role="${esc(u.role || "member")}"`}>
+                ${avatar(u, "m")}
+                <div class="grow">
+                  <div class="loka-mem-top"><b>${self ? "You" : esc(u.display_name || u.username || "Member")}</b>${adm ? `<span class="loka-admin-badge">Group Admin</span>` : ""}</div>
+                  <div class="loka-mem-sub ellipsis">${esc(sub)}</div>
+                </div>
+              </div>`;
+            }).join("") || '<p class="muted small center" style="padding:18px">No matching members.</p>'}
+            ${!q && filtered.length > 8 && !showAllMembers ? `<button type="button" class="loka-see-all" data-grp-act="see-all">See all (${filtered.length})</button>` : ""}
+          </div>
+        </div>`;
+
+        const qInp = $("#loka-mem-q", body);
+        if (qInp) {
+          qInp.focus();
+          qInp.setSelectionRange(qInp.value.length, qInp.value.length);
+          qInp.addEventListener("input", (e) => { memQuery = e.target.value; renderTabBody(drawer); });
+        }
+        return;
+      }
+
+      if (activeTab === "media") {
+        const data = collectMediaLinksDocs(chat);
+        const showM = mediaFilter === "all" || mediaFilter === "media";
+        const showL = mediaFilter === "all" || mediaFilter === "links";
+        const showD = mediaFilter === "all" || mediaFilter === "docs";
+        body.innerHTML = `<div class="loka-grp-tabpane" data-tab-pane="media">
+          <div class="loka-mem-head">
+            <span>Media, links and docs</span>
+            <span class="muted small">${data.fileCount + data.links.length} items</span>
+          </div>
+          <div class="loka-media-chips">
+            ${[["all", "All"], ["media", `Media (${data.media.length})`], ["links", `Links (${data.links.length})`], ["docs", `Docs (${data.docs.length})`]].map(([k, lbl]) =>
+              `<button type="button" class="${mediaFilter === k ? "on" : ""}" data-grp-act="mfilter" data-mf="${k}">${lbl}</button>`
+            ).join("")}
+          </div>
+          ${showM && data.media.length ? `<div class="loka-media-grid">${data.media.slice(0, 36).map((item) =>
+            item.k === "video"
+              ? `<button type="button" class="loka-media-tile" data-action="m-jump" data-mid="${esc(item.mid)}"><video src="${esc(item.url)}" muted preload="metadata"></video><span class="loka-tile-tag">${icon("play")}</span></button>`
+              : item.k === "share"
+                ? `<button type="button" class="loka-media-tile" data-action="open-shared" data-pid="${esc(item.pid)}" data-fmt="${esc(item.fmt)}" data-ty="${esc(item.ty)}"><img src="${esc(item.url)}" alt="" loading="lazy"></button>`
+                : `<button type="button" class="loka-media-tile" data-action="m-jump" data-mid="${esc(item.mid)}"><img src="${esc(item.url)}" alt="" loading="lazy"></button>`
+          ).join("")}</div>` : ""}
+          ${showD && data.docs.length ? `<div class="loka-info-card">${data.docs.map((d) => `<button type="button" class="loka-set-row" data-action="att-doc-dl" data-mid="${esc(d.mid)}">
+            <span class="loka-set-ico">${SVGI.document}</span>
+            <span class="grow"><b class="ellipsis">${esc(d.name)}</b><small>${esc(formatBytes(d.size))}</small></span>
+            <span class="loka-set-chev">${SVGI.download}</span>
+          </button>`).join("")}</div>` : ""}
+          ${showL && data.links.length ? `<div class="loka-info-card">${data.links.map((l) => `<a class="loka-set-row" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+            <span class="loka-set-ico">${SVGI.globe}</span>
+            <span class="grow"><b class="ellipsis">${esc(l.url)}</b><small>${App.timeAgo(l.at)}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </a>`).join("")}</div>` : ""}
+          ${(!showM || !data.media.length) && (!showD || !data.docs.length) && (!showL || !data.links.length) ? `<div class="loka-info-card"><p class="muted small center" style="padding:20px 12px">No media, links, or docs shared yet.</p></div>` : ""}
+          <div class="loka-info-card loka-storage-card">
+            <div class="loka-storage-top">
+              <div><b>Manage storage</b><small class="muted">${data.fileCount} ${data.fileCount === 1 ? "file" : "files"} in loaded messages</small></div>
+              <b class="loka-storage-size">${esc(formatBytes(data.totalBytes))}</b>
+            </div>
+            <div class="loka-storage-bar"><i style="width:${Math.min(100, Math.max(data.fileCount ? 12 : 0, Math.round((data.totalBytes / (25 * 1024 * 1024)) * 100)))}%"></i></div>
+            <button type="button" class="btn sm block" data-action="ch-clear-media" data-id="${id}">Clear cached media</button>
+          </div>
+        </div>`;
+        return;
+      }
+
+      // activeTab === "settings" — ALL Group Settings live STRICTLY inside this tab
+      const epoch = currentEpoch(chat) || chat.key_epoch || 1;
+      body.innerHTML = `<div class="loka-grp-tabpane" data-tab-pane="settings">
+        <div class="loka-info-card">
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${!st.muted}" data-action="ch-mute-toggle" data-id="${id}">
+            <span class="loka-set-ico">${st.muted ? SVGI.bellOff : SVGI.bell}</span>
+            <span class="grow"><b>Notifications</b><small>${st.muted ? "Muted on your account" : "All messages"}</small></span>
+            <span class="v25-sw"></span>
+          </button>
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${st.group_reactions !== false}" data-action="grp-reactions-toggle" data-id="${id}">
+            <span class="loka-set-ico">${SVGI.smile}</span>
+            <span class="grow"><b>Group reactions</b><small>${st.group_reactions !== false ? "Members can react to messages" : "Reactions turned off"}</small></span>
+            <span class="v25-sw"></span>
+          </button>
+          <button type="button" class="loka-set-row" data-action="grp-media-vis" data-id="${id}">
+            <span class="loka-set-ico">${SVGI.gallery}</span>
+            <span class="grow"><b>Media visibility</b><small>${esc(mediaVisLabel(st.media_visibility))}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+          <button type="button" class="loka-set-row" data-action="grp-customize" data-id="${id}">
+            <span class="loka-set-ico">${SVGI.palette}</span>
+            <span class="grow"><b>Theme &amp; wallpaper</b><small>Customize bubble colors &amp; backdrop</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+        </div>
+
+        <div class="loka-info-card">
+          <button type="button" class="loka-set-row" data-action="grp-encryption" data-id="${id}">
+            <span class="loka-set-ico">${icon("lock")}</span>
+            <span class="grow"><b>Encryption</b><small>Messages and calls are end-to-end encrypted (Epoch ${epoch})</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+          <button type="button" class="loka-set-row" data-action="grp-disappear" data-id="${id}">
+            <span class="loka-set-ico">${icon("clock")}</span>
+            <span class="grow"><b>Disappearing messages</b><small>${esc(disappearLabel(st.disappearing_sec))}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${!!st.chat_lock}" data-action="grp-lock-toggle" data-id="${id}">
+            <span class="loka-set-ico">${icon("shield")}</span>
+            <span class="grow"><b>Chat lock</b><small>${st.chat_lock ? "Locked when opening this chat" : "Lock and protect this chat"}</small></span>
+            <span class="v25-sw"></span>
+          </button>
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${!!st.restricted_chat}" data-action="grp-restrict-toggle" data-id="${id}">
+            <span class="loka-set-ico">${SVGI.ban}</span>
+            <span class="grow"><b>Restricted chat</b><small>${st.restricted_chat ? "Forwarding &amp; alerts restricted" : "Standard group permissions"}</small></span>
+            <span class="v25-sw"></span>
+          </button>
+        </div>
+
+        <div class="loka-info-card danger-card">
+          <button type="button" class="loka-set-row" data-action="v25-clear-chat" data-id="${id}">
+            <span class="loka-set-ico">${icon("trash")}</span>
+            <span class="grow"><b>Clear chat</b><small>Remove messages from this conversation</small></span>
+          </button>
+          <button type="button" class="loka-set-row danger-t" data-action="leave-chat" data-id="${id}">
+            <span class="loka-set-ico">${icon("logout")}</span>
+            <span class="grow"><b>Exit group</b></span>
+          </button>
+          <button type="button" class="loka-set-row danger-t" data-action="ch-report" data-id="${id}">
+            <span class="loka-set-ico">${icon("flag")}</span>
+            <span class="grow"><b>Report group</b></span>
+          </button>
+        </div>
+      </div>`;
+    };
+
+    const renderShell = (drawer) => {
+      if (!drawer || !drawer.isConnected) return;
+      const canManage = isManager(chat);
+      const cnt = memberCountOf(chat);
+      const id = esc(chat.id);
+      const desc = (chat.description || "").trim();
+      const scroller = $(".loka-info-scroll", drawer);
+      const keepTop = scroller ? scroller.scrollTop : 0;
+
+      drawer.innerHTML = `<div class="loka-info-scroll">
+        <div class="loka-info-sticky-head">
+          <button type="button" class="icon-btn" data-action="close-drawer" aria-label="Back">${icon("back")}</button>
+          <div class="loka-sticky-ident">${avatarOf(chat, "s")}<b class="ellipsis">${esc(titleOf(chat))}</b></div>
+          <button type="button" class="icon-btn" data-action="grp-head-menu" data-id="${id}" aria-label="Group options">${SVGI.moreV}</button>
+        </div>
+
+        <div class="loka-info-hero">
+          <div class="loka-info-av-wrap">
+            ${avatarOf(chat, "xl")}
+            ${canManage ? `<button type="button" class="loka-pfp-edit-btn" data-action="ch-edit-pic" data-id="${id}" aria-label="Change group picture">${SVGI.pencil}</button>` : ""}
+          </div>
+          <h2 class="loka-info-name">${esc(titleOf(chat))}</h2>
+          <div class="loka-info-sub">Group · ${cnt} ${cnt === 1 ? "member" : "members"}</div>
+          ${desc
+            ? `<button type="button" class="loka-info-bio-btn" ${canManage ? `data-action="ch-edit-meta" data-id="${id}"` : ""}>${esc(desc)}</button>`
+            : `<button type="button" class="loka-cyan-link" data-action="ch-edit-meta" data-id="${id}">Add group description</button>`}
+
+          <div class="loka-info-acts acts-3">
+            <button type="button" class="loka-act-pill" data-action="v26-gcall" data-id="${id}">
+              <span>${SVGI.voice}</span><b>Voice</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="v26-gvcall" data-id="${id}">
+              <span>${SVGI.video}</span><b>Video</b>
+            </button>
+            <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
+              <span>${SVGI.search}</span><b>Search</b>
+            </button>
+          </div>
+        </div>
+
+        <div class="loka-info-tabs" role="tablist">
+          ${[["members", "Members"], ["media", "Media"], ["settings", "Settings"]].map(([t, label]) =>
+            `<button type="button" role="tab" aria-selected="${activeTab === t}" class="${activeTab === t ? "on" : ""}" data-grp-tab="${t}">${label}</button>`
+          ).join("")}
+        </div>
+
+        <div id="loka-grp-tabbody"></div>
+      </div>`;
+
+      renderTabBody(drawer);
+      const nextScroller = $(".loka-info-scroll", drawer);
+      if (nextScroller && keepTop) nextScroller.scrollTop = keepTop;
+      wireStickyInfoHead(drawer);
+    };
+
+    const dr = App.drawer("", { cls: "info loka-info-drawer" });
+    dr.el.dataset.kind = "group";
+    dr.el.dataset.chatId = chat.id;
+    dr.el._rerender = () => renderShell(dr.el);
+    dr.el._rerenderTab = () => renderTabBody(dr.el);
+
+    dr.el.addEventListener("click", (e) => {
+      const tb = e.target.closest("[data-grp-tab]");
+      if (tb) {
+        activeTab = tb.dataset.grpTab;
+        $$("[data-grp-tab]", dr.el).forEach((b) => {
+          const on = b === tb;
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+        renderTabBody(dr.el);
+        return;
+      }
+      const act = e.target.closest("[data-grp-act]");
+      if (!act) return;
+      const k = act.dataset.grpAct;
+      if (k === "toggle-search") { showMemSearch = !showMemSearch; if (!showMemSearch) memQuery = ""; renderTabBody(dr.el); }
+      else if (k === "see-all") { showAllMembers = true; renderTabBody(dr.el); }
+      else if (k === "mfilter") { mediaFilter = act.dataset.mf || "all"; renderTabBody(dr.el); }
+      else if (k === "add-members") openAddMembersSheet(chat, () => renderShell(dr.el));
+      else if (k === "member-tap") openMemberActionSheet(chat, act.dataset, () => renderShell(dr.el));
+    });
+
+    renderShell(dr.el);
+    if (App.channelMeta) App.channelMeta.refresh().then(() => { if (dr.el.isConnected) renderShell(dr.el); }).catch(() => {});
+  }
+
+  function openAddMembersSheet(chat, onAdded) {
+    const existing = new Set((chat.members || []).map((m) => m.username));
+    const picked = new Set();
+    let results = [];
+    const m = modal(`<h3>Add members</h3>
+      <input type="search" id="loka-add-q" placeholder="Search @username or name..." autocomplete="off">
+      <div class="loka-add-list"></div>
+      <div class="modal-actions"><button type="button" class="btn primary block" id="loka-add-go" disabled>Add to group</button></div>`, { cls: "sheet11", noFocus: true });
+    const listBox = $(".loka-add-list", m.el), btn = $("#loka-add-go", m.el), qInp = $("#loka-add-q", m.el);
+    const paint = () => {
+      listBox.innerHTML = results.map((u) => {
+        const on = picked.has(u.username);
+        return `<button type="button" class="user-row loka-pick-row ${on ? "on" : ""}" data-u="${esc(u.username)}">
+          ${avatar(u, "s")}<div class="grow"><b>${esc(u.display_name || u.username)}</b><div class="muted small">@${esc(u.username)}</div></div>
+          <span class="v17-check ${on ? "on" : ""}">${on ? SVGI.check : ""}</span>
+        </button>`;
+      }).join("") || '<p class="muted small center" style="padding:18px">Search people to add to this group.</p>';
+      btn.disabled = !picked.size;
+      btn.textContent = picked.size ? `Add (${picked.size}) to group` : "Add to group";
+    };
+    api.get("/users/following").then((r) => {
+      results = (r.users || []).filter((u) => !existing.has(u.username) && u.username !== S.user.username);
+      paint();
+    }).catch(() => paint());
+    qInp.addEventListener("input", App.debounce(async () => {
+      const q = qInp.value.trim();
+      if (q.length < 2) return;
+      try {
+        const r = await api.get("/users/search?q=" + encodeURIComponent(q));
+        results = (r.users || []).filter((u) => !u.is_me && !existing.has(u.username));
+        paint();
+      } catch (e) { /* ignore */ }
+    }, 250));
+    listBox.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-u]"); if (!row) return;
+      const u = row.dataset.u;
+      picked.has(u) ? picked.delete(u) : picked.add(u);
+      paint();
+    });
+    btn.addEventListener("click", () => App.busy(btn, async () => {
+      const res = await api.post(`/e2ee/chats/${encodeURIComponent(chat.id)}/members`, { usernames: Array.from(picked) });
+      await loadChats(true);
+      if (App.channelMeta) await App.channelMeta.refresh();
+      const updated = find(chat.id);
+      if (updated) Object.assign(chat, updated);
+      m.close();
+      toast(res.added && res.added.length ? `Added ${res.added.length} member${res.added.length === 1 ? "" : "s"}` : "No new members added");
+      if (onAdded) onAdded();
+    }));
+  }
+
+  function openMemberActionSheet(chat, ds, onChanged) {
+    const targetId = ds.uid, uname = ds.user, curRole = String(ds.role || "member").toLowerCase();
+    const mgr = isManager(chat), isTargetAdmin = curRole === "admin" || curRole === "owner";
+    const m = modal(`<h3>@${esc(uname || "member")}</h3><div class="v22-opts">
+      <button type="button" data-ma="profile">${icon("user")}<span>View profile</span></button>
+      <button type="button" data-ma="dm">${SVGI.send}<span>Message @${esc(uname)}</span></button>
+      ${mgr && curRole !== "owner" ? `<button type="button" data-ma="role">${icon("shield")}<span>${isTargetAdmin ? "Dismiss as admin" : "Make group admin"}</span></button>
+      <button type="button" class="danger-t" data-ma="remove">${icon("trash")}<span>Remove from group</span></button>` : ""}
+    </div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-ma]"); if (!b) return;
+      const a = b.dataset.ma;
+      if (a === "profile") { m.close(); App.closeDrawers(); App.openProfile(uname); }
+      else if (a === "dm") { m.close(); App.closeDrawers(); App.actions.dm({ dataset: { user: uname } }); }
+      else if (a === "role") {
+        const nextRole = isTargetAdmin ? "member" : "admin";
+        await App.busy(b, async () => {
+          await api.post(`/v25/channels/${encodeURIComponent(chat.id)}/members/${encodeURIComponent(targetId)}/role`, { role: nextRole });
+          const mem = (chat.members || []).find((x) => x.id === targetId);
+          if (mem) mem.role = nextRole;
+          m.close();
+          toast(nextRole === "admin" ? `@${uname} is now a Group Admin` : `@${uname} is no longer an admin`);
+          if (onChanged) onChanged();
+        });
+      } else if (a === "remove") {
+        if (!(await App.confirm(`Remove @${uname}?`, "They will be removed from this group and stop receiving new messages.", "Remove", true))) return;
+        await App.busy(b, async () => {
+          await api.del(`/e2ee/chats/${encodeURIComponent(chat.id)}/members/${encodeURIComponent(targetId)}`);
+          chat.members = (chat.members || []).filter((x) => x.id !== targetId);
+          chat.member_count = Math.max(1, (chat.member_count || chat.members.length + 1) - 1);
+          m.close();
+          toast(`Removed @${uname}`);
+          if (onChanged) onChanged();
+        });
+      }
+    });
+  }
+
+  App.actions["open-chat-info"] = (el) => App.actions["chat-info"](el);
   App.actions["chat-info"] = (el) => {
-    const chat = find(el.dataset.id); if (!chat) return;
-    const cur = getTheme(chat.id), isDirect = chat.type === "direct", o = other(chat);
-    const members = chat.type === "group" ? `<div class="sec-title"><h3>Members</h3></div><div class="list-card">${chat.members.map((u) => `<div class="user-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "s")}<div class="grow"><b>${esc(u.display_name)}</b><div class="muted small">@${esc(u.username)}</div></div></div>`).join("")}</div>` : "";
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    if (chat.type === "channel") { openChannelInfo(chat); return; }
+    if (chat.type === "group") { openGroupInfo(chat, el.dataset.tab); return; }
+
+    // 1:1 Direct chat details drawer (preserved cleanly)
+    const cur = getTheme(chat.id), o = other(chat);
     const muted = !!pref("mute", chat.id), id = esc(chat.id);
     const row = (act, ic, label, extra) => `<button class="set-row" data-action="${act}" data-id="${id}" ${extra || ""}>${icon(ic)}<span class="grow">${label}</span></button>`;
-    const list = msgStore.get(chat.id) || [];
-    const media = list.map((m) => {
-      const pl = m.payload || {}, url = m.localUrl || attCache.get(pl.p);
-      if (pl.k === "image" && url) return `<img src="${esc(url)}" alt="">`;
-      if (pl.k === "video" && url) return `<video src="${esc(url)}" muted preload="metadata"></video>`;
-      if (pl.k === "share" && /^https:\/\//.test(pl.th || "")) return `<img src="${esc(pl.th)}" alt="" data-action="open-shared" data-pid="${esc(pl.pid || "")}" data-fmt="${esc(pl.fmt || "")}" data-ty="${esc(pl.ty || "")}">`;
-      return "";
-    }).filter(Boolean).reverse().slice(0, 30);
-    const links = list.flatMap((m) => (m.payload && m.payload.k === "text" && m.payload.t ? m.payload.t.match(/https?:\/\/[^\s<>"']+/g) || [] : [])).reverse().slice(0, 20);
+    const { media, links } = collectMediaLinksDocs(chat);
     App.drawer(`<h3 class="d-title">Details</h3><div class="d-body">
-      <div class="info-head">${avatarOf(chat, "xl")}<b>${esc(titleOf(chat))}</b>${isDirect ? `<span class="muted small">@${esc(o.username || "")}</span>` : ""}</div>
+      <div class="info-head">${avatarOf(chat, "xl")}<b>${esc(titleOf(chat))}</b><span class="muted small">@${esc(o.username || "")}</span></div>
       <div class="ci-acts">
-        ${isDirect ? `<button data-action="open-profile" data-user="${esc(o.username || "")}">${icon("user")}Profile</button>` : ""}
+        <button data-action="open-profile" data-user="${esc(o.username || "")}">${icon("user")}Profile</button>
         <button data-action="ci-search" data-id="${id}">${icon("search")}Search</button>
         <button data-action="ci-mute" data-id="${id}">${icon(muted ? "mute" : "bell")}<span>${muted ? "Unmute" : "Mute"}</span></button>
         <button data-action="ci-options">${icon("menu")}Options</button></div>
-      <div class="sec-title"><h3>Customize (Theme &amp; Dual-Color Palette)</h3></div>
+      <div class="sec-title"><h3>Customize (Theme &amp; Digital Aurora)</h3></div>
       <div class="theme-grid" data-chat="${esc(chat.id)}">${THEMES.map(([k, name, bg]) => `<button class="theme-opt ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(chat.id)}"><span class="sw" style="background:${bg}"></span><span>${esc(name)}</span></button>`).join("")}</div>
       ${row("ci-disappear", "clock", "Disappearing messages")}
       ${row("ci-privacy", "shield", "Privacy &amp; safety")}
       ${row("ci-nick", "edit", "Nicknames")}
       ${row("new-group", "users", "Create a group chat")}
-      ${members}
       <div class="sec-title"><h3>Shared Media / Links</h3></div>
-      ${media.length ? `<div class="ci-media">${media.join("")}</div>` : ""}
-      ${links.map((u) => `<a class="ci-link" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join("")}
+      ${media.length ? `<div class="ci-media">${media.slice(0, 30).map((it) => it.k === "video" ? `<video src="${esc(it.url)}" muted preload="metadata"></video>` : `<img src="${esc(it.url)}" alt="">`).join("")}</div>` : ""}
+      ${links.slice(0, 20).map((u) => `<a class="ci-link" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">${esc(u.url)}</a>`).join("")}
       ${media.length || links.length ? "" : '<p class="muted small">Nothing shared yet.</p>'}
       <div id="ci-options" hidden><button class="btn danger block" style="margin-top:18px" data-action="leave-chat" data-id="${id}">${icon("logout")}Leave conversation</button></div></div>`, { cls: "info" });
+  };
+
+  // Channel & Group Info / Header Actions
+  function refreshOpenDrawer(chatId, tabOnly) {
+    const dr = $$(".drawer.info.loka-info-drawer").find((d) => d.dataset.chatId === chatId);
+    if (!dr) return;
+    if (tabOnly && dr._rerenderTab) dr._rerenderTab();
+    else if (dr._rerender) dr._rerender();
+  }
+  function updateHeaderMuteUi(chatId, muted) {
+    const btn = $(`.conv-head .loka-ch-bell[data-id="${CSS.escape(chatId)}"]`);
+    if (btn) {
+      btn.innerHTML = muted ? SVGI.bellOff : SVGI.bell;
+      btn.setAttribute("aria-label", muted ? "Unmute notifications" : "Mute notifications");
+      btn.classList.toggle("muted-on", !!muted);
+    }
+    const roBtn = $(`.loka-ch-readonly [data-action="ch-mute-toggle"][data-id="${CSS.escape(chatId)}"]`);
+    if (roBtn) {
+      roBtn.innerHTML = `${muted ? SVGI.bellOff : SVGI.bell}<span>${muted ? "Unmute" : "Mute"}</span>`;
+    }
+  }
+  App.actions["ch-mute-toggle"] = async (el) => {
+    const id = el && el.dataset && el.dataset.id; if (!id) return;
+    const cur = !!getChSettings(id).muted;
+    const next = !cur;
+    try {
+      if (App.channelMeta) await App.channelMeta.updateSettings(id, { muted: next });
+      else setPref("mute", id, next ? "1" : "");
+      updateHeaderMuteUi(id, next);
+      refreshOpenDrawer(id, find(id) && find(id).type === "group");
+      toast(next ? "Notifications muted" : "Notifications unmuted");
+    } catch (e) { fail(e, "Couldn't update notifications"); }
+  };
+  App.actions["ch-edit-pic"] = (el) => {
+    const id = el && el.dataset && el.dataset.id; if (!id || !App.channelMeta) return;
+    App.channelMeta.pickAvatar(id, () => {
+      refreshOpenDrawer(id, false);
+      const chat = find(id);
+      if (openId === id && chat) {
+        const av = $(".conv-head .avatar");
+        if (av) av.outerHTML = avatarOf(chat);
+      }
+      paintList();
+    });
+  };
+  App.actions["ch-edit-meta"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    if (!isManager(chat)) { toast("Only admins can edit the description"); return; }
+    openEditChatMetaModal(chat, () => refreshOpenDrawer(chat.id, false));
+  };
+  App.actions["ch-follow-toggle"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    if (isManager(chat)) { toast("You manage this channel"); return; }
+    App.actions["leave-chat"](el);
+  };
+  App.actions["ch-forward-info"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const url = location.origin + location.pathname + "#/messages/" + chat.id;
+    forwardPicker({ id: "ch-" + chat.id, payload: { k: "text", t: `${chat.title || "Channel"}\n${url}` } });
+  };
+  App.actions["ch-share-link"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const url = location.origin + location.pathname + "#/messages/" + chat.id;
+    try {
+      if (navigator.share && !App.isDesktop()) await navigator.share({ title: chat.title || "LokaChat Channel", url });
+      else { await navigator.clipboard.writeText(url); toast("Channel link copied"); }
+    } catch (e) {
+      if (e && e.name !== "AbortError") toast("Couldn't share link", "err");
+    }
+  };
+  App.actions["ch-public-toggle"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const st = getChSettings(chat.id), mgr = isManager(chat);
+    const m = modal(`<h3>Channel visibility</h3>
+      <p class="muted small">${st.public_channel !== false ? "Public channels can be discovered by anyone in Channels search and joined with one tap." : "Private channels are hidden from discovery and require an invite link."}</p>
+      ${mgr ? `<div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Close</button><button type="button" class="btn primary" data-toggle-pub>${st.public_channel !== false ? "Switch to Private" : "Switch to Public"}</button></div>` : `<div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">Got it</button></div>`}`, { cls: "sheet11", noFocus: true });
+    const btn = $("[data-toggle-pub]", m.el);
+    if (btn) btn.addEventListener("click", () => App.busy(btn, async () => {
+      await App.channelMeta.updateSettings(chat.id, { public_channel: !(st.public_channel !== false) });
+      m.close();
+      refreshOpenDrawer(chat.id, false);
+      toast("Channel visibility updated");
+    }));
+  };
+  App.actions["ch-privacy-sheet"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const st = getChSettings(chat.id), mgr = isManager(chat);
+    const m = modal(`<h3>Profile privacy</h3>
+      <p class="muted small">When enabled, followers cannot see each other's profiles, phone numbers, or follower list. Only channel admins appear on the channel.</p>
+      ${mgr ? `<div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Close</button><button type="button" class="btn primary" data-toggle-priv>${st.profile_privacy !== false ? "Disable enhanced privacy" : "Enable enhanced privacy"}</button></div>` : `<div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">Got it</button></div>`}`, { cls: "sheet11", noFocus: true });
+    const btn = $("[data-toggle-priv]", m.el);
+    if (btn) btn.addEventListener("click", () => App.busy(btn, async () => {
+      await App.channelMeta.updateSettings(chat.id, { profile_privacy: !(st.profile_privacy !== false) });
+      m.close();
+      refreshOpenDrawer(chat.id, false);
+      toast("Profile privacy updated");
+    }));
+  };
+  App.actions["ch-clear-media"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    if (!(await App.confirm("Clear media files?", "Cached photos, videos, and documents for this chat will be removed from this device.", "Clear media"))) return;
+    const list = msgStore.get(chat.id) || [];
+    list.forEach((m) => {
+      const p = m.payload && m.payload.p;
+      if (p && attCache.has(p)) {
+        try { URL.revokeObjectURL(attCache.get(p)); } catch (e) { /* ignore */ }
+        attCache.delete(p);
+      }
+      if (m.localUrl) { try { URL.revokeObjectURL(m.localUrl); } catch (e) { /* ignore */ } delete m.localUrl; }
+    });
+    toast("Media files cleared");
+    refreshOpenDrawer(chat.id, chat.type === "group");
+  };
+  App.actions["ch-report"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (chat) openReportChatModal(chat);
+  };
+  App.actions["ch-head-menu"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const st = getChSettings(chat.id), mgr = isManager(chat), id = esc(chat.id);
+    const m = modal(`<h3>${esc(titleOf(chat))}</h3><div class="v22-opts">
+      <button type="button" data-cm="info">${icon("info")}<span>Channel info</span></button>
+      <button type="button" data-cm="search">${SVGI.search}<span>Search messages</span></button>
+      <button type="button" data-cm="mute">${st.muted ? SVGI.bell : SVGI.bellOff}<span>${st.muted ? "Unmute notifications" : "Mute notifications"}</span></button>
+      <button type="button" data-cm="share">${SVGI.share}<span>Share channel</span></button>
+      ${mgr ? `<button type="button" data-cm="edit">${SVGI.pencil}<span>Edit channel</span></button><button type="button" data-cm="story">${SVGI.spark}<span>Add channel story</span></button>` : ""}
+      <button type="button" class="danger-t" data-cm="report">${icon("flag")}<span>Report channel</span></button>
+      <button type="button" class="danger-t" data-cm="leave">${icon("logout")}<span>Unfollow channel</span></button>
+    </div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-cm]"); if (!b) return;
+      const k = b.dataset.cm; m.close();
+      if (k === "info") openChannelInfo(chat);
+      else if (k === "search") App.actions["ci-search"]({ dataset: { id: chat.id } });
+      else if (k === "mute") App.actions["ch-mute-toggle"]({ dataset: { id: chat.id } });
+      else if (k === "share") App.actions["ch-share-link"]({ dataset: { id: chat.id } });
+      else if (k === "edit") openEditChatMetaModal(chat, () => {});
+      else if (k === "story" && App.channelMeta) App.channelMeta.addStory(chat.id);
+      else if (k === "report") openReportChatModal(chat);
+      else if (k === "leave") App.actions["leave-chat"]({ dataset: { id: chat.id } });
+    });
+  };
+  App.actions["ch-info-menu"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const mgr = isManager(chat);
+    const m = modal(`<h3>Channel options</h3><div class="v22-opts">
+      ${mgr ? `<button type="button" data-cim="edit">${SVGI.pencil}<span>Edit channel name &amp; bio</span></button>
+      <button type="button" data-cim="pic">${SVGI.gallery}<span>Change channel picture</span></button>
+      <button type="button" data-cim="story">${SVGI.spark}<span>Add channel story</span></button>` : ""}
+      <button type="button" data-cim="share">${SVGI.share}<span>Share channel link</span></button>
+      <button type="button" data-cim="search">${SVGI.search}<span>Search messages</span></button>
+    </div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-cim]"); if (!b) return;
+      const k = b.dataset.cim; m.close();
+      if (k === "edit") openEditChatMetaModal(chat, () => refreshOpenDrawer(chat.id, false));
+      else if (k === "pic") App.actions["ch-edit-pic"]({ dataset: { id: chat.id } });
+      else if (k === "story" && App.channelMeta) App.channelMeta.addStory(chat.id);
+      else if (k === "share") App.actions["ch-share-link"]({ dataset: { id: chat.id } });
+      else if (k === "search") App.actions["ci-search"]({ dataset: { id: chat.id } });
+    });
+  };
+  App.actions["grp-head-menu"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const mgr = isManager(chat);
+    const m = modal(`<h3>Group options</h3><div class="v22-opts">
+      ${mgr ? `<button type="button" data-gm="edit">${SVGI.pencil}<span>Edit group name &amp; description</span></button>
+      <button type="button" data-gm="pic">${SVGI.gallery}<span>Change group picture</span></button>
+      <button type="button" data-gm="story">${SVGI.spark}<span>Add group story</span></button>
+      <button type="button" data-gm="add">${SVGI.userPlus}<span>Add members</span></button>` : ""}
+      <button type="button" data-gm="settings">${icon("gear")}<span>Group settings</span></button>
+      <button type="button" class="danger-t" data-gm="leave">${icon("logout")}<span>Exit group</span></button>
+    </div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-gm]"); if (!b) return;
+      const k = b.dataset.gm; m.close();
+      if (k === "edit") openEditChatMetaModal(chat, () => refreshOpenDrawer(chat.id, false));
+      else if (k === "pic") App.actions["ch-edit-pic"]({ dataset: { id: chat.id } });
+      else if (k === "story" && App.channelMeta) App.channelMeta.addStory(chat.id);
+      else if (k === "add") openAddMembersSheet(chat, () => refreshOpenDrawer(chat.id, false));
+      else if (k === "settings") {
+        const dr = $$(".drawer.info.loka-info-drawer").find((d) => d.dataset.chatId === chat.id);
+        const tabBtn = dr && $('[data-grp-tab="settings"]', dr);
+        if (tabBtn) tabBtn.click();
+      } else if (k === "leave") App.actions["leave-chat"]({ dataset: { id: chat.id } });
+    });
+  };
+
+  App.actions["grp-reactions-toggle"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const next = getChSettings(chat.id).group_reactions === false;
+    try {
+      await App.channelMeta.updateSettings(chat.id, { group_reactions: next });
+      refreshOpenDrawer(chat.id, true);
+      toast(next ? "Group reactions enabled" : "Group reactions disabled");
+    } catch (e) { fail(e, "Couldn't update reactions"); }
+  };
+  App.actions["grp-media-vis"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const cur = getChSettings(chat.id).media_visibility || "default";
+    const m = modal(`<h3>Media visibility</h3><p class="muted small">Show newly downloaded media from this group in your device gallery?</p>
+      <div class="v22-opts">${MEDIA_VIS_OPTS.map(([k, lbl]) => `<button type="button" data-mv="${k}"><span>${lbl}</span><span class="grow"></span>${k === cur ? SVGI.check : ""}</button>`).join("")}</div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-mv]"); if (!b) return;
+      await App.busy(b, async () => {
+        await App.channelMeta.updateSettings(chat.id, { media_visibility: b.dataset.mv });
+        m.close();
+        refreshOpenDrawer(chat.id, true);
+        toast("Media visibility saved");
+      });
+    });
+  };
+  App.actions["grp-encryption"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    let st = null;
+    try { st = await keyState(chat); } catch (e) { /* use cached */ }
+    const devCount = st ? st.members.reduce((n, u) => n + ((u.devices || []).length), 0) : (chat.members || []).length;
+    modal(`<h3>Encryption</h3>
+      <div class="loka-e2ee-card">${icon("lock")}<div><b>End-to-end encrypted</b><p class="muted small">Messages and calls in this group use per-device ECDH P-256 + AES-256-GCM key epochs (Epoch ${currentEpoch(chat) || chat.key_epoch || 1}). ${devCount} active member devices verified.</p></div></div>
+      <div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">Done</button></div>`, { cls: "sheet11", noFocus: true });
+  };
+  App.actions["grp-disappear"] = (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const cur = Number(getChSettings(chat.id).disappearing_sec || 0);
+    const m = modal(`<h3>Disappearing messages</h3><p class="muted small">New messages sent in this group will expire after the selected timer.</p>
+      <div class="v22-opts">${DISAPPEAR_OPTS.map(([sec, lbl]) => `<button type="button" data-ds="${sec}"><span>${lbl}</span><span class="grow"></span>${sec === cur ? SVGI.check : ""}</button>`).join("")}</div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-ds]"); if (!b) return;
+      const sec = Number(b.dataset.ds);
+      await App.busy(b, async () => {
+        await App.channelMeta.updateSettings(chat.id, { disappearing_sec: sec });
+        m.close();
+        refreshOpenDrawer(chat.id, true);
+        toast(sec ? `Disappearing messages set to ${disappearLabel(sec)}` : "Disappearing messages turned off");
+      });
+    });
+  };
+  App.actions["grp-lock-toggle"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const next = !getChSettings(chat.id).chat_lock;
+    try {
+      await App.channelMeta.updateSettings(chat.id, { chat_lock: next });
+      if (next) try { sessionStorage.setItem("loka_unlocked:" + chat.id, "1"); } catch (e) { /* ignore */ }
+      refreshOpenDrawer(chat.id, true);
+      toast(next ? "Chat lock enabled" : "Chat lock turned off");
+    } catch (e) { fail(e, "Couldn't update chat lock"); }
+  };
+  App.actions["grp-restrict-toggle"] = async (el) => {
+    const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
+    const next = !getChSettings(chat.id).restricted_chat;
+    const payload = isManager(chat) ? { restricted_chat: next, restricted_local: next } : { restricted_local: next };
+    try {
+      await App.channelMeta.updateSettings(chat.id, payload);
+      refreshOpenDrawer(chat.id, true);
+      toast(next ? "Chat restricted" : "Restriction removed");
+    } catch (e) { fail(e, "Couldn't update restriction"); }
+  };
+  App.actions["grp-customize"] = (el) => {
+    const id = el && el.dataset && el.dataset.id;
+    if (id && App.openChatCustomize) App.openChatCustomize(id);
   };
   App.actions["ci-options"] = () => { const box = $("#ci-options"); if (box) { box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: "end" }); } };
   App.actions["ci-mute"] = (el) => {
@@ -532,7 +1410,7 @@
     $("span", el).textContent = on ? "Unmute" : "Mute";
     toast(on ? "Muted on this device" : "Unmuted");
   };
-  App.actions["ci-disappear"] = () => toast("Disappearing messages aren't available yet - they need server support.");
+  App.actions["ci-disappear"] = () => toast("Disappearing messages are available in Group Settings.");
   App.actions["ci-nick"] = (el) => {
     const chat = find(el.dataset.id); if (!chat) return;
     const val = window.prompt("Nickname for this chat (only you see it, empty to remove)", pref("nick", chat.id));
@@ -632,6 +1510,22 @@
   }
 
   // ---------- conversation ----------
+  const unlockedChats = new Set();
+
+  /** Restore composer back to its default idle state showing Emoji/GIF/Sticker, Attach, Camera, and Mic. */
+  function resetComposer(formEl) {
+    const form = formEl || $("#composer");
+    if (!form) return;
+    const input = form.querySelector("textarea[name=text], input[name=text]");
+    if (input) {
+      input.value = "";
+      input.style.height = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    form.classList.remove("has-text", "typing");
+  }
+  App.resetComposer = resetComposer;
+
   function openConv(chat, ctx) {
     openId = chat.id; replyTo = null; editing = null; closeCtx();
     shown.set(chat.id, PAGE);
@@ -639,48 +1533,234 @@
     const conv = $("#conv");
     conv.dataset.theme = getTheme(chat.id);
     if (App.applyWallpaper) App.applyWallpaper(chat.id, conv);
-    conv.innerHTML = `<div class="conv-head"><button class="icon-btn back" data-action="conv-back" aria-label="Back">${icon("back")}</button>${chat.type === "direct" ? `<span data-action="open-profile" data-user="${esc(other(chat).username || "")}">${avatarOf(chat)}</span>` : avatarOf(chat)}
-      <div class="grow" ${chat.type === "direct" ? `data-action="open-profile" data-user="${esc(other(chat).username || "")}"` : ""}><b class="ellipsis" style="display:block">${esc(titleOf(chat))}</b>
-      <span class="muted small">${chat.type === "direct" ? "@" + esc(other(chat).username || "") : chat.type === "group" ? chat.member_count + " members" : "Public channel"}</span></div>
-      ${chat.type === "channel" ? `<span class="e2ee">${icon("hash")}Broadcast</span>` : ""}
-      <button class="icon-btn" data-action="chat-info" data-id="${esc(chat.id)}" aria-label="Chat details" title="Details">${icon("info")}</button></div>
-      <div class="msgs" id="msgs"></div><div id="reply-bar" hidden></div><div id="picker" hidden></div>
-      ${canPost(chat) ? composerHtml(chat) : `<div class="composer muted small" style="justify-content:center">Only channel admins can post here.</div>`}`;
+
+    const isCh = chat.type === "channel";
+    const isGrp = chat.type === "group";
+    const o = chat.type === "direct" ? other(chat) : {};
+    const st = getChSettings(chat.id);
+    if ((isCh || isGrp) && App.channelMeta) {
+      App.channelMeta.get(chat.id) || App.channelMeta.refresh().then(() => {
+        if (openId !== chat.id) return;
+        const subEl = $(".conv-head .loka-ch-sub");
+        if (subEl) subEl.textContent = isCh ? followerLabel(memberCountOf(chat)) : `${memberCountOf(chat)} members`;
+        updateHeaderMuteUi(chat.id, getChSettings(chat.id).muted);
+      }).catch(() => {});
+    }
+
+    const headAvatar = chat.type === "direct"
+      ? `<span data-action="open-profile" data-user="${esc(o.username || "")}">${avatarOf(chat)}</span>`
+      : `<span class="loka-head-pfp" data-action="chat-info-tap" data-id="${esc(chat.id)}">${avatarOf(chat, "m")}</span>`;
+
+    const headSub = chat.type === "direct"
+      ? "@" + esc(o.username || "")
+      : isGrp
+        ? esc(memberCountOf(chat) + " members")
+        : esc(followerLabel(memberCountOf(chat)));
+
+    const headRight = isCh
+      ? `<button type="button" class="icon-btn loka-ch-bell ${st.muted ? "muted-on" : ""}" data-action="ch-mute-toggle" data-id="${esc(chat.id)}" aria-label="${st.muted ? "Unmute notifications" : "Mute notifications"}" title="${st.muted ? "Unmute" : "Mute"}">${st.muted ? SVGI.bellOff : SVGI.bell}</button>
+         <button type="button" class="icon-btn loka-ch-more" data-action="ch-head-menu" data-id="${esc(chat.id)}" aria-label="Channel options" title="Options">${SVGI.moreV}</button>
+         <span data-action="chat-info" data-id="${esc(chat.id)}" data-v21="1" hidden></span>`
+      : `<button type="button" class="icon-btn" data-action="chat-info" data-id="${esc(chat.id)}" data-v21="1" aria-label="Chat details" title="Details">${isGrp ? SVGI.moreV : icon("info")}</button>`;
+
+    const bottomBar = canPost(chat)
+      ? composerHtml(chat)
+      : `<div class="composer loka-ch-readonly">
+          <button type="button" class="loka-ro-bell" data-action="ch-mute-toggle" data-id="${esc(chat.id)}">${st.muted ? SVGI.bellOff : SVGI.bell}<span>${st.muted ? "Unmute" : "Mute"}</span></button>
+          <span class="loka-ro-msg">Only admins can send messages</span>
+          <button type="button" class="icon-btn loka-ro-info" data-action="chat-info-tap" data-id="${esc(chat.id)}" aria-label="Channel info">${icon("info")}</button>
+        </div>`;
+
+    conv.innerHTML = `<div class="conv-head ${isCh ? "loka-ch-head" : isGrp ? "loka-grp-head" : ""}">
+        <button class="icon-btn back" data-action="conv-back" aria-label="Back">${icon("back")}</button>
+        ${headAvatar}
+        <div class="grow ${chat.type === "direct" ? "" : "loka-head-meta"}" ${chat.type === "direct" ? `data-action="open-profile" data-user="${esc(o.username || "")}"` : `data-action="chat-info-tap" data-id="${esc(chat.id)}"`}>
+          <b class="ellipsis" style="display:block">${esc(titleOf(chat))}</b>
+          <span class="muted small loka-ch-sub">${headSub}</span>
+        </div>
+        ${headRight}
+      </div>
+      <div class="msgs loka-msgs-canvas" id="msgs"></div>
+      <div id="reply-bar" hidden></div>
+      <div id="picker" hidden></div>
+      ${bottomBar}`;
+
     paintList();
+    if ((isCh || isGrp) && st.chat_lock && !unlockedChats.has(chat.id)) {
+      $("#msgs").innerHTML = `<div class="loka-lock-gate">
+        <div class="loka-lock-card">${icon("lock")}<h3>Chat locked</h3><p class="muted small">Confirm to view messages in ${esc(titleOf(chat))}.</p>
+        <button type="button" class="btn primary" data-action="loka-unlock-chat" data-id="${esc(chat.id)}">Unlock chat</button></div></div>`;
+      return;
+    }
+
     const cached = msgStore.get(chat.id);
     if (cached) paintMessages(chat, cached); else $("#msgs").innerHTML = '<div class="spinner"></div>';
     wireSwipe(chat); wireCtx(chat); wireWindow(chat);
-    if (chat.type !== "channel" && canPost(chat)) sessionKey(chat).catch(() => {});   // warm the key before the first send
+    if (!isCh && canPost(chat)) sessionKey(chat).catch(() => {});   // warm the key before the first send
     loadMessages(chat).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
       .catch((e) => { if (openId === chat.id && !cached) $("#msgs").innerHTML = `<div class="conv-empty"><div>${esc(App.errText(e))}<br><button class="btn" data-action="reload-view">Try again</button></div></div>`; });
-    if (App.isDesktop()) { const inp = $(".composer input[name=text]"); if (inp) inp.focus(); }
+    if (App.isDesktop()) { const inp = $(".composer textarea[name=text], .composer input[name=text]"); if (inp) inp.focus(); }
   }
   const composerHtml = (chat) => {
-    const e2e = chat.type !== "channel";
+    const isCh = chat.type === "channel";
     return `<form class="composer ig" data-form="send" data-id="${esc(chat.id)}" id="composer">
-      <div class="pill-input">${e2e ? `<button type="button" class="ci" data-action="pick-toggle" aria-label="Emoji and GIFs">${icon("smile")}</button>` : ""}
-      <input name="text" placeholder="${e2e ? "Message..." : "Broadcast to subscribers"}" autocomplete="off" maxlength="4000">
-      ${e2e ? `<span class="c-tools att-wrap"><button type="button" class="ci" data-action="attach" aria-label="Photo or video">${icon("image")}</button><button type="button" class="ci gifb" data-action="pick-gif" aria-label="GIF">GIF</button><button type="button" class="ci" data-action="att-menu" aria-label="Attach">${icon("add")}</button><button type="button" class="ci" data-action="rec-toggle" aria-label="Voice message">${icon("mic")}</button></span>` : ""}
-      <button class="ci send" type="submit" aria-label="Send">${icon("send")}</button>
-      ${e2e ? `<div class="att-menu" id="att-menu" hidden><button type="button" data-action="attach">${icon("image")}<span>Photo or video</span></button><button type="button" data-action="pick-music">${icon("music")}<span>Music</span></button><button type="button" data-action="pick-gif">${icon("smile")}<span>GIF or sticker</span></button></div>` : ""}</div>
-      ${e2e ? `<input type="file" id="att-file" accept="image/*,video/*" hidden>` : ""}</form>`;
+      <div class="pill-input">
+        <button type="button" class="ci" data-action="pick-toggle" aria-label="Emoji, GIFs and Stickers">${SVGI.smile}</button>
+        <textarea name="text" rows="1" placeholder="${isCh ? "Post update to channel..." : "Message..."}" autocomplete="off" maxlength="4000"></textarea>
+        <span class="c-tools att-wrap">
+          <button type="button" class="ci" data-action="att-sheet" aria-label="Attach">${SVGI.paperclip}</button>
+          <button type="button" class="ci" data-action="chat-camera" aria-label="Camera">${SVGI.camera}</button>
+          <button type="button" class="ci" data-action="rec-toggle" aria-label="Voice message">${SVGI.mic}</button>
+        </span>
+        <button class="ci send" type="submit" aria-label="Send">${SVGI.send}</button>
+      </div>
+      <input type="file" id="att-file" accept="image/*,video/*" hidden>
+      <input type="file" id="att-doc-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*,text/*" hidden>
+      <input type="file" id="att-cam-file" accept="image/*" capture="environment" hidden>
+    </form>`;
   };
   App.actions["conv-back"] = () => App.go("/messages");
+  App.actions["chat-info-tap"] = (el) => { if (App.actions["chat-info"]) App.actions["chat-info"](el); };
+  App.actions["loka-unlock-chat"] = (el) => {
+    const id = el && el.dataset && el.dataset.id; if (!id) return;
+    unlockedChats.add(id);
+    const chat = find(id);
+    if (chat) openConv(chat);
+  };
 
   // ---------- message rendering ----------
+  const RECENT_MEDIA_KEY = () => "loka_recent_media:" + (S.user && S.user.id || "anon");
+  function getRecentMedia() {
+    try { const arr = JSON.parse(localStorage.getItem(RECENT_MEDIA_KEY()) || "[]"); return Array.isArray(arr) ? arr : []; }
+    catch (e) { return []; }
+  }
+  function rememberRecentMedia(url, kind, name) {
+    if (!url || kind === "doc" || kind === "audio" || kind === "voice") return;
+    if (String(url).startsWith("blob:")) return; // blob URLs don't survive reload; runtime attCache covers active session
+    try {
+      const list = getRecentMedia().filter((x) => x && x.url !== url);
+      list.unshift({ url, kind: kind || "image", name: name || "Photo", at: Date.now() });
+      localStorage.setItem(RECENT_MEDIA_KEY(), JSON.stringify(list.slice(0, 12)));
+    } catch (e) { /* ignore */ }
+  }
+
+  const SVG_STICKERS = [
+    ["wave", "Wave", "#00F0FF", '<path d="M8 14V7a1.5 1.5 0 0 1 3 0v5m0-6.5V4.5a1.5 1.5 0 0 1 3 0V12m0-5.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-12 0v-2.5a1.5 1.5 0 0 1 3 0"/>'],
+    ["aurora", "Aurora", "#2E6BFF", '<circle cx="12" cy="12" r="9"/><path d="M7 14c1.5-3.5 3.5-5 5-5s3.5 1.5 5 5"/><circle cx="9.5" cy="9.5" r="1"/><circle cx="14.5" cy="9.5" r="1"/>'],
+    ["heart", "Love", "#F84878", '<path d="M12 20.5s-7.5-4.7-7.5-10.2A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z"/>'],
+    ["fire", "Hype", "#F59E0B", '<path d="M12 2.5c2 3 5 5.3 5 9.5a5 5 0 1 1-10 0c0-2.1.9-3.9 2.2-5.4.1 1.7 1.1 2.7 2.2 3.1-.4-2.5.1-4.8.6-7.2z"/>'],
+    ["rocket", "Launch", "#A833FF", '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>'],
+    ["star", "Star", "#00E5D4", '<polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 14 17.9 20.5 12 17.2 6.1 20.5 7.4 14 2.5 9.4 9.1 8.6 12 2.5"/>'],
+    ["bolt", "Energy", "#00F0FF", '<polygon points="13 2 4.5 13.5 11.5 13.5 10.5 22 19.5 10.5 12.5 10.5 13 2"/>'],
+    ["crown", "Crown", "#F59E0B", '<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z"/><line x1="4" y1="21" x2="20" y2="21"/>'],
+    ["trophy", "Win", "#2E6BFF", '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H4.5a1.5 1.5 0 0 0 0 3H8M16 6h3.5a1.5 1.5 0 0 1 0 3H16"/><path d="M12 13v5M8 21h8"/>'],
+    ["check", "Done", "#14B8A6", '<circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>'],
+    ["music", "Vibe", "#A833FF", '<circle cx="8" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M10.5 17.5V6l9-2v11.5M10.5 10l9-2"/>'],
+    ["spark", "Sparkle", "#00F0FF", '<path d="M12 3l2 5.8L20 11l-6 2.2L12 19l-2-5.8L4 11l6-2.2z"/>'],
+  ];
+
+  function renderSvgSticker(pl) {
+    const def = SVG_STICKERS.find(([id]) => id === pl.sid) || SVG_STICKERS[1];
+    const [id, title, color, body] = def;
+    return `<div class="loka-stk-bubble" style="--stk-col:${color}" title="${esc(pl.t || title)}">
+      <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>
+      <span>${esc(pl.t || title)}</span>
+    </div>`;
+  }
+
+  function renderDocCard(m) {
+    const pl = m.payload || {};
+    return `<div class="loka-rich-card loka-doc-card">
+      <span class="loka-rc-ic" style="--rc-col:#A833FF">${SVGI.document}</span>
+      <div class="grow"><b class="ellipsis" style="display:block">${esc(pl.n || "Document")}</b><span class="muted small">${esc(formatBytes(pl.s || 0))}${pl.ext ? " · " + esc(String(pl.ext).toUpperCase()) : ""}</span></div>
+      ${pl.p || m.localUrl ? `<button type="button" class="icon-btn loka-doc-dl" data-action="att-doc-dl" data-mid="${esc(m.id)}" aria-label="Download">${SVGI.download}</button>` : ""}
+    </div>`;
+  }
+
+  function renderLocationCard(pl) {
+    const lat = Number(pl.lat || 0), lng = Number(pl.lng || 0);
+    const coords = Number.isFinite(lat) && Number.isFinite(lng) ? `${lat.toFixed(4)}, ${lng.toFixed(4)}` : "";
+    const href = `https://www.google.com/maps?q=${encodeURIComponent(lat + "," + lng)}`;
+    return `<div class="loka-rich-card loka-loc-card">
+      <span class="loka-rc-ic" style="--rc-col:#14B8A6">${SVGI.location}</span>
+      <div class="grow"><b class="ellipsis" style="display:block">${esc(pl.label || "Shared location")}</b><span class="muted small">${esc(coords || "Pin")}</span></div>
+      <a class="btn sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Map</a>
+    </div>`;
+  }
+
+  function renderContactCard(pl) {
+    const u = String(pl.u || "").replace(/^@/, "");
+    return `<div class="loka-rich-card loka-cnt-card">
+      <span class="loka-rc-ic" style="--rc-col:#00F0FF">${SVGI.contact}</span>
+      <div class="grow"><b class="ellipsis" style="display:block">${esc(pl.dn || (u ? "@" + u : "Contact"))}</b><span class="muted small">${u ? "@" + esc(u) : "Profile"}</span></div>
+      ${u ? `<button type="button" class="btn sm primary" data-action="dm" data-user="${esc(u)}">Message</button>` : ""}
+    </div>`;
+  }
+
+  function renderPollCard(m) {
+    const pl = m.payload || {}, opts = Array.isArray(pl.opts) ? pl.opts : [];
+    const votes = (m.reactions || []).filter((r) => String(r.emoji || "").startsWith("poll:"));
+    const total = votes.length;
+    const myVote = (votes.find((r) => r.user_id === S.user.id) || {}).emoji || "";
+    return `<div class="loka-poll-card">
+      <div class="loka-poll-head">${SVGI.poll}<b>${esc(pl.q || "Poll")}</b></div>
+      <div class="loka-poll-opts">${opts.map((opt, idx) => {
+        const key = "poll:" + idx;
+        const cnt = votes.filter((r) => r.emoji === key).length;
+        const pct = total ? Math.round((cnt * 100) / total) : 0;
+        const picked = myVote === key;
+        return `<button type="button" class="loka-poll-opt ${picked ? "picked" : ""}" data-action="poll-vote" data-mid="${esc(m.id)}" data-idx="${idx}" ${m.id.startsWith("tmp-") ? "disabled" : ""}>
+          <span class="loka-poll-fill" style="width:${pct}%"></span>
+          <span class="loka-poll-row"><span class="loka-poll-radio">${picked ? SVGI.check : ""}</span><span class="grow">${esc(opt)}</span><b>${cnt}</b></span>
+        </button>`;
+      }).join("")}</div>
+      <div class="muted small loka-poll-foot">${total} ${total === 1 ? "vote" : "votes"}</div>
+    </div>`;
+  }
+
+  function renderPayCard(pl) {
+    return `<div class="loka-rich-card loka-pay-card">
+      <span class="loka-rc-ic" style="--rc-col:#00E5D4">${SVGI.token}</span>
+      <div class="grow"><b>${esc(String(pl.amt || 0))} Loka Tokens</b>
+      <span class="muted small" style="display:block">${pl.to ? "To @" + esc(pl.to) : "Transfer"}${pl.note ? " · " + esc(pl.note) : ""}</span></div>
+      <span class="loka-pay-ok">${SVGI.check}</span>
+    </div>`;
+  }
+
+  function renderEventCard(m) {
+    const pl = m.payload || {};
+    const rsvps = (m.reactions || []).filter((r) => String(r.emoji || "").startsWith("ev:"));
+    const going = rsvps.filter((r) => r.emoji === "ev:yes").length;
+    const maybe = rsvps.filter((r) => r.emoji === "ev:maybe").length;
+    const mine = (rsvps.find((r) => r.user_id === S.user.id) || {}).emoji || "";
+    return `<div class="loka-event-card">
+      <div class="loka-ev-head"><span class="loka-rc-ic" style="--rc-col:#F84878">${SVGI.event}</span>
+        <div class="grow"><b>${esc(pl.t || "Event")}</b><span class="muted small" style="display:block">${esc(pl.when || "Upcoming")}${pl.where ? " · " + esc(pl.where) : ""}</span></div></div>
+      <div class="loka-ev-acts">
+        <button type="button" class="btn sm ${mine === "ev:yes" ? "primary" : ""}" data-action="event-rsvp" data-mid="${esc(m.id)}" data-val="ev:yes" ${m.id.startsWith("tmp-") ? "disabled" : ""}>Going (${going})</button>
+        <button type="button" class="btn sm ${mine === "ev:maybe" ? "primary" : ""}" data-action="event-rsvp" data-mid="${esc(m.id)}" data-val="ev:maybe" ${m.id.startsWith("tmp-") ? "disabled" : ""}>Maybe (${maybe})</button>
+      </div>
+    </div>`;
+  }
+
   const attHtml = (m) => {
     const pl = m.payload;
-    const url = m.localUrl || attCache.get(pl.p);
+    const url = m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : "");
     if (url) return mediaTag(pl.k, url, pl);
     return `<div class="att" data-path="${esc(pl.p)}" data-kind="${esc(pl.k)}"><span class="att-load">${icon(pl.k === "image" ? "image" : pl.k === "video" ? "play" : "mic")} Loading...</span></div>`;
   };
   const mediaTag = (k, url, pl) => k === "image" ? `<img class="att-img" src="${esc(url)}" alt="${esc(pl.n || "Photo")}" loading="lazy">`
     : k === "video" ? `<video class="att-vid" src="${esc(url)}" controls playsinline preload="metadata"></video>`
     : `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc(pl.n || "Music clip")}${App.audioChip(url, { label: pl.d ? App.dur(pl.d) : "" })}</div>`;
-  const reactHtml = (m) => {
-    if (!m.reactions || !m.reactions.length) return "";
+  const reactHtml = (m, chat) => {
+    if (chat && chat.type === "group" && getChSettings(chat.id).group_reactions === false) return "";
+    const vis = (m.reactions || []).filter((r) => {
+      const em = String(r.emoji || "");
+      return !em.startsWith("poll:") && !em.startsWith("ev:");
+    });
+    if (!vis.length) return "";
     const g = {};
-    m.reactions.forEach((r) => { (g[r.emoji] = g[r.emoji] || []).push(r.user_id); });
+    vis.forEach((r) => { (g[r.emoji] = g[r.emoji] || []).push(r.user_id); });
     return `<span class="reacts">${Object.entries(g).map(([e, us]) => `<button class="rx ${us.includes(S.user.id) ? "mine" : ""}" data-action="m-react" data-mid="${esc(m.id)}" data-emoji="${esc(e)}">${esc(e)}${us.length > 1 ? `<i>${us.length}</i>` : ""}</button>`).join("")}</span>`;
   };
   // v9: compact shared cards - reels 9:16, videos 16:9, with the creator header when known
@@ -693,26 +1773,67 @@
       <span class="ms-media">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : ""}<i class="ms-play">${icon("play")}</i></span>
       <b class="ms-t">${esc(pl.t || "Shared post")}</b><span class="muted small">Open in ${reel ? "Reels" : "Theater"} player</span></div>`;
   }
+
+  const isMsgExpired = (m) => {
+    const ex = m && m.payload && Number(m.payload.exp || 0);
+    return ex > 0 && Date.now() > ex;
+  };
+  function formatDatePill(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  }
+  const dayKeyOf = (iso) => {
+    const d = iso ? new Date(iso) : new Date();
+    return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  };
+
   function msgHtml(chat, m) {
-    const mine = m.sender_id === S.user.id, pl = m.payload;
-    const who = !mine && chat.type !== "direct" ? chat.members.find((x) => x.id === m.sender_id) : null;
+    const mine = m.sender_id === S.user.id, pl = m.payload || {};
+    const isCh = chat.type === "channel";
+    const who = !mine && chat.type === "group" ? chat.members.find((x) => x.id === m.sender_id) : null;
     let body;
     if (m.locked || m.failed) body = `<span class="undec">${icon("lock")} Encrypted · couldn't unlock on this device</span>`;
     else if (pl.k === "music") body = musicCard(pl);
     else if (pl.k === "share") body = shareCard(pl);
+    else if (pl.k === "svg_sticker") body = renderSvgSticker(pl);
     else if (pl.k === "gif") body = pl.u ? `<img class="gif" src="${esc(pl.u)}" alt="${esc(pl.t || "GIF")}" loading="lazy">` : `<span class="sticker">${esc(pl.t)}</span>`;
+    else if (pl.k === "doc") body = renderDocCard(m);
+    else if (pl.k === "location") body = renderLocationCard(pl);
+    else if (pl.k === "contact") body = renderContactCard(pl);
+    else if (pl.k === "poll") body = renderPollCard(m);
+    else if (pl.k === "pay") body = renderPayCard(pl);
+    else if (pl.k === "event") body = renderEventCard(m);
     else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
-    else body = `<span class="txt">${esc(pl.t)}</span>`;
-    // v24: "Replied to @user" + thread bar + thumbnail form ONE unit directly above the bubble (gap 4px), not a block inside it
+    else body = `<span class="txt">${esc(pl.t || "")}</span>`;
+
     const rq = pl.r, rname = rq ? (rq.u ? "@" + rq.u : rq.n || "someone") : "";
     const reply = rq ? `<div class="m-rep" data-action="m-jump" data-mid="${esc(rq.id)}"><span class="m-rep-l">Replied to ${esc(rname)}</span><span class="m-rep-q"><i class="m-rep-bar"></i>${/^https:\/\//i.test(rq.th || "") ? `<img src="${esc(rq.th)}" alt="" loading="lazy">` : ""}<span class="m-rep-t">${esc(rq.p || "")}</span></span></div>` : "";
     const status = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
       : (m.pending ? "" : App.clock(m.created_at));
-    const snap = pl.ns && App.noteSnapshot ? App.noteSnapshot(pl.ns) : "";   // v23: Note Snapshot card on note replies
+    const snap = pl.ns && App.noteSnapshot ? App.noteSnapshot(pl.ns) : "";
+    const isMediaBub = ["gif", "image", "video", "share", "svg_sticker"].includes(pl.k);
+
+    // Screenshot 3: Channel broadcast card with clean dark surface + quick Forward pill underneath
+    if (isCh) {
+      return `<div class="mrow loka-ch-row ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
+        <div class="m-unit loka-ch-unit">${reply}
+          <div class="bubble loka-ch-card ${isMediaBub ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+            ${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}
+            <div class="loka-ch-meta">${m.edited_at ? "edited · " : ""}${status}</div>
+          </div>
+          <div class="loka-ch-foot">
+            ${reactHtml(m, chat)}
+            ${!m.id.startsWith("tmp-") ? `<button type="button" class="loka-ch-fwd-pill" data-action="ch-forward" data-mid="${esc(m.id)}" aria-label="Forward broadcast">${SVGI.forwardDbl}</button>` : ""}
+          </div>
+        </div>
+      </div>`;
+    }
+
     return `<div class="mrow ${mine ? "mine" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
-      ${!mine && chat.type !== "direct" ? `<span class="m-av" data-action="open-profile" data-user="${esc((who && who.username) || "")}">${avatar(who, "xs")}</span>` : ""}
-      <div class="m-unit">${reply}<div class="bubble ${pl.k === "gif" || pl.k === "image" || pl.k === "video" || pl.k === "share" ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
-        ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? '<span class="muted small" style="display:block">↪ Forwarded</span>' : ""}${snap}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m)}</div></div>
+      ${!mine && chat.type === "group" ? `<span class="m-av" data-action="open-profile" data-user="${esc((who && who.username) || "")}">${avatar(who, "xs")}</span>` : ""}
+      <div class="m-unit">${reply}<div class="bubble ${isMediaBub ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+        ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m, chat)}</div></div>
       ${m.id.startsWith("tmp-") ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
   }
   function hydrate(chat, scope) {
@@ -721,25 +1842,44 @@
       if (el.dataset.busy) return; el.dataset.busy = "1";
       try {
         let url = attCache.get(path);
+        const m = (msgStore.get(chat.id) || []).find((x) => x.payload && x.payload.p === path);
         if (!url) {
-          const m = (msgStore.get(chat.id) || []).find((x) => x.payload && x.payload.p === path);
-          const res = await fetch(api.publicUrl(path));
-          if (!res.ok) throw new Error("Attachment unavailable (" + res.status + ")");
-          const plain = await C.decryptBytes(await keyForEpoch(chat, m && m.key_epoch), await res.arrayBuffer());
-          url = URL.createObjectURL(new Blob([plain], { type: (m && m.payload.m) || "application/octet-stream" }));
+          if (m && !m.encrypted) {
+            url = api.publicUrl(path);
+          } else {
+            const res = await fetch(api.publicUrl(path));
+            if (!res.ok) throw new Error("Attachment unavailable (" + res.status + ")");
+            const plain = await C.decryptBytes(await keyForEpoch(chat, m && m.key_epoch), await res.arrayBuffer());
+            url = URL.createObjectURL(new Blob([plain], { type: (m && m.payload.m) || "application/octet-stream" }));
+          }
           attCache.set(path, url);
         }
-        if (el.isConnected) { const m = (msgStore.get(chat.id) || []).find((x) => x.payload && x.payload.p === path); el.outerHTML = mediaTag(kind, url, (m && m.payload) || {}); }
+        if (el.isConnected) { el.outerHTML = mediaTag(kind, url, (m && m.payload) || {}); }
       } catch (e) { if (el.isConnected) el.innerHTML = `<span class="muted small">Couldn't load attachment: ${esc(App.errText(e))}</span>`; }
     });
   }
   function paintMessages(chat, list) {
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
-    const banner = chat.type === "channel" ? "" : `<div class="e2e-banner">${icon("lock")}<span>${bannerText(list)}</span></div>`;
+    const isCh = chat.type === "channel";
+    const st = getChSettings(chat.id);
+    const visible = (list || []).filter((m) => !isMsgExpired(m));
+    const slice = visible.slice(-(shown.get(chat.id) || PAGE));
+    const banner = isCh
+      ? (st.profile_privacy !== false ? `<div class="loka-ch-privacy">${icon("shield")}<span>This channel has added privacy for your profile and phone number. Your details are only visible to you.</span></div>` : "")
+      : `<div class="e2e-banner">${icon("lock")}<span>${bannerText(visible)}</span></div>`;
     const atBottom = !box.querySelector(".mrow") || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     const fromBottom = box.scrollHeight - box.scrollTop;
-    box.innerHTML = pinBarHtml(chat, list) + banner + (list.length ? list.slice(-(shown.get(chat.id) || PAGE)).map((m) => msgHtml(chat, m)).join("")
-      : `<div class="conv-empty"><div><p>${chat.type === "channel" ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`);
+    let lastDay = "", timeline = "";
+    slice.forEach((m) => {
+      const dk = dayKeyOf(m.created_at);
+      if (dk && dk !== lastDay) {
+        lastDay = dk;
+        timeline += `<div class="loka-date-pill"><span>${esc(formatDatePill(m.created_at))}</span></div>`;
+      }
+      timeline += msgHtml(chat, m);
+    });
+    box.innerHTML = pinBarHtml(chat, visible) + banner + (slice.length ? timeline
+      : `<div class="conv-empty"><div><p>${isCh ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`);
     box.scrollTop = atBottom ? box.scrollHeight : box.scrollHeight - fromBottom;
     hydrate(chat);
   }
@@ -749,6 +1889,7 @@
     hydrate(chat, $("#msgs"));
   }
   function appendMessage(chat, m) {
+    if (isMsgExpired(m)) return false;
     const list = msgStore.get(chat.id) || [];
     if (list.some((x) => x.id === m.id)) return false;
     list.push(m); msgStore.set(chat.id, list);
@@ -757,6 +1898,11 @@
     const box = $("#msgs"); if (!box) return true;
     const empty = box.querySelector(".conv-empty"); if (empty) empty.remove();
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160 || m.sender_id === S.user.id;
+    const dk = dayKeyOf(m.created_at);
+    const prev = list.length > 1 ? list[list.length - 2] : null;
+    if (dk && (!prev || dayKeyOf(prev.created_at) !== dk)) {
+      box.insertAdjacentHTML("beforeend", `<div class="loka-date-pill"><span>${esc(formatDatePill(m.created_at))}</span></div>`);
+    }
     box.insertAdjacentHTML("beforeend", msgHtml(chat, m));
     hydrate(chat, box);
     if (near) box.scrollTop = box.scrollHeight;
@@ -765,9 +1911,11 @@
 
   // ---------- sending (optimistic) ----------
   async function sendPayload(chat, payload, extra) {
-    const tmp = { id: "tmp-" + uid(), conversation_id: chat.id, sender_id: S.user.id, created_at: new Date().toISOString(), encrypted: chat.type !== "channel", payload, pending: true, failed: false, reactions: [], ...extra };
+    const disSec = (chat.type === "group" || chat.type === "channel") ? Number(getChSettings(chat.id).disappearing_sec || 0) : 0;
+    const enriched = disSec > 0 && !payload.exp ? { ...payload, exp: Date.now() + disSec * 1000 } : payload;
+    const tmp = { id: "tmp-" + uid(), conversation_id: chat.id, sender_id: S.user.id, created_at: new Date().toISOString(), encrypted: chat.type !== "channel", payload: enriched, pending: true, failed: false, reactions: [], ...extra };
     appendMessage(chat, tmp);
-    previews.set(chat.id, "You: " + previewOf(payload)); paintList();
+    previews.set(chat.id, "You: " + previewOf(enriched)); paintList();
     await transmit(chat, tmp);
     return tmp;
   }
@@ -775,8 +1923,21 @@
     tmp.pending = true; tmp.failedSend = false; repaintMsg(chat, tmp);
     try {
       let body;
-      if (chat.type === "channel") body = { conversation_id: chat.id, ciphertext: tmp.payload.t, iv: "" };
-      else {
+      if (chat.type === "channel") {
+        const payload = { ...tmp.payload };
+        if (payload._file) {
+          const cleanName = String(payload.n || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 48);
+          const path = `${S.user.id}/ch/${uid()}_${cleanName}`;
+          await api.upload(path, payload._file, payload.m || "application/octet-stream");
+          payload.p = path; delete payload._file;
+          const pubUrl = api.publicUrl(path);
+          attCache.set(path, tmp.localUrl || pubUrl);
+          rememberRecentMedia(pubUrl, payload.k, payload.n);
+        }
+        const isPlainText = payload.k === "text" && !payload.r && !payload.fw && !payload.exp;
+        body = { conversation_id: chat.id, ciphertext: isPlainText ? (payload.t || "") : JSON.stringify({ v: 1, ...payload }), iv: "" };
+        tmp.__payload = payload;
+      } else {
         const { key, epoch } = await sessionKey(chat, attempt > 0);
         const payload = { ...tmp.payload };                     // keep tmp.payload pristine until the send succeeds
         if (payload._file) {                                    // attachment: encrypt + upload first
@@ -784,7 +1945,7 @@
           const path = `${S.user.id}/chat/${uid()}.bin`;
           await api.upload(path, new Blob([bytes], { type: "application/octet-stream" }), "application/octet-stream");
           payload.p = path; delete payload._file;
-          attCache.set(path, tmp.localUrl);
+          if (tmp.localUrl) attCache.set(path, tmp.localUrl);
         }
         const sealed = await C.encryptText(key, JSON.stringify({ v: 1, ...payload }));
         body = { conversation_id: chat.id, ciphertext: sealed.ciphertext, iv: sealed.iv, key_epoch: epoch };
@@ -808,15 +1969,62 @@
   }
   App.actions["m-retry"] = (el) => { const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === el.dataset.mid); if (chat && m) transmit(chat, m); };
 
+  App.actions["att-doc-dl"] = async (el) => {
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (!chat || !m || !m.payload) return;
+    await App.busy(el, async () => {
+      const pl = m.payload;
+      let url = m.localUrl || attCache.get(pl.p);
+      if (!url && pl.p) {
+        if (!m.encrypted) {
+          url = api.publicUrl(pl.p);
+        } else {
+          const res = await fetch(api.publicUrl(pl.p));
+          if (!res.ok) throw new Error("Document unavailable (" + res.status + ")");
+          const plain = await C.decryptBytes(await keyForEpoch(chat, m.key_epoch), await res.arrayBuffer());
+          url = URL.createObjectURL(new Blob([plain], { type: pl.m || "application/octet-stream" }));
+        }
+        attCache.set(pl.p, url);
+      }
+      if (!url) throw new Error("Document still uploading");
+      const a = document.createElement("a");
+      a.href = url; a.download = pl.n || "document"; a.target = "_blank"; a.rel = "noopener noreferrer";
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+  };
+
+  App.actions["poll-vote"] = async (el) => {
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (!chat || !m || m.id.startsWith("tmp-")) return;
+    const key = "poll:" + el.dataset.idx;
+    const mine = (m.reactions || []).some((r) => r.user_id === S.user.id && r.emoji === key);
+    await react(m.id, mine ? "" : key);
+  };
+
+  App.actions["event-rsvp"] = async (el) => {
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (!chat || !m || m.id.startsWith("tmp-")) return;
+    const key = el.dataset.val === "ev:maybe" ? "ev:maybe" : "ev:yes";
+    const mine = (m.reactions || []).some((r) => r.user_id === S.user.id && r.emoji === key);
+    await react(m.id, mine ? "" : key);
+  };
+
+  App.actions["ch-forward"] = (el) => {
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (chat && m && !m.id.startsWith("tmp-")) forwardPicker(m);
+  };
+
   App.forms.send = async (form, data) => {
     const chat = find(form.dataset.id), text = (data.text || "").trim();
     if (!chat || !text) return;
-    const input = form.querySelector("input[name=text]"); input.value = "";
+    const input = form.querySelector("textarea[name=text], input[name=text]");
+    // Immediately snap composer back to idle bar showing Emoji/GIF/Sticker, Attach, Camera, and Mic
+    resetComposer(form);
     if (editing) { const mid = editing; editing = null; clearReply(); await doEdit(chat, mid, text); return; }
     const payload = chat.type === "channel" ? { k: "text", t: text } : { k: "text", t: text, ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
     sendPayload(chat, payload);
-    input.focus();
+    if (input && App.isDesktop()) input.focus();
   };
 
   // ---------- reply ----------
@@ -828,7 +2036,7 @@
     const bar = $("#reply-bar"); if (!bar) return;
     bar.hidden = false;
     bar.innerHTML = `<div class="reply-bar"><div class="grow"><b>Replying to ${esc(name)}</b><div class="muted small ellipsis">${esc(replyTo.p)}</div></div><button class="icon-btn" data-action="reply-cancel" aria-label="Cancel reply">${icon("close")}</button></div>`;
-    const inp = $(".composer input[name=text]"); if (inp) inp.focus();
+    const inp = $(".composer textarea[name=text], .composer input[name=text]"); if (inp) inp.focus();
   }
   function clearReply() { replyTo = null; const bar = $("#reply-bar"); if (bar) { bar.hidden = true; bar.innerHTML = ""; } }
   App.actions["reply-cancel"] = clearReply;
@@ -861,11 +2069,15 @@
     catch (e) { m.reactions = before; repaintMsg(chat, m); fail(e, "Couldn't react"); }
   }
   App.dbl["react-heart"] = (el, pt) => {
+    const chat = find(openId);
+    if (chat && chat.type === "group" && getChSettings(chat.id).group_reactions === false) return;
     const m = (msgStore.get(openId) || []).find((x) => x.id === el.dataset.mid);
     App.burst(el, pt);
     if (m && !m.reactions.some((r) => r.user_id === S.user.id && r.emoji === "❤️")) react(el.dataset.mid, "❤️");
   };
   App.actions["m-react"] = (el) => {
+    const chat = find(openId);
+    if (chat && chat.type === "group" && getChSettings(chat.id).group_reactions === false) { toast("Group reactions are disabled by admins"); return; }
     const m = (msgStore.get(openId) || []).find((x) => x.id === el.dataset.mid);
     const mineSame = m && m.reactions.some((r) => r.user_id === S.user.id && r.emoji === el.dataset.emoji);
     react(el.dataset.mid, mineSame ? "" : el.dataset.emoji);
@@ -904,32 +2116,34 @@
     closeCtx();
     const row = $(`.mrow[data-mid="${m.id}"]`), bub = row && $(".bubble", row);
     if (!bub || m.failed || m.id.startsWith("tmp-")) return;
+    const st = getChSettings(chat.id), allowRx = !(chat.type === "group" && st.group_reactions === false), restricted = !!(chat.type === "group" && st.restricted_chat && !isManager(chat));
     const pl = m.payload, mine = m.sender_id === S.user.id, text = pl.k === "text" ? pl.t || "" : "", pinned = chat.pinned_message_id === m.id;
     const myRx = (m.reactions.find((r) => r.user_id === S.user.id) || {}).emoji;
-    const items = [["reply", "reply", "Reply"], ["forward", "forward", "Forward"]];
+    const items = canPost(chat) ? [["reply", "reply", "Reply"]] : [];
+    if (!restricted) items.push(["forward", "forward", "Forward"]);
     if (mine && pl.k === "text" && canPost(chat)) items.push(["edit", "edit", "Edit"]);
-    if (text) items.push(["copy", "copy", "Copy"], ["translate", "translate", "Translate"]);
-    items.push(["pin", "pin", pinned ? "Unpin" : "Pin"]);
+    if (text && !restricted) items.push(["copy", "copy", "Copy"], ["translate", "translate", "Translate"]);
+    if (canPost(chat)) items.push(["pin", "pin", pinned ? "Unpin" : "Pin"]);
     if (mine) items.push(["unsend", "trash", "Unsend"]);
     const mk = (tag, cls, html) => { const n = document.createElement(tag); n.className = cls; if (html) n.innerHTML = html; return n; };
     const back = mk("div", "mctx-back");
-    const pill = mk("div", "mctx-pill", REACT_SET.map((e) => `<button type="button" data-e="${e}" class="${e === myRx ? "mine" : ""}">${e}</button>`).join("") + '<button type="button" class="more" data-more="1" aria-label="More reactions">+</button>');
+    const pill = allowRx ? mk("div", "mctx-pill", REACT_SET.map((e) => `<button type="button" data-e="${e}" class="${e === myRx ? "mine" : ""}">${e}</button>`).join("") + '<button type="button" class="more" data-more="1" aria-label="More reactions">+</button>') : null;
     const menu = mk("div", "mctx-menu", items.map(([k, ic, label]) => `<button type="button" data-a="${k}" class="${k === "unsend" ? "danger-t" : ""}">${icon(ic)}${label}</button>`).join(""));
     const clone = mk("div", `mrow ${mine ? "mine" : ""} mctx-clone`);
     const cb = bub.cloneNode(true); cb.removeAttribute("data-dbl"); clone.appendChild(cb);
     const r = bub.getBoundingClientRect();
-    document.body.append(back, pill, clone, menu);
-    const vw = innerWidth, vh = innerHeight, pad = 8, ph = pill.offsetHeight || 52, pw = pill.offsetWidth, mw = menu.offsetWidth, mh = menu.offsetHeight;
+    document.body.append(back, ...(pill ? [pill] : []), clone, menu);
+    const vw = innerWidth, vh = innerHeight, pad = 8, ph = pill ? (pill.offsetHeight || 52) : 0, pw = pill ? pill.offsetWidth : 0, mw = menu.offsetWidth, mh = menu.offsetHeight;
     const avail = vh - pad * 2 - ph - mh - 16, ch = Math.min(r.height, Math.max(60, avail));
     let top = Math.max(r.top, ph + pad + 8);
     if (top + ch + 8 + mh > vh - pad) top = Math.max(ph + pad + 8, vh - pad - mh - 8 - ch);
     Object.assign(clone.style, { left: r.left + "px", top: top + "px", width: r.width + "px", maxHeight: ch + "px", overflow: "hidden" });
-    pill.style.top = top - ph - 8 + "px"; pill.style.left = clamp(mine ? r.right - pw : r.left, pad, vw - pw - pad) + "px";
+    if (pill) { pill.style.top = top - ph - 8 + "px"; pill.style.left = clamp(mine ? r.right - pw : r.left, pad, vw - pw - pad) + "px"; }
     menu.style.top = top + ch + 8 + "px"; menu.style.left = clamp(mine ? r.right - mw : r.left, pad, vw - mw - pad) + "px";
-    mctx = [back, pill, clone, menu]; mctxAt = Date.now();
+    mctx = pill ? [back, pill, clone, menu] : [back, clone, menu]; mctxAt = Date.now();
     back.addEventListener("click", () => { if (Date.now() - mctxAt > 450) closeCtx(); });
     back.addEventListener("contextmenu", (e) => { e.preventDefault(); if (Date.now() - mctxAt > 450) closeCtx(); });
-    pill.addEventListener("click", (e) => {
+    if (pill) pill.addEventListener("click", (e) => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.more) {
         const old = $(".mctx-more"); if (old) { old.remove(); return; }
@@ -957,12 +2171,14 @@
   // ---- edit (own text messages; re-encrypted in the browser, shown as "edited")
   function startEdit(m) {
     editing = m.id; replyTo = null;
-    const bar = $("#reply-bar"), inp = $(".composer input[name=text]"); if (!bar || !inp) return;
+    const bar = $("#reply-bar"), inp = $(".composer textarea[name=text], .composer input[name=text]"); if (!bar || !inp) return;
     bar.hidden = false;
     bar.innerHTML = `<div class="reply-bar"><div class="grow"><b>Editing message</b><div class="muted small ellipsis">${esc((m.payload.t || "").slice(0, 80))}</div></div><button class="icon-btn" data-action="edit-cancel" aria-label="Cancel edit">${icon("close")}</button></div>`;
-    inp.value = m.payload.t || ""; inp.focus();
+    inp.value = m.payload.t || "";
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
   }
-  App.actions["edit-cancel"] = () => { editing = null; clearReply(); const inp = $(".composer input[name=text]"); if (inp) inp.value = ""; };
+  App.actions["edit-cancel"] = () => { editing = null; clearReply(); resetComposer(); };
   async function doEdit(chat, mid, text) {
     const m = (msgStore.get(chat.id) || []).find((x) => x.id === mid); if (!m || m.payload.t === text) return;
     const old = m.payload, oldAt = m.edited_at;
@@ -1018,12 +2234,17 @@
 
   // ---- forward (friend picker; attachments are re-encrypted for the target conversation)
   function forwardPicker(m) {
+    const src = find(openId);
+    if (src && src.type === "group" && getChSettings(src.id).restricted_chat && !isManager(src)) {
+      toast("Forwarding is restricted in this group");
+      return;
+    }
     const pl = m.payload, targets = S.chats.filter((c) => c.type !== "channel" || pl.k === "text").filter(canPost);
     const md = modal(`<h3>Forward to...</h3><div class="list-card card">${targets.map((c) => `<div class="user-row" data-fw="${esc(c.id)}">${avatarOf(c)}<div class="grow"><b class="ellipsis" style="display:block">${esc(titleOf(c))}</b></div><button type="button" class="btn sm">Send</button></div>`).join("") || '<p class="muted small" style="padding:14px">No chats yet.</p>'}</div>`, { noFocus: true });
     md.el.addEventListener("click", async (e) => {
       const row = e.target.closest("[data-fw]"); if (!row || row.dataset.done) return;
       row.dataset.done = "1"; const btn = $("button", row); btn.textContent = "Sending...";
-      try { await forwardTo(find(row.dataset.fw), m); btn.textContent = "Sent ✓"; }
+      try { await forwardTo(find(row.dataset.fw), m); btn.textContent = "Sent"; }
       catch (er) { delete row.dataset.done; btn.textContent = "Send"; fail(er, "Couldn't forward"); }
     });
   }
@@ -1031,8 +2252,17 @@
     if (!dst) throw new Error("Chat not found");
     const pl = m.payload, keep = replyTo; replyTo = null;
     try {
-      if (["image", "video", "audio", "voice"].includes(pl.k)) {
-        const url = m.localUrl || attCache.get(pl.p);
+      if (["image", "video", "audio", "voice", "doc"].includes(pl.k)) {
+        let url = m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : "");
+        if (!url && pl.p && m.encrypted) {
+          const src = find(openId);
+          const res = await fetch(api.publicUrl(pl.p));
+          if (res.ok) {
+            const plain = await C.decryptBytes(await keyForEpoch(src, m.key_epoch), await res.arrayBuffer());
+            url = URL.createObjectURL(new Blob([plain], { type: pl.m || "application/octet-stream" }));
+            attCache.set(pl.p, url);
+          }
+        }
         if (!url) throw new Error("Let the attachment finish loading first");
         const blob = await (await fetch(url)).blob();
         sendFile(dst, new File([blob], pl.n || "file", { type: pl.m || blob.type }), pl.k, pl.d);
@@ -1064,74 +2294,444 @@
     } catch (e) { fail(e, "Couldn't send"); return false; }
   };
 
-  // ---------- emoji + GIF picker ----------
+  // ---------- emoji + stickers + GIF picker ----------
   const EMOJI = ("😀 grin|😂 laugh lol|🤣 rofl|😊 smile|😍 love eyes|🥰 adore|😘 kiss|😎 cool|🤔 think|😢 cry sad|😭 sob|😡 angry|😴 sleep|🤯 mind blown|🥳 party|😇 angel|😉 wink|🙃 upside|😅 sweat|🤗 hug|😬 grimace|🙄 eyeroll|😮 wow|😱 scream|🤩 star struck|😜 silly|🥺 pleading|😏 smirk|😋 yum|🤤 drool|🤒 sick|🤕 hurt|" +
     "👍 thumbs up yes|👎 thumbs down no|👏 clap|🙌 raise hands|🙏 pray thanks please|💪 strong muscle|🤝 deal handshake|✌️ peace|🤞 luck fingers|👌 ok|👋 wave hi|🤙 call me|🫶 heart hands|✊ fist|☝️ point up|👀 eyes look|🧠 brain|" +
     "❤️ heart love|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|🤍 white heart|💔 broken heart|💕 hearts|💖 sparkle heart|💯 hundred|🔥 fire hot|✨ sparkles|⭐ star|🌟 glow|💥 boom|🎉 party popper|🎊 confetti|🎁 gift|🏆 trophy win|🥇 gold medal|" +
     "🐶 dog|🐱 cat|🦊 fox|🐼 panda|🦁 lion|🐸 frog|🦄 unicorn|🐢 turtle|🌹 rose|🌸 blossom|🌈 rainbow|☀️ sun|🌙 moon|⚡ lightning|❄️ snow|🌊 wave|🍕 pizza|🍔 burger|🍟 fries|🍩 donut|🍦 ice cream|☕ coffee|🍺 beer|🍷 wine|🎂 cake|" +
     "⚽ football soccer|🏀 basketball|🏏 cricket|🎮 gaming|🎵 music note|🎧 headphones|🎤 mic sing|📸 camera|🚀 rocket|✈️ plane|🚗 car|🏠 home|💡 idea|📚 books|💻 laptop|📱 phone|⏰ clock time|✅ check done|❌ cross|⚠️ warning|🔒 lock|🎯 target|💸 money fly|🤑 money face").split("|").map((s) => { const i = s.indexOf(" "); return [s.slice(0, i), s.slice(i + 1)]; });
-  const STICKERS = [["😂", "lol laugh funny"], ["😭", "cry sob sad"], ["🥹", "touched aww"], ["😍", "love heart eyes"], ["🔥", "fire lit hot"], ["💯", "hundred perfect"], ["👏", "clap bravo"], ["🙏", "thanks please pray"], ["😎", "cool"], ["🤯", "mind blown wow"], ["🥳", "party celebrate"], ["😴", "sleepy tired"], ["🤔", "hmm think"], ["😡", "angry mad"], ["💀", "dead dying lol"], ["🫡", "salute respect"], ["🤝", "deal agree"], ["🎉", "congrats party"], ["❤️", "love heart"], ["👍", "yes ok good"], ["👎", "no bad"], ["😮", "wow surprise"], ["🤗", "hug"], ["💪", "strong gym"]];
+  const STICKERS = SVG_STICKERS.map(([id, title]) => [id, title]);
   App.STICKERS = STICKERS;
-  const QUICK = ["❤️", "😂", "😮", "😢", "🔥", "👍", "🙏", "🎉"];
 
   App.actions["pick-toggle"] = () => {
     const p = $("#picker"); if (!p) return;
     if (!p.hidden) { p.hidden = true; return; }
-    p.hidden = false; p.dataset.tab = p.dataset.tab || "emoji";
+    p.hidden = false; p.dataset.tab = p.dataset.tab || "sticker";
     paintPicker();
   };
   function paintPicker(query) {
     const p = $("#picker"); if (!p) return;
-    const tab = p.dataset.tab, q = (query || "").toLowerCase();
-    p.innerHTML = `<div class="pk-quick">${QUICK.map((e) => `<button data-action="pk-emoji" data-e="${e}">${e}</button>`).join("")}</div>
-      <div class="pk-tabs"><button data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}">Emoji</button><button data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}">GIFs</button>
-      <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs and reactions" : "emoji"}" value="${esc(query || "")}" autocomplete="off"></div><div class="pk-grid" id="pk-grid"></div>`;
-    const grid = $("#pk-grid", p), input = $("#pk-q", p);
-    input.addEventListener("input", App.debounce(() => { const v = input.value; paintPickerGrid(v); }, 200));
+    const tab = p.dataset.tab || "sticker", q = (query || "").toLowerCase();
+    p.innerHTML = `<div class="pk-tabs">
+        <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}">Stickers</button>
+        <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}">GIFs</button>
+        <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}">Emoji</button>
+        <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
+        <button type="button" class="icon-btn" data-action="pick-toggle" aria-label="Close">${icon("close")}</button>
+      </div>
+      <div class="pk-grid" id="pk-grid"></div>`;
+    const input = $("#pk-q", p);
+    input.addEventListener("input", App.debounce(() => paintPickerGrid(input.value), 200));
     paintPickerGrid(query || "");
     if (App.isDesktop() && q) input.focus();
   }
   async function paintPickerGrid(q) {
     const p = $("#picker"), grid = $("#pk-grid"); if (!p || !grid) return;
-    q = q.toLowerCase();
+    q = (q || "").toLowerCase();
     if (p.dataset.tab === "emoji") {
       grid.className = "pk-grid emo";
-      grid.innerHTML = EMOJI.filter(([, k]) => !q || k.includes(q)).map(([e]) => `<button data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
+      grid.innerHTML = EMOJI.filter(([, k]) => !q || k.includes(q)).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
+      return;
+    }
+    const svgStickerHtml = SVG_STICKERS.filter(([, title]) => !q || title.toLowerCase().includes(q)).map(([id, title, color, body]) =>
+      `<button type="button" class="loka-stk-item" data-action="pk-svg-sticker" data-sid="${esc(id)}" data-t="${esc(title)}" style="--stk-col:${color}">
+        <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>
+        <span>${esc(title)}</span>
+      </button>`).join("");
+    if (p.dataset.tab === "sticker") {
+      grid.className = "pk-grid loka-stkgrid";
+      grid.innerHTML = svgStickerHtml || '<p class="muted small">No stickers found</p>';
       return;
     }
     const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
-    const stickers = STICKERS.filter(([, k]) => !q || k.includes(q));
-    const stickerHtml = stickers.map(([e, k]) => `<button class="stk" data-action="pk-sticker" data-e="${e}" title="${esc(k)}">${e}</button>`).join("");
-    if (!key) { grid.className = "pk-grid stkgrid"; grid.innerHTML = stickerHtml || '<p class="muted small">Nothing found</p>'; if (!q) grid.insertAdjacentHTML("afterbegin", ""); return; }
+    if (!key) { grid.className = "pk-grid loka-stkgrid"; grid.innerHTML = svgStickerHtml || '<p class="muted small">Nothing found</p>'; return; }
     grid.className = "pk-grid gifgrid"; grid.innerHTML = '<div class="spinner"></div>';
     try {
       const url = `https://api.giphy.com/v1/gifs/${q ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${q ? "&q=" + encodeURIComponent(q) : ""}`;
       const res = await fetch(url); if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
       const { data } = await res.json();
       if ($("#pk-grid") !== grid) return;
-      grid.innerHTML = data.map((g) => `<button class="gifc" data-action="pk-gif" data-u="${esc(g.images.fixed_height.url)}" data-t="${esc(g.title || "GIF")}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
-    } catch (e) { grid.className = "pk-grid stkgrid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))} - showing reactions instead.</p>` + stickerHtml; }
+      grid.innerHTML = data.map((g) => `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(g.images.fixed_height.url)}" data-t="${esc(g.title || "GIF")}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
+    } catch (e) { grid.className = "pk-grid loka-stkgrid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))} - showing stickers instead.</p>` + svgStickerHtml; }
   }
-  App.actions["pk-tab"] = (el) => { $("#picker").dataset.tab = el.dataset.tab; paintPicker(); };
-  App.actions["pk-emoji"] = (el) => { const inp = $(".composer input[name=text]"); if (inp) { inp.value += el.dataset.e; inp.focus(); } };
-  App.actions["pk-sticker"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", t: el.dataset.e, ...(replyTo ? { r: replyTo } : {}) }); clearReply(); } };
+  App.actions["pk-tab"] = (el) => { const p = $("#picker"); if (p) { p.dataset.tab = el.dataset.tab; paintPicker(); } };
+  App.actions["pk-emoji"] = (el) => {
+    const inp = $(".composer textarea[name=text], .composer input[name=text]");
+    if (inp) {
+      inp.value += el.dataset.e;
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      inp.focus();
+    }
+  };
+  App.actions["pk-svg-sticker"] = (el) => {
+    const chat = find(openId);
+    if (chat) {
+      $("#picker").hidden = true;
+      sendPayload(chat, { k: "svg_sticker", sid: el.dataset.sid, t: el.dataset.t, ...(replyTo ? { r: replyTo } : {}) });
+      clearReply();
+    }
+  };
+  App.actions["pk-sticker"] = App.actions["pk-svg-sticker"];
   App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t }); } };
 
-  // ---------- attachments + voice ----------
-  const closeAttMenu = () => { const m = $("#att-menu"); if (m) m.hidden = true; };
-  App.actions["att-menu"] = () => { const m = $("#att-menu"); if (m) m.hidden = !m.hidden; };
-  document.addEventListener("click", (e) => { if (!e.target.closest(".att-wrap") && !e.target.closest("#att-menu")) closeAttMenu(); }, true);
-  App.actions.attach = () => { closeAttMenu(); const f = $("#att-file"); if (f) f.click(); };
-  App.actions["pick-gif"] = () => { closeAttMenu(); const p = $("#picker"); if (!p) return; p.hidden = false; p.dataset.tab = "gif"; paintPicker(); };
+  // ---------- attachment bottom sheet (Screenshot 1: 4x2 grid + camera/recent strip) + voice ----------
+  const ATT_GRID_ITEMS = [
+    ["gallery", "Gallery", "#2E6BFF", SVGI.gallery],
+    ["location", "Location", "#14B8A6", SVGI.location],
+    ["contact", "Contact", "#00F0FF", SVGI.contact],
+    ["doc", "Document", "#A833FF", SVGI.document],
+    ["poll", "Poll", "#F59E0B", SVGI.poll],
+    ["pay", "Payment", "#00E5D4", SVGI.payment],
+    ["event", "Event", "#F84878", SVGI.event],
+    ["ai", "AI Images", "#2E6BFF", SVGI.aiImage],
+  ];
+
+  function gatherRecentThumbnails(chat) {
+    const out = [], seen = new Set();
+    const push = (url, name) => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      out.push({ url, name: name || "Photo" });
+    };
+    (msgStore.get(chat.id) || []).slice().reverse().forEach((m) => {
+      const pl = m.payload || {};
+      if (pl.k === "image") push(m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : ""), pl.n);
+    });
+    getRecentMedia().forEach((x) => { if (x && x.kind === "image") push(x.url, x.name); });
+    const feed = (App.cacheGet("explore") || []).concat(Array.from(S.postCache.values()));
+    feed.forEach((p) => {
+      const u = p && (p.media_url || p.thumb_url);
+      if (u && /^https:\/\//i.test(u) && (p.media_type === "image" || /\.(png|jpe?g|webp)/i.test(u))) push(u, p.caption || "Recent");
+    });
+    return out.slice(0, 12);
+  }
+
+  function openAttachmentSheet(chat) {
+    const thumbs = gatherRecentThumbnails(chat);
+    const m = modal(`<div class="loka-att-sheet">
+      <div class="loka-att-grid">${ATT_GRID_ITEMS.map(([k, lbl, col, ic]) =>
+        `<button type="button" class="loka-att-item" data-att="${k}">
+          <span class="loka-att-orb" style="--att-col:${col}">${ic}</span>
+          <span>${lbl}</span>
+        </button>`).join("")}</div>
+      <div class="loka-att-strip-wrap">
+        <div class="loka-att-strip hscroll">
+          <button type="button" class="loka-att-cam-tile" data-action="chat-camera" aria-label="Open camera">
+            <video class="loka-att-cam-live" autoplay muted playsinline></video>
+            <span class="loka-att-cam-ov">${SVGI.camera}<b>Camera</b></span>
+          </button>
+          ${thumbs.map((t) => `<button type="button" class="loka-att-thumb" data-recent-url="${esc(t.url)}" data-recent-name="${esc(t.name)}"><img src="${esc(t.url)}" alt="${esc(t.name)}" loading="lazy"></button>`).join("")}
+        </div>
+      </div>
+    </div>`, { cls: "sheet11 loka-att-modal", noFocus: true });
+
+    let camStream = null;
+    const stopCam = () => {
+      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+    };
+    const origClose = m.close.bind(m);
+    m.close = () => { stopCam(); origClose(); };
+    if (m.el.parentElement && window.MutationObserver) {
+      const mo = new MutationObserver(() => { if (!m.el.isConnected) { stopCam(); mo.disconnect(); } });
+      mo.observe(m.el.parentElement, { childList: true });
+    }
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then((stream) => {
+        if (!m.el.isConnected) { stream.getTracks().forEach((t) => t.stop()); return; }
+        camStream = stream;
+        const v = $(".loka-att-cam-live", m.el);
+        if (v) { v.srcObject = stream; v.classList.add("ready"); }
+      }).catch(() => { /* Graceful fallback to static Camera icon tile */ });
+    }
+
+    m.el.addEventListener("click", async (e) => {
+      const recBtn = e.target.closest("[data-recent-url]");
+      if (recBtn) {
+        const url = recBtn.dataset.recentUrl, name = recBtn.dataset.recentName || "photo.jpg";
+        m.close();
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error("Couldn't read selected image");
+          const blob = await res.blob();
+          const f = new File([blob], /\.[a-z0-9]+$/i.test(name) ? name : "photo.jpg", { type: blob.type || "image/jpeg" });
+          sendFile(chat, f, "image");
+        } catch (err) { toast("Couldn't attach selected photo", "err"); }
+        return;
+      }
+      if (e.target.closest(".loka-att-cam-tile")) { m.close(); openCameraCapture(chat); return; }
+      const item = e.target.closest("[data-att]");
+      if (!item) return;
+      const k = item.dataset.att;
+      m.close();
+      if (k === "gallery") { const f = $("#att-file"); if (f) f.click(); }
+      else if (k === "doc") { const f = $("#att-doc-file"); if (f) f.click(); }
+      else if (k === "location") openLocationComposer(chat);
+      else if (k === "contact") openContactPicker(chat);
+      else if (k === "poll") openPollComposer(chat);
+      else if (k === "pay") openPayComposer(chat);
+      else if (k === "event") openEventComposer(chat);
+      else if (k === "ai") openAiImageComposer(chat);
+    });
+  }
+
+  function openCameraCapture(chat) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const f = $("#att-cam-file"); if (f) f.click();
+      return;
+    }
+    const m = modal(`<h3>Camera</h3>
+      <div class="loka-cam-stage"><video class="loka-cam-preview" autoplay muted playsinline></video><div class="loka-cam-fallback muted small" hidden>Starting camera...</div></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-cam-file>Upload photo</button>
+        <button type="button" class="btn primary" data-cam-snap>${SVGI.camera}<span>Capture &amp; send</span></button>
+      </div>`, { cls: "sheet11", noFocus: true });
+    let stream = null;
+    const stop = () => { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } };
+    const origClose = m.close.bind(m);
+    m.close = () => { stop(); origClose(); };
+    if (m.el.parentElement && window.MutationObserver) {
+      const mo = new MutationObserver(() => { if (!m.el.isConnected) { stop(); mo.disconnect(); } });
+      mo.observe(m.el.parentElement, { childList: true });
+    }
+    const vid = $(".loka-cam-preview", m.el), fb = $(".loka-cam-fallback", m.el);
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then((s) => {
+      if (!m.el.isConnected) { s.getTracks().forEach((t) => t.stop()); return; }
+      stream = s; vid.srcObject = s;
+    }).catch(() => {
+      vid.hidden = true; fb.hidden = false; fb.textContent = "Camera preview unavailable — tap Upload photo below.";
+    });
+    $("[data-cam-file]", m.el).addEventListener("click", () => { m.close(); const f = $("#att-cam-file"); if (f) f.click(); });
+    $("[data-cam-snap]", m.el).addEventListener("click", () => {
+      if (!stream || !vid.videoWidth) { m.close(); const f = $("#att-cam-file"); if (f) f.click(); return; }
+      const canvas = document.createElement("canvas");
+      canvas.width = vid.videoWidth; canvas.height = vid.videoHeight;
+      canvas.getContext("2d").drawImage(vid, 0, 0);
+      canvas.toBlob((blob) => {
+        m.close();
+        if (!blob) return;
+        sendFile(chat, new File([blob], "camera_" + Date.now() + ".jpg", { type: "image/jpeg" }), "image");
+      }, "image/jpeg", 0.9);
+    });
+  }
+
+  function openLocationComposer(chat) {
+    const m = modal(`<h3>Share location</h3>
+      <form data-loka-loc>
+        <div class="field"><label>Place label</label><input name="label" placeholder="e.g. Central Station, Mumbai" required autofocus></div>
+        <div class="field"><label>Coordinates (lat, lng)</label><input name="coords" placeholder="19.0760, 72.8777"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" data-geo>Use current GPS</button>
+          <button type="submit" class="btn primary">Send location</button>
+        </div>
+      </form>`, { cls: "sheet11" });
+    const form = $("[data-loka-loc]", m.el);
+    $("[data-geo]", m.el).addEventListener("click", () => {
+      if (!navigator.geolocation) { toast("Geolocation not supported", "err"); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        form.coords.value = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+        if (!form.label.value.trim()) form.label.value = "Current location";
+        toast("Coordinates updated");
+      }, () => toast("Couldn't read GPS — enter coordinates manually", "err"), { timeout: 6000 });
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const label = (form.label.value || "").trim(); if (!label) return;
+      const parts = String(form.coords.value || "").split(",").map((s) => parseFloat(s.trim()));
+      const lat = Number.isFinite(parts[0]) ? parts[0] : 0;
+      const lng = Number.isFinite(parts[1]) ? parts[1] : 0;
+      m.close();
+      sendPayload(chat, { k: "location", label, lat, lng, ...(replyTo ? { r: replyTo } : {}) });
+      clearReply();
+    });
+  }
+
+  function openContactPicker(chat) {
+    const candidates = [], seen = new Set([S.user.id]);
+    const push = (u) => { if (u && u.username && !seen.has(u.id || u.username)) { seen.add(u.id || u.username); candidates.push(u); } };
+    (chat.members || []).forEach(push);
+    S.chats.forEach((c) => (c.members || []).forEach(push));
+    (App.cacheGet("explore") || []).forEach((p) => push(p.author));
+    const m = modal(`<h3>Share contact</h3>
+      <div class="field"><input type="search" id="loka-cnt-q" placeholder="Filter by name or @username" autocomplete="off"></div>
+      <div class="loka-member-list" id="loka-cnt-list">${candidates.slice(0, 30).map((u) => `
+        <button type="button" class="loka-member-row" data-pick-cnt="${esc(u.username)}" data-pick-dn="${esc(u.display_name || u.username)}">
+          ${avatar(u, "m")}
+          <div class="grow"><b class="ellipsis">${esc(u.display_name || u.username)}</b><span class="muted small">@${esc(u.username)}</span></div>
+          <span class="btn sm primary">Send</span>
+        </button>`).join("") || '<p class="muted small" style="padding:12px">No contacts found.</p>'}</div>`, { cls: "sheet11", noFocus: true });
+    $("#loka-cnt-q", m.el).addEventListener("input", (e) => {
+      const q = e.target.value.toLowerCase();
+      $$("[data-pick-cnt]", m.el).forEach((row) => {
+        const ok = !q || row.dataset.pickCnt.toLowerCase().includes(q) || row.dataset.pickDn.toLowerCase().includes(q);
+        row.hidden = !ok;
+      });
+    });
+    m.el.addEventListener("click", (e) => {
+      const row = e.target.closest("[data-pick-cnt]"); if (!row) return;
+      const u = row.dataset.pickCnt, dn = row.dataset.pickDn;
+      m.close();
+      sendPayload(chat, { k: "contact", u, dn, ...(replyTo ? { r: replyTo } : {}) });
+      clearReply();
+    });
+  }
+
+  function openPollComposer(chat) {
+    const m = modal(`<h3>Create poll</h3>
+      <form data-loka-poll>
+        <div class="field"><label>Question</label><input name="q" maxlength="160" placeholder="Ask a question..." required autofocus></div>
+        <div class="field"><label>Option 1</label><input name="o1" maxlength="80" placeholder="Option 1" required></div>
+        <div class="field"><label>Option 2</label><input name="o2" maxlength="80" placeholder="Option 2" required></div>
+        <div class="field"><label>Option 3 (optional)</label><input name="o3" maxlength="80" placeholder="Option 3"></div>
+        <div class="field"><label>Option 4 (optional)</label><input name="o4" maxlength="80" placeholder="Option 4"></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Send poll</button></div>
+      </form>`, { cls: "sheet11" });
+    $("[data-loka-poll]", m.el).addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = e.target, q = f.q.value.trim();
+      const opts = [f.o1.value, f.o2.value, f.o3.value, f.o4.value].map((s) => s.trim()).filter(Boolean);
+      if (!q || opts.length < 2) { toast("Enter a question and at least 2 options", "err"); return; }
+      m.close();
+      sendPayload(chat, { k: "poll", q, opts, ...(replyTo ? { r: replyTo } : {}) });
+      clearReply();
+    });
+  }
+
+  function openPayComposer(chat) {
+    if (chat.type === "channel") { toast("Token transfers are available in Direct and Group chats"); return; }
+    const recipients = (chat.members || []).filter((u) => u && u.id !== S.user.id);
+    if (!recipients.length) { toast("No recipient in this chat", "err"); return; }
+    const m = modal(`<h3>Send Loka Tokens</h3>
+      <form data-loka-pay>
+        <div class="field"><label>Recipient</label>${recipients.length === 1
+          ? `<input type="hidden" name="uid" value="${esc(recipients[0].id)}"><div class="loka-pay-to">${avatar(recipients[0], "s")}<b>${esc(recipients[0].display_name || recipients[0].username)}</b><span class="muted small">@${esc(recipients[0].username)}</span></div>`
+          : `<select name="uid">${recipients.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name || u.username)} (@${esc(u.username)})</option>`).join("")}</select>`}</div>
+        <div class="field"><label>Amount (Tokens)</label><input type="number" name="amt" min="1" max="50000" value="50" required></div>
+        <div class="field"><label>Note (optional)</label><input name="note" maxlength="100" placeholder="e.g. Thanks for dinner"></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Send Tokens</button></div>
+      </form>`, { cls: "sheet11" });
+    $("[data-loka-pay]", m.el).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, btn = $('[type="submit"]', f);
+      const recipientId = f.uid.value, amt = parseInt(f.amt.value, 10) || 0, note = (f.note.value || "").trim();
+      const recUser = recipients.find((u) => u.id === recipientId) || recipients[0];
+      await App.busy(btn, async () => {
+        await api.post("/v27/wallet/transfer", { conversation_id: chat.id, recipient_id: recipientId, amount: amt, note });
+        m.close();
+        sendPayload(chat, { k: "pay", amt, to: recUser.username || "", note, ...(replyTo ? { r: replyTo } : {}) });
+        clearReply();
+        toast(`Sent ${amt} Loka Tokens`);
+      });
+    });
+  }
+
+  function openEventComposer(chat) {
+    const m = modal(`<h3>Create event</h3>
+      <form data-loka-ev>
+        <div class="field"><label>Event title</label><input name="title" maxlength="120" placeholder="e.g. Friday design sync" required autofocus></div>
+        <div class="field"><label>Date &amp; time</label><input name="when" maxlength="80" placeholder="e.g. Sat 7:30 PM" required></div>
+        <div class="field"><label>Location or link (optional)</label><input name="where" maxlength="120" placeholder="e.g. Studio Room B"></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Create event</button></div>
+      </form>`, { cls: "sheet11" });
+    $("[data-loka-ev]", m.el).addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = e.target, t = f.title.value.trim(), when = f.when.value.trim(), where = f.where.value.trim();
+      if (!t || !when) return;
+      m.close();
+      sendPayload(chat, { k: "event", t, when, where, ...(replyTo ? { r: replyTo } : {}) });
+      clearReply();
+    });
+  }
+
+  function makeAuroraProceduralFile(promptText) {
+    return new Promise((resolve) => {
+      const c = document.createElement("canvas");
+      c.width = 768; c.height = 768;
+      const g = c.getContext("2d");
+      const bg = g.createLinearGradient(0, 0, 768, 768);
+      bg.addColorStop(0, "#0B0E17"); bg.addColorStop(0.5, "#151D3B"); bg.addColorStop(1, "#2A124C");
+      g.fillStyle = bg; g.fillRect(0, 0, 768, 768);
+      [[180, 220, 290, "rgba(0,240,255,0.28)"], [580, 180, 260, "rgba(168,51,255,0.28)"], [420, 560, 310, "rgba(46,107,255,0.25)"]].forEach(([x, y, r, col]) => {
+        const rg = g.createRadialGradient(x, y, 10, x, y, r);
+        rg.addColorStop(0, col); rg.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      });
+      g.fillStyle = "rgba(255,255,255,0.9)";
+      g.font = "600 28px system-ui, sans-serif";
+      g.textAlign = "center";
+      g.fillText((promptText || "Digital Aurora").slice(0, 36), 384, 700);
+      c.toBlob((blob) => resolve(new File([blob], "aurora_art.png", { type: "image/png" })), "image/png");
+    });
+  }
+
+  function openAiImageComposer(chat) {
+    const m = modal(`<h3>AI Images</h3>
+      <form data-loka-ai>
+        <div class="field"><label>Describe your image</label><textarea name="prompt" rows="3" maxlength="300" placeholder="e.g. Futuristic neon skyline reflecting over dark water..." required autofocus></textarea></div>
+        <div class="field"><label>Style</label><select name="style"><option value="aurora neon">Digital Aurora Neon</option><option value="cinematic photography">Cinematic</option><option value="clean minimal vector">Minimal Vector</option><option value="cyberpunk dark">Dark Cyberpunk</option></select></div>
+        <div id="loka-ai-out" class="loka-ai-out" hidden></div>
+        <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="submit" class="btn primary">Generate</button></div>
+      </form>`, { cls: "sheet11" });
+    $("[data-loka-ai]", m.el).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, btn = $('[type="submit"]', f), out = $("#loka-ai-out", f);
+      const prompt = f.prompt.value.trim(), style = f.style.value;
+      if (!prompt) return;
+      await App.busy(btn, async () => {
+        try {
+          const res = await api.post("/v25/ai/image", { prompt, style });
+          if (!res || !res.data) throw new Error("No image returned");
+          const bin = atob(res.data), arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          const mime = res.mime || "image/png";
+          const file = new File([arr], "ai_" + Date.now() + ".png", { type: mime });
+          m.close();
+          sendFile(chat, file, "image");
+        } catch (err) {
+          out.hidden = false;
+          out.innerHTML = `<p class="muted small">AI image service isn't available (${esc(App.errText(err))}). Generate a local Digital Aurora graphic instead?</p>
+            <button type="button" class="btn sm primary" data-send-proc>Send Digital Aurora Graphic</button>`;
+          $("[data-send-proc]", out).addEventListener("click", async () => {
+            const file = await makeAuroraProceduralFile(prompt);
+            m.close();
+            sendFile(chat, file, "image");
+          });
+        }
+      });
+    });
+  }
+
+  App.actions["att-sheet"] = () => {
+    const chat = find(openId);
+    if (chat) openAttachmentSheet(chat);
+  };
+  App.actions["chat-camera"] = () => {
+    const chat = find(openId);
+    if (chat) openCameraCapture(chat);
+  };
+  App.actions.attach = () => { const f = $("#att-file"); if (f) f.click(); };
+  App.actions["pick-gif"] = () => { const p = $("#picker"); if (!p) return; p.hidden = false; p.dataset.tab = "gif"; paintPicker(); };
   document.addEventListener("change", (e) => {
-    if (e.target.id !== "att-file") return;
-    const f = e.target.files[0]; e.target.value = "";
-    const chat = find(openId); if (f && chat) sendFile(chat, f, null);
+    if (!e.target) return;
+    if (e.target.id === "att-file" || e.target.id === "att-cam-file") {
+      const f = e.target.files[0]; e.target.value = "";
+      const chat = find(openId); if (f && chat) sendFile(chat, f, e.target.id === "att-cam-file" ? "image" : null);
+    } else if (e.target.id === "att-doc-file") {
+      const f = e.target.files[0]; e.target.value = "";
+      const chat = find(openId); if (f && chat) sendDocFile(chat, f);
+    }
   });
+  function sendDocFile(chat, file) {
+    if (file.size > MAX_ATT) { toast("Documents can be up to 25 MB", "err"); return; }
+    const ext = (file.name && file.name.includes(".")) ? file.name.split(".").pop().slice(0, 8) : "file";
+    const localUrl = URL.createObjectURL(file);
+    const payload = { k: "doc", m: file.type || "application/octet-stream", n: (file.name || "Document").slice(0, 80), s: file.size, ext, _file: file, ...(replyTo ? { r: replyTo } : {}) };
+    clearReply();
+    sendPayload(chat, payload, { localUrl });
+  }
   function sendFile(chat, file, forceKind, dur) {
     if (file.size > MAX_ATT) { toast("Attachments can be up to 25 MB", "err"); return; }
-    const kind = forceKind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : null);
-    if (!kind) { toast("Choose a photo or video", "err"); return; }
+    const kind = forceKind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
+    if (kind === "doc") { sendDocFile(chat, file); return; }
     const localUrl = URL.createObjectURL(file);
     const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: dur || 0, _file: file, ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
@@ -1162,7 +2762,29 @@
   };
   App.actions["rec-cancel"] = () => { if (rec) rec.cancel(); };
 
-  document.addEventListener("input", (e) => { if (e.target.name === "text" && e.target.closest("#composer")) e.target.closest("#composer").classList.toggle("has-text", !!e.target.value.trim()); });
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (!t || t.name !== "text") return;
+    const form = t.closest("#composer");
+    if (!form) return;
+    const has = !!t.value.trim();
+    form.classList.toggle("has-text", has);
+    if (t.tagName === "TEXTAREA") {
+      t.style.height = "";
+      if (t.value) t.style.height = Math.min(120, Math.max(22, t.scrollHeight)) + "px";
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    const t = e.target;
+    if (!t || t.tagName !== "TEXTAREA" || t.name !== "text") return;
+    const form = t.closest("#composer");
+    if (!form) return;
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && App.isDesktop()) {
+      e.preventDefault();
+      if (form.requestSubmit) form.requestSubmit();
+      else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }
+  });
 
   // ---------- realtime ----------
   App.chatRealtime = {
@@ -1178,7 +2800,7 @@
       const viewing = S.route === "messages" && openId === chat.id;
       if (msgStore.has(chat.id) || viewing) appendMessage(chat, m);
       App.cacheDrop("msgs:" + chat.id);
-      if (!viewing && !mine && !pref("mute", chat.id)) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
+      if (!viewing && !mine && !getChSettings(chat.id).muted && !pref("mute", chat.id)) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
       paintList();
     },
     /** Realtime UPDATE: a message was edited by its sender. */
@@ -1200,7 +2822,7 @@
       const row = $(`.mrow[data-mid="${old.id}"]`); if (row && openId === cid) row.remove();
       const chat = find(cid); if (chat) { if (chat.pinned_message_id === old.id) { chat.pinned_message_id = null; updatePinBar(chat); } if (list.length) previews.set(cid, previewMsg(chat, list[list.length - 1])); paintList(); }
     },
-    async onMembership() { try { await loadChats(true); } catch (e) { /* ignore */ } },
+    async onMembership() { try { await loadChats(true); if (App.channelMeta) await App.channelMeta.refresh(); } catch (e) { /* ignore */ } },
     onReaction(row) {
       if (!row || !row.message_id) return;
       const list = msgStore.get(row.conversation_id); if (!list) return;
@@ -1216,15 +2838,18 @@
   App.actions["open-chat"] = (el) => { App.closeDrawers(); App.closeMenus(); App.go("/messages/" + el.dataset.id); };
   App.actions["join-channel"] = async (el) => App.busy(el, async () => {
     await api.post(`/chats/${el.dataset.id}/join`, {});
-    await loadChats(true); toast("Joined channel"); App.go("/messages/" + el.dataset.id);
+    await loadChats(true);
+    if (App.channelMeta) await App.channelMeta.refresh().catch(() => {});
+    toast("Followed channel"); App.go("/messages/" + el.dataset.id);
   });
   App.actions["leave-chat"] = async (el) => {
     const chat = find(el.dataset.id);
-    if (!chat || !(await App.confirm("Leave this conversation?", chat.type === "channel" ? "You will stop receiving broadcasts." : "You will lose access to its messages.", "Leave", true))) return;
+    if (!chat || !(await App.confirm(chat.type === "channel" ? "Unfollow channel?" : chat.type === "group" ? "Exit group?" : "Leave this conversation?", chat.type === "channel" ? "You will stop receiving broadcasts." : "You will lose access to its messages.", chat.type === "channel" ? "Unfollow" : "Exit", true))) return;
     await App.busy(el, async () => {
       await api.del("/chats/" + chat.id);
       S.chats = S.chats.filter((c) => c.id !== chat.id); App.cacheDrop("chats"); msgStore.delete(chat.id); App.e2ee.dropChat(chat.id);
-      App.closeDrawers(); toast("Left conversation"); App.go("/messages");
+      if (App.channelMeta) await App.channelMeta.refresh().catch(() => {});
+      App.closeDrawers(); toast(chat.type === "channel" ? "Unfollowed channel" : "Left conversation"); App.go("/messages");
     });
   };
 

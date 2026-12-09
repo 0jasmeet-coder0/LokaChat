@@ -16,26 +16,33 @@
   const peer = (chat) => (chat && chat.type === "direct" ? chat.members.find((u) => u.id !== S.user.id) : null);
 
   // ============================================================ chat: theme + wallpaper
-  const BUBBLES = [["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
-  const WALLS = [["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
+  const BUBBLES = [["aurora", "Digital Aurora", "linear-gradient(135deg,#00F0FF 0%,#2E6BFF 50%,#A833FF 100%)"], ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
+  const WALLS = [["aurora", "Digital Aurora"], ["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
   const wallKey = (id) => "loka_chat_wall:" + id;
 
   App.applyWallpaper = (id, conv) => {
-    const w = read(wallKey(id), { k: "black" });
-    conv.dataset.wall = w.k;
+    const w = read(wallKey(id), { k: "aurora" });
+    conv.dataset.wall = w.k || "aurora";
     conv.style.backgroundImage = w.k === "custom" && /^data:image\/jpeg;base64,/.test(w.img || "") ? `url("${w.img}")` : "";
   };
 
   const themeCards = (id) => {
-    const cur = read2("loka_chat_theme:" + id) || "dual";
+    const cur = read2("loka_chat_theme:" + id) || "aurora";
     return BUBBLES.map(([k, name, bg]) => `<button type="button" class="theme-opt car-card ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(id)}">
       <span class="pv"><i class="them">Hey!</i><i class="me" style="background:${bg};color:${k === "mono" ? "#000" : "#fff"}">Looks good</i></span><span>${name}</span></button>`).join("");
   };
   function read2(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   const wallCards = (id) => {
-    const cur = read(wallKey(id), { k: "black" }).k;
+    const cur = read(wallKey(id), { k: "aurora" }).k || "aurora";
     return WALLS.map(([k, name]) => `<button type="button" class="car-card ${k === cur ? "on" : ""}" data-action="set-wall" data-wall="${k}" data-chat="${esc(id)}"><span class="pv wall-${k}"></span><span>${name}</span></button>`).join("")
       + `<label class="car-card ${cur === "custom" ? "on" : ""}"><span class="pv up">+</span><span>Upload Photo</span><input type="file" accept="image/*" hidden data-wallfile="${esc(id)}"></label>`;
+  };
+  App.openChatCustomize = (id) => {
+    modal(`<h3>Chat theme &amp; wallpaper</h3>
+      <div class="sec-title"><h3>Bubble Theme</h3></div>
+      <div class="theme-grid car11" data-carbox="theme" data-noswipe>${themeCards(id)}</div>
+      <div class="sec-title"><h3>Wallpaper</h3></div>
+      <div class="car11 wall-car" data-carbox="wall" data-noswipe>${wallCards(id)}</div>`, { cls: "sheet11", noFocus: true });
   };
   function setWall(id, value) {
     if (!write(wallKey(id), value)) return;
@@ -62,6 +69,8 @@
   const chatInfo = App.actions["chat-info"];
   App.actions["chat-info"] = function (el) {
     chatInfo.apply(this, arguments);
+    const drawer = $$(".drawer.info").pop();
+    if (drawer && drawer.classList.contains("loka-info-drawer")) return;
     const id = el.dataset.id, grid = $$(".drawer.info .theme-grid").pop();
     if (!grid) return;
     const head = grid.previousElementSibling;

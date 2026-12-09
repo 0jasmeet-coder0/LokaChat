@@ -102,6 +102,14 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 .v23-pill .pt { display: flex; flex-direction: column; min-width: 0; flex: 1; } .v23-pill b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .v23-pill small { font-size: 11px; color: rgba(255, 255, 255, .75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v23-pill .bm { background: none; border: 0; color: #fff; padding: 6px; line-height: 0; cursor: pointer; border-radius: 8px; }
 .v23-pill.v23-playing, .v23-att.v23-playing { outline: 2px solid #fff; }
+.v23-lsync { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; border-radius: 12px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 11.5px; margin: 0 14px 6px; }
+.v23-lsync[hidden] { display: none; }
+.v23-lsync-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.v23-lsync-info b { font-size: 11.5px; color: #38BDF8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v23-lsync-info small { font-size: 11px; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v23-lsync-btns { display: flex; align-items: center; gap: 4px; flex: none; }
+.v23-lsync-btns button { border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .1); color: #fff; border-radius: 999px; height: 26px; padding: 0 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.v23-lsync-btns button:active { background: #fff; color: #000; }
 
 /* viewer */
 .v23-view { display: flex; flex-direction: column; }

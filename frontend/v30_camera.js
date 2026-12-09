@@ -1,4 +1,4 @@
-/* LokaChat v30: Full-Screen Instagram Camera + POST | STORY | INSTANTS + Restyle WebGL Effects */
+/* LokaChat v30.5: High-Res Native Mobile Camera + POST | STORY | INSTANTS + 60fps Restyle Color Grades */
 (function () {
   "use strict";
   const App = window.App, S = App && App.S, api = window.LokaApi;
@@ -23,23 +23,65 @@
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
   };
 
-  // ============================================================ Restyle Shaders / Filters Catalog (Screenshot 3)
-  const CATEGORIES = ["For You", "Spotlight", "Personalized", "Film Effects", "Lighting"];
+  // ============================================================ Clean Natural Mobile Color-Grade Restyle Filters
+  const CATEGORIES = ["For You", "Lighting", "Film", "Monochrome"];
 
-  // Shader param vector descriptions baked uniformly into WebGL + 2D fallback
+  // Unified filter descriptors: 60fps CSS filter + soft overlay on live preview, exact 2D bake on capture/record
   const EFFECTS = [
-    { id: "normal", name: "Original", cats: ["For You"], p: { contrast: 1, sat: 1, warm: 0, bright: 0, blur: 0, sharp: 0, scribble: 0, mono: 0, rim: 0, grain: 0, vig: 0, glow: [0, 0, 0], sh: [0, 0, 0] } },
-    { id: "dusk", name: "Dusk", cats: ["For You", "Film Effects", "Lighting"], p: { contrast: 1.14, sat: 1.24, warm: -0.06, bright: -0.03, blur: 0.15, sharp: 0.1, scribble: 0, mono: 0, rim: 0.12, grain: 0.04, vig: 0.34, glow: [0.22, 0.06, 0.28], sh: [0.08, 0.02, 0.14] } },
-    { id: "blurry_blues", name: "Blurry blues", cats: ["For You", "Spotlight", "Film Effects"], p: { contrast: 1.18, sat: 0.52, warm: -0.26, bright: 0.02, blur: 0.65, sharp: 0, scribble: 0, mono: 0, rim: 0.18, grain: 0.03, vig: 0.32, glow: [0.06, 0.18, 0.34], sh: [0.01, 0.06, 0.16] } },
-    { id: "rim_light", name: "Rim light", cats: ["For You", "Lighting", "Spotlight"], p: { contrast: 1.16, sat: 1.12, warm: 0.16, bright: 0.01, blur: 0.1, sharp: 0.15, scribble: 0, mono: 0, rim: 0.58, grain: 0.02, vig: 0.38, glow: [0.36, 0.24, 0.06], sh: [0.05, 0.03, 0.01] } },
-    { id: "dramatic", name: "Dramatic", cats: ["For You", "Spotlight", "Film Effects"], p: { contrast: 1.32, sat: 0.88, warm: -0.05, bright: -0.06, blur: 0, sharp: 0.35, scribble: 0, mono: 0, rim: 0.08, grain: 0.05, vig: 0.44, glow: [0.08, 0.1, 0.1], sh: [0.01, 0.03, 0.04] } },
-    { id: "warm_light", name: "Warm light", cats: ["For You", "Lighting", "Personalized"], p: { contrast: 1.08, sat: 1.26, warm: 0.28, bright: 0.05, blur: 0.18, sharp: 0, scribble: 0, mono: 0, rim: 0.22, grain: 0.02, vig: 0.22, glow: [0.34, 0.22, 0.08], sh: [0.1, 0.05, 0.01] } },
-    { id: "super_hd", name: "Super HD", cats: ["For You", "Personalized"], p: { contrast: 1.2, sat: 1.22, warm: 0.02, bright: 0.02, blur: 0, sharp: 0.85, scribble: 0, mono: 0, rim: 0.05, grain: 0, vig: 0.12, glow: [0.04, 0.04, 0.05], sh: [0, 0, 0] } },
-    { id: "scribble", name: "Scribble", cats: ["For You", "Spotlight", "Personalized"], p: { contrast: 1.15, sat: 1.08, warm: 0.04, bright: 0.01, blur: 0, sharp: 0.25, scribble: 1.0, mono: 0, rim: 0, grain: 0.03, vig: 0.15, glow: [0.02, 0.02, 0.02], sh: [0, 0, 0] } },
-    { id: "bw_rim_light", name: "B-W rim light", cats: ["For You", "Lighting", "Spotlight"], p: { contrast: 1.38, sat: 0, warm: 0, bright: -0.04, blur: 0.08, sharp: 0.3, scribble: 0, mono: 1, rim: 0.72, grain: 0.05, vig: 0.48, glow: [0.24, 0.24, 0.26], sh: [0, 0, 0] } },
-    { id: "lofi_dusk", name: "Lofi dusk", cats: ["For You", "Film Effects", "Personalized"], p: { contrast: 1.12, sat: 0.96, warm: 0.14, bright: 0.02, blur: 0.32, sharp: 0, scribble: 0, mono: 0, rim: 0.34, grain: 0.11, vig: 0.36, glow: [0.3, 0.2, 0.08], sh: [0.08, 0.06, 0.02] } },
-    { id: "halation_35", name: "Halation 35mm", cats: ["Film Effects", "Spotlight"], p: { contrast: 1.18, sat: 1.1, warm: 0.18, bright: 0, blur: 0.22, sharp: 0.2, scribble: 0, mono: 0, rim: 0.36, grain: 0.1, vig: 0.3, glow: [0.34, 0.1, 0.05], sh: [0.06, 0.02, 0.01] } },
-    { id: "neon_cyan", name: "Cyber cyan", cats: ["Spotlight", "Lighting"], p: { contrast: 1.24, sat: 1.25, warm: -0.22, bright: 0, blur: 0.12, sharp: 0.3, scribble: 0, mono: 0, rim: 0.42, grain: 0.03, vig: 0.35, glow: [0.04, 0.26, 0.36], sh: [0.04, 0.02, 0.18] } },
+    {
+      id: "normal", name: "Original", cats: ["For You"],
+      cssFilter: "none",
+      tintTop: "transparent", tintBot: "transparent", vig: 0,
+      px: { contrast: 1, sat: 1, bright: 1, warm: 0, mono: 0 },
+    },
+    {
+      id: "dusk", name: "Dusk", cats: ["For You", "Film", "Lighting"],
+      cssFilter: "contrast(1.10) saturate(1.18) brightness(0.96) hue-rotate(-6deg)",
+      tintTop: "rgba(99, 102, 241, 0.16)", tintBot: "rgba(190, 24, 93, 0.14)", vig: 0.28,
+      px: { contrast: 1.10, sat: 1.18, bright: 0.96, warm: -0.08, mono: 0 },
+    },
+    {
+      id: "warm_light", name: "Warm light", cats: ["For You", "Lighting"],
+      cssFilter: "contrast(1.06) saturate(1.22) sepia(0.18) brightness(1.04)",
+      tintTop: "rgba(251, 191, 36, 0.16)", tintBot: "rgba(249, 115, 22, 0.10)", vig: 0.16,
+      px: { contrast: 1.06, sat: 1.22, bright: 1.04, warm: 0.24, mono: 0 },
+    },
+    {
+      id: "rim_light", name: "Rim light", cats: ["For You", "Lighting"],
+      cssFilter: "contrast(1.16) saturate(1.10) brightness(1.03)",
+      tintTop: "rgba(253, 224, 71, 0.16)", tintBot: "rgba(15, 23, 42, 0.18)", vig: 0.30,
+      px: { contrast: 1.16, sat: 1.10, bright: 1.03, warm: 0.10, mono: 0 },
+    },
+    {
+      id: "dramatic", name: "Dramatic", cats: ["For You", "Film"],
+      cssFilter: "contrast(1.28) saturate(0.84) brightness(0.94)",
+      tintTop: "rgba(15, 23, 42, 0.12)", tintBot: "rgba(0, 0, 0, 0.26)", vig: 0.42,
+      px: { contrast: 1.28, sat: 0.84, bright: 0.94, warm: -0.06, mono: 0 },
+    },
+    {
+      id: "bw", name: "B&W", cats: ["For You", "Monochrome", "Lighting"],
+      cssFilter: "grayscale(1) contrast(1.26) brightness(0.98)",
+      tintTop: "rgba(255, 255, 255, 0.04)", tintBot: "rgba(0, 0, 0, 0.18)", vig: 0.34,
+      px: { contrast: 1.26, sat: 0, bright: 0.98, warm: 0, mono: 1 },
+    },
+    {
+      id: "lofi", name: "Lofi", cats: ["For You", "Film"],
+      cssFilter: "contrast(1.08) saturate(0.88) sepia(0.16) brightness(1.02)",
+      tintTop: "rgba(245, 158, 11, 0.12)", tintBot: "rgba(30, 41, 59, 0.16)", vig: 0.30,
+      px: { contrast: 1.08, sat: 0.88, bright: 1.02, warm: 0.14, mono: 0 },
+    },
+    {
+      id: "cool_mist", name: "Cool Mist", cats: ["Lighting", "Film"],
+      cssFilter: "contrast(1.12) saturate(0.82) brightness(1.01) hue-rotate(8deg)",
+      tintTop: "rgba(56, 189, 248, 0.14)", tintBot: "rgba(15, 23, 42, 0.18)", vig: 0.24,
+      px: { contrast: 1.12, sat: 0.82, bright: 1.01, warm: -0.18, mono: 0 },
+    },
+    {
+      id: "noir", name: "Noir Film", cats: ["Monochrome", "Film"],
+      cssFilter: "grayscale(1) contrast(1.42) brightness(0.90)",
+      tintTop: "transparent", tintBot: "rgba(0, 0, 0, 0.28)", vig: 0.46,
+      px: { contrast: 1.42, sat: 0, bright: 0.90, warm: 0, mono: 1 },
+    },
   ];
 
   const CREATE_BGS = [
@@ -50,224 +92,52 @@
     ["#18181B", "#334155"],
   ];
 
-  // ============================================================ WebGL Real-Time LUT + Edge Shader
-  const VS_SRC = `
-    attribute vec2 a_pos;
-    varying vec2 v_uv;
-    void main() {
-      v_uv = a_pos * 0.5 + 0.5;
-      v_uv.y = 1.0 - v_uv.y;
-      gl_Position = vec4(a_pos, 0.0, 1.0);
+  const supportsCanvasFilter = (() => {
+    try {
+      const c = document.createElement("canvas");
+      const x = c.getContext("2d");
+      return !!(x && typeof x.filter === "string");
+    } catch (e) { return false; }
+  })();
+
+  function effectOverlayBg(ef) {
+    if (!ef || ef.id === "normal") return "none";
+    const parts = [];
+    if (ef.vig > 0) {
+      parts.push(`radial-gradient(circle at 50% 48%, rgba(0,0,0,0) 48%, rgba(0,0,0,${ef.vig.toFixed(2)}) 100%)`);
     }
-  `;
-
-  const FS_SRC = `
-    precision mediump float;
-    uniform sampler2D u_tex;
-    uniform vec2 u_texel;
-    uniform float u_time;
-    uniform float u_mirror;
-    uniform float u_contrast;
-    uniform float u_sat;
-    uniform float u_warm;
-    uniform float u_bright;
-    uniform float u_blur;
-    uniform float u_sharp;
-    uniform float u_scribble;
-    uniform float u_mono;
-    uniform float u_rim;
-    uniform float u_grain;
-    uniform float u_vig;
-    uniform vec3 u_glow;
-    uniform vec3 u_sh;
-    varying vec2 v_uv;
-
-    float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-
-    void main() {
-      vec2 uv = vec2(u_mirror > 0.5 ? 1.0 - v_uv.x : v_uv.x, v_uv.y);
-      vec3 col = texture2D(u_tex, uv).rgb;
-      vec2 d = u_texel * (1.2 + u_blur * 4.5);
-
-      vec3 n = texture2D(u_tex, uv + vec2(0.0, -d.y)).rgb;
-      vec3 s = texture2D(u_tex, uv + vec2(0.0, d.y)).rgb;
-      vec3 e = texture2D(u_tex, uv + vec2(d.x, 0.0)).rgb;
-      vec3 w = texture2D(u_tex, uv + vec2(-d.x, 0.0)).rgb;
-      vec3 blurC = (col * 2.0 + n + s + e + w) / 6.0;
-
-      if (u_blur > 0.01) {
-        vec3 hBlur = (texture2D(u_tex, uv + vec2(u_texel.x * 5.0 * u_blur, 0.0)).rgb
-                    + texture2D(u_tex, uv - vec2(u_texel.x * 5.0 * u_blur, 0.0)).rgb + blurC) / 3.0;
-        col = mix(col, hBlur, clamp(u_blur * 0.72, 0.0, 0.85));
-      }
-      if (u_sharp > 0.01) {
-        col = clamp(col + (col - blurC) * (u_sharp * 1.45), 0.0, 1.0);
-      }
-
-      // Edge magnitude for Rim Light & Scribble
-      vec2 eStep = u_texel * 2.0;
-      float lN = luma(texture2D(u_tex, uv + vec2(0.0, -eStep.y)).rgb);
-      float lS = luma(texture2D(u_tex, uv + vec2(0.0, eStep.y)).rgb);
-      float lE = luma(texture2D(u_tex, uv + vec2(eStep.x, 0.0)).rgb);
-      float lW = luma(texture2D(u_tex, uv + vec2(-eStep.x, 0.0)).rgb);
-      float edge = clamp(sqrt(pow(lE - lW, 2.0) + pow(lS - lN, 2.0)) * 3.2, 0.0, 1.0);
-
-      // Color grading: brightness, contrast, temperature, saturation, split tone
-      col += u_bright;
-      col = (col - 0.5) * u_contrast + 0.5;
-      col.r += u_warm * 0.14;
-      col.b -= u_warm * 0.14;
-      float lm = luma(col);
-      col = mix(vec3(lm), col, u_sat);
-      col = mix(col + u_sh, col, smoothstep(0.0, 0.55, lm));
-      col += u_glow * smoothstep(0.45, 1.0, lm);
-
-      if (u_rim > 0.01) {
-        vec3 rimTint = u_mono > 0.5 ? vec3(1.0) : mix(vec3(1.0, 0.85, 0.55), vec3(1.0), 0.35);
-        float rimGlow = pow(edge, 1.25) * u_rim * (0.4 + 0.8 * smoothstep(0.25, 0.9, lm));
-        col += rimTint * rimGlow;
-        if (u_mono > 0.5) {
-          col = mix(col * 0.78, col, smoothstep(0.18, 0.85, lm + edge * 0.6));
-        }
-      }
-
-      if (u_mono > 0.5) {
-        float ml = luma(col);
-        col = vec3(ml);
-      }
-
-      if (u_scribble > 0.5) {
-        float jitter = hash(floor(uv * 160.0) + floor(u_time * 8.0)) * 0.18;
-        float outline = smoothstep(0.32, 0.58, edge + jitter * 0.45);
-        col = mix(col, vec3(0.98, 0.99, 1.0), outline * 0.92);
-      }
-
-      if (u_grain > 0.005) {
-        float nVal = (hash(uv * 320.0 + fract(u_time * 13.7)) - 0.5) * u_grain;
-        col += nVal;
-      }
-
-      if (u_vig > 0.01) {
-        float dist = distance(v_uv, vec2(0.5, 0.5));
-        col *= 1.0 - smoothstep(0.32, 0.88, dist) * u_vig;
-      }
-
-      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    if ((ef.tintTop && ef.tintTop !== "transparent") || (ef.tintBot && ef.tintBot !== "transparent")) {
+      parts.push(`linear-gradient(180deg, ${ef.tintTop || "transparent"} 0%, ${ef.tintBot || "transparent"} 100%)`);
     }
-  `;
+    return parts.length ? parts.join(", ") : "none";
+  }
 
-  function createShaderRenderer(canvas) {
-    let gl = null;
-    try { gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, premultipliedAlpha: false }); } catch (e) {}
-    if (!gl) {
-      const ctx2d = canvas.getContext("2d", { willReadFrequently: false });
-      return {
-        isWebGL: false,
-        render(source, mirror, eff) {
-          const p = (eff && eff.p) || EFFECTS[0].p;
-          const w = canvas.width, h = canvas.height;
-          if (!ctx2d || !w || !h) return;
-          ctx2d.save();
-          ctx2d.clearRect(0, 0, w, h);
-          const bri = 1 + (p.bright || 0);
-          ctx2d.filter = `contrast(${p.contrast || 1}) saturate(${p.mono ? 0 : (p.sat || 1)}) brightness(${bri})${p.blur ? ` blur(${(p.blur * 3.5).toFixed(1)}px)` : ""}`;
-          if (mirror) { ctx2d.translate(w, 0); ctx2d.scale(-1, 1); }
-          drawCover2D(ctx2d, source, w, h);
-          ctx2d.restore();
-          if (p.warm > 0.04) {
-            ctx2d.fillStyle = `rgba(255,175,90,${(p.warm * 0.35).toFixed(2)})`;
-            ctx2d.fillRect(0, 0, w, h);
-          } else if (p.warm < -0.04) {
-            ctx2d.fillStyle = `rgba(70,150,255,${(Math.abs(p.warm) * 0.32).toFixed(2)})`;
-            ctx2d.fillRect(0, 0, w, h);
-          }
-          if (p.scribble) {
-            ctx2d.strokeStyle = "rgba(255,255,255,.78)";
-            ctx2d.lineWidth = 3;
-            ctx2d.strokeRect(18, 18, w - 36, h - 36);
-          }
-        },
-        destroy() {},
-      };
-    }
-
-    const compile = (type, src) => {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      return sh;
-    };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS_SRC));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS_SRC));
-    gl.linkProgram(prog);
-    gl.useProgram(prog);
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const aPos = gl.getAttribLocation(prog, "a_pos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-    const loc = (n) => gl.getUniformLocation(prog, n);
-    const U = {
-      texel: loc("u_texel"), time: loc("u_time"), mirror: loc("u_mirror"),
-      contrast: loc("u_contrast"), sat: loc("u_sat"), warm: loc("u_warm"),
-      bright: loc("u_bright"), blur: loc("u_blur"), sharp: loc("u_sharp"),
-      scribble: loc("u_scribble"), mono: loc("u_mono"), rim: loc("u_rim"),
-      grain: loc("u_grain"), vig: loc("u_vig"), glow: loc("u_glow"), sh: loc("u_sh"),
-    };
-
-    const cropCanvas = document.createElement("canvas");
-    const cropCtx = cropCanvas.getContext("2d");
-
-    return {
-      isWebGL: true,
-      render(source, mirror, eff, tSec) {
-        const w = canvas.width, h = canvas.height;
-        if (!w || !h || !source) return;
-        if (cropCanvas.width !== w || cropCanvas.height !== h) {
-          cropCanvas.width = w; cropCanvas.height = h;
-        }
-        drawCover2D(cropCtx, source, w, h);
-
-        gl.viewport(0, 0, w, h);
-        gl.useProgram(prog);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cropCanvas); } catch (e) { return; }
-
-        const p = (eff && eff.p) || EFFECTS[0].p;
-        gl.uniform2f(U.texel, 1 / w, 1 / h);
-        gl.uniform1f(U.time, tSec || 0);
-        gl.uniform1f(U.mirror, mirror ? 1 : 0);
-        gl.uniform1f(U.contrast, p.contrast);
-        gl.uniform1f(U.sat, p.sat);
-        gl.uniform1f(U.warm, p.warm);
-        gl.uniform1f(U.bright, p.bright);
-        gl.uniform1f(U.blur, p.blur);
-        gl.uniform1f(U.sharp, p.sharp);
-        gl.uniform1f(U.scribble, p.scribble);
-        gl.uniform1f(U.mono, p.mono);
-        gl.uniform1f(U.rim, p.rim);
-        gl.uniform1f(U.grain, p.grain);
-        gl.uniform1f(U.vig, p.vig);
-        gl.uniform3fv(U.glow, p.glow);
-        gl.uniform3fv(U.sh, p.sh);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      },
-      destroy() {
-        try { gl.deleteTexture(tex); gl.deleteBuffer(buf); gl.deleteProgram(prog); } catch (e) {}
-      },
-    };
+  function applyPixelGradeFallback(ctx, w, h, px) {
+    if (!px || (px.contrast === 1 && px.sat === 1 && px.bright === 1 && !px.warm && !px.mono)) return;
+    try {
+      const img = ctx.getImageData(0, 0, w, h);
+      const d = img.data;
+      const c = px.contrast || 1;
+      const s = px.mono ? 0 : (px.sat ?? 1);
+      const b = px.bright || 1;
+      const wShift = (px.warm || 0) * 32;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i] * b + wShift;
+        let g = d[i + 1] * b;
+        let bl = d[i + 2] * b - wShift;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * bl;
+        r = lum + (r - lum) * s;
+        g = lum + (g - lum) * s;
+        bl = lum + (bl - lum) * s;
+        r = (r - 128) * c + 128;
+        g = (g - 128) * c + 128;
+        bl = (bl - 128) * c + 128;
+        d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+        d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        d[i + 2] = bl < 0 ? 0 : bl > 255 ? 255 : bl;
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {}
   }
 
   function drawCover2D(ctx, src, dw, dh) {
@@ -277,6 +147,36 @@
     const scale = Math.max(dw / sw, dh / sh);
     const cw = sw * scale, ch = sh * scale;
     ctx.drawImage(src, (dw - cw) / 2, (dh - ch) / 2, cw, ch);
+  }
+
+  function paintEffectToCanvas(ctx, src, w, h, ef, mirror) {
+    const grade = ef || EFFECTS[0];
+    ctx.save();
+    if (supportsCanvasFilter) ctx.filter = grade.cssFilter || "none";
+    if (mirror) {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    drawCover2D(ctx, src, w, h);
+    ctx.restore();
+    if (!supportsCanvasFilter && grade.id !== "normal") {
+      applyPixelGradeFallback(ctx, w, h, grade.px);
+    }
+    if (grade.tintTop !== "transparent" || grade.tintBot !== "transparent") {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, grade.tintTop || "transparent");
+      g.addColorStop(1, grade.tintBot || "transparent");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (grade.vig > 0) {
+      const rOuter = Math.hypot(w, h) * 0.56;
+      const vg = ctx.createRadialGradient(w * 0.5, h * 0.48, rOuter * 0.48, w * 0.5, h * 0.48, rOuter);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, `rgba(0,0,0,${grade.vig})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
 
   function drawFallbackStudioFrame(ctx, w, h, t) {
@@ -294,14 +194,6 @@
     rad.addColorStop(1, "rgba(15, 23, 42, 0)");
     ctx.fillStyle = rad;
     ctx.fillRect(0, 0, w, h);
-    // Crisp high-contrast silhouette for Rim-light & Scribble previewing
-    ctx.fillStyle = "rgba(255,255,255,0.14)";
-    ctx.beginPath();
-    ctx.arc(cx, cy - h * 0.06, Math.min(w, h) * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(cx, cy + h * 0.18, Math.min(w, h) * 0.22, Math.PI, Math.PI * 2);
-    ctx.fill();
   }
 
   // ============================================================ Camera Modal Singleton
@@ -336,6 +228,7 @@
     let mode = ["POST", "STORY", "INSTANTS"].includes(String(initialMode).toUpperCase()) ? String(initialMode).toUpperCase() : "STORY";
     let facingMode = "user";
     let flashOn = false;
+    let torchSupported = false;
     let railExpanded = false;
     let createMode = false;
     let createBgIdx = 0;
@@ -343,21 +236,14 @@
     let layoutMode = false;
     let handsFreeMode = false;
     let activeEffect = EFFECTS[0];
-    let recentIds = ["blurry_blues", "dusk"];
+    let recentIds = ["dusk", "warm_light"];
     let searchQ = "";
     let activeCat = "For You";
 
     let stream = null;
-    let videoEl = document.createElement("video");
-    videoEl.playsInline = true;
-    videoEl.muted = true;
-    videoEl.autoplay = true;
     let galleryImg = null;
     let galleryFile = null;
-    let fallbackCanvas = document.createElement("canvas");
-    fallbackCanvas.width = 540; fallbackCanvas.height = 960;
-    let fallbackCtx = fallbackCanvas.getContext("2d");
-
+    let galleryObjUrl = "";
     let layoutShots = [];
     let recording = false;
     let recorder = null;
@@ -367,7 +253,7 @@
     let holdTimer = 0;
     let didHold = false;
     let destroyed = false;
-    let rafId = 0;
+    let animRaf = 0;
 
     const lastThumb = (() => { try { return localStorage.getItem("loka_v30_last_thumb") || ""; } catch (e) { return ""; } })();
 
@@ -378,7 +264,11 @@
     root.setAttribute("aria-label", "Camera");
     root.innerHTML = `
       <div class="cam-stage-wrap">
-        <canvas class="cam-canvas" width="720" height="1280"></canvas>
+        <video class="cam-video mirror" playsinline webkit-playsinline muted autoplay data-loka-media="free"></video>
+        <img class="cam-gallery-stage" alt="Selected photo" hidden>
+        <canvas class="cam-fallback-stage" width="540" height="960" hidden></canvas>
+        <div class="cam-grade-overlay" aria-hidden="true"></div>
+        <canvas class="cam-canvas" width="1080" height="1920" hidden></canvas>
         <div class="cam-layout-grid" hidden></div>
         <div class="cam-grid-lines" ${cfg.grid ? "" : "hidden"}></div>
         <div class="cam-flash-burst"></div>
@@ -396,9 +286,10 @@
         </div>
 
         <div class="cam-fallback-msg" hidden>
-          <p data-fb-text>Allow camera access or pick a photo or video from your gallery to preview Restyle effects.</p>
+          <p data-fb-text>Camera permission is blocked or unavailable. Use your device's Native Camera, retry access, or pick from Gallery.</p>
           <div class="cam-fallback-acts">
-            <button type="button" class="cam-fb-pri" data-cam-retry>Retry camera</button>
+            <button type="button" class="cam-fb-pri" data-cam-native-btn>Native Camera</button>
+            <button type="button" class="cam-fb-sec" data-cam-retry>Retry</button>
             <button type="button" class="cam-fb-sec" data-cam-pick>Gallery</button>
           </div>
         </div>
@@ -440,6 +331,7 @@
       </div>
 
       <input type="file" accept="image/*,video/*" hidden data-cam-file>
+      <input type="file" accept="image/*,video/*" capture="environment" hidden data-cam-native>
 
       <!-- Restyle Slide-Up Effects Sheet -->
       <div class="cam-sheet-back" data-restyle-sheet hidden>
@@ -478,8 +370,18 @@
     `;
     document.body.appendChild(root);
 
-    const canvas = $(".cam-canvas", root);
-    const renderer = createShaderRenderer(canvas);
+    const stageWrap = $(".cam-stage-wrap", root);
+    const videoEl = $(".cam-video", root);
+    videoEl.playsInline = true;
+    videoEl.setAttribute("webkit-playsinline", "");
+    videoEl.muted = true;
+    const galleryStage = $(".cam-gallery-stage", root);
+    const fallbackStage = $(".cam-fallback-stage", root);
+    const fallbackCtx = fallbackStage.getContext("2d");
+    const gradeOverlay = $(".cam-grade-overlay", root);
+    const recCanvas = $(".cam-canvas", root);
+    const recCtx = recCanvas.getContext("2d");
+
     const gridLines = $(".cam-grid-lines", root);
     const flashBurst = $(".cam-flash-burst", root);
     const createLayer = $(".cam-create-layer", root);
@@ -497,6 +399,7 @@
     const recSec = $("[data-rec-sec]", root);
     const qfContainer = $("[data-quick-filters]", root);
     const fileInput = $("[data-cam-file]", root);
+    const nativeInput = $("[data-cam-native]", root);
     const restyleBack = $("[data-restyle-sheet]", root);
     const settingsBack = $("[data-settings-sheet]", root);
     const reviewEl = $(".cam-review", root);
@@ -505,7 +408,20 @@
     const reviewSend = $("[data-rev-send]", root);
 
     let captured = null; // { blob, url, mime, isVideo }
-    const thumbRenderers = new Map(); // effectId -> { canvas, r }
+
+    function shouldMirror() {
+      return !galleryFile && facingMode === "user" && cfg.mirrorFront;
+    }
+
+    function applyLiveStageEffects() {
+      const f = activeEffect ? activeEffect.cssFilter : "none";
+      const ov = effectOverlayBg(activeEffect);
+      videoEl.style.filter = f;
+      galleryStage.style.filter = f;
+      fallbackStage.style.filter = f;
+      gradeOverlay.style.backgroundImage = ov;
+      videoEl.classList.toggle("mirror", shouldMirror());
+    }
 
     function setMode(m) {
       mode = ["POST", "STORY", "INSTANTS"].includes(m) ? m : "STORY";
@@ -536,62 +452,138 @@
           return `<div class="cam-layout-cell">${item ? `<img src="${esc(item.thumb)}" alt="">` : ""}</div>`;
         }).join("");
       }
+      applyLiveStageEffects();
     }
 
     function stopStream() {
+      torchSupported = false;
       if (stream) {
         stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
         stream = null;
       }
+      try { videoEl.srcObject = null; } catch (e) {}
     }
 
-    async function startCamera() {
-      stopStream();
-      galleryImg = null;
-      galleryFile = null;
-      fallbackBox.hidden = true;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        fallbackBox.hidden = false;
-        return;
+    function computeOutputDims() {
+      const r = stageWrap.getBoundingClientRect();
+      const aspect = (r.width > 0 && r.height > 0) ? (r.width / r.height) : (9 / 16);
+      const srcW = (galleryImg && galleryImg.naturalWidth) || videoEl.videoWidth || 1080;
+      const srcH = (galleryImg && galleryImg.naturalHeight) || videoEl.videoHeight || 1920;
+      const maxEdge = Math.max(1080, Math.min(1920, Math.max(srcW, srcH)));
+      if (aspect <= 1) {
+        const h = maxEdge;
+        const w = Math.max(2, Math.round(h * aspect) & ~1);
+        return { w, h };
       }
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode }, width: { ideal: 1080 }, height: { ideal: 1920 } },
-          audio: false,
-        });
-        videoEl.srcObject = stream;
-        await videoEl.play().catch(() => {});
-        fallbackBox.hidden = true;
-        applyTorch(flashOn);
-      } catch (err) {
-        fallbackBox.hidden = false;
-      }
+      const w = maxEdge;
+      const h = Math.max(2, Math.round(w / aspect) & ~1);
+      return { w, h };
     }
 
     async function applyTorch(on) {
       if (!stream || facingMode !== "environment") return;
       const track = stream.getVideoTracks && stream.getVideoTracks()[0];
       if (!track || !track.applyConstraints) return;
-      try { await track.applyConstraints({ advanced: [{ torch: !!on }] }); } catch (e) {}
+      if (!torchSupported && track.getCapabilities) {
+        try {
+          const caps = track.getCapabilities();
+          if (caps && caps.torch === false) return;
+        } catch (e) {}
+      }
+      try {
+        await track.applyConstraints({ advanced: [{ torch: !!on }] });
+      } catch (e) {}
+    }
+
+    async function startCamera(isVideo = false) {
+      stopStream();
+      galleryImg = null;
+      galleryFile = null;
+      galleryStage.hidden = true;
+      fallbackBox.hidden = true;
+      fallbackStage.hidden = true;
+      videoEl.hidden = false;
+      applyLiveStageEffects();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        videoEl.hidden = true;
+        fallbackStage.hidden = false;
+        fallbackBox.hidden = false;
+        return;
+      }
+
+      const attempts = [
+        {
+          video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+          audio: !!isVideo,
+        },
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: { ideal: facingMode } }, audio: false },
+      ];
+
+      let got = null;
+      for (const constraints of attempts) {
+        try {
+          got = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) break;
+        }
+      }
+
+      if (!got || destroyed) {
+        if (got) got.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+        videoEl.hidden = true;
+        fallbackStage.hidden = false;
+        fallbackBox.hidden = false;
+        return;
+      }
+
+      stream = got;
+      videoEl.srcObject = stream;
+      videoEl.playsInline = true;
+      videoEl.muted = true;
+      await videoEl.play().catch(() => {});
+
+      const vTrack = stream.getVideoTracks && stream.getVideoTracks()[0];
+      if (vTrack && vTrack.getCapabilities) {
+        try {
+          const caps = vTrack.getCapabilities();
+          torchSupported = !!(caps && caps.torch);
+        } catch (e) { torchSupported = false; }
+      }
+      applyLiveStageEffects();
+      if (flashOn) applyTorch(true);
     }
 
     function activeSource(tSec) {
       if (galleryFile && galleryImg) return galleryImg;
       if (stream && videoEl.readyState >= 2 && videoEl.videoWidth > 0) return videoEl;
-      drawFallbackStudioFrame(fallbackCtx, fallbackCanvas.width, fallbackCanvas.height, tSec);
-      return fallbackCanvas;
+      drawFallbackStudioFrame(fallbackCtx, fallbackStage.width, fallbackStage.height, tSec || 0);
+      return fallbackStage;
     }
 
-    function shouldMirror() {
-      return !galleryFile && facingMode === "user" && cfg.mirrorFront;
+    function sampleThumbUrl() {
+      const c = document.createElement("canvas");
+      c.width = 160; c.height = 200;
+      const ctx = c.getContext("2d");
+      const src = activeSource(0);
+      ctx.save();
+      if (shouldMirror()) { ctx.translate(c.width, 0); ctx.scale(-1, 1); }
+      drawCover2D(ctx, src, c.width, c.height);
+      ctx.restore();
+      try { return c.toDataURL("image/jpeg", 0.72); } catch (e) { return ""; }
     }
 
     function renderQuickFilters() {
+      const snap = sampleThumbUrl();
       const ids = Array.from(new Set(recentIds.concat(["rim_light"]))).slice(0, 2);
       qfContainer.innerHTML = ids.map((id) => {
         const ef = EFFECTS.find((x) => x.id === id);
         if (!ef) return "";
-        return `<button type="button" class="cam-qf-btn ${activeEffect.id === ef.id ? "on" : ""}" data-nolock data-qf="${esc(ef.id)}" aria-label="${esc(ef.name)}"><canvas width="96" height="96"></canvas></button>`;
+        return `<button type="button" class="cam-qf-btn ${activeEffect.id === ef.id ? "on" : ""}" data-nolock data-qf="${esc(ef.id)}" aria-label="${esc(ef.name)}">
+          ${snap ? `<img class="cam-qf-thumb" src="${esc(snap)}" alt="" style="filter:${esc(ef.cssFilter)}">` : ""}
+        </button>`;
       }).join("");
     }
 
@@ -604,14 +596,19 @@
         if (q) return ef.name.toLowerCase().includes(q);
         return ef.cats.includes(activeCat);
       });
-      thumbRenderers.forEach((tr) => tr.r.destroy());
-      thumbRenderers.clear();
+      const snap = sampleThumbUrl();
       gridEl.innerHTML = filtered.length
-        ? filtered.map((ef) => `<button type="button" class="cam-ef-card ${activeEffect.id === ef.id ? "on" : ""}" data-nolock data-ef-id="${esc(ef.id)}"><div class="cam-ef-thumb"><canvas width="150" height="200" data-ef-cv="${esc(ef.id)}"></canvas></div><span class="cam-ef-lbl">${esc(ef.name)}</span></button>`).join("")
+        ? filtered.map((ef) => {
+          const ov = effectOverlayBg(ef);
+          return `<button type="button" class="cam-ef-card ${activeEffect.id === ef.id ? "on" : ""}" data-nolock data-ef-id="${esc(ef.id)}">
+            <div class="cam-ef-thumb">
+              ${snap ? `<img class="cam-ef-img" src="${esc(snap)}" alt="" style="filter:${esc(ef.cssFilter)}">` : ""}
+              <i class="cam-ef-ov" style="background-image:${esc(ov)}"></i>
+            </div>
+            <span class="cam-ef-lbl">${esc(ef.name)}</span>
+          </button>`;
+        }).join("")
         : `<p class="muted small" style="grid-column:1/-1;text-align:center;padding:20px 0">No matching effects</p>`;
-      $$("[data-ef-cv]", gridEl).forEach((cv) => {
-        thumbRenderers.set(cv.dataset.efCv, { canvas: cv, r: createShaderRenderer(cv) });
-      });
     }
 
     function triggerFlash() {
@@ -621,9 +618,10 @@
     }
 
     function snapshotProcessedCanvas() {
+      const { w, h } = computeOutputDims();
       const out = document.createElement("canvas");
-      out.width = canvas.width;
-      out.height = canvas.height;
+      out.width = w;
+      out.height = h;
       const ctx = out.getContext("2d");
       if (createMode) {
         const bg = CREATE_BGS[createBgIdx % CREATE_BGS.length];
@@ -634,28 +632,30 @@
         const txt = (createInput.value || "").trim();
         if (txt) {
           ctx.fillStyle = "#fff";
-          ctx.font = "800 54px system-ui, sans-serif";
+          ctx.font = `800 ${Math.round(out.width * 0.068)}px system-ui, sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           const lines = txt.split(/\r?\n/);
-          const startY = out.height / 2 - ((lines.length - 1) * 34);
-          lines.forEach((line, i) => ctx.fillText(line, out.width / 2, startY + i * 68, out.width - 80));
+          const lineH = Math.round(out.width * 0.085);
+          const startY = out.height / 2 - ((lines.length - 1) * (lineH / 2));
+          lines.forEach((line, i) => ctx.fillText(line, out.width / 2, startY + i * lineH, out.width - 80));
         }
       } else {
-        ctx.drawImage(canvas, 0, 0, out.width, out.height);
+        const src = activeSource(performance.now() / 1000);
+        paintEffectToCanvas(ctx, src, out.width, out.height, activeEffect, shouldMirror());
       }
       return out;
     }
 
-    function openReview(blob, mime, isVideo) {
+    function openReview(blob, mime, isVideo, thumbSource) {
       if (captured && captured.url) URL.revokeObjectURL(captured.url);
       const url = URL.createObjectURL(blob);
       captured = { blob, url, mime, isVideo };
-      if (!isVideo) {
+      if (!isVideo && thumbSource) {
         try {
           const tc = document.createElement("canvas");
           tc.width = 76; tc.height = 76;
-          tc.getContext("2d").drawImage(canvas, 0, 0, 76, 76);
+          drawCover2D(tc.getContext("2d"), thumbSource, 76, 76);
           const dataUrl = tc.toDataURL("image/jpeg", 0.72);
           localStorage.setItem("loka_v30_last_thumb", dataUrl);
           const gbtn = $(".cam-gallery-btn", root);
@@ -663,7 +663,7 @@
         } catch (e) {}
       }
       reviewMedia.innerHTML = isVideo
-        ? `<video src="${esc(url)}" autoplay loop playsinline controls data-loka-media="free"></video>`
+        ? `<video src="${esc(url)}" autoplay loop playsinline webkit-playsinline controls data-loka-media="free"></video>`
         : `<img src="${esc(url)}" alt="Capture preview">`;
       reviewSend.textContent = mode === "POST" ? "Share Post" : mode === "INSTANTS" ? "Send Instant" : "Share Story";
       reviewCap.placeholder = mode === "INSTANTS" ? "Add a quick note..." : "Add a caption...";
@@ -680,8 +680,9 @@
         layoutShots.push({ canvas: shot, thumb });
         syncRailUI();
         if (layoutShots.length < 4) return;
+        const { w, h } = computeOutputDims();
         const comp = document.createElement("canvas");
-        comp.width = 720; comp.height = 1280;
+        comp.width = w; comp.height = h;
         const cctx = comp.getContext("2d");
         const hw = comp.width / 2, hh = comp.height / 2;
         layoutShots.slice(0, 4).forEach((tile, idx) => {
@@ -692,14 +693,14 @@
         cctx.beginPath(); cctx.moveTo(hw, 0); cctx.lineTo(hw, comp.height); cctx.moveTo(0, hh); cctx.lineTo(comp.width, hh); cctx.stroke();
         layoutShots = [];
         syncRailUI();
-        comp.toBlob((b) => { if (b) openReview(b, "image/jpeg", false); }, "image/jpeg", 0.92);
+        comp.toBlob((b) => { if (b) openReview(b, "image/jpeg", false, comp); }, "image/jpeg", 0.92);
         return;
       }
       if (boomerangMode) {
         await captureBoomerang();
         return;
       }
-      shot.toBlob((b) => { if (b) openReview(b, "image/jpeg", false); }, "image/jpeg", 0.92);
+      shot.toBlob((b) => { if (b) openReview(b, "image/jpeg", false, shot); }, "image/jpeg", 0.92);
     }
 
     async function captureBoomerang() {
@@ -708,21 +709,22 @@
       for (let i = 0; i < 12; i++) {
         if (destroyed) return;
         const f = document.createElement("canvas");
-        f.width = 480; f.height = 854;
-        f.getContext("2d").drawImage(canvas, 0, 0, f.width, f.height);
+        f.width = 540; f.height = 960;
+        const src = activeSource(performance.now() / 1000);
+        paintEffectToCanvas(f.getContext("2d"), src, f.width, f.height, activeEffect, shouldMirror());
         frames.push(f);
         await new Promise((r) => setTimeout(r, 70));
       }
       const seq = frames.concat(frames.slice(1, -1).reverse());
       const out = document.createElement("canvas");
-      out.width = 480; out.height = 854;
+      out.width = 540; out.height = 960;
       const octx = out.getContext("2d");
       if (!out.captureStream || !window.MediaRecorder) {
-        out.getContext("2d").drawImage(frames[0], 0, 0);
-        out.toBlob((b) => { if (b) openReview(b, "image/jpeg", false); }, "image/jpeg", 0.92);
+        octx.drawImage(frames[0], 0, 0);
+        out.toBlob((b) => { if (b) openReview(b, "image/jpeg", false, out); }, "image/jpeg", 0.92);
         return;
       }
-      const cStream = out.captureStream(20);
+      const cStream = out.captureStream(24);
       const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp8") ? "video/webm;codecs=vp8" : "video/webm";
       const rec = new MediaRecorder(cStream, { mimeType: mime });
       const parts = [];
@@ -742,11 +744,18 @@
       rec.stop();
     }
 
+    let recDrawRaf = 0;
     async function startRecording() {
-      if (recording || !canvas.captureStream || !window.MediaRecorder) {
+      if (recording || !recCanvas.captureStream || !window.MediaRecorder) {
         await capturePhoto();
         return;
       }
+      const { w, h } = computeOutputDims();
+      // Keep real-time video encoding smooth (<=1080p vertical) with baked filter
+      const scale = Math.min(1, 1080 / Math.max(w, h));
+      recCanvas.width = Math.max(2, Math.round(w * scale) & ~1);
+      recCanvas.height = Math.max(2, Math.round(h * scale) & ~1);
+
       recording = true;
       recChunks = [];
       shutterWrap.classList.add("recording");
@@ -759,7 +768,15 @@
         if (s >= 15) stopRecording();
       }, 250);
 
-      let recStream = canvas.captureStream(30);
+      const drawRecLoop = () => {
+        if (!recording || destroyed) return;
+        const src = activeSource(performance.now() / 1000);
+        paintEffectToCanvas(recCtx, src, recCanvas.width, recCanvas.height, activeEffect, shouldMirror());
+        recDrawRaf = requestAnimationFrame(drawRecLoop);
+      };
+      drawRecLoop();
+
+      const recStream = recCanvas.captureStream(30);
       try {
         const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
         mic.getAudioTracks().forEach((t) => recStream.addTrack(t));
@@ -771,6 +788,7 @@
       recorder._stream = recStream;
       recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
       recorder.onstop = () => {
+        cancelAnimationFrame(recDrawRaf);
         try { recStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
         if (recStream._mic) recStream._mic.getTracks().forEach((t) => t.stop());
         const blob = new Blob(recChunks, { type: "video/webm" });
@@ -782,6 +800,7 @@
     function stopRecording() {
       if (!recording) return;
       recording = false;
+      cancelAnimationFrame(recDrawRaf);
       clearInterval(recTimer);
       shutterWrap.classList.remove("recording");
       recPill.hidden = true;
@@ -790,44 +809,12 @@
       }
     }
 
-    // ---- Animation Loop (Main viewfinder + visible Restyle tiles & Quick Filter circles)
-    const t0 = performance.now();
-    let frameN = 0;
-    function tick(now) {
+    function tickFallback(now) {
       if (destroyed) return;
-      const tSec = (now - t0) / 1000;
-      const src = activeSource(tSec);
-      const mir = shouldMirror();
-      renderer.render(src, mir, activeEffect, tSec);
-
-      // Draw split Layout tiles onto live canvas cleanly
-      if (layoutMode && layoutShots.length) {
-        // Keep preview crisp in background canvas via CSS or 2D overlay if desired
+      if (!fallbackStage.hidden && !galleryFile) {
+        drawFallbackStudioFrame(fallbackCtx, fallbackStage.width, fallbackStage.height, now / 1000);
       }
-
-      // Throttle thumbnail updates to every ~4th frame for buttery 60fps main viewfinder
-      if (frameN % 4 === 0) {
-        $$(".cam-qf-btn", qfContainer).forEach((btn) => {
-          const ef = EFFECTS.find((x) => x.id === btn.dataset.qf);
-          const cv = $("canvas", btn);
-          const ctx = cv && cv.getContext("2d");
-          if (ef && ctx) {
-            ctx.save();
-            ctx.filter = `contrast(${ef.p.contrast}) saturate(${ef.p.mono ? 0 : ef.p.sat}) brightness(${1 + ef.p.bright})`;
-            if (mir) { ctx.translate(cv.width, 0); ctx.scale(-1, 1); }
-            drawCover2D(ctx, src, cv.width, cv.height);
-            ctx.restore();
-          }
-        });
-        if (!restyleBack.hidden) {
-          thumbRenderers.forEach((tr, eid) => {
-            const ef = EFFECTS.find((x) => x.id === eid);
-            if (ef) tr.r.render(src, mir, ef, tSec);
-          });
-        }
-      }
-      frameN++;
-      rafId = requestAnimationFrame(tick);
+      animRaf = requestAnimationFrame(tickFallback);
     }
 
     // ---- Events
@@ -841,7 +828,7 @@
       flashBtn.classList.toggle("on", flashOn);
       flashBtn.innerHTML = flashOn ? ICONS.flashOn : ICONS.flashOff;
       applyTorch(flashOn);
-      toast(flashOn ? "Flash on" : "Flash off");
+      toast(flashOn ? (facingMode === "environment" && torchSupported ? "Torch on" : "Flash on") : "Flash off");
     });
 
     $("[data-cam-settings]", root).addEventListener("click", () => {
@@ -850,6 +837,7 @@
           <div class="cam-set-row"><span>Gridlines (3x3)</span><button type="button" class="${cfg.grid ? "on" : ""}" data-st="grid">${cfg.grid ? "On" : "Off"}</button></div>
           <div class="cam-set-row"><span>Mirror Front Camera</span><button type="button" class="${cfg.mirrorFront ? "on" : ""}" data-st="mirror">${cfg.mirrorFront ? "On" : "Off"}</button></div>
           <div class="cam-set-row"><span>Hands-free Timer</span><button type="button" class="${cfg.timerSec ? "on" : ""}" data-st="timer">${cfg.timerSec ? cfg.timerSec + "s" : "Off"}</button></div>
+          <div class="cam-set-row"><span>Device Camera App</span><button type="button" class="on" data-st="native">Open</button></div>
         `;
       };
       renderSet();
@@ -858,8 +846,14 @@
         const b = e.target.closest("[data-st]"); if (!b) return;
         const k = b.dataset.st;
         if (k === "grid") { cfg.grid = !cfg.grid; gridLines.hidden = !cfg.grid; }
-        else if (k === "mirror") { cfg.mirrorFront = !cfg.mirrorFront; }
+        else if (k === "mirror") { cfg.mirrorFront = !cfg.mirrorFront; applyLiveStageEffects(); }
         else if (k === "timer") { cfg.timerSec = cfg.timerSec === 0 ? 3 : cfg.timerSec === 3 ? 5 : 0; }
+        else if (k === "native") {
+          settingsBack.hidden = true;
+          nativeInput.setAttribute("capture", facingMode === "user" ? "user" : "environment");
+          nativeInput.click();
+          return;
+        }
         saveSettings(cfg);
         renderSet();
       };
@@ -888,27 +882,47 @@
 
     $("[data-cam-flip]", root).addEventListener("click", () => {
       facingMode = facingMode === "user" ? "environment" : "user";
-      startCamera();
+      if (facingMode === "user") flashOn = false;
+      flashBtn.classList.toggle("on", flashOn);
+      flashBtn.innerHTML = flashOn ? ICONS.flashOn : ICONS.flashOff;
+      startCamera(false);
     });
 
-    $$("[data-cam-mode]", root).forEach((b) => b.addEventListener("click", () => setMode(b.dataset.camMode)));
-    $$("[data-cam-pick]", root).forEach((b) => b.addEventListener("click", () => fileInput.click()));
-    $("[data-cam-retry]", root).addEventListener("click", startCamera);
-
-    fileInput.addEventListener("change", () => {
-      const f = fileInput.files && fileInput.files[0]; if (!f) return;
+    const handlePickedFile = (f) => {
+      if (!f) return;
       if (f.size > 50 * 1024 * 1024) { toast("Files can be up to 50 MB", "err"); return; }
       galleryFile = f;
       stopStream();
       fallbackBox.hidden = true;
+      fallbackStage.hidden = true;
+      videoEl.hidden = true;
+      if (galleryObjUrl) { try { URL.revokeObjectURL(galleryObjUrl); } catch (e) {} }
+      galleryObjUrl = URL.createObjectURL(f);
       if (f.type.startsWith("video/")) {
         openReview(f, f.type || "video/mp4", true);
         return;
       }
       const img = new Image();
-      img.onload = () => { galleryImg = img; };
-      img.src = URL.createObjectURL(f);
+      img.onload = () => {
+        galleryImg = img;
+        galleryStage.src = galleryObjUrl;
+        galleryStage.hidden = false;
+        applyLiveStageEffects();
+        renderQuickFilters();
+      };
+      img.src = galleryObjUrl;
+    };
+
+    $$("[data-cam-mode]", root).forEach((b) => b.addEventListener("click", () => setMode(b.dataset.camMode)));
+    $$("[data-cam-pick]", root).forEach((b) => b.addEventListener("click", () => fileInput.click()));
+    $("[data-cam-native-btn]", root).addEventListener("click", () => {
+      nativeInput.setAttribute("capture", facingMode === "user" ? "user" : "environment");
+      nativeInput.click();
     });
+    $("[data-cam-retry]", root).addEventListener("click", () => startCamera(false));
+
+    fileInput.addEventListener("change", () => handlePickedFile(fileInput.files && fileInput.files[0]));
+    nativeInput.addEventListener("change", () => handlePickedFile(nativeInput.files && nativeInput.files[0]));
 
     // Shutter tap vs Hold-to-record + Hands-free
     shutterBtn.addEventListener("pointerdown", (e) => {
@@ -979,7 +993,8 @@
       if (!captured) return;
       const a = document.createElement("a");
       a.href = captured.url;
-      a.download = captured.isVideo ? "lokachat-capture.webm" : "lokachat-capture.jpg";
+      const ext = captured.isVideo ? ((captured.mime || "").includes("mp4") ? "mp4" : "webm") : "jpg";
+      a.download = `lokachat-capture.${ext}`;
       document.body.appendChild(a); a.click(); a.remove();
     });
     reviewSend.addEventListener("click", async () => {
@@ -988,8 +1003,8 @@
       const cap = (reviewCap.value || "").trim();
       const postType = mode === "POST" ? (captured.isVideo ? "video" : "photo") : "story";
       const vis = mode === "POST" ? "public" : "followers";
-      const ext = captured.isVideo ? "webm" : "jpg";
-      const mime = captured.isVideo ? "video/webm" : "image/jpeg";
+      const mime = captured.mime || (captured.isVideo ? "video/webm" : "image/jpeg");
+      const ext = captured.isVideo ? (mime.includes("mp4") ? "mp4" : "webm") : (mime.includes("png") ? "png" : "jpg");
       toast(mode === "INSTANTS" ? "Sending Instant..." : mode === "POST" ? "Sharing post..." : "Adding to your story...");
       try {
         const path = `${S.user.id}/${crypto.randomUUID()}/media.${ext}`;
@@ -1039,14 +1054,13 @@
       setMode,
       cleanup() {
         destroyed = true;
-        cancelAnimationFrame(rafId);
+        cancelAnimationFrame(animRaf);
+        cancelAnimationFrame(recDrawRaf);
         clearInterval(recTimer);
         clearTimeout(holdTimer);
         stopRecording();
         stopStream();
-        renderer.destroy();
-        thumbRenderers.forEach((tr) => tr.r.destroy());
-        thumbRenderers.clear();
+        if (galleryObjUrl) { try { URL.revokeObjectURL(galleryObjUrl); } catch (e) {} }
         if (captured && captured.url) URL.revokeObjectURL(captured.url);
         document.removeEventListener("keydown", onKey);
       },
@@ -1054,8 +1068,8 @@
 
     syncRailUI();
     renderQuickFilters();
-    startCamera();
-    rafId = requestAnimationFrame(tick);
+    startCamera(false).then(() => { if (!destroyed) renderQuickFilters(); });
+    animRaf = requestAnimationFrame(tickFallback);
   };
 
   // ============================================================ Overrides & Triggers (+ Create, Story+, Home Left-to-Right Swipe)

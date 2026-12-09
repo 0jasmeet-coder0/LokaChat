@@ -169,11 +169,13 @@
     const j = await timed("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term), 3000);
     return (j.results || []).filter((x) => x.previewUrl && x.trackName).map((x) => ({
       track_id: String(x.trackId), title: x.trackName, artist: x.artistName || "", preview_url: x.previewUrl, start_ms: 0,
+      dur: x.trackTimeMillis ? Math.round(x.trackTimeMillis / 1000) : 0,
       cover_url: String(x.artworkUrl100 || "").replace("100x100", "200x200") }));
   }
   async function fromAudius(term) {
     const j = await timed("https://api.audius.co/v1/tracks/search?app_name=lokachat&limit=8&query=" + encodeURIComponent(term), 3500);
     return (j.data || []).map((t) => ({ track_id: String(t.id), title: t.title, artist: (t.user && t.user.name) || "", start_ms: 0,
+      dur: t.duration ? Math.round(Number(t.duration)) : 0,
       cover_url: (t.artwork && (t.artwork["480x480"] || t.artwork["150x150"])) || "",
       preview_url: "https://api.audius.co/v1/tracks/" + encodeURIComponent(t.id) + "/stream?app_name=lokachat" }));
   }
@@ -260,17 +262,39 @@
   function openComposer() {
     const old = mine(), saved = noteCfg();
     const st = { text: old ? old.text : "", theme: old ? theme(old.theme_color) : "default", manual: !!old && old.theme_color !== "default",
-      track: old && old.music_track ? old.music_track : null, prompt: old && old.prompt_id ? { id: old.prompt_id, q: old.prompt_question } : null,
+      track: old && old.music_track ? Object.assign({}, old.music_track) : null, prompt: old && old.prompt_id ? { id: old.prompt_id, q: old.prompt_question } : null,
+      lyricOffsetSec: (old && old.lyric_offset_sec != null) ? Number(old.lyric_offset_sec) : (old && old.music_track && old.music_track.lyric_offset_sec != null ? Number(old.music_track.lyric_offset_sec) : null),
       aud: (old && old.audience_type) || saved.aud || "mutual_followers", custom: new Set((old && old.audience_usernames) || saved.custom || []), loc: old ? old.location_tag : "", panel: "", people: saved.people || null };
     let peopleAsked = false;
     // v24: one ✕ (top-left), bubble + PFP with the palette badge, icon row (Music / Prompt / Location / audience pill), Share pill BELOW the row
     const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
       <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
+      <div class="v23-lsync" hidden><div class="v23-lsync-info"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns"><button type="button" data-ls="-5">-5s</button><button type="button" data-ls="-1">-1s</button><button type="button" data-ls="1">+1s</button><button type="button" data-ls="5">+5s</button><button type="button" data-ls="auto">Auto</button></div></div>
       <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
       <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>
       <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
-    const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el);
-    let tracks = [], reqId = 0;
+    const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el), lsync = $(".v23-lsync", el);
+    let tracks = [], reqId = 0, syncData = null, syncReq = 0;
+    const renderLyricSync = () => {
+      if (!st.track || !syncData || !syncData.t || !syncData.t.length || syncData.untrusted) { lsync.hidden = true; return; }
+      const isFull = /api\.audius\.co/.test(st.track.preview_url || "");
+      const off = st.lyricOffsetSec != null ? st.lyricOffsetSec : (isFull ? 0 : (syncData.chorus || 45));
+      st.lyricOffsetSec = Math.max(0, Math.round(off * 10) / 10);
+      st.track.lyric_offset_sec = st.lyricOffsetSec;
+      const line = lineAtSec(syncData.t, trimOf(st.track) + st.lyricOffsetSec) || syncData.t[0][1];
+      $(".v23-lsync-info b", lsync).textContent = `Lyrics start · ${Math.round(st.lyricOffsetSec)}s`;
+      $(".v23-lsync-info small", lsync).textContent = line;
+      lsync.hidden = false;
+    };
+    const syncComposerLyrics = () => {
+      const id = ++syncReq;
+      syncData = null;
+      if (!st.track) { lsync.hidden = true; return; }
+      const cached = lyricCached(null, st.track);
+      if (cached !== undefined) { syncData = cached; renderLyricSync(); return; }
+      lsync.hidden = true;
+      lyricsFor(null, st.track).then((d) => { if (id === syncReq && el.isConnected) { syncData = d; renderLyricSync(); } });
+    };
     const refresh = () => {
       bub.className = "v23-bub big t-" + st.theme;
       $(".v23-count", el).textContent = st.text.length + "/60";
@@ -280,6 +304,7 @@
       att.innerHTML = st.track ? `${cover(st.track, "v23-cv s")}<span><b>${esc(st.track.title)}</b><small>${esc(st.track.artist)}</small></span><button type="button" data-k="unattach" aria-label="Remove song">${I.x}</button>` : "";
       $(".aud span", el).textContent = (AUD.find((a) => a[0] === st.aud) || AUD[0])[1];
       $$(".v23-tools [data-k], .v24-pal", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
+      if (!st.track) lsync.hidden = true;
     };
     const paintPills = () => {
       $$("img", pills).forEach((im) => im.removeAttribute("src"));
@@ -339,24 +364,42 @@
       refreshPeople();
     }
 
-    ta.value = st.text; autoGold(); refresh(); paintPills(); suggest(); refreshPeople();
+    ta.value = st.text; autoGold(); refresh(); syncComposerLyrics(); paintPills(); suggest(); refreshPeople();
     ta.addEventListener("input", () => { st.text = ta.value; autoGold(); refresh(); onInput(); });
     ta.addEventListener("focus", () => { if (st.panel && st.panel !== "music") { st.panel = ""; panel.hidden = true; refresh(); } });
     setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
     const vv = window.visualViewport;
     const lift = () => { if (vv) el.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; };
     if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); lift(); }
-    const attach = (t) => { const s = Number(t.start_ms) || 0; st.track = { track_id: t.track_id || "", title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: s, end_ms: s + 30000 }; refresh(); };
+    const attach = (t) => {
+      const s = Number(t.start_ms) || 0;
+      st.lyricOffsetSec = t.lyric_offset_sec != null ? Number(t.lyric_offset_sec) : null;
+      st.track = { track_id: t.track_id || "", title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: s, end_ms: s + 30000, dur: Number(t.dur) || 0 };
+      if (st.lyricOffsetSec != null) st.track.lyric_offset_sec = st.lyricOffsetSec;
+      refresh();
+      syncComposerLyrics();
+    };
     /** v24: the Music button opens the full audio picker sheet (tabs, rows, docked mini-bar with scissors + check). */
     const pickMusic = () => {
       try { ta.blur(); } catch (e) { /* ignore */ }
       stopPreview();
-      App.musicLibrary({ title: "Music", onPick: (t) => { attach({ title: t.title, artist: t.artist || "", cover_url: t.cover || "", preview_url: t.url, start_ms: Math.round((Number(t.start) || 0) * 1000) }); toast("Song added"); } });
+      App.musicLibrary({ title: "Music", onPick: (t) => { attach({ title: t.title, artist: t.artist || "", cover_url: t.cover || "", preview_url: t.url, dur: Number(t.dur) || 0, start_ms: Math.round((Number(t.start) || 0) * 1000) }); toast("Song added"); } });
     };
 
     el.addEventListener("click", async (e) => {
       const b = e.target.closest("button, [role=button]"); if (!b || !el.contains(b)) return;
       const d = b.dataset;
+      if (d.ls !== undefined && st.track) {
+        if (d.ls === "auto") {
+          const isFull = /api\.audius\.co/.test(st.track.preview_url || "");
+          st.lyricOffsetSec = isFull ? 0 : ((syncData && Number.isFinite(syncData.chorus)) ? syncData.chorus : 45);
+        } else {
+          const baseOff = st.lyricOffsetSec != null ? st.lyricOffsetSec : ((syncData && syncData.chorus) || 45);
+          st.lyricOffsetSec = Math.max(0, Math.min(3600, baseOff + Number(d.ls)));
+        }
+        renderLyricSync();
+        return;
+      }
       if (d.bm !== undefined) {                                                    // bookmark a song to Saved Audios
         e.stopPropagation(); const t = tracks[+d.bm]; if (!t) return;
         b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark;
@@ -378,7 +421,7 @@
         return;
       }
       if (d.k === "x") { stopPreview(); m.close(); }
-      else if (d.k === "unattach") { st.track = null; stopPreview(); refresh(); }
+      else if (d.k === "unattach") { st.track = null; st.lyricOffsetSec = null; stopPreview(); refresh(); }
       else if (d.k === "set") openSettings();
       else if (d.k === "go") submit();
       else if (d.k === "music") pickMusic();
@@ -392,10 +435,13 @@
       if (st.aud === "custom_list" && !st.custom.size) { toast("Pick at least one follower", "err"); open("aud"); return; }
       sending = true;
       saveCfg({ aud: st.aud, custom: Array.from(st.custom) });
+      if (st.track && st.lyricOffsetSec != null) st.track.lyric_offset_sec = st.lyricOffsetSec;
       const body = { text: st.text.trim(), music_track: st.track, theme_color: st.theme, prompt_id: st.prompt ? st.prompt.id : "", prompt_question: st.prompt ? st.prompt.q : "",
+        lyric_offset_sec: st.track && st.lyricOffsetSec != null ? st.lyricOffsetSec : null,
         audience_type: st.aud, audience_usernames: Array.from(st.custom), location_tag: st.loc, glow: !!(S.user.is_verified || ["creator", "business"].includes(S.user.profile_type)) };
       const before = notes, now = new Date();
       const local = { user: S.user, text: body.text, music_track: st.track, track: null, theme_color: st.theme, glow: body.glow, prompt_id: body.prompt_id, prompt_question: body.prompt_question,
+        lyric_offset_sec: body.lyric_offset_sec,
         mentions: [], location_tag: st.loc, audience_type: st.aud, close_friend: st.aud === "close_friends", created_at: now.toISOString(), expires_at: new Date(+now + 864e5).toISOString(), audience_usernames: body.audience_usernames, score: 9 };
       setNotes([local].concat(notes.filter((n) => n.user.id !== S.user.id)));      // optimistic: tray updates instantly
       stopPreview(); slideClose(m); toast("Note shared");
@@ -446,12 +492,9 @@
   };
   let replying = false;
 
-  // v26: synced lyrics. The .lrc is parsed ONCE into [[seconds, text], ...] and cached (memory + sessionStorage, keyed by track + artist).
-  // The tray prefetches every visible note's lyrics, so opening a note finds them already parsed and shows a line at 0 ms.
-  // Timing is driven by requestAnimationFrame while the audio plays (not by the ~4 Hz `timeupdate` event).
-  // Limitation: an iTunes preview is an excerpt whose start inside the full song is not known; set t.song_offset_ms when it is.
-  const LRC_KEY = "loka_v26_lrc";
-  const lyrMem = new Map();        // "title|artist" -> { t: [[sec, text], ...], p: "first plain line" } | null (no lyrics exist)
+  // v30.5: synced lyrics with chorus block auto-detection for 30s previews & saved note.lyric_offset_sec
+  const LRC_KEY = "loka_v30_lrc";
+  const lyrMem = new Map();        // "title|artist" -> { t: [[sec, text], ...], p: "snippet", d: dur, chorus: sec, untrusted: bool } | null
   const lyrBusy = new Map();       // in-flight requests, so tray prefetch + viewer never fetch the same song twice
   try { const o = JSON.parse(sessionStorage.getItem(LRC_KEY) || "{}"); Object.keys(o).forEach((k) => lyrMem.set(k, o[k])); } catch (e) { /* storage blocked */ }
   const saveLyr = () => { try { const o = {}; Array.from(lyrMem.entries()).slice(-40).forEach(([k, v]) => { o[k] = v; }); sessionStorage.setItem(LRC_KEY, JSON.stringify(o)); } catch (e) { /* quota */ } };
@@ -460,7 +503,41 @@
     const artist = String((t && t.artist) || "").split(/,|&| feat\.? | ft\.? /i)[0].trim();
     return title && artist ? title + "|" + artist : "";
   };
-  function parseLrc(raw) {
+  const normLyrLine = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const lineAtSec = (L, sec) => {
+    if (!L || !L.length) return "";
+    let lo = 0, hi = L.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans >= 0 ? L[ans][1] : L[0][1];
+  };
+  function detectChorusStartSec(lines, songDur) {
+    if (!lines || !lines.length) return 45;
+    const dur = Number(songDur) || 0;
+    const maxChorusEnd = Math.min(130, dur > 50 ? dur * 0.62 : 125);
+    const seenAt = new Map();
+    lines.forEach(([sec, txt]) => {
+      const k = normLyrLine(txt);
+      if (k.length < 8 || /^(verse|chorus|intro|outro|bridge|pre-chorus|instrumental)$/i.test(k)) return;
+      if (!seenAt.has(k)) seenAt.set(k, []);
+      seenAt.get(k).push(sec);
+    });
+    for (let i = 0; i < lines.length; i++) {
+      const sec = lines[i][0];
+      if (sec < 18 || sec > maxChorusEnd) continue;
+      const times = seenAt.get(normLyrLine(lines[i][1]));
+      if (!times || times.length < 2) continue;
+      if (times.some((t2) => t2 - sec >= 16)) return sec;
+    }
+    const target = dur > 40 ? Math.min(Math.max(dur * 0.28, 32), 62) : 45;
+    let best = null, bestDist = Infinity;
+    lines.forEach(([sec]) => {
+      if (sec < 18) return;
+      const dist = Math.abs(sec - target);
+      if (dist < bestDist) { bestDist = dist; best = sec; }
+    });
+    return best != null ? best : lines[0][0];
+  }
+  function parseLrc(raw, hitDur = 0, trackDur = 0) {
     const out = []; let plain = "";
     String(raw || "").split("\n").forEach((row) => {
       const tags = row.match(/\[\d+:\d+(?:\.\d+)?\]/g), text = row.replace(/\[[^\]]*\]/g, "").trim();
@@ -468,24 +545,37 @@
       else if (text && !plain) plain = text;
     });
     out.sort((a, b) => a[0] - b[0]);
-    return { t: out, p: plain || (out[0] ? out[0][1] : "") };
+    const durMismatch = trackDur > 0 && hitDur > 0 && Math.abs(hitDur - trackDur) > 25;
+    const tooFewSynced = out.length > 0 && out.length < 3;
+    const chorus = detectChorusStartSec(out, hitDur || trackDur);
+    const chorusSnippet = out.length ? lineAtSec(out, chorus) : "";
+    const snippet = (plain && plain.length <= 100 ? plain : "") || chorusSnippet || (out[0] ? out[0][1] : "");
+    return { t: out, p: snippet, d: Number(hitDur) || 0, chorus, untrusted: durMismatch || tooFewSynced };
   }
   /** Cached lyrics for a note, synchronously: parsed object, null (none exist) or undefined (not fetched yet). */
-  const lyricCached = (n, t) => { if (n && n.lyrics) return parseLrc(n.lyrics); const k = lyrKeyOf(t); return k && lyrMem.has(k) ? lyrMem.get(k) : undefined; };
+  const lyricCached = (n, t) => { if (n && n.lyrics) return parseLrc(n.lyrics, 0, Number(t && t.dur) || 0); const k = lyrKeyOf(t); return k && lyrMem.has(k) ? lyrMem.get(k) : undefined; };
   function lyricsFor(n, t) {
-    if (n && n.lyrics) return Promise.resolve(parseLrc(n.lyrics));
+    if (n && n.lyrics) return Promise.resolve(parseLrc(n.lyrics, 0, Number(t && t.dur) || 0));
     const key = lyrKeyOf(t);
     if (!key) return Promise.resolve(null);
     if (lyrMem.has(key)) return Promise.resolve(lyrMem.get(key));
     if (lyrBusy.has(key)) return lyrBusy.get(key);
     const [title, artist] = key.split("|");
+    const trackDur = Number(t && t.dur) || 0;
     const job = (async () => {
       try {
         const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
         const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: title, artist_name: artist }), { signal: c.signal }).finally(() => clearTimeout(to));
         if (!r.ok) throw new Error("lrclib " + r.status);
-        const list = await r.json(), hit = (list || []).find((x) => x.syncedLyrics) || (list || []).find((x) => x.plainLyrics);
-        const v = hit ? parseLrc(hit.syncedLyrics || hit.plainLyrics) : null;
+        const list = (await r.json()) || [];
+        const scoreHit = (x) => {
+          let sc = x.syncedLyrics ? 100 : (x.plainLyrics ? 40 : 0);
+          if (!sc) return -1;
+          if (trackDur > 0 && x.duration) sc -= Math.min(80, Math.abs(x.duration - trackDur) * 2);
+          return sc;
+        };
+        const hit = list.slice().sort((a, b) => scoreHit(b) - scoreHit(a))[0];
+        const v = hit && (hit.syncedLyrics || hit.plainLyrics) ? parseLrc(hit.syncedLyrics || hit.plainLyrics, Number(hit.duration) || 0, trackDur) : null;
         lyrMem.set(key, v && (v.t.length || v.p) ? v : null); saveLyr();
         return lyrMem.get(key);
       } catch (e) { return null; }            // a network failure is not cached, so a later open can retry
@@ -496,8 +586,8 @@
   }
   function prefetchLyrics(list) { (list || []).forEach((n) => { if (n && n.user && n.music_track) lyricsFor(n, n.music_track); }); }
 
-  /** Fixed-height lyric stage (never resizes the sheet). Two stacked lines cross-fade with GPU-only opacity + transform. */
-  const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v26a-lyr" data-lyr aria-live="off"><span class="v26a-l"></span><span class="v26a-l"></span></div>' : "");
+  /** Collapsible lyric stage (hidden until non-empty lyrics exist). Two stacked lines cross-fade on playback. */
+  const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v26a-lyr v23-lyrics" data-lyr aria-live="off" hidden><span class="v26a-l"></span><span class="v26a-l"></span></div>' : "");
   function followLyrics(n, t, root, audioEl) {
     const box = $("[data-lyr]", root);
     const audio = audioEl || player;
@@ -507,14 +597,19 @@
     const isFullStream = /api\.audius\.co/.test(t.preview_url || "");
     const base = () => {
       if (isFullStream) return 0;
+      if (n && n.lyric_offset_sec != null && Number.isFinite(Number(n.lyric_offset_sec))) return Number(n.lyric_offset_sec);
+      if (t && t.lyric_offset_sec != null && Number.isFinite(Number(t.lyric_offset_sec))) return Number(t.lyric_offset_sec);
       const explicit = (Number(t.lyric_offset_ms) || Number(t.song_offset_ms) || Number(t.preview_offset_ms) || 0) / 1000;
       return explicit || autoOffset;
     };
     const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
     const put = (text, instant) => {
-      if (!front) { front = A; A.textContent = text; A.classList.add("on"); return; }
+      const clean = String(text || "").trim();
+      if (!clean) { box.hidden = true; return; }
+      box.hidden = false;
+      if (!front) { front = A; A.textContent = clean; A.classList.add("on"); return; }
       const back = front === A ? B : A, old = front;
-      back.textContent = text; back.classList.remove("out"); back.classList.add("on");
+      back.textContent = clean; back.classList.remove("out"); back.classList.add("on");
       old.classList.remove("on"); old.classList.add("out");
       front = back;
       if (!instant) setTimeout(() => { if (old !== front) old.classList.remove("out"); }, 260);
@@ -528,7 +623,7 @@
         raf = requestAnimationFrame(frame);
       }
     };
-    const run = () => { if (!raf && !dead && data && data.t.length) raf = requestAnimationFrame(frame); };
+    const run = () => { if (!raf && !dead && data && data.t.length && !data.untrusted) raf = requestAnimationFrame(frame); };
     const halt = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
     audio.addEventListener("playing", run);
     audio.addEventListener("timeupdate", run);
@@ -537,15 +632,18 @@
     audio.addEventListener("ended", halt);
     const init = (d) => {
       if (dead || !root.isConnected) return;
-      if (!d) { box.hidden = true; return; }
+      if (!d || (!d.t.length && !d.p)) { box.hidden = true; return; }
       data = d;
-      if (d.t.length) {
-        // Align 30s previews to the first .lrc timestamp (approximate: the preview's true position is unknown)
-        if (!isFullStream) autoOffset = d.t[0][0];   // v28.3: previews start on the first line, so lyrics advance at once
+      if (d.t.length && !d.untrusted) {
+        autoOffset = isFullStream ? 0 : (Number.isFinite(d.chorus) ? d.chorus : detectChorusStartSec(d.t, d.d || t.dur || 0));
         const i = at(trimOf(t) + base());
-        cur = i; put(i >= 0 ? d.t[i][1] : d.t[0][1], true);
+        cur = i; put(i >= 0 ? d.t[i][1] : lineAtSec(d.t, autoOffset), true);
         if (!audio.paused && playing === t.preview_url) run();
-      } else if (d.p) put(d.p, true);
+      } else if (d.p && d.p.length <= 100) {
+        put(d.p, true);
+      } else {
+        box.hidden = true;
+      }
     };
     const hit = lyricCached(n, t);
     if (hit !== undefined) init(hit); else lyricsFor(n, t).then(init);
@@ -573,6 +671,9 @@
     const cap = n.prompt_question ? `<small class="muted">${esc(n.prompt_question)}</small><br>` : "";
 
     // v25.5: someone else's note - centred header, PFP + song pill, lyric/caption line, reply pill with quick emojis + heart
+    const noteText = (n.text || "").trim();
+    const theirCapHtml = (cap || (t && noteText)) ? `<div class="v254-cap center"><div class="v255-line">${cap}${t ? esc(n.text || "") : ""}</div></div>` : "";
+    const mineCapHtml = (cap || noteText) ? `<div class="v254-cap center">${cap}${esc(n.text || "")}</div>` : "";
     const theirHtml = `<div class="v254-their">
         <div class="v254-head"><b>${esc(n.user.username)}</b><small>· ${when}</small><i class="v25-dot"></i></div>
         <div class="v254-row">
@@ -580,7 +681,7 @@
           ${t ? `<div class="v254-song v29-cloud" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : n.text ? `<div class="v254-song v29-cloud"><span class="tx v29-words">${esc(n.text)}</span></div>` : ""}
         </div>
         ${lyricBoxHtml(n, t)}
-        <div class="v254-cap center"><div class="v255-line">${cap}${t ? esc(n.text || "") : ""}</div></div>
+        ${theirCapHtml}
         <form class="v25-nreply" data-form="v23-reply">
           <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
             ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>
@@ -599,7 +700,7 @@
         <span class="v23-ring v254-av">${av(n.user, "l")}</span>
         ${t ? `<div class="v254-song own" data-k="play">${eq}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
         ${lyricBoxHtml(n, t)}
-        <div class="v254-cap center">${cap}${esc(n.text || "")}</div>
+        ${mineCapHtml}
         <small class="v254-when">${n.close_friend ? "Shared with close friends" : "Shared with friends"} · ${when}</small>
         ${likers ? `<div class="v254-likers">${likers}</div>` : ""}
         <button type="button" class="v25-primary" data-k="new">Leave a new note</button>

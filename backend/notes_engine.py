@@ -52,6 +52,7 @@ class NoteBody(BaseModel):
     audience_usernames: List[str] = Field(default_factory=list, max_length=100)
     location_tag: str = Field(default="", max_length=40)
     glow: bool = False
+    lyric_offset_sec: Optional[float] = Field(default=None, ge=0, le=3600)
 
 
 class LikeBody(BaseModel):
@@ -94,9 +95,26 @@ def clean_track(t: Optional[dict]) -> Optional[dict]:
         start = int(min(max(start, 0), 3_600_000))
     except (TypeError, ValueError, OverflowError):
         start = 0
-    return {"track_id": str(t.get("track_id") or "")[:60], "title": title, "artist": str(t.get("artist") or "").strip()[:80],
+    out = {"track_id": str(t.get("track_id") or "")[:60], "title": title, "artist": str(t.get("artist") or "").strip()[:80],
             "cover_url": music_url(t.get("cover_url") or t.get("cover")), "preview_url": preview,
             "start_ms": start, "end_ms": start + CLIP_MS}
+    try:
+        dur = float(t.get("dur") or 0)
+        if 0 < dur <= 3600:
+            out["dur"] = round(dur, 1)
+    except (TypeError, ValueError):
+        pass
+    try:
+        off = t.get("lyric_offset_sec")
+        if off is None and t.get("lyric_offset_ms") is not None:
+            off = float(t.get("lyric_offset_ms")) / 1000.0
+        if off is not None:
+            off_val = float(off)
+            if 0 <= off_val <= 3600:
+                out["lyric_offset_sec"] = round(off_val, 2)
+    except (TypeError, ValueError):
+        pass
+    return out
 
 
 def legacy_track(t: Optional[dict]) -> Optional[dict]:
@@ -285,6 +303,8 @@ def build_router(h):
             "audience_type": aud, "close_friend": aud == "close_friends",
             "created_at": rec["created_at"], "expires_at": rec["expires_at"],
         }
+        if p.get("lyric_offset_sec") is not None:
+            item["lyric_offset_sec"] = p.get("lyric_offset_sec")
         if rec["user_id"] == viewer:                   # the audience list is only ever returned to its author
             item["audience_usernames"] = p.get("audience_usernames") or []
         return item
@@ -389,6 +409,10 @@ def build_router(h):
             "glow": body.glow and user.get("profile_type") in ("creator", "business"),
             "audience_ids": ids, "audience_usernames": names,
         }
+        if body.lyric_offset_sec is not None:
+            payload["lyric_offset_sec"] = round(float(body.lyric_offset_sec), 2)
+        elif track and track.get("lyric_offset_sec") is not None:
+            payload["lyric_offset_sec"] = track.get("lyric_offset_sec")
         start = h.now()
         row = {"user_id": user["id"], "payload": payload, "audience_type": body.audience_type,
                "created_at": h.iso(start), "expires_at": h.iso(start + timedelta(seconds=TTL))}

@@ -361,6 +361,13 @@ class SpotlightBody(BaseModel):
     watched_seconds: int = Field(default=30, ge=1, le=300)
 
 
+class TransferBody(BaseModel):
+    conversation_id: str = Field(min_length=1, max_length=64)
+    recipient_id: str = Field(min_length=1, max_length=64)
+    amount: int = Field(ge=1, le=50000)
+    note: str = Field(default="", max_length=160)
+
+
 # ------------------------------------------------------------------ router
 def build_router(h) -> APIRouter:
     router = APIRouter(prefix="/v27", tags=["v27-orbs"])
@@ -802,6 +809,32 @@ def build_router(h) -> APIRouter:
         ledger(receiver, "gift_received", use_e, 0, paise, gift["id"], meta)
         return {"ok": True, "gift": gift, "split": {"earned": use_e, "paid": use_p, "creator_paise": paise},
                 "wallet": wallet_shape(after)}
+
+    @router.post("/wallet/transfer")
+    def wallet_transfer(body: TransferBody, user: dict = Depends(cur)):
+        uid = user["id"]
+        try:
+            cid = str(uuid.UUID(str(body.conversation_id)))
+            rid = str(uuid.UUID(str(body.recipient_id)))
+        except ValueError:
+            raise HTTPException(400, "Invalid recipient or conversation")
+        if rid == uid:
+            raise HTTPException(400, "You cannot send Tokens to yourself")
+        h.membership(cid, user)
+        if not ex(T("conversation_members").select("user_id").eq("conversation_id", cid).eq("user_id", rid).limit(1)):
+            raise HTTPException(404, "Recipient is not in this conversation")
+        use_e, use_p, after = spend(uid, body.amount)
+        try:
+            credit(rid, earned=use_e, paid=use_p)
+        except Exception:
+            log.exception("token transfer credit failed, refunding sender %s", uid)
+            after = credit(uid, use_e, use_p)
+            ledger(uid, "refund", use_e, use_p, 0, cid)
+            raise HTTPException(500, "Transfer failed, your Tokens were refunded")
+        meta = {"conversation_id": cid, "to": rid, "note": body.note}
+        ledger(uid, "chat_transfer_sent", -use_e, -use_p, 0, cid, meta)
+        ledger(rid, "chat_transfer_received", use_e, use_p, 0, cid, {**meta, "from": uid})
+        return {"ok": True, "amount": body.amount, "wallet": wallet_shape(after)}
 
     # -------------------------------------------------------------- top-ups (Razorpay / UPI)
     def rzp_call(path: str, payload: dict) -> dict:
