@@ -9,6 +9,8 @@
   const { S, $, $$, esc, icon, avatar, toast, fail, modal } = App;
   const api = window.LokaApi, C = window.LokaCrypto;
 
+  const hasV18 = () => !!(App._v18 || (App.routes.you && App.routes.you._v18));
+
   // ============================================================ profile page
   const tile = (p) => {
     const t = App.postThumb(p);
@@ -22,23 +24,26 @@
 
   App.routes.you = {
     mount(pane) {
+      if (hasV18()) return;
       pane.innerHTML = `<div class="page profile-page"><div id="you-head"></div>
         <div class="tabs prof-tabs hscroll" id="you-tabs">${[["posts", "Posts", "image"], ["reels", "Reels", "clips"], ["saved", "Saved", "bookmark"], ["liked", "Liked Videos", "heart"], ["likedreels", "Liked Reels", "heart"], ["audios", "Saved Audios", "music"]].map(([k, l, ic]) => `<button data-action="you-tab" data-tab="${k}">${icon(ic)}${l}</button>`).join("")}</div>
         <div id="you-grid"></div>
         <div class="sec-title row"><h3 class="grow">History</h3><button class="btn sm" data-action="more-history">View all</button></div><div class="hscroll hist" id="you-hist"></div></div>`;
     },
     async show(ctx) {
+      if (hasV18()) return;
       paintHead(); paintHistory(); paintGrid();
       // refresh counts + lists in the background
-      api.get("/auth/me").then((u) => { if (!S.user) return; S.user = { ...S.user, ...u }; if (!ctx.stale()) paintHead(); }).catch(() => {});
+      api.get("/auth/me").then((u) => { if (!S.user || hasV18()) return; S.user = { ...S.user, ...u }; if (!ctx.stale()) paintHead(); }).catch(() => {});
       App.swr("history", async () => (await api.get("/history")).items, () => paintHistory(), { fresh: 30000 }).catch(() => {});
       loadGrid(false);
       if (S.scrollTo) { const t = $(S.scrollTo === "hist" ? "#you-hist" : "#you-tabs"); S.scrollTo = null; if (t) t.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0); }
     },
   };
-  App.refreshYou = () => { if (S.route === "you") { paintHead(); paintHistory(); loadGrid(true); } };
+  App.refreshYou = () => { if (!hasV18() && S.route === "you") { paintHead(); paintHistory(); loadGrid(true); } };
 
   function paintHead() {
+    if (hasV18()) return;
     const box = $("#you-head"); if (!box) return;
     if (App.paintProfileHead) return App.paintProfileHead(box);   // v11.js
     const u = S.user;
@@ -53,6 +58,7 @@
       </div></div></div>`;
   }
   function paintHistory() {
+    if (hasV18()) return;
     const box = $("#you-hist"); if (!box) return;
     const items = App.cacheGet("history");
     if (!items) { box.innerHTML = '<div class="spinner"></div>'; return; }
@@ -60,6 +66,7 @@
     box.innerHTML = items.length ? items.map(histCard).join("") : `<p class="muted small" style="padding:8px 2px">Videos you watch are logged here.</p>`;
   }
   function paintGrid() {
+    if (hasV18()) return;
     $$("#you-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.youTab));
     const box = $("#you-grid"); if (!box) return;
     if (S.youTab === "audios") { paintAudios(box); return; }
@@ -70,25 +77,28 @@
     box.innerHTML = src.length ? `<div class="gridp">${src.map(tile).join("")}</div>` : App.emptyBox(none[0], none[1], none[2], none[3] ? `<button class="btn primary" data-action="create-type" data-type="${none[3]}">Create</button>` : "");
   }
   function loadGrid(force) {
+    if (hasV18()) return;
     App.swr("mine:all", async () => App.remember((await api.get("/posts/feed?tab=mine&limit=60")).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
     App.swr("feed:saved", async () => App.remember((await api.get("/posts/feed?tab=saved&limit=60")).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
     loadTab(force);
   }
   /** Liked Videos / Liked Reels / Saved Audios load on demand. */
   function loadTab(force) {
+    if (hasV18()) return;
     const t = { liked: "liked", likedreels: "liked_reels" }[S.youTab];
     if (t) App.swr("feed:" + t, async () => App.remember((await api.get(`/posts/feed?tab=${t}&limit=60`)).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
     else if (S.youTab === "audios") App.loadAudios(force).then(() => { if (S.youTab === "audios") paintGrid(); }).catch(() => {});
   }
   function paintAudios(box) {
+    if (hasV18()) return;
     const list = App.cacheGet("audios");
     if (!list) { box.innerHTML = '<div class="spinner"></div>'; return; }
     box.innerHTML = list.length ? `<div class="aud-list">${list.map((t) => `<div class="aud-row card"><span class="cv">${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : ""}</span><div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { label: "30s" })}</div>
       <button type="button" class="icon-btn mlib-heart on acc" data-action="aud-save" data-title="${esc(t.title)}" data-artist="${esc(t.artist)}" data-url="${esc(t.url)}" data-cover="${esc(t.cover || "")}" aria-label="Remove from saved audios">${icon("heart")}</button></div>`).join("")}</div>`
       : App.emptyBox("music", "No saved audios", "Tap the heart on a song in the music library to keep it here.");
   }
-  App.paintYouAudios = () => { if (S.route === "you" && S.youTab === "audios") paintGrid(); };
-  App.actions["you-tab"] = (el) => { S.youTab = el.dataset.tab; paintGrid(); loadTab(false); };
+  App.paintYouAudios = () => { if (!hasV18() && S.route === "you" && S.youTab === "audios") paintGrid(); };
+  App.actions["you-tab"] = (el) => { if (hasV18()) return; S.youTab = el.dataset.tab; paintGrid(); loadTab(false); };
 
   // ============================================================ profile editing
   // ---------- sidebar: Settings + More ----------
@@ -162,7 +172,12 @@
   App.actions["unblock"] = async (el) => {
     await App.busy(el, async () => { await api.post("/users/block", { username: el.dataset.user, block: false }); toast("Unblocked @" + el.dataset.user); loadBlocks(); });
   };
-  const goYou = (scroll, tab) => { App.closeMenus(); if (tab) S.youTab = tab; S.scrollTo = scroll; if (S.route === "you") { if (tab) paintGrid(); const t = $(scroll === "hist" ? "#you-hist" : "#you-tabs"); S.scrollTo = null; if (t) t.scrollIntoView({ block: "start" }); } else location.hash = "#/you"; };
+  const goYou = (scroll, tab) => {
+    App.closeMenus();
+    if (hasV18()) { App.go(scroll === "hist" ? "/history" : tab === "saved" ? "/saved" : "/you"); return; }
+    if (tab) S.youTab = tab; S.scrollTo = scroll;
+    if (S.route === "you") { if (tab) paintGrid(); const t = $(scroll === "hist" ? "#you-hist" : "#you-tabs"); S.scrollTo = null; if (t) t.scrollIntoView({ block: "start" }); } else location.hash = "#/you";
+  };
   App.actions["more-saved"] = () => goYou("tabs", "saved");
   App.actions["more-history"] = () => goYou("hist");
   App.actions["more-vault"] = () => { App.closeMenus(); App.openSecurity("vault"); };
@@ -196,7 +211,9 @@
     }
     const u = await api.patch("/users/me", body);
     S.user = { ...S.user, ...u };
-    App.setRailAvatar(); App.closeAllModals(); paintHead(); toast("Profile updated");
+    App.setRailAvatar(); App.closeAllModals();
+    if (hasV18()) { if (App.refreshYou) App.refreshYou(); } else paintHead();
+    toast("Profile updated");
   };
 
   // ============================================================ Security & 2FA modal

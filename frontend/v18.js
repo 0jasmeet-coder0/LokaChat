@@ -8,6 +8,7 @@
   "use strict";
   const App = window.App, S = App.S, api = window.LokaApi;
   const { $, $$, esc, icon, avatar, toast, fail, modal } = App;
+  App._v18 = true;
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } };
   const isReel = (p) => p.type === "clip" || p.format === "reel";
@@ -163,10 +164,18 @@
   const swr = (key, fetcher, render) => App.swr(key, fetcher, () => render(), { fresh: 15000 }).then(render).catch(() => {});
   const card = (p) => `<div class="v18-card ${isReel(p) ? "reel" : ""}" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}</div>
     <b>${esc(titleOf(p))}</b><small>${App.num(p.views)} views</small></div>`;
-  const row = (p, progress) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
+  const rowThumb = (p) => {
+    const t = App.postThumb(p);
+    if (t) return img(t);
+    if (p && p.media_url && (p.type === "video" || isReel(p))) {
+      return `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata" playsinline></video>`;
+    }
+    return icon(isReel(p) ? "clips" : "play");
+  };
+  const row = (p, progress) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
     <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
-  const rows = (list) => (list.length ? list.map((p) => row(p)).join("") : '<p class="muted small v18-pad">Nothing here yet.</p>');
+  const rows = (list) => (list.length ? `<div class="v18-lib-rows">${list.map((p) => row(p)).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
   const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const backBar = (title, right) => `<div class="v18-bar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><b class="grow ellipsis">${esc(title)}</b>${right || ""}</div>`;
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
@@ -217,10 +226,58 @@
     return out;
   }
 
-  // ============================================================ You hub
+  // ============================================================ You hub + 0ms localStorage cache
+  const YOU_KEY = (uid) => "loka_v18_you:" + uid;
+  let hydratedUid = "";
+  function hydrateYouCache() {
+    const u = S.user;
+    if (!u || !u.id || hydratedUid === u.id) return;
+    hydratedUid = u.id;
+    const c = read(YOU_KEY(u.id), null);
+    if (!c || typeof c !== "object") return;
+    if (c.user) {
+      ["display_name", "avatar_url", "bio", "posts", "followers", "following"].forEach((k) => {
+        if (u[k] == null && c.user[k] != null) u[k] = c.user[k];
+      });
+    }
+    [["history", "history"], ["mine:all", "mine"], ["feed:saved", "saved"], ["feed:liked", "liked"], ["feed:liked_reels", "liked_reels"], ["audios", "audios"]].forEach(([ck, prop]) => {
+      if (!App.cacheGet(ck) && Array.isArray(c[prop])) {
+        if (prop === "history") App.remember(c[prop].map((i) => i && i.post).filter(Boolean));
+        else if (prop !== "audios") App.remember(c[prop]);
+        S.cache[ck] = { data: c[prop], at: 0 };
+      }
+    });
+  }
+  function saveYouCache() {
+    const u = S.user;
+    if (!u || !u.id) return;
+    const prev = read(YOU_KEY(u.id), {});
+    write(YOU_KEY(u.id), {
+      user: {
+        id: u.id,
+        username: u.username,
+        display_name: u.display_name,
+        avatar_url: u.avatar_url || "",
+        bio: u.bio || "",
+        posts: u.posts,
+        followers: u.followers,
+        following: u.following,
+      },
+      history: (App.cacheGet("history") || prev.history || []).slice(0, 60),
+      mine: (App.cacheGet("mine:all") || prev.mine || []).slice(0, 60),
+      saved: (App.cacheGet("feed:saved") || prev.saved || []).slice(0, 60),
+      liked: (App.cacheGet("feed:liked") || prev.liked || []).slice(0, 60),
+      liked_reels: (App.cacheGet("feed:liked_reels") || prev.liked_reels || []).slice(0, 60),
+      audios: (App.cacheGet("audios") || prev.audios || []).slice(0, 60),
+      at: Date.now(),
+    });
+  }
+  if (S.user) hydrateYouCache();
+
   let libFilter = "recents";
   function paintYou() {
     const box = $("#v18-you"); if (!box || !S.user) return;
+    hydrateYouCache();
     const u = S.user;
     const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
     const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
@@ -253,32 +310,64 @@
     const wide = (p) => `<div class="v18-card v30-pc" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}${dotsBtn(p.id)}</div><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")}</small></div>`;
     const preview = (reelsSeen.length ? deckCard(reelsSeen) : "")
       + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post)).join("");
-    const html = `<div class="v18-me">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><span class="muted">@${esc(u.username)}</span>
-        <div class="v29-stats">${[[mine.length ? mine.filter((p) => p.type !== "story").length : u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div></div></div>
-      <div class="v18-two v31-acts"><button type="button" class="v18-pill v31-white" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill v31-dark" data-action="v18-premium">Get Premium</button></div>
-      <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div>
-      <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
-      ${preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
-      <div class="v18-h"><b>Library</b></div>
-      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter, "v30-lib-chips")}
-      <div class="v18-folders">${library}</div>`;
-    if (box._html !== html) { box._html = html; box.innerHTML = html; }   // repaint only when something changed
+    const histHtml = preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>';
+    const chipsHtml = chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter, "v30-lib-chips");
+    const postCount = App.num((mine.length ? mine.filter((p) => p.type !== "story").length : u.posts) || 0);
+    const followersCount = App.num(u.followers || 0);
+    const followingCount = App.num(u.following || 0);
+    const avKey = `${u.avatar_url || ""}|${u.display_name || ""}|${u.username || ""}`;
+
+    if (box.dataset.youReady !== "1" || box.dataset.youUid !== u.id) {
+      box.dataset.youReady = "1";
+      box.dataset.youUid = u.id;
+      box._avKey = avKey;
+      box._histHtml = histHtml;
+      box._chipsHtml = chipsHtml;
+      box._libHtml = library;
+      box.innerHTML = `<div class="v18-me"><span data-you-av>${avatar(u, "xl")}</span><div class="grow"><h2 data-you-name>${esc(u.display_name)}</h2><span class="muted" data-you-handle>@${esc(u.username)}</span>
+          <div class="v29-stats"><div><b data-stat="posts">${postCount}</b><span>Posts</span></div><div><b data-stat="followers">${followersCount}</b><span>Followers</span></div><div><b data-stat="following">${followingCount}</b><span>Following</span></div></div></div></div>
+        <div class="v18-two v31-acts"><button type="button" class="v18-pill v31-white" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill v31-dark" data-action="v18-premium">Get Premium</button></div>
+        <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div>
+        <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
+        <div data-you-hist>${histHtml}</div>
+        <div class="v18-h"><b>Library</b></div>
+        <div data-you-chips>${chipsHtml}</div>
+        <div class="v18-folders" data-you-lib>${library}</div>`;
+      return;
+    }
+
+    // Refresh counts and changed sections in place (never tear down the header or History chevron)
+    const nameEl = $("[data-you-name]", box), handleEl = $("[data-you-handle]", box), avEl = $("[data-you-av]", box);
+    if (nameEl && nameEl.textContent !== String(u.display_name || "")) nameEl.textContent = u.display_name || "";
+    if (handleEl && handleEl.textContent !== `@${u.username}`) handleEl.textContent = `@${u.username}`;
+    if (avEl && box._avKey !== avKey) { box._avKey = avKey; avEl.innerHTML = avatar(u, "xl"); }
+    const pEl = $('[data-stat="posts"]', box), frEl = $('[data-stat="followers"]', box), fgEl = $('[data-stat="following"]', box);
+    if (pEl && pEl.textContent !== String(postCount)) pEl.textContent = String(postCount);
+    if (frEl && frEl.textContent !== String(followersCount)) frEl.textContent = String(followersCount);
+    if (fgEl && fgEl.textContent !== String(followingCount)) fgEl.textContent = String(followingCount);
+    const histBox = $("[data-you-hist]", box), chipsBox = $("[data-you-chips]", box), libBox = $("[data-you-lib]", box);
+    if (histBox && box._histHtml !== histHtml) { box._histHtml = histHtml; histBox.innerHTML = histHtml; }
+    if (chipsBox && box._chipsHtml !== chipsHtml) { box._chipsHtml = chipsHtml; chipsBox.innerHTML = chipsHtml; }
+    if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; }
   }
   App.routes.you = {
-    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; },
+    _v18: true,
+    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; hydrateYouCache(); },
     show() {
       S.youTab = "posts"; S.scrollTo = null;
+      hydrateYouCache();
       paintYou();
-      api.get("/auth/me").then((u) => { if (S.user) { S.user = { ...S.user, ...u }; paintYou(); } }).catch(() => {});
-      loadHistory(paintYou);
-      swr("mine:all", () => feed("mine"), paintYou);
-      swr("feed:saved", () => feed("saved"), paintYou);
-      swr("feed:liked", () => feed("liked"), paintYou);
-      swr("feed:liked_reels", () => feed("liked_reels"), paintYou);
-      App.loadAudios().then(paintYou).catch(() => {});
+      const syncAndPaint = () => { saveYouCache(); paintYou(); };
+      api.get("/auth/me").then((u) => { if (S.user) { S.user = { ...S.user, ...u }; syncAndPaint(); } }).catch(() => {});
+      loadHistory(syncAndPaint);
+      swr("mine:all", () => feed("mine"), syncAndPaint);
+      swr("feed:saved", () => feed("saved"), syncAndPaint);
+      swr("feed:liked", () => feed("liked"), syncAndPaint);
+      swr("feed:liked_reels", () => feed("liked_reels"), syncAndPaint);
+      App.loadAudios().then(syncAndPaint).catch(() => {});
     },
   };
-  App.refreshYou = () => { if (S.route === "you") paintYou(); };
+  App.refreshYou = () => { if (S.route === "you") { saveYouCache(); paintYou(); } };
   App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); };
   App.actions["v18-premium"] = () => {            // opens the Loka Premium sheet through the You dock (v27)
     const b = document.querySelector('#v27-you-dock [data-dock="premium"]');
@@ -291,20 +380,47 @@
   // ---------- one library folder ----------
   App.routes.lib = {
     fresh: true,
-    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page"><div class="spinner"></div></div>'; },
+    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-lib"><div class="spinner"></div></div>'; },
     async show(ctx) {
+      hydrateYouCache();
       const kind = ctx.args[0], box = $(".v18-page", ctx.pane);
       const pl = kind === "pl" && playlists().find((c) => c.id === ctx.args[1]);
-      let title = "Library", list = [];
-      if (kind === "liked") { title = "Liked videos"; list = (await feed("liked")).concat(await feed("liked_reels")); }
-      else if (kind === "downloads") { title = "Downloads"; list = (await Promise.all(downloads().map((id) => getPost(id).catch(() => null)))).filter(Boolean); }
-      else {
-        const saved = await feed("saved"), dm = defMeta();
-        if (kind === "later") { title = "Watch later"; list = saved.filter((p) => inLater(p, dm)); }
-        else if (kind === "reels") { title = "Saved Reels"; list = saved.filter((p) => inReels(p, dm)); }
-        else if (pl) { title = pl.name; list = saved.filter((p) => pl.ids.includes(p.id)); }
+      const title = kind === "liked" ? "Liked videos"
+        : kind === "downloads" ? "Downloads"
+        : kind === "later" ? "Watch later"
+        : kind === "reels" ? "Saved Reels"
+        : pl ? pl.name : "Library";
+      const renderList = (list) => {
+        if (!ctx.stale()) box.innerHTML = backBar(title) + rows(list);
+      };
+      if (kind === "liked") {
+        const cLiked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
+        if (cLiked.length) renderList(cLiked);
+        const list = (await feed("liked")).concat(await feed("liked_reels"));
+        saveYouCache();
+        renderList(list);
+      } else if (kind === "downloads") {
+        const cDls = downloads().map((id) => S.postCache.get(id)).filter(Boolean);
+        if (cDls.length) renderList(cDls);
+        const list = (await Promise.all(downloads().map((id) => getPost(id).catch(() => null)))).filter(Boolean);
+        renderList(list);
+      } else {
+        const dm = defMeta();
+        const extract = (saved) => {
+          if (kind === "later") return saved.filter((p) => inLater(p, dm));
+          if (kind === "reels") return saved.filter((p) => inReels(p, dm));
+          if (pl) {
+            const byId = new Map(saved.map((p) => [p.id, p]));
+            return pl.ids.map((id) => byId.get(id) || S.postCache.get(id)).filter(Boolean);
+          }
+          return [];
+        };
+        const cachedSaved = App.cacheGet("feed:saved");
+        if (Array.isArray(cachedSaved)) renderList(extract(cachedSaved));
+        const saved = await feed("saved");
+        saveYouCache();
+        renderList(extract(saved));
       }
-      if (!ctx.stale()) box.innerHTML = backBar(title) + rows(list);
     },
   };
 
@@ -382,7 +498,7 @@
   };
   App.actions["v18-ct"] = (el) => { myTab = el.dataset.k; paintChannel(); };
   const editProfile = App.forms["edit-profile"];
-  App.forms["edit-profile"] = async function () { await editProfile.apply(this, arguments); paintChannel(); paintYou(); };
+  App.forms["edit-profile"] = async function () { await editProfile.apply(this, arguments); saveYouCache(); paintChannel(); paintYou(); };
 
   let other = { name: "", u: null, posts: [], tab: "home" };
   function paintOther() {
@@ -442,7 +558,7 @@
         await api.upload(path, blob, "image/jpeg");
         S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: path })) };
         $(".v29-pfp .avatar", m.el).outerHTML = avatar(S.user, "xl");
-        App.setRailAvatar(); paintChannel();
+        App.setRailAvatar(); saveYouCache(); paintChannel(); paintYou();
       } catch (er) { fail(er, "Couldn't update your picture"); }
     });
     m.el.addEventListener("click", (e) => {
@@ -455,7 +571,7 @@
   window.addEventListener("load", () => { App.actions["edit-profile"] = editChannel; });   // after later layers
   App.forms["v29-edit"] = async (form, data) => {
     S.user = { ...S.user, ...(await api.patch("/users/me", { display_name: data.display_name.trim(), bio: (data.bio || "").trim() })) };
-    App.closeAllModals(); paintChannel(); paintYou(); toast("Channel updated");
+    App.closeAllModals(); saveYouCache(); paintChannel(); paintYou(); toast("Channel updated");
   };
 
   // ---------- v29.3: playlist options ----------
@@ -484,5 +600,5 @@
 
   // a different account must never see the previous one's screens
   const reset0 = App.resetChat;
-  App.resetChat = function () { other = { name: "", u: null, posts: [], tab: "home" }; libFilter = "recents"; histFilter = "all"; myTab = "home"; return reset0 ? reset0.apply(this, arguments) : undefined; };
+  App.resetChat = function () { hydratedUid = ""; other = { name: "", u: null, posts: [], tab: "home" }; libFilter = "recents"; histFilter = "all"; myTab = "home"; return reset0 ? reset0.apply(this, arguments) : undefined; };
 })();

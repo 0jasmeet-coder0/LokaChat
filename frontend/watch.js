@@ -791,11 +791,6 @@
   const REPOST = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
   const REPOST_SM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
   const HEART_SM = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
-  const QR_ICONS = {
-    plead: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FACC15"/><circle cx="8.5" cy="10.5" r="2.2" fill="#1E1B18"/><circle cx="15.5" cy="10.5" r="2.2" fill="#1E1B18"/><circle cx="7.8" cy="9.8" r=".7" fill="#fff"/><circle cx="14.8" cy="9.8" r=".7" fill="#fff"/><path d="M9.5 16c1.5-1 3.5-1 5 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    cry: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FACC15"/><path d="M7.5 9.5q1.5 1.3 3 0M13.5 9.5q1.5 1.3 3 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/><path d="M8.5 11.5v5.5M15.5 11.5v5.5" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round"/><path d="M9.5 15.5c1.5-1.2 3.5-1.2 5 0" fill="none" stroke="#1E1B18" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    heart: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#FF3040"/></svg>',
-  };
 
   const repostKey = () => `loka_v30_reposts_${(S.user && S.user.id) || "anon"}`;
   function readRepostCache() { try { return JSON.parse(localStorage.getItem(repostKey()) || "{}"); } catch (e) { return {}; } }
@@ -859,55 +854,45 @@
     }).join("");
   }
 
-  function reelFootHtml(p) {
-    const bubbles = mergedActivity(p);
-    const friendRep = bubbles.find((b) => !b.is_me && b.kind === "repost");
-    if (friendRep) {
-      const fn = friendRep.user.display_name || friendRep.user.username || "friend";
-      return `<div class="v30-foot-pill">
-        <button type="button" class="v30-foot-input" data-nodbl data-action="v30-reply-repost" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}">Reply to ${esc(fn)}'s repost...</button>
-        <div class="v30-qreacts">
-          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="pleading" aria-label="React warmly">${QR_ICONS.plead}</button>
-          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="crying laughing" aria-label="React crying">${QR_ICONS.cry}</button>
-          <button type="button" class="v30-qr-btn" data-nodbl data-action="v30-quick-react" data-id="${esc(p.id)}" data-user="${esc(friendRep.user.username)}" data-name="${esc(fn)}" data-react="heart" aria-label="Send love">${QR_ICONS.heart}</button>
-        </div>
-      </div>`;
-    }
-    return `<div class="v30-foot-pill"><button type="button" class="v30-foot-input" data-nodbl data-action="comments" data-id="${esc(p.id)}">Add comment...</button></div>`;
-  }
-
   function paintReelActivity(p) {
     if (!p) return;
-    $$(`[data-repost="${p.id}"]`).forEach((b) => {
+    const eid = CSS.escape(p.id);
+    $$(`[data-repost="${eid}"]`).forEach((b) => {
       b.classList.toggle("reposted", !!p.reposted);
       b.setAttribute("aria-pressed", p.reposted ? "true" : "false");
     });
-    $$(`[data-rcount="${p.id}"]`).forEach((n) => { n.textContent = App.num(p.reposts || 0); });
-    $$(`[data-rbubs="${p.id}"]`).forEach((box) => { box.innerHTML = activityBubblesHtml(p); });
-    $$(`[data-rfoot="${p.id}"]`).forEach((foot) => { foot.innerHTML = reelFootHtml(p); });
-    syncTopFriendsAvatars(lastReels);
+    $$(`[data-rcount="${eid}"]`).forEach((n) => { n.textContent = App.num(p.reposts || 0); });
+    $$(`[data-rbubs="${eid}"]`).forEach((box) => { box.innerHTML = activityBubblesHtml(p); });
   }
   App.onLikePainted = paintReelActivity;
 
-  function syncTopFriendsAvatars(posts) {
-    const stack = $("#v30-top-avs");
-    if (!stack) return;
-    const seen = new Set();
-    const friends = [];
-    (posts || []).forEach((p) => {
-      mergedActivity(p).forEach((b) => {
-        if (!b.is_me && b.user && !seen.has(b.user.username)) { seen.add(b.user.username); friends.push(b.user); }
-      });
-    });
-    if (!friends.length && Array.isArray(posts)) {
-      posts.forEach((p) => {
-        if (p && p.author && !p.author.is_me && p.author.id !== (S.user && S.user.id) && App.isFollowing(p.author) && !seen.has(p.author.username)) {
-          seen.add(p.author.username); friends.push(p.author);
-        }
-      });
+  const likeSeq = new Map();
+  App.toggleLike = async (id, only) => {
+    let p = S.postCache.get(id);
+    if (!p) {
+      const hit = lastReels.find((x) => x && x.id === id);
+      if (hit) p = App.remember([hit])[0];
     }
-    stack.innerHTML = friends.slice(0, 3).map((u) => avatar(u, "xs")).join("");
-  }
+    if (!p || (only === "on" && p.liked)) return;
+    const was = { liked: !!p.liked, likes: p.likes || 0 };
+    const seq = (likeSeq.get(id) || 0) + 1;
+    likeSeq.set(id, seq);
+    p.liked = !was.liked;
+    p.likes = Math.max(0, was.likes + (p.liked ? 1 : -1));
+    App.paintLike(p);
+    try {
+      const r = await api.post("/posts/like", { post_id: id });
+      if (likeSeq.get(id) !== seq) return;
+      p.liked = !!r.liked;
+      p.likes = Math.max(0, r.likes != null ? r.likes : p.likes);
+      App.paintLike(p);
+    } catch (e) {
+      if (likeSeq.get(id) !== seq) return;
+      Object.assign(p, was);
+      App.paintLike(p);
+      fail(e, "Couldn't like");
+    }
+  };
 
   const reelHtml = (p) => `<section class="reel ${isMine(p) ? "v15-mine" : ""}" data-id="${esc(p.id)}">
     <div class="reel-stage" data-dbl="like-post" data-id="${esc(p.id)}"><video data-src="${esc(p.media_url)}" ${p.poster_url ? `poster="${esc(p.poster_url)}"` : ""} loop playsinline preload="none"></video>
@@ -927,8 +912,7 @@
       <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${isMine(p) ? `<button type="button" class="v15-pill v16-analytics" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button>` : ""}</div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
-      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div>
-    <div class="v30-reel-foot" data-rfoot="${esc(p.id)}">${reelFootHtml(p)}</div></section>`;
+      <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div></section>`;
 
   let reelIO = null, reelLoadIO = null, activeReel = null;
   const reelVideos = () => $$("#reels video");
@@ -944,9 +928,8 @@
   }
   const paintChips = () => {
     $$("[data-action=v15-chip]").forEach((b) => b.classList.toggle("on", b.dataset.chip === reelChip));
-    const allTab = $("[data-v30-rtab='all']"), frTab = $("[data-v30-rtab='subs']");
+    const allTab = $("[data-v30-rtab='all']");
     if (allTab) allTab.classList.toggle("on", reelChip === "");
-    if (frTab) frTab.classList.toggle("on", reelChip === "subs");
   };
   App.actions["v15-chip"] = (el) => {
     const k = el.dataset.chip || "";
@@ -1131,7 +1114,6 @@
     const wrap = $("#reels"); if (!wrap) return;
     hydrateLocalReposts(posts);
     lastReels = posts;
-    syncTopFriendsAvatars(posts);
     posts = byChip(posts);
     if (!posts.length && reelChip) { reelChip = ""; paintChips(); posts = lastReels; }
     if (!posts.length) { wrap.dataset.key = ""; wrap.innerHTML = App.emptyBox("clips", "No reels yet", "Short vertical videos appear here.", `<button class="btn primary" data-action="create-type" data-type="clip">Post a reel</button>`); return; }
@@ -1181,7 +1163,7 @@
   const syncMute = () => $$('[data-pane="reels"] .mute-ic').forEach((m) => { m.innerHTML = icon(S.muted ? "mute" : "volume"); });
   App.actions["reel-mute"] = () => { S.muted = !S.muted; reelVideos().forEach((v) => { v.muted = S.muted; }); if (App.muteClip) App.muteClip(S.muted); syncMute(); };
 
-  let reelClick = 0;
+  let lastStageTap = null;
   App.routes.reels = {
     mount(pane) {
       pane.innerHTML = `<div class="reels" id="reels" data-keep><div class="spinner"></div></div>
@@ -1189,19 +1171,37 @@
           <button type="button" data-action="v15-back" aria-label="Back">${icon("back")}</button>
           <div class="v30-top-tabs">
             <button type="button" class="v30-top-tab on" data-action="v15-chip" data-chip="" data-v30-rtab="all">Reels</button>
-            <button type="button" class="v30-top-tab" data-action="v15-chip" data-chip="subs" data-v30-rtab="subs">Friends <span class="v30-top-avatars" id="v30-top-avs"></span></button>
           </div>
           <span class="grow"></span>
           <div class="v16-actions"><button type="button" data-action="reel-mute" aria-label="Mute or unmute"><span class="mute-ic">${icon(S.muted ? "mute" : "volume")}</span></button>
           <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button></div></div>
           <div class="v15-chips">${[["subs", "Follow"], ["live", "Live"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
       $("#reels", pane).addEventListener("click", (e) => {
-        const st = e.target.closest(".reel-stage"); if (!st || e.target.closest("button")) return;
-        clearTimeout(reelClick);
-        reelClick = setTimeout(() => { const v = $("video", st); if (v.paused) { v.play().catch(() => {}); st.classList.remove("paused"); } else { v.pause(); st.classList.add("paused"); } }, 330);   // longer than the 320 ms double-tap window
+        const st = e.target.closest(".reel-stage");
+        if (!st || e.target.closest("button, a, input, textarea, [data-nodbl]")) return;
+        const v = $("video", st);
+        if (!v) return;
+        const wasPaused = v.paused;
+        if (lastStageTap && lastStageTap.st === st && Date.now() - lastStageTap.at < 380) {
+          lastStageTap.clicks += 1;
+        } else {
+          lastStageTap = { st, at: Date.now(), wasPaused, clicks: 1 };
+        }
+        if (wasPaused) {
+          if (!v.src && v.dataset.src) v.src = v.dataset.src;
+          v.play().catch(() => {});
+          st.classList.remove("paused");
+        } else {
+          v.pause();
+          st.classList.add("paused");
+        }
+        syncPaused();
       });
-      ["play", "pause"].forEach((t) => $("#reels", pane).addEventListener(t, () => requestAnimationFrame(syncPaused), true));
-      $("#reels", pane).addEventListener("dblclick", () => clearTimeout(reelClick), true);
+      ["play", "pause"].forEach((t) => $("#reels", pane).addEventListener(t, (e) => {
+        const st = e.target && e.target.closest ? e.target.closest(".reel-stage") : null;
+        if (st && e.target.tagName === "VIDEO") st.classList.toggle("paused", e.target.paused);
+        requestAnimationFrame(syncPaused);
+      }, true));
     },
     hide() { reelVideos().forEach((v) => v.pause()); App.stopClip(); },
     async show(ctx) {
@@ -1229,7 +1229,24 @@
       else playOnlyReel(activeReel);
     },
   };
-  App.cancelReelTap = () => clearTimeout(reelClick);   // v16: a double-tap must not also pause
+  App.cancelReelTap = (st) => {
+    if (!lastStageTap || (st && lastStageTap.st !== st)) { lastStageTap = null; return; }
+    const tap = lastStageTap;
+    lastStageTap = null;
+    if (tap.clicks === 1 && Date.now() - tap.at < 450) {
+      const v = $("video", tap.st);
+      if (!v) return;
+      if (tap.wasPaused && !v.paused) {
+        v.pause();
+        tap.st.classList.add("paused");
+      } else if (!tap.wasPaused && v.paused) {
+        if (!v.src && v.dataset.src) v.src = v.dataset.src;
+        v.play().catch(() => {});
+        tap.st.classList.remove("paused");
+      }
+      syncPaused();
+    }
+  };
   // make the clips feed prefetch with the rest
   App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, {}).catch(() => {});
 })();

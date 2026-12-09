@@ -168,6 +168,7 @@
   function freezeStaticVideo(v) {
     if (!v || v.tagName !== "VIDEO") return;
     try { v.pause(); } catch (e) {}
+    if (v.readyState >= 2) v.classList.add("is-loaded");
     if (v.dataset.v27StaticDone) return;
     v.dataset.v27StaticDone = "1";
     const seekStatic = () => {
@@ -180,13 +181,32 @@
       } catch (e) {}
     };
     v.addEventListener("play", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
-    v.addEventListener("seeked", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
+    v.addEventListener("loadeddata", () => {
+      v.classList.add("is-loaded");
+      if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
+    });
+    v.addEventListener("seeked", () => {
+      v.classList.add("is-loaded");
+      if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
+    });
     if (v.readyState >= 1) seekStatic();
     else v.addEventListener("loadedmetadata", seekStatic, { once: true });
   }
 
+  function syncLoadedAssets(root = document) {
+    $$("img.v27-custom-asset, img.v27-decor-img, img.v27-av-svg", root).forEach((im) => {
+      if (!im.complete) return;
+      if (im.naturalWidth > 0) im.classList.add("is-loaded");
+      else window.lokaDecorFail(im);
+    });
+    $$("video.v27-custom-asset, video.v27-decor-img, video.v27-av-svg", root).forEach((vd) => {
+      if (vd.readyState >= 2) vd.classList.add("is-loaded");
+    });
+  }
+
   function observeDecorVideos(root = document) {
     if (!root) return;
+    syncLoadedAssets(root);
     $$('video[data-loka-decor="static"]', root).forEach(freezeStaticVideo);
     const playVideos = $$('video[data-loka-decor="play"]', root);
     if (!playVideos.length) return;
@@ -210,19 +230,49 @@
     });
   }
 
+  // v30.2: failed decor/banner asset -> remember the failure on the host (so it is not re-inserted in a loop) and drop the node
+  window.lokaDecorFail = function (n) {
+    try {
+      const h = n && n.parentNode;
+      if (h && h.dataset) {
+        if (h.dataset.v27Av !== undefined) h.dataset.v27NoArt = h.dataset.v27Av || "x";
+        if (h.dataset.v27Np !== undefined) h.dataset.v27NoArt = h.dataset.v27Np || "x";
+        if (h.dataset.v27Bn !== undefined) h.dataset.v27NoArt = h.dataset.v27Bn || "x";
+        if (h.dataset.v27Nt !== undefined) h.dataset.v27NoArt = h.dataset.v27Nt || "x";
+      }
+      if (h && h.classList && h.classList.contains("v27-av-host")) {
+        const rest = Array.from(h.querySelectorAll(":scope > .v27-av-svg, :scope > .v27-decor-img")).filter((x) => x !== n);
+        if (!rest.length) h.classList.remove("v27-av-host");
+      }
+    } catch (e) {}
+    try { if (n && n.remove) n.remove(); } catch (e) {}
+  };
+
+  function liveItem(id) {
+    if (!id) return null;
+    const it = ST.itemsById.get(id) || null;
+    if (!it) return null;
+    if (ST.catalog && Array.isArray(ST.catalog.items)) {
+      return ST.itemsById.has(id) ? it : null;
+    }
+    return it;
+  }
+
   function customAssetLayer(url, cls = "v27-custom-asset", item = null, opts = {}) {
     const safe = safeAssetUrl(url);
     if (!safe) return "";
     const clean = esc(safe);
-    const isVideo = (item && item.media_type === "video") || /\.(webm|mp4)(\?|$)/i.test(safe);
+    // .webm/.mp4 are ALWAYS a <video autoplay loop muted playsinline>, never an <img>, whatever media_type says
+    const isVideo = /\.(webm|mp4)([?#]|$)/i.test(safe) || (item && item.media_type === "video");
     const animate = opts && opts.animate === true;
     if (isVideo) {
       if (animate) {
-        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true"></video>`;
+        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="lokaDecorFail(this)" onloadeddata="this.classList.add('is-loaded')"></video>`;
       }
-      return `<video class="${cls}" src="${clean}#t=0.05" muted playsinline preload="metadata" data-loka-decor="static" aria-hidden="true"></video>`;
+      return `<video class="${cls}" src="${clean}#t=0.05" autoplay loop muted playsinline preload="auto" data-loka-decor="static" aria-hidden="true" onerror="lokaDecorFail(this)" onloadeddata="this.classList.add('is-loaded')" onseeked="this.classList.add('is-loaded')"></video>`;
     }
-    return `<img class="${cls}" src="${clean}" alt="" loading="lazy" decoding="async" aria-hidden="true">`;
+    // v30.2: a 404 / deleted asset removes itself (never a broken-image box); hidden until it has really loaded
+    return `<img class="${cls}" src="${clean}" alt="" decoding="async" aria-hidden="true" onerror="lokaDecorFail(this)" onload="this.classList.add('is-loaded')">`;
   }
 
   function avatarDecorSvg(item, variantId, opts = {}) {
@@ -241,8 +291,10 @@
     const targetId = nt ? nt.id : "";
     const curId = bub.dataset.v27Nt || "";
     const hasFx = !!$(".v27-note-halo, .v27-note-top", bub);
-    if (curId === targetId && (!targetId || hasFx)) return;
+    const noArt = !!targetId && bub.dataset.v27NoArt === targetId;
+    if (curId === targetId && (!targetId || hasFx || noArt)) return;
     bub.dataset.v27Nt = targetId;
+    bub.dataset.v27NoArt = "";
     $$(".v27-note-halo, .v27-note-top, .v27-note-corner", bub).forEach((x) => x.remove());
     Array.from(bub.classList).forEach((c) => { if (c.startsWith("v27-nt-")) bub.classList.remove(c); });
     if (!nt) {
@@ -263,6 +315,7 @@
     bub.style.setProperty("--v27-glow", `${cols[0] || "#38BDF8"}66`);
     bub.style.setProperty("--v27-glow2", `${cols[1] || cols[0] || "#FF2E93"}55`);
     bub.insertAdjacentHTML("beforeend", noteEffectsHtml(nt));
+    observeDecorVideos(bub);
   }
 
   function nameplateArtSvg(item, opts = {}) {
@@ -417,11 +470,18 @@
   }
 
   function applyDecorToAvatar(el, uid) {
-    if (!el || !uid || el.closest("#bottomnav, .cm-heart, .v254-liker-av")) return;
+    if (!el || !uid || el.closest("#bottomnav, .cm-heart, .v254-liker-av, .v30-rb-av, .v13-disc, #v30-top-avs")) return;
+    if (el.tagName === "IMG") {
+      const ring = el.closest(".v23-ring");
+      if (!ring) return;
+      el = ring;
+    }
+    if (!(el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring") || el.classList.contains("v27-dt-av") || el.classList.contains("v27-mini-av"))) return;
     const c = ST.cosmetics.get(uid);
     if (!c) return;
-    const item = c.avatar_decor_id ? ST.itemsById.get(c.avatar_decor_id) : null;
-    const targetId = item ? item.id : "";
+    // an equipped id that is not in the live catalog is ignored (treated as no decor, nothing rendered)
+    const item = liveItem(c.avatar_decor_id);
+    const targetId = item && item.asset_url ? item.id : "";
     const curId = el.dataset.v27Av || "";
     const hasDecor = !!$(".v27-av-svg, .v27-decor-img", el);
     const noArt = !!targetId && el.dataset.v27NoArt === targetId;   // v28.3: item with no usable art must not rewrite forever
@@ -479,7 +539,7 @@
     indexKnownUsers();
     const toFetch = [];
     const myC = ST.cosmetics.get(S.user.id);
-    const myBn = myC && myC.banner_id ? ST.itemsById.get(myC.banner_id) : null;
+    const myBn = myC && myC.banner_id ? liveItem(myC.banner_id) : null;
 
     // 1. Elements with explicit data-uid or data-user (Comments, Profiles, Suggestions, Live avatars)
     $$("[data-uid], [data-user]").forEach((el) => {
@@ -493,12 +553,12 @@
     });
 
     // 2. Own avatars (Rail, You page, Channel, Edit profile)
-    const railAv = $("#rail-avatar .avatar") || $("#rail-avatar");
+    const railAv = $("#rail-avatar .avatar");
     if (railAv) applyDecorToAvatar(railAv, S.user.id);
     $$(".prof-head .avatar, .you-head .avatar, .p11-av .avatar, #v18-you .v18-me .avatar, #v18-channel .v18-id .avatar, .v21-full .pic .avatar, form[data-form='edit-profile'] .avatar")
       .forEach((av) => applyDecorToAvatar(av, S.user.id));
 
-    // 3. You Page (#v18-you / .prof-head / .you-head / .p11) + View Profile (#v18-channel) + Other Profile (#v18-user)
+    // 3. You Page (#v18-you / .prof-head / .you-head / .p11) + View Profile (#v18-channel) + Other Profile (#v18-user / #u-prof)
     const v18You = $("#v18-you");
     if (v18You) {
       let wrap = $(".v27-you-banner-wrap", v18You);
@@ -510,8 +570,19 @@
       const uid = ST.uidByName.get(uname) || S.user.id;
       const c = ST.cosmetics.get(uid);
       const ownYou = profHead.matches("#you-head, .you-head") || !!profHead.closest("#v18-you");
-      const bn = !ownYou && c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const bn = !ownYou && c && c.banner_id ? liveItem(c.banner_id) : null;
       applyBannerInto(profHead, bn, "v27-banner");
+    }
+    const uProf = $("#u-prof");
+    if (uProf) {
+      const uname = ($(".v13-prof-id", uProf)?.textContent || "").replace(/^@/, "").trim()
+        || ($("[data-user]", uProf)?.dataset.user || "");
+      const uid = uname && ST.uidByName.get(uname);
+      if (uid) {
+        if (!ST.cosmetics.has(uid)) toFetch.push(uid);
+        const av = $(".v13-prof-av .avatar", uProf);
+        if (av) applyDecorToAvatar(av, uid);
+      }
     }
     [["#v18-channel", S.user.id], ["#v18-user", null]].forEach(([sel, fixedUid]) => {
       const page = $(sel);
@@ -522,7 +593,7 @@
       if (!uid) return;
       if (!ST.cosmetics.has(uid)) toFetch.push(uid);
       const c = ST.cosmetics.get(uid);
-      const bn = c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const bn = c && c.banner_id ? liveItem(c.banner_id) : null;
       const av = $(".v18-id .avatar", page);
       if (av) applyDecorToAvatar(av, uid);
       const v18bn = $(".v18-banner", page);
@@ -562,7 +633,7 @@
       const peerAv = $(".avatar", convHead);
       if (peerAv && peerUid) applyDecorToAvatar(peerAv, peerUid);
       const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
-      const bn = bnId ? ST.itemsById.get(bnId) : null;
+      const bn = bnId ? liveItem(bnId) : null;
       applyBannerInto(convHead, bn, "v27-chat-banner");
     }
 
@@ -581,7 +652,7 @@
           if (av) applyDecorToAvatar(av, peerUid);
         }
         const bnId = (peerC && peerC.banner_id) || (myC && myC.banner_id);
-        const bn = bnId ? ST.itemsById.get(bnId) : null;
+        const bn = bnId ? liveItem(bnId) : null;
         applyRowNameplate(head, null, "v27-np-bg");
       }
       $$(".user-row[data-user]", drawer).forEach((urow) => {
@@ -589,7 +660,7 @@
         if (!uid) return;
         if (!ST.cosmetics.has(uid)) toFetch.push(uid);
         const c = ST.cosmetics.get(uid);
-        const bn = c && c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+        const bn = c && c.banner_id ? liveItem(c.banner_id) : null;
         applyRowNameplate(urow, null, "v27-np-bg");
       });
     });
@@ -601,7 +672,7 @@
       if (row.dataset.id && (conv ? conv.type !== "direct" : !uid)) {
         queueChatNameplate(row.dataset.id);
         const hit = ST.chatNp.get(row.dataset.id);
-        if (hit) applyRowNameplate(row, (hit.id && ST.itemsById.get(hit.id)) || null, "v27-np-bg");
+        if (hit) applyRowNameplate(row, (hit.id && liveItem(hit.id)) || null, "v27-np-bg");
         return;
       }
       if (!uid && row.dataset.id) {
@@ -615,7 +686,7 @@
       if (!c) return;
       const av = $(".avatar", row);
       if (av) applyDecorToAvatar(av, uid);
-      const bn = c.banner_id ? ST.itemsById.get(c.banner_id) : null;
+      const bn = c.banner_id ? liveItem(c.banner_id) : null;
       const showNp = bn && (bn.ui_kind === "nameplate" || bn.asset_url);
       applyRowNameplate(row, showNp ? bn : null, "v27-np-bg");
     });
@@ -629,11 +700,11 @@
       if (!ST.cosmetics.has(uid)) { toFetch.push(uid); return; }
       const c = ST.cosmetics.get(uid);
       if (!c) return;
-      const av = $(".avatar, .v23-av", tile);
+      const av = $(".v23-ring, .avatar, .v23-av", tile);
       if (av) applyDecorToAvatar(av, uid);
       const bub = $(".v23-bub:not(.add), .note-bubble:not(.empty)", tile);
       if (bub) {
-        const nt = c.note_decor_id ? ST.itemsById.get(c.note_decor_id) : null;
+        const nt = c.note_decor_id ? liveItem(c.note_decor_id) : null;
         applyNoteDecor(bub, nt);
       }
     });
@@ -643,7 +714,7 @@
       const uid = isOwn ? S.user.id : ST.uidByName.get(headName);
       if (uid) {
         if (!ST.cosmetics.has(uid)) toFetch.push(uid);
-        const av = $(".v23-ring .v23-av", viewer);
+        const av = $(".v23-ring", viewer) || $(".v23-ring .v23-av", viewer);
         if (av) applyDecorToAvatar(av, uid);
       }
     });
@@ -693,7 +764,7 @@
         msg.classList.remove("v27-msg-np");
       }
       const badge = $(".v27-live-badge", msg);
-      if (c.avatar_decor_id) {
+      if (c.avatar_decor_id && liveItem(c.avatar_decor_id)) {
         if (!badge) b.insertAdjacentHTML("beforebegin", `<span class="v27-live-badge">${I.star4(13)}</span>`);
       } else if (badge) {
         badge.remove();

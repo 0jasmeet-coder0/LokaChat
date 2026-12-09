@@ -156,34 +156,40 @@ body.in-chat #v27-you-dock { display: none !important; }
 /* ---------- Plain Raw Avatar Decors & Nameplates (Zero Added Animations/Glows/Filters) ---------- */
 .v27-av-host { position: relative !important; overflow: visible !important; }
 .v27-av-host > img:not(.v27-decor-img):not(.v27-av-svg) { border-radius: 50%; }
+/* Decor is anchored strictly inside the circular .avatar container: 118% at -9%/-9%, never intercepts taps */
 .v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img {
-  width: 138% !important;
-  height: 138% !important;
+  position: absolute !important;
+  display: block;
+  width: 118% !important;
+  height: 118% !important;
+  top: -9% !important;
+  left: -9% !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
   max-width: none !important;
   max-height: none !important;
-  object-fit: contain;
+  object-fit: contain !important;
   border-radius: 0 !important;
-  pointer-events: none;
+  pointer-events: none !important;
+  z-index: 3;
+  overflow: visible;
+  filter: none !important;
+  animation: none !important;
 }
+/* v30.2: decor art is invisible until really loaded; a failed one never shows a broken-image box */
+.v27-av-svg, .v27-decor-img, .v27-custom-asset {
+  border: 0 !important; outline: 0 !important; color: transparent !important;
+  background: transparent !important; box-shadow: none !important;
+  opacity: 0; transition: opacity .12s linear;
+}
+.v27-av-svg.is-loaded, .v27-decor-img.is-loaded, .v27-custom-asset.is-loaded { opacity: 1; }
 body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
 .v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
 .v27-qcover .v27-qart { width: 100%; height: 100%; }
 .v27-qbtn-pri { background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)) !important; color: #FFFFFF !important; font-weight: 700 !important; }
-.v27-av-svg, .v27-decor-img {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 134%;
-  height: 134%;
-  transform: translate3d(-50%, -50%, 0);
-  pointer-events: none;
-  z-index: 3;
-  overflow: visible;
-  object-fit: contain;
-  border-radius: 0 !important;
-  filter: none !important;
-  animation: none !important;
-}
 .v27-av-svg.v27-custom-asset { object-fit: contain; pointer-events: none; }
 
 .v27-banner-img {

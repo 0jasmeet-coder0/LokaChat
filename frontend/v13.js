@@ -159,7 +159,7 @@
   const likeDbl0 = App.dbl["like-post"];
   App.dbl["like-post"] = (el, pt) => {
     if (!el.classList.contains("reel-stage")) return likeDbl0(el, pt);
-    if (App.cancelReelTap) App.cancelReelTap();
+    if (App.cancelReelTap) App.cancelReelTap(el);
     const r = el.getBoundingClientRect(), gid = "v16hg" + ++heartSeq;
     const h = document.createElement("div");
     h.className = "v16-heart";
@@ -181,6 +181,10 @@
   document.addEventListener("play", (e) => {
     const st = e.target.closest && e.target.closest(".reel-stage");
     if (st) { st.classList.remove("paused"); fitReels(); }
+  }, true);
+  document.addEventListener("pause", (e) => {
+    const st = e.target.closest && e.target.closest(".reel-stage");
+    if (st) st.classList.add("paused");
   }, true);
   window.addEventListener("resize", fitReels);
 
