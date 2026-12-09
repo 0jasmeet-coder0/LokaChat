@@ -730,7 +730,7 @@
   };
 
   // ============================================================ 4d. centred loader for older messages
-  const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="#C8B8D0" stroke-width="2.6" stroke-linecap="round" role="status" aria-label="Loading"><path d="M12 3a9 9 0 1 1-9 9"/></svg>';
+  const RING = '<svg viewBox="0 0 24 24" fill="none" stroke="#8E95A5" stroke-width="2.6" stroke-linecap="round" role="status" aria-label="Loading"><path d="M12 3a9 9 0 1 1-9 9"/></svg>';
   const get = api.get;
   api.get = async function (path) {
     const older = /\/chats\/[^/]+\/messages\?before=/.test(String(path));

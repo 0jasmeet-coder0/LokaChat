@@ -152,7 +152,10 @@
         toast("Translating…");
         try { await post0("/ai/dub/" + p.id, { lang_code: c }); toast(LANGS[c] + " transcript saved. Audio is pending."); } catch (e) { fail(e); }
       }]))]);
+    const mr = document.getElementById("modal-root"), fs = document.fullscreenElement;
+    if (mr && fs && mr.parentNode !== fs) fs.appendChild(mr);
     const menu = App.p1Menu(rows);
-    if (host) host.appendChild(menu.el.parentNode);  // stay visible in fullscreen
+    if (host && (!fs || host !== fs)) host.appendChild(menu.el.parentNode);
+    if (App.wireSheet) App.wireSheet(menu.el);
   };
 })();

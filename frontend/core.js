@@ -248,7 +248,7 @@
     const h = document.createElement("div");
     h.className = "heart-burst";
     h.style.left = x + "px"; h.style.top = y + "px";
-    h.innerHTML = `<svg viewBox="0 0 24 24"><defs><linearGradient id="hb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#78F8F8"/><stop offset=".45" stop-color="#70E0C0"/><stop offset="1" stop-color="#F84878"/></linearGradient></defs><path fill="url(#hb)" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
+    h.innerHTML = `<svg viewBox="0 0 24 24"><defs><linearGradient id="hb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset=".55" stop-color="#FFFFFF"/><stop offset="1" stop-color="#0284C7"/></linearGradient></defs><path fill="url(#hb)" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
     box.appendChild(h);
     setTimeout(() => h.remove(), 800);
   };

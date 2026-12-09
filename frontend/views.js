@@ -202,16 +202,250 @@
   };
   App.actions["open-profile"] = (el, ev) => { ev.stopPropagation(); openProfile(el.dataset.user); };
 
+  const lsRead = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } };
+  const lsWrite = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const uidKey = () => (S.user && S.user.id) || "";
+  const isReelPost = (p) => !!(p && (p.type === "clip" || p.format === "reel"));
+  const getColls = () => lsRead("loka_collections:" + uidKey(), []);
+  const setColls = (next) => lsWrite("loka_collections:" + uidKey(), next);
+  const getDefMeta = () => {
+    const d = lsRead("loka_save_defaults:" + uidKey(), null) || {};
+    return {
+      laterAdd: Array.isArray(d.laterAdd) ? d.laterAdd : [],
+      laterHide: Array.isArray(d.laterHide) ? d.laterHide : [],
+      reelsAdd: Array.isArray(d.reelsAdd) ? d.reelsAdd : [],
+      reelsHide: Array.isArray(d.reelsHide) ? d.reelsHide : [],
+    };
+  };
+  const setDefMeta = (d) => lsWrite("loka_save_defaults:" + uidKey(), d);
+  const inWatchLater = (p, d = getDefMeta()) => d.laterAdd.includes(p.id) || (!!p.saved && !isReelPost(p) && !d.laterHide.includes(p.id));
+  const inSavedReels = (p, d = getDefMeta()) => d.reelsAdd.includes(p.id) || (!!p.saved && isReelPost(p) && !d.reelsHide.includes(p.id));
+  const paintSaveBtns = (id, on) => $$(`[data-save="${id}"]`).forEach((b) => b.classList.toggle("liked", !!on));
+
+  async function syncServerSave(p, wantSaved) {
+    if (!!p.saved === !!wantSaved) return !!p.saved;
+    p.saved = !!wantSaved;
+    paintSaveBtns(p.id, p.saved);
+    let r = await api.post("/posts/save", { post_id: p.id });
+    if (!!r.saved !== !!wantSaved) r = await api.post("/posts/save", { post_id: p.id });
+    p.saved = !!r.saved;
+    paintSaveBtns(p.id, p.saved);
+    const sc = App.cacheGet("feed:saved");
+    if (Array.isArray(sc)) {
+      const idx = sc.findIndex((x) => x.id === p.id);
+      if (p.saved && idx < 0) sc.unshift(p);
+      else if (!p.saved && idx >= 0) sc.splice(idx, 1);
+    } else {
+      App.cacheDrop("feed:saved");
+    }
+    if (App.refreshYou) App.refreshYou();
+    return p.saved;
+  }
+
+  let saveToastEl = null, saveToastTimer = 0;
+  const thumbHtmlOf = (p) => {
+    const th = p ? App.postThumb(p) : "";
+    if (th) return `<img src="${esc(th)}" alt="">`;
+    if (p && p.media_url && (p.type === "video" || isReelPost(p))) return `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata" playsinline></video>`;
+    return icon("bookmark");
+  };
+  function hideSavedToast() {
+    clearTimeout(saveToastTimer);
+    if (saveToastEl) saveToastEl.classList.remove("on");
+  }
+  function showSavedToast(p) {
+    if (!saveToastEl) {
+      saveToastEl = document.createElement("div");
+      saveToastEl.id = "v29-save-toast";
+      saveToastEl.setAttribute("role", "status");
+    }
+    const host = document.fullscreenElement || document.body;
+    if (saveToastEl.parentNode !== host) host.appendChild(saveToastEl);
+    const reel = isReelPost(p);
+    saveToastEl.innerHTML = `<span class="v29-st-th ${reel ? "reel" : ""}">${thumbHtmlOf(p)}</span>
+      <span class="v29-st-txt">${reel ? "Saved Reel" : "Saved Video"}</span>
+      <button type="button" class="v29-st-view">View</button>`;
+    const viewBtn = $(".v29-st-view", saveToastEl);
+    if (viewBtn) viewBtn.onclick = (e) => { e.stopPropagation(); hideSavedToast(); openSaveToSheet(p); };
+    requestAnimationFrame(() => saveToastEl && saveToastEl.classList.add("on"));
+    clearTimeout(saveToastTimer);
+    saveToastTimer = setTimeout(hideSavedToast, 4200);
+  }
+
+  const BM_OUTLINE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+  const BM_FILLED = '<svg viewBox="0 0 24 24" width="22" height="22" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+
+  function openNewPlaylistSheet(onDone) {
+    const m = App.modal(`<div class="v29-save-head"><h3>New playlist</h3></div>
+      <form class="stack" style="gap:12px">
+        <input type="text" maxlength="60" placeholder="Choose a title" required>
+        <div class="muted small">Privacy: Private</div>
+        <button type="submit" class="btn primary" style="width:100%;border-radius:999px;min-height:46px;font-weight:700">Create</button>
+      </form>`, { cls: "sheet11 v29-save-sheet" });
+    if (document.fullscreenElement) {
+      const mr = $("#modal-root");
+      if (mr && mr.parentNode !== document.fullscreenElement) document.fullscreenElement.appendChild(mr);
+    }
+    if (App.wireSheet) App.wireSheet(m.el);
+    const inp = $("input", m.el);
+    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 60);
+    $("form", m.el).onsubmit = (e) => {
+      e.preventDefault();
+      const name = inp.value.trim();
+      if (!name) return;
+      m.close();
+      onDone(name);
+    };
+  }
+
+  function openSaveToSheet(p) {
+    if (!p) return;
+    if (document.fullscreenElement) {
+      const mr = $("#modal-root");
+      if (mr && mr.parentNode !== document.fullscreenElement) document.fullscreenElement.appendChild(mr);
+    }
+    const m = App.modal('<div class="v29-save-head"><h3>Save to...</h3></div><div class="v29-save-list"></div><button type="button" class="v29-save-new" data-snew><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New playlist</span></button>', { cls: "sheet11 v29-save-sheet", noFocus: true });
+    if (App.wireSheet) App.wireSheet(m.el);
+    const listBox = $(".v29-save-list", m.el);
+    const render = () => {
+      const saved = App.cacheGet("feed:saved") || [];
+      const dm = getDefMeta();
+      const colls = getColls();
+      const laterPosts = saved.filter((x) => inWatchLater(x, dm));
+      const reelsPosts = saved.filter((x) => inSavedReels(x, dm));
+      const laterOn = inWatchLater(p, dm);
+      const reelsOn = inSavedReels(p, dm);
+      if (laterOn && !laterPosts.some((x) => x.id === p.id)) laterPosts.unshift(p);
+      if (reelsOn && !reelsPosts.some((x) => x.id === p.id)) reelsPosts.unshift(p);
+      const coverFor = (items, fallbackIc) => {
+        const firstTh = items.map((x) => App.postThumb(x)).find(Boolean);
+        return firstTh ? `<img src="${esc(firstTh)}" alt="">` : (items.length ? thumbHtmlOf(items[0]) : icon(fallbackIc));
+      };
+      const rowHtml = (key, title, items, on, fallbackIc) => `<button type="button" class="v29-save-row" data-pl-row="${esc(key)}" aria-pressed="${on}">
+        <span class="v29-save-th">${coverFor(items, fallbackIc)}</span>
+        <span class="v29-save-meta"><b>${esc(title)}</b><small>Private</small></span>
+        <span class="v29-save-bm ${on ? "on" : ""}">${on ? BM_FILLED : BM_OUTLINE}</span>
+      </button>`;
+      let rows = rowHtml("later", "Watch later", laterPosts, laterOn, "clock")
+        + rowHtml("reels", "Saved Reels", reelsPosts, reelsOn, "clips");
+      rows += colls.map((c) => {
+        const cItems = c.ids.map((id) => saved.find((x) => x.id === id) || S.postCache.get(id)).filter(Boolean);
+        return rowHtml("c:" + c.id, c.name, cItems, c.ids.includes(p.id), "bookmark");
+      }).join("");
+      listBox.innerHTML = rows;
+    };
+    render();
+    if (!App.cacheGet("feed:saved")) {
+      api.get("/posts/feed?tab=saved&limit=60").then((r) => { App.remember(r.posts); if (m.el.isConnected) render(); }).catch(() => {});
+    }
+    m.el.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (e.target.closest("[data-snew]")) {
+        openNewPlaylistSheet(async (name) => {
+          const next = getColls();
+          next.unshift({ id: "pl_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, ids: [p.id] });
+          setColls(next);
+          try { await syncServerSave(p, true); } catch (err) { fail(err, "Couldn't save"); }
+          openSaveToSheet(p);
+        });
+        return;
+      }
+      const btn = e.target.closest("[data-pl-row]");
+      if (!btn) return;
+      const key = btn.dataset.plRow;
+      const dm = getDefMeta();
+      let colls = getColls();
+      if (key === "later") {
+        if (inWatchLater(p, dm)) {
+          dm.laterAdd = dm.laterAdd.filter((id) => id !== p.id);
+          if (!isReelPost(p) && !dm.laterHide.includes(p.id)) dm.laterHide.push(p.id);
+        } else {
+          dm.laterHide = dm.laterHide.filter((id) => id !== p.id);
+          if (isReelPost(p) && !dm.laterAdd.includes(p.id)) dm.laterAdd.push(p.id);
+        }
+        setDefMeta(dm);
+      } else if (key === "reels") {
+        if (inSavedReels(p, dm)) {
+          dm.reelsAdd = dm.reelsAdd.filter((id) => id !== p.id);
+          if (isReelPost(p) && !dm.reelsHide.includes(p.id)) dm.reelsHide.push(p.id);
+        } else {
+          dm.reelsHide = dm.reelsHide.filter((id) => id !== p.id);
+          if (!isReelPost(p) && !dm.reelsAdd.includes(p.id)) dm.reelsAdd.push(p.id);
+        }
+        setDefMeta(dm);
+      } else if (key.startsWith("c:")) {
+        const cid = key.slice(2);
+        colls = colls.map((c) => {
+          if (c.id !== cid) return c;
+          const has = c.ids.includes(p.id);
+          return { ...c, ids: has ? c.ids.filter((id) => id !== p.id) : [p.id, ...c.ids] };
+        });
+        setColls(colls);
+      }
+      const dmAfter = getDefMeta();
+      const shouldBeSaved = inWatchLater({ ...p, saved: true }, dmAfter)
+        || inSavedReels({ ...p, saved: true }, dmAfter)
+        || colls.some((c) => c.ids.includes(p.id));
+      render();
+      try {
+        await syncServerSave(p, shouldBeSaved);
+        if (App.refreshYou) App.refreshYou();
+      } catch (err) {
+        fail(err, "Couldn't update saved item");
+      }
+    });
+  }
+  App.openSaveToSheet = openSaveToSheet;
+
+  let saveHoldTimer = 0;
+  document.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest('[data-action="save-post"]');
+    if (!btn || (e.button && e.button !== 0)) return;
+    const p = S.postCache.get(btn.dataset.id);
+    if (!p) return;
+    const sx = e.clientX, sy = e.clientY;
+    const cancel = () => { clearTimeout(saveHoldTimer); document.removeEventListener("pointerup", cancel); document.removeEventListener("pointercancel", cancel); document.removeEventListener("pointermove", onMove); };
+    const onMove = (mv) => { if (Math.hypot(mv.clientX - sx, mv.clientY - sy) > 10) cancel(); };
+    saveHoldTimer = setTimeout(async () => {
+      cancel();
+      btn._v29Hold = Date.now();
+      hideSavedToast();
+      if (!p.saved) {
+        const dm = getDefMeta();
+        if (isReelPost(p)) dm.reelsHide = dm.reelsHide.filter((id) => id !== p.id);
+        else dm.laterHide = dm.laterHide.filter((id) => id !== p.id);
+        setDefMeta(dm);
+        try { await syncServerSave(p, true); } catch (err) { fail(err, "Couldn't save"); return; }
+      }
+      openSaveToSheet(p);
+    }, 420);
+    document.addEventListener("pointerup", cancel, { passive: true });
+    document.addEventListener("pointercancel", cancel, { passive: true });
+    document.addEventListener("pointermove", onMove, { passive: true });
+  }, { passive: true });
+
   App.actions["save-post"] = async (el, ev) => {
     ev.stopPropagation();
+    if (el._v29Hold && Date.now() - el._v29Hold < 900) { el._v29Hold = 0; return; }
     const p = S.postCache.get(el.dataset.id);
     if (!p) return;
-    const paint = () => $$(`[data-save="${p.id}"]`).forEach((b) => b.classList.toggle("liked", !!p.saved));
-    p.saved = !p.saved; paint();
+    if (p.saved) {
+      hideSavedToast();
+      openSaveToSheet(p);
+      return;
+    }
+    const dm = getDefMeta();
+    if (isReelPost(p)) dm.reelsHide = dm.reelsHide.filter((id) => id !== p.id);
+    else dm.laterHide = dm.laterHide.filter((id) => id !== p.id);
+    setDefMeta(dm);
     try {
-      const r = await api.post("/posts/save", { post_id: p.id });
-      p.saved = r.saved; paint(); App.cacheDrop("feed:saved"); toast(r.saved ? "Saved" : "Removed from saved");
-    } catch (e) { p.saved = !p.saved; paint(); fail(e, "Couldn't save"); }
+      await syncServerSave(p, true);
+      showSavedToast(p);
+    } catch (e) {
+      p.saved = false;
+      paintSaveBtns(p.id, false);
+      fail(e, "Couldn't save");
+    }
   };
   App.actions.share = async (el, ev) => {
     ev.stopPropagation();
@@ -263,8 +497,8 @@
   // ============================================================ Home hub
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
-  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if (S.homeTab === tab && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
-  App.prefetchHome = () => { ["recommended", "following", "community"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); };
+  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if ((S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
+  App.prefetchHome = () => { ["recommended", "following", "community", "clips"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); };
 
   App.paintFeed = () => {
     const box = $("#feed"); if (!box) return;
@@ -295,6 +529,7 @@
       const cs = App.cacheGet("stories"); paintStories(cs || []);
       App.loadStories().then((g) => { if (!ctx.stale()) paintStories(g); }).catch(() => {});
       App.paintFeed();
+      if (!App.cacheGet("feed:clips")) loadFeed("clips").catch(() => {});
       await loadFeed(S.homeTab);
       if (!ctx.stale()) App.paintFeed();
     },

@@ -172,7 +172,24 @@
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
   App.actions["v18-go"] = (el) => App.go(el.dataset.to);
   const playlists = () => read("loka_collections:" + myId(), []);
+  const defMeta = () => read("loka_save_defaults:" + myId(), { laterAdd: [], laterHide: [], reelsAdd: [], reelsHide: [] });
+  const inLater = (p, dm = defMeta()) => (dm.laterAdd || []).includes(p.id) || (!isReel(p) && !(dm.laterHide || []).includes(p.id));
+  const inReels = (p, dm = defMeta()) => (dm.reelsAdd || []).includes(p.id) || (isReel(p) && !(dm.reelsHide || []).includes(p.id));
   const downloads = () => read("loka_downloads:" + myId(), []);
+
+  // ---------- v29.7 shared glyphs (badges, menus) ----------
+  const glyph = (d, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const G = {
+    clock: glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    like: glyph('<path d="M7 10v10H4V10z"/><path d="M7 10l4-7a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 17.3 20H7"/>'),
+    reels: glyph('<rect x="4.5" y="3" width="15" height="18" rx="4.5"/><path d="M10 9l5 3-5 3z"/>'),
+    list: glyph('<path d="M4 7h12M4 12h12M4 17h7"/><path d="M17 14l4 3-4 3z"/>'),
+    play: glyph('<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10 9l5 3-5 3z"/>', 30),
+    down: glyph('<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>', 32),
+  };
+  const DH = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+  const DV = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const dotsBtn = (id, vertical) => `<button type="button" class="v30-dots${vertical ? " v" : ""}" data-action="v30-more" data-id="${esc(id)}" aria-label="More options">${vertical ? DV : DH}</button>`;
 
   const dl0 = App.actions["download-post"];
   if (dl0) App.actions["download-post"] = function (el) {
@@ -208,28 +225,42 @@
     const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
     const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
     const mine = App.cacheGet("mine:all") || [], audios = App.cacheGet("audios") || [], dls = downloads();
-    const folder = (to, name, posts, count, ic) => (/^\/(lib\/(later|reels|pl\/)|channel)/.test(to) ? (h) => `<div class="v29-plrow">${h}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>` : (h) => h)(`<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
-      <span class="th">${img(posts.map(App.postThumb).find(Boolean)) || icon(ic)}</span><span class="grow"><b>${esc(name)}</b><small>Private · Playlist</small></span></button>`);
-    const dlCard = folder("/lib/downloads", "Downloads", dls.map((id) => S.postCache.get(id)).filter(Boolean), dls.length, "download");
-    const lists = playlists().map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id)).filter(Boolean), c.ids.length, "bookmark")).join("");
-    const watchLater = saved.filter((p) => !isReel(p)), savedReels = saved.filter(isReel);
-    const base = folder("/lib/later", "Watch later", watchLater, watchLater.length, "clock") + folder("/channel", "Your videos", mine, mine.length, "play") + folder("/lib/reels", "Saved Reels", savedReels, savedReels.length, "clips") + lists;
-    const library = libFilter === "reels" ? folder("/lib/reels", "Saved Reels", savedReels, savedReels.length, "clips")
-      : libFilter === "playlists" ? base + `<button type="button" class="v18-pill" data-action="v18-go" data-to="/saved">New playlist</button>`
+    /** One 16:9 stacked-folder row. o: { sub, badge (bottom-right pill), center (centered icon), split (2-up reel collage), menu (... button), ic (fallback icon) } */
+    const folder = (to, name, posts, o = {}) => {
+      const thumbs = posts.map((p) => App.postThumb(p)).filter(Boolean);
+      const cover = o.split && thumbs.length > 1 ? `<span class="v30-split">${thumbs.slice(0, 2).map((s) => img(s)).join("")}</span>` : img(thumbs[0]);
+      const main = `<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
+        <span class="th">${cover || icon(o.ic)}${o.center ? `<em class="v30-center">${o.center}</em>` : ""}${o.badge ? `<em class="v30-badge">${o.badge}</em>` : ""}</span><span class="grow"><b>${esc(name)}</b>${o.sub ? `<small>${o.sub}</small>` : ""}</span></button>`;
+      return o.menu ? `<div class="v29-plrow">${main}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options">${DH}</button></div>` : main;
+    };
+    const dlPosts = dls.map((id) => S.postCache.get(id)).filter(Boolean);
+    const dm = defMeta();
+    const lists = read("loka_collections:" + myId(), []).map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id) || S.postCache.get(id)).filter(Boolean), { sub: "Private · Playlist", badge: G.list, menu: true, ic: "bookmark" })).join("");
+    const watchLater = saved.filter((p) => inLater(p, dm)), savedReels = saved.filter((p) => inReels(p, dm));
+    const dlRow = folder("/lib/downloads", "Downloads", dlPosts, { center: G.down, ic: "download" });
+    const base = folder("/lib/later", "Watch later", watchLater, { sub: "Private", badge: G.clock, menu: true, ic: "clock" })
+      + folder("/channel", "Your videos", mine, { center: G.play, ic: "play" })
+      + folder("/lib/liked", "Liked videos", liked, { sub: "Private", badge: G.like, menu: true, ic: "heart" })
+      + dlRow
+      + folder("/lib/reels", "Saved Reels", savedReels, { sub: "Private", badge: G.reels, split: true, menu: true, ic: "clips" })
+      + lists;
+    const library = libFilter === "downloaded" ? dlRow
+      : libFilter === "playlists" ? lists + `<button type="button" class="v18-pill" data-action="v18-go" data-to="/saved">New playlist</button>`
       : libFilter === "music" ? (audios.length ? audios.map((t) => `<div class="v18-folder"><span class="th">${img(t.cover) || icon("music")}</span><span class="grow"><b>${esc(t.title)}</b><small>${esc(t.artist || "")}</small>${App.audioChip(t.url, { label: "30s" })}</span></div>`).join("") : '<p class="muted small v18-pad">No saved music yet.</p>')
-      : base + folder("/lib/liked", "Liked videos", liked, liked.length, "heart") + dlCard;
+      : base;
     const reelsSeen = items.filter((i) => isReel(i.post));
-    const wide = (p, label, to) => `<div class="v18-card${to ? " deck" : ""}" ${to ? 'data-action="v18-go" data-to="/history"' : `data-action="open-post" data-id="${esc(p.id)}"`}><div class="th">${img(App.postThumb(p))}</div><b>${esc(label)}</b></div>`;
-    const preview = (reelsSeen.length ? wide(reelsSeen[0].post, `Reels · ${reelsSeen.length} watched`, true) : "")
-      + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post, titleOf(i.post))).join("");
+    const deckCard = (seen) => `<div class="v18-card v30-pc deck" data-action="v18-go" data-to="/history"><div class="th"><span class="v30-col" style="--n:${Math.max(1, Math.min(3, seen.length))}">${seen.slice(0, 3).map((i) => img(App.postThumb(i.post))).join("")}</span><em class="v30-badge">${G.reels}</em><button type="button" class="v30-dots" data-action="v18-go" data-to="/history" aria-label="Open history">${DH}</button></div><b>Reels</b><small>${seen.length} watched</small></div>`;
+    const wide = (p) => `<div class="v18-card v30-pc" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}${dotsBtn(p.id)}</div><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")}</small></div>`;
+    const preview = (reelsSeen.length ? deckCard(reelsSeen) : "")
+      + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post)).join("");
     const html = `<div class="v18-me">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><span class="muted">@${esc(u.username)}</span>
-        <div class="v18-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div></div></div>
-      <div class="v18-two"><button type="button" class="v18-pill" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill" data-action="v18-premium">Get Premium</button></div>
-      <div class="v29-stats">${[[u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div>
+        <div class="v29-stats">${[[u.posts, "Posts"], [u.followers, "Followers"], [u.following, "Following"]].map(([n, l]) => `<div><b>${App.num(n || 0)}</b><span>${l}</span></div>`).join("")}</div></div></div>
+      <div class="v18-two"><button type="button" class="v18-pill" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill" data-action="v29-edit">Edit profile</button></div>
+      <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button><button type="button" data-action="v18-premium">Get Premium</button></div>
       <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
       ${preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
       <div class="v18-h"><b>Library</b></div>
-      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["playlists", "Playlists"], ["reels", "Reels"], ["music", "Music"]], libFilter)}
+      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter)}
       <div class="v18-folders">${library}</div>`;
     if (box._html !== html) { box._html = html; box.innerHTML = html; }   // repaint only when something changed
   }
@@ -265,9 +296,9 @@
       if (kind === "liked") { title = "Liked videos"; list = (await feed("liked")).concat(await feed("liked_reels")); }
       else if (kind === "downloads") { title = "Downloads"; list = (await Promise.all(downloads().map((id) => getPost(id).catch(() => null)))).filter(Boolean); }
       else {
-        const saved = await feed("saved");
-        if (kind === "later") { title = "Watch later"; list = saved.filter((p) => !isReel(p)); }
-        else if (kind === "reels") { title = "Saved Reels"; list = saved.filter(isReel); }
+        const saved = await feed("saved"), dm = defMeta();
+        if (kind === "later") { title = "Watch later"; list = saved.filter((p) => inLater(p, dm)); }
+        else if (kind === "reels") { title = "Saved Reels"; list = saved.filter((p) => inReels(p, dm)); }
         else if (pl) { title = pl.name; list = saved.filter((p) => pl.ids.includes(p.id)); }
       }
       if (!ctx.stale()) box.innerHTML = backBar(title) + rows(list);
@@ -283,15 +314,17 @@
     const diff = Math.round((mid(new Date()) - mid(d)) / 86400000);
     return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
   };
+  const reelCard = (i) => { const p = i.post; return `<div class="v30-hc" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}<span class="v30-scrim"></span>${dotsBtn(p.id)}<div class="v30-ov"><b>${esc(titleOf(p))}</b><small>${App.num(p.views)} views</small></div></div></div>`; };
+  const videoRow = (i) => { const p = i.post, pr = progressOf(i); return `<div class="v30-hr" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}${p.duration ? `<span class="v30-dur">${App.dur(p.duration)}</span>` : ""}${pr ? `<i style="width:${pr}%"></i>` : ""}</div><div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")}</small><small>${App.num(p.views)} views</small></div>${dotsBtn(p.id, true)}</div>`; };
   function paintHistory() {
     const box = $("#v18-hist"); if (!box) return;
     const days = new Map();
     history_().filter((i) => histFilter === "videos" ? !isReel(i.post) : histFilter === "reels" ? isReel(i.post) : histFilter === "music" ? !!i.post.music : true)
       .forEach((i) => { const k = dayLabel(new Date(i.watched_at)); if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
-    box.innerHTML = backBar("History") + `<input type="search" class="v18-sq v29-hq" placeholder="Search watch history" value="${esc(histQuery)}">` + chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"], ["music", "Music"]], histFilter)
+    box.innerHTML = `<div class="v18-bar v30-hbar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><span class="grow"></span><button type="button" class="v18-ib" data-action="v30-hsearch" aria-label="Search">${icon("search")}</button><button type="button" class="v18-ib" data-action="v30-hmenu" aria-label="More">${DV}</button></div><h1 class="v30-h1">History</h1><input type="search" class="v18-sq v29-hq" placeholder="Search watch history" value="${esc(histQuery)}">` + chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"], ["music", "Music"]], histFilter)
       + (Array.from(days).map(([day, list]) => {
         const reels = list.filter((i) => isReel(i.post)), videos = list.filter((i) => !isReel(i.post));
-        return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map((i) => card(i.post)).join("")}</div>` : ""}${videos.map((i) => row(i.post, progressOf(i))).join("")}`;
+        return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map(reelCard).join("")}</div>` : ""}${videos.map(videoRow).join("")}`;
       }).join("") || '<p class="muted small v18-pad">No history here yet.</p>');
     searchHistory();
   }
@@ -300,6 +333,18 @@
     show() { paintHistory(); loadHistory(paintHistory); },
   };
   App.actions["v18-hf"] = (el) => { histFilter = el.dataset.k; paintHistory(); };
+  App.actions["v30-hsearch"] = () => { const q = $(".v29-hq"); if (q) q.focus(); };
+  App.actions["v30-hmenu"] = () => toast("History options aren't available yet");
+  App.actions["v30-more"] = (el, ev) => {            // the ... on a watched card or row
+    if (ev) ev.stopPropagation();
+    const id = el.dataset.id; if (!id) return;
+    const m = modal(`<h3>Options</h3><div class="v18-menu"><button type="button" data-o="open">Open</button><button type="button" data-o="share">Share</button></div>`, { cls: "sheet11", noFocus: true });
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-o]"); if (!b) return;
+      m.close();
+      if (b.dataset.o === "open") App.openPost(id); else App.actions.share({ dataset: { id } });
+    });
+  };
 
   // ============================================================ View profile + other users
   const links = (text) => (String(text || "").match(/https:\/\/[^\s]+/g) || []).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https:\/\//, ""))}</a>`).join("");
@@ -415,7 +460,8 @@
     const to = el.dataset.to, id = to.startsWith("/lib/pl/") ? to.slice(8) : "";
     const saved = App.cacheGet("feed:saved") || [], pl = playlists().find((c) => c.id === id);
     const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : pl ? saved.filter((p) => pl.ids.includes(p.id))
-      : saved.filter((p) => (to === "/lib/reels") === isReel(p));
+      : to === "/lib/liked" ? (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || [])
+      : saved.filter((p) => (to === "/lib/reels" ? inReels(p) : inLater(p)));
     const m = modal(`<h3>${esc(el.dataset.name)}</h3><div class="v18-menu"><button type="button" data-o="play">Play all</button><button type="button" data-o="share">Share</button>
       ${pl ? `<input class="v18-sq" maxlength="60" value="${esc(pl.name)}" aria-label="Playlist name"><button type="button" data-o="rename">Rename</button><button type="button" data-o="delete">Delete</button>` : ""}</div>`, { cls: "sheet11", noFocus: true });
     const save = (next) => { write("loka_collections:" + myId(), next); m.close(); paintYou(); };

@@ -75,7 +75,7 @@ body .reel .reel-side .chip-btn.stack .n { display: block; font-size: 11px; line
 .reel-info .v13-av { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .v13-badge {
   flex: none; min-width: 34px; height: 28px; padding: 0 9px; border-radius: 8px; border: 0; cursor: pointer;
-  background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-size: 16px; font-weight: 900; line-height: 1;
+  background: var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; font-size: 16px; font-weight: 900; line-height: 1;
   display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.5);
 }
 .v13-badge.on { background: #fff; color: #0b0d12; }
@@ -84,7 +84,7 @@ body .reel .reel-side .chip-btn.stack .n { display: block; font-size: 11px; line
 /* v16: avatar and + / check share one grey pill */
 .reel-info .v13-av.v16-pill { display: inline-flex; align-items: center; gap: 8px; background: rgba(30,34,43,.88); padding: 4px 10px 4px 4px; border-radius: 999px; }
 .v16-pill .v13-badge, .v16-pill .v13-badge.on { min-width: 20px; width: 20px; height: 20px; padding: 0; background: none; box-shadow: none; color: #fff; font-size: 20px; }
-.v16-pill .v13-badge.on { color: var(--loka-cyan, #78F8F8); }
+.v16-pill .v13-badge.on { color: var(--accent-blue, #38BDF8); }
 body .reel .reel-side .v13-disc { margin-top: 14px; }
 
 /* v16: double-tap heart */
@@ -107,7 +107,7 @@ body .reel .reel-side .v13-disc { margin-top: 14px; }
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); pointer-events: none;
   animation: v13-pop .18s ease;
 }
-.v13-speed.locked { background: rgba(120,248,248,.92); color: #090C10; }
+.v13-speed.locked { background: rgba(56,189,248,.9); color: #04121c; }
 @keyframes v13-pop { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 /* clear screen: hide every overlay on Reels */
@@ -126,7 +126,7 @@ body.v13-clear .reel .reel-side { opacity: 0 !important; pointer-events: none !i
 .v13-srow .ic, .v13-srow .v13-ic { width: 25px; height: 25px; flex: none; }
 .v13-ic { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .v13-srow .grow { flex: 1; min-width: 0; }
-.v13-srow.danger { color: var(--loka-pink, #F84878); }
+.v13-srow.danger { color: var(--danger, #F87171); }
 .v13-ih { display: flex; flex-direction: column; gap: 10px; }
 .v13-ih img { width: 100%; border-radius: 12px; background: #000; display: block; }
 
@@ -178,13 +178,13 @@ body.v13-clear .reel .reel-side { opacity: 0 !important; pointer-events: none !i
 .v13-ask-wrap { display: flex; flex-direction: column; gap: 12px; min-height: 180px; }
 .v13-ask-body { display: flex; flex-direction: column; gap: 10px; }
 .v13-ai-msg { background: #181B22; border-radius: 14px; padding: 12px 14px; line-height: 1.5; white-space: pre-wrap; }
-.v13-q-msg { align-self: flex-end; max-width: 85%; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; border-radius: 14px; padding: 9px 13px; }
+.v13-q-msg { align-self: flex-end; max-width: 85%; background: var(--accent-blue, #38BDF8); color: #04121c; font-weight: 600; border-radius: 14px; padding: 9px 13px; }
 .v13-askbar { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 8px; }
 .v13-ask-inp { flex: 1; border-radius: 999px; }
 .v13-askbar .v13-mic, .v13-askbar .v13-send { width: 42px; height: 42px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 0; }
 .v13-askbar .v13-mic { background: #22262F; color: #fff; }
 .v13-askbar .v13-mic .ic { width: 20px; height: 20px; }
-.v13-askbar .v13-send { background: var(--loka-pink, #F84878); color: #fff; }
+.v13-askbar .v13-send { background: #FF6F61; color: #fff; }
 .v13-askbar .v13-send .ic { width: 20px; height: 20px; stroke-width: 2.4; }
 
 /* ============================================================ Full Profile (Feature 3) */
@@ -206,8 +206,8 @@ body.v13-clear .reel .reel-side { opacity: 0 !important; pointer-events: none !i
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 8px rgba(0,0,0,.5);
 }
 .v13-pbadge {
-  position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #0B0D11;
-  background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-size: 15px; font-weight: 900; display: grid; place-items: center;
+  position: absolute; right: -2px; bottom: -2px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #000;
+  background: var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; font-size: 15px; font-weight: 900; display: grid; place-items: center;
 }
 .v13-pbadge.on { background: #fff; color: #0b0d12; }
 .v13-prof-info { min-width: 0; }

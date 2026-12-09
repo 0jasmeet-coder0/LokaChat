@@ -5,9 +5,9 @@
 #story-bar { margin: 0 !important; padding-top: 4px !important; padding-bottom: 2px !important; gap: 12px; }
 #story-bar .story-item { width: 82px; flex: none; }
 #story-bar .story-item .avatar { width: 70px !important; height: 70px !important; }
-#story-bar .story-item .ring { display: inline-grid; place-items: center; width: auto !important; height: auto !important; padding: 3px; border-radius: 50%; background: var(--loka-grad-portal, conic-gradient(from 200deg, #78F8F8 0deg 115deg, #50C8D0 115deg 175deg, #70E0C0 175deg 205deg, #F84878 205deg 315deg, #78F8F8 315deg 360deg)) !important; }
+#story-bar .story-item .ring { display: inline-grid; place-items: center; width: auto !important; height: auto !important; padding: 3px; border-radius: 50%; background: var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)) !important; }
 #story-bar .story-item .ring.seen { background: #2E2942 !important; }
-#story-bar .story-item .ring .avatar { border: 2px solid #0B0D11; box-sizing: border-box; }
+#story-bar .story-item .ring .avatar { border: 2px solid #000; box-sizing: border-box; }
 
 /* ---------- top bars ---------- */
 body[data-route="saved"] #topbar, body[data-route="u"] #topbar, body[data-route="channel"] #topbar, body[data-route="lib"] #topbar, body[data-route="history"] #topbar { display: none !important; }
@@ -21,7 +21,7 @@ body.v18-public #v17-list .v17-sec:has(+ .v17-row [data-action="v17-fr"]) { disp
 
 /* ---------- Ask sheet ---------- */
 .v18-ans { white-space: pre-wrap; }
-.v18-gemini { flex: none; align-self: flex-start; margin: 6px 0 0; border: 1px solid var(--loka-cyan, #78F8F8); border-radius: 999px; background: none; color: var(--loka-cyan, #78F8F8); padding: 8px 14px; font-weight: 700; }
+.v18-gemini { flex: none; align-self: flex-start; margin: 6px 0 0; border: 1px solid #38BDF8; border-radius: 999px; background: none; color: #38BDF8; padding: 8px 14px; font-weight: 700; }
 
 /* ---------- share sheet ---------- */
 .modal.v18-share { display: flex; flex-direction: column; max-height: 80dvh; background: #12141A; }
@@ -31,12 +31,12 @@ body.v18-public #v17-list .v17-sec:has(+ .v17-row [data-action="v17-fr"]) { disp
 .v18-person > .ellipsis { max-width: 100%; }
 .v18-pav { position: relative; display: inline-block; border-radius: 50%; border: 3px solid transparent; padding: 2px; }
 .v18-pav .avatar { width: 60px; height: 60px; }
-.v18-pav i { display: none; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: var(--loka-turq, #50C8D0); color: #090C10; border: 2px solid #12141A; font-style: normal; font-weight: 900; line-height: 22px; text-align: center; }
-.v18-person.on .v18-pav { border-color: var(--loka-cyan, #78F8F8); }
+.v18-pav i { display: none; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%; background: var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; border: 2px solid #12141A; font-style: normal; font-weight: 900; line-height: 22px; text-align: center; }
+.v18-person.on .v18-pav { border-color: #38BDF8; }
 .v18-person.on .v18-pav i { display: block; }
 .v18-links { display: flex; gap: 8px; flex: none; }
 .v18-links button { flex: 1; border: 0; border-radius: 10px; background: #262A33; color: #fff; padding: 9px 4px; font-size: 12px; }
-.v18-send { flex: none; width: 100%; border: 0; border-radius: 14px; background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; font-weight: 700; max-height: 0; opacity: 0; overflow: hidden; padding: 0; margin: 0; transform: translateY(100%); transition: all .25s ease; visibility: hidden; }
+.v18-send { flex: none; width: 100%; border: 0; border-radius: 14px; background: var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; font-weight: 800; max-height: 0; opacity: 0; overflow: hidden; padding: 0; margin: 0; transform: translateY(100%); transition: all .25s ease; visibility: hidden; }
 .v18-send.show { max-height: 60px; opacity: 1; padding: 14px; margin-top: 10px; transform: none; visibility: visible; }
 
 /* ---------- You hub, History, Library, profiles ---------- */
@@ -61,7 +61,7 @@ body.v18-public #v17-list .v17-sec:has(+ .v17-row [data-action="v17-fr"]) { disp
 .v18-card.reel { width: 104px; }
 .v18-card.reel .th { aspect-ratio: 9 / 16; }
 .v18-card img, .v18-row img, .v18-folder img { width: 100%; height: 100%; object-fit: cover; }
-.v18-card .th i, .v18-row .th i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%)); }
+.v18-card .th i, .v18-row .th i { position: absolute; left: 0; bottom: 0; height: 3px; background: #FF3B6B; }
 .v18-card b, .v18-card small, .v18-row b, .v18-row small, .v18-folder b, .v18-folder small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v18-card b { font-size: 13px; margin-top: 4px; }
 .v18-card small, .v18-row small, .v18-folder small { color: #8E95A5; font-size: 12px; }
@@ -77,9 +77,9 @@ body.v18-public #v17-list .v17-sec:has(+ .v17-row [data-action="v17-fr"]) { disp
 .v18-day { margin: 16px 12px 8px; }
 .v18-bar { display: flex; align-items: center; gap: 4px; padding: 6px 4px; }
 .v18-ib { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: #fff; font-size: 22px; }
-.v18-banner { height: 108px; margin: 0 12px; border-radius: 14px; background: linear-gradient(135deg, #403060 0%, #50C8D0 55%, #F84878 100%); }
+.v18-banner { height: 108px; margin: 0 12px; border-radius: 14px; background: linear-gradient(135deg, #38BDF8, #FF3B6B); }
 .v18-bio { margin: 0; padding: 0 12px 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .v18-links2 { display: flex; flex-direction: column; padding: 0 12px; overflow-wrap: anywhere; }
-.v18-links2 a { color: var(--loka-turq, #50C8D0); }
+.v18-links2 a { color: #38BDF8; }
 .v18-menu { display: grid; gap: 8px; }
 .v18-menu button { border: 0; border-radius: 10px; background: #262A33; color: #fff; padding: 12px; font-weight: 700; }

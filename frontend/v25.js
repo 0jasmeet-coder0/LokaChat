@@ -154,8 +154,19 @@
     grab.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") move(e.clientX, e.clientY, e); });
     grab.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") end(); });
   }
+  App.wireSheet = wire;
   const modalRoot = $("#modal-root");
-  new MutationObserver(() => $$(".modal", modalRoot).forEach(wire)).observe(modalRoot, { childList: true, subtree: true });
+  const modalAnchor = modalRoot && modalRoot.parentNode;
+  const syncModalRootFs = () => {
+    if (!modalRoot) return;
+    const fs = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fs) { if (modalRoot.parentNode !== fs) fs.appendChild(modalRoot); }
+    else if (modalAnchor && modalRoot.parentNode !== modalAnchor) { modalAnchor.appendChild(modalRoot); }
+  };
+  document.addEventListener("fullscreenchange", syncModalRootFs);
+  document.addEventListener("webkitfullscreenchange", syncModalRootFs);
+  if (modalRoot) new MutationObserver(() => $$(".modal", modalRoot).forEach(wire)).observe(modalRoot, { childList: true, subtree: true });
+  new MutationObserver(() => $$(".vplayer .modal.sheet11").forEach(wire)).observe(document.body, { childList: true, subtree: true });
 
   // ============================================================ 3. 1:1 circular cropper -> JPEG blob (null when cancelled)
   App.cropImage = (file) => new Promise((resolve, reject) => {

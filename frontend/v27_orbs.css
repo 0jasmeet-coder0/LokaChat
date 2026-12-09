@@ -1,17 +1,17 @@
 /* v28: Loka Tokens, High-Craft Cosmetics, Shop, Token Shop, Detail Sheets, Quests & You Dock */
 :root {
-  --v27-bg: #0B0D11;
-  --v27-card: #141222;
-  --v27-elev: #1C182E;
-  --v27-blurple: #50C8D0;
-  --v27-blurple-hover: #78F8F8;
-  --v27-coral: #F84878;
-  --v27-sky: #78F8F8;
+  --v27-bg: #0B0C10;
+  --v27-card: #14161D;
+  --v27-elev: #1E2129;
+  --v27-blurple: #5865F2;
+  --v27-blurple-hover: #4752C4;
+  --v27-coral: #FF2E93;
+  --v27-sky: #38BDF8;
   --v27-gold: #F59E0B;
-  --v27-green: #50C8D0;
+  --v27-green: #22C55E;
   --v27-txt: #F4F6FA;
-  --v27-mut: #C8B8D0;
-  --v27-bd: 1px solid rgba(200, 184, 208, .22);
+  --v27-mut: #949BA4;
+  --v27-bd: 1px solid rgba(255, 255, 255, .08);
 }
 
 @property --v27-ang {
@@ -87,8 +87,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%));
-  border: 1px solid rgba(200, 184, 208, 0.22);
+  background: #16181F;
+  border: var(--v27-bd);
   border-radius: 14px;
   padding: 11px 14px;
   margin: 12px 12px 6px;
@@ -135,10 +135,10 @@ body[data-route="you"] #bottomnav {
   justify-content: center;
   gap: 6px;
   padding: 6px 10px;
-  background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%));
-  border: 1px solid rgba(200, 184, 208, 0.22);
+  background: #1E2129;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 18px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .55), 0 0 18px rgba(64, 48, 96, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
   z-index: var(--z-dock, 45) !important;
   transform: translateY(0);
   opacity: 1;
@@ -173,7 +173,7 @@ body.in-chat #v27-you-dock { display: none !important; }
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.v27-dock-btn:hover, .v27-dock-btn:active { background: rgba(120, 248, 248, .10); color: #78F8F8; }
+.v27-dock-btn:hover, .v27-dock-btn:active { background: rgba(255, 255, 255, .07); }
 .v27-dock-btn svg {
   width: 22px;
   height: 22px;
@@ -191,8 +191,8 @@ body.in-chat #v27-you-dock { display: none !important; }
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--loka-pink, #F84878);
-  border: 1.5px solid #0F1115;
+  background: #EF4444;
+  border: 1.5px solid #1E2129;
 }
 
 /* ---------- High-Craft Avatar Decor (PNG + SVG, GPU Accelerated + Canvas Particles) ---------- */
@@ -201,7 +201,7 @@ body.in-chat #v27-you-dock { display: none !important; }
 body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
 .v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
 .v27-qcover .v27-qart { width: 100%; height: 100%; }
-.v27-qbtn-pri { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)) !important; color: #090C10 !important; font-weight: 700 !important; box-shadow: 0 0 18px rgba(120, 248, 248, 0.28) !important; }
+.v27-qbtn-pri { background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)) !important; color: #FFFFFF !important; font-weight: 700 !important; }
 .v27-av-svg, .v27-decor-img {
   position: absolute;
   left: 50%;
@@ -303,7 +303,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   background-color: transparent !important;
   background-image:
     linear-gradient(var(--v27-nbg, #181B22), var(--v27-nbg, #181B22)),
-    conic-gradient(from var(--v27-ang), var(--v27-c1, #78F8F8) 0deg 120deg, var(--v27-c2, #70E0C0) 150deg 175deg, var(--v27-c3, #F84878) 205deg 320deg, var(--v27-c1, #78F8F8) 360deg) !important;
+    conic-gradient(from var(--v27-ang), var(--v27-c1, #00F0FF) 0deg 120deg, var(--v27-c2, #2E6BFF) 150deg 175deg, var(--v27-c3, #A833FF) 205deg 320deg, var(--v27-c1, #00F0FF) 360deg) !important;
   background-origin: border-box !important;
   background-clip: padding-box, border-box !important;
   animation: v27spin 3.8s linear infinite !important;
@@ -438,9 +438,10 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   border-radius: 14px;
 }
 #v17-list .v17-row.v27-has-np {
-  margin: 3px 8px;
+  margin: 3px 0;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, .1);
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
 }
 .chat-item .v27-np-bg,
 #v17-list .v17-row .v27-np-bg,
@@ -637,7 +638,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   position: relative;
 }
 .v27-icon-btn:hover { background: rgba(255, 255, 255, .07); }
-.v27-icon-btn.blurple { background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%)); color: #090C10; }
+.v27-icon-btn.blurple { background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; }
 .v27-icon-btn.active { color: var(--v27-coral); }
 .v27-bal-chip {
   display: inline-flex;
@@ -645,8 +646,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   gap: 6px;
   padding: 6px 11px;
   border-radius: 12px;
-  background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%));
-  border: 1px solid rgba(120, 248, 248, .14);
+  background: #16181F;
+  border: 1px solid rgba(255, 255, 255, .1);
   color: #fff;
   font-weight: 800;
   font-size: 13.5px;
@@ -704,7 +705,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v27-col-banner svg.v27-col-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .v27-col-meta { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; padding-right: 12px; }
 .v27-col-meta b { font-size: 17px; font-weight: 900; line-height: 1.2; letter-spacing: .01em; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
-.v27-col-meta small { font-size: 12px; line-height: 1.3; color: var(--v27-mut, #C8B8D0); font-weight: 600; }
+.v27-col-meta small { font-size: 12px; line-height: 1.3; color: rgba(255,255,255,.82); font-weight: 600; }
 .v27-col-arrow {
   position: relative;
   z-index: 1;
@@ -722,8 +723,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 /* ---------- 2-Column Shop Grid Cards ---------- */
 .v27-sgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 4px; }
 .v27-card {
-  background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%));
-  border: 1px solid rgba(200, 184, 208, 0.22);
+  background: #16181F;
+  border: var(--v27-bd);
   border-radius: 16px;
   padding: 14px;
   display: flex;
@@ -775,7 +776,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   place-items: center;
   cursor: pointer;
 }
-.v27-wish-btn.on { color: var(--loka-pink, #F84878); border-color: rgba(248, 72, 120, .48); }
+.v27-wish-btn.on { color: #FF2E93; border-color: rgba(255, 46, 147, .45); }
 .v27-card-title {
   font-size: 13.5px;
   font-weight: 700;
@@ -805,14 +806,14 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   color: var(--v27-mut);
 }
 .v27-card-bar.is-eq {
-  background: rgba(120, 248, 248, .15);
-  border: 1px solid rgba(120, 248, 248, .38);
+  background: rgba(56, 189, 248, .15);
+  border: 1px solid rgba(56, 189, 248, .35);
   color: var(--v27-sky);
 }
 .v27-card-bar.is-own {
-  background: rgba(64, 48, 96, .52);
-  border: 1px solid rgba(200, 184, 208, .22);
-  color: var(--loka-cyan, #78F8F8);
+  background: rgba(34, 197, 94, .12);
+  border: 1px solid rgba(34, 197, 94, .28);
+  color: #86EFAC;
 }
 .v27-card-bar svg, .v27-eq-badge svg, .v27-icon-btn svg, .v27-bal-chip svg {
   flex: none;
@@ -847,11 +848,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v27-tok-hero {
   border-radius: 18px;
   padding: 20px 16px;
-  background: radial-gradient(circle at 88% 35%, rgba(120, 248, 248, .26), transparent 52%),
-              radial-gradient(circle at 16% 85%, rgba(248, 72, 120, .38), transparent 48%),
-              linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
-  border: 1px solid rgba(200, 184, 208, .22);
-  box-shadow: 0 0 22px rgba(120, 248, 248, .14);
+  background: #14161D;
+  border: 1px solid rgba(255, 255, 255, .08);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -860,13 +858,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   gap: 12px;
 }
 .v27-tok-hero::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 3px;
-  background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%));
+  display: none;
 }
 .v27-tok-hero h4 {
   margin: 0 0 6px;
@@ -877,7 +869,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   color: #fff;
   text-transform: uppercase;
 }
-.v27-tok-hero p { margin: 0 0 12px; font-size: 12.5px; color: var(--v27-mut, #C8B8D0); }
+.v27-tok-hero p { margin: 0 0 12px; font-size: 12.5px; color: #C7CCD8; }
 .v27-earn-btn {
   height: 34px;
   padding: 0 14px;
@@ -969,10 +961,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   width: 100%;
   border-radius: 18px;
   padding: 22px 18px;
-  background: radial-gradient(circle at 88% 15%, rgba(120, 248, 248, .22), transparent 50%),
-              radial-gradient(circle at 14% 85%, rgba(248, 72, 120, .28), transparent 48%),
-              linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
-  border: 1px solid rgba(200, 184, 208, .22);
+  background: linear-gradient(180deg, #1E2129 0%, #14161D 100%);
+  border: 1px solid rgba(255, 255, 255, .1);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1001,11 +991,10 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 44px;
   border-radius: 999px;
   border: 0;
-  background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%));
-  color: #090C10;
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
+  color: #fff;
   font-size: 14.5px;
   font-weight: 700;
-  box-shadow: 0 0 18px rgba(120, 248, 248, 0.28);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1019,7 +1008,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 44px;
   border-radius: 14px;
   border: 0;
-  background: var(--loka-pink, #F84878);
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
   color: #FFFFFF;
   box-shadow: 0 0 18px rgba(248, 72, 120, 0.36);
   display: grid;
@@ -1048,16 +1037,15 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v27-lt-banner {
   border-radius: 16px;
   padding: 16px;
-  background: radial-gradient(circle at 80% 20%, rgba(120, 248, 248, .22), transparent 55%),
-              linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%);
-  border: 1px solid rgba(120, 248, 248, .14);
+  background: #14161D;
+  border: 1px solid rgba(255, 255, 255, .08);
 }
 .v27-lt-banner b { display: block; font-size: 15px; font-weight: 800; color: #fff; margin-bottom: 4px; }
-.v27-lt-banner span { font-size: 13px; color: var(--v27-mut); line-height: 1.4; }
+.v27-lt-banner span { font-size: 13px; color: #C7CCD8; line-height: 1.4; }
 
 .v27-qcard {
-  background: var(--loka-cosmic-surface, linear-gradient(165deg, #403060 0%, #171324 58%, #0F1115 100%));
-  border: 1px solid rgba(200, 184, 208, .22);
+  background: #14161D;
+  border: 1px solid rgba(255, 255, 255, .08);
   border-radius: 18px;
   overflow: hidden;
   display: flex;
@@ -1114,8 +1102,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   gap: 4px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%));
-  color: #090C10;
+  background: linear-gradient(90deg, #A855F7, #5865F2);
+  color: #fff;
   font-size: 11.5px;
   font-weight: 700;
   border: 0;
@@ -1123,7 +1111,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 }
 .v27-qdesc { font-size: 13px; color: var(--v27-mut); line-height: 1.35; }
 .v27-qprog-bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,.08); margin-top: 5px; overflow: hidden; }
-.v27-qprog-bar i { display: block; height: 100%; background: var(--loka-grad-portal-linear, linear-gradient(125deg, #78F8F8 0%, #50C8D0 34%, #70E0C0 46%, #F84878 68%, #403060 100%)); border-radius: 99px; }
+.v27-qprog-bar i { display: block; height: 100%; background: var(--v27-blurple); border-radius: 99px; }
 
 .v27-qacts {
   padding: 0 14px 14px;
@@ -1135,9 +1123,9 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   flex: 1;
   height: 38px;
   border-radius: 10px;
-  border: 1px solid rgba(200, 184, 208, .22);
-  background: #171525;
-  color: var(--v27-mut, #C8B8D0);
+  border: 1px solid rgba(255, 255, 255, .08);
+  background: #1E2129;
+  color: #E5E7EB;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -1147,11 +1135,10 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 38px;
   border-radius: 10px;
   border: 0;
-  background: var(--loka-grad-primary, linear-gradient(135deg, #78F8F8 0%, #50C8D0 100%));
-  color: #090C10;
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
-  box-shadow: 0 0 18px rgba(120, 248, 248, 0.28);
   cursor: pointer;
 }
 .v27-qbtn-pri:disabled { opacity: .55; cursor: default; }
@@ -1195,7 +1182,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   gap: 6px;
   animation: v27burst 1.6s ease-out forwards;
 }
-.v27-burst svg { width: 72px; height: 72px; filter: drop-shadow(0 0 18px rgba(248, 72, 120, .70)); }
+.v27-burst svg { width: 72px; height: 72px; filter: drop-shadow(0 0 18px rgba(255, 46, 147, .65)); }
 .v27-burst span { background: rgba(15, 17, 21, .85); border: 1px solid rgba(245, 158, 11, .45); color: var(--v27-gold); padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 13px; }
 .v27-sup-badge {
   display: inline-flex;

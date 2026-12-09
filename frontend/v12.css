@@ -33,7 +33,7 @@
 /* settings + dialogs */
 .v12-types { display: grid; gap: 10px; margin-top: 10px; }
 .v12-type { display: grid; gap: 4px; text-align: left; border: 2px solid #222630; border-radius: 14px; background: #12151C; color: #fff; padding: 12px 14px; }
-.v12-type.on { border-color: var(--loka-cyan, #78F8F8); }
+.v12-type.on { border-color: #38BDF8; }
 .v12-type small { color: #8E95A5; }
 .v12-code { font: 600 18px/1.7 ui-monospace, monospace; letter-spacing: 1px; text-align: center; padding: 14px; border-radius: 12px; background: #12151C; overflow-wrap: anywhere; }
 .v12-ta { width: 100%; min-height: 140px; resize: vertical; }

@@ -301,37 +301,27 @@
   }
 
   function openQualitySheet(current, effectiveP, pick) {
-    const el = document.createElement("div");
-    el.className = "v29-qwrap"; el.dataset.noswipe = "";
-    const close = () => {
-      el.remove();
-      window.removeEventListener("hashchange", close);
-      document.removeEventListener("keydown", onKey);
-    };
-    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+    const mr = $("#modal-root"), fs = document.fullscreenElement;
+    if (mr && fs && mr.parentNode !== fs) fs.appendChild(mr);
     const row = (q, on) => `<button type="button" data-q="${esc(q)}" aria-pressed="${on}"><span class="v29-qck">${on ? Q_CHECK : ""}</span><span>${esc(q === "Auto" ? "Auto (recommended)" : qName(q))}</span></button>`;
     const currentText = current === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(current);
-    const render = (advanced) => {
-      el.innerHTML = `<div class="v29-qsheet" role="dialog" aria-modal="true" aria-label="Video quality">
-        ${advanced ? `<button type="button" data-qback aria-label="Back to quality options"><span class="v29-qck">${Q_CHEV_L}</span><span>Advanced</span></button>`
-          : `<h4>Quality for current video · ${esc(currentText)}</h4>`}
-        ${(advanced ? Q_ADV : Q_BASIC).map((q) => row(q, q === current)).join("")}
-        ${advanced ? "" : `<button type="button" data-adv aria-pressed="${Q_ADV.includes(current)}"><span class="v29-qck">${Q_ADV.includes(current) ? Q_CHECK : ""}</span><span>Advanced</span>${Q_CHEV_R}</button>`}
-        <p>Scaled on this device from the one uploaded file. It does not change data use.</p></div>`;
-    };
-    el.addEventListener("click", (e) => {
+    const bodyHtml = (advanced) => `<div class="v29-qsheet" role="dialog" aria-label="Video quality">
+      ${advanced ? `<button type="button" data-qback aria-label="Back to quality options"><span class="v29-qck">${Q_CHEV_L}</span><span>Advanced</span></button>`
+        : `<h4>Quality for current video · ${esc(currentText)}</h4>`}
+      ${(advanced ? Q_ADV : Q_BASIC).map((q) => row(q, q === current)).join("")}
+      ${advanced ? "" : `<button type="button" data-adv aria-pressed="${Q_ADV.includes(current)}"><span class="v29-qck">${Q_ADV.includes(current) ? Q_CHECK : ""}</span><span>Advanced</span>${Q_CHEV_R}</button>`}
+      <p>Scaled on this device from the one uploaded file. It does not change data use.</p></div>`;
+    const m = modal(bodyHtml(false), { cls: "sheet11 v29-qmodal", noFocus: true });
+    if (App.wireSheet) App.wireSheet(m.el);
+    m.el.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (e.target === el) { close(); return; }
       const b = e.target.closest("button"); if (!b) return;
-      if (b.hasAttribute("data-adv")) { render(true); return; }
-      if (b.hasAttribute("data-qback")) { render(false); return; }
-      if (b.dataset.q) { pick(b.dataset.q); close(); }
+      const box = $(".v29-qsheet", m.el);
+      if (b.hasAttribute("data-adv") && box) { box.outerHTML = bodyHtml(true); return; }
+      if (b.hasAttribute("data-qback") && box) { box.outerHTML = bodyHtml(false); return; }
+      if (b.dataset.q) { pick(b.dataset.q); m.close(); }
     });
-    window.addEventListener("hashchange", close);
-    document.addEventListener("keydown", onKey);
-    render(false);
-    (document.fullscreenElement || document.body).appendChild(el);
-    return close;
+    return () => { try { m.close(); } catch (e) {} };
   }
 
   // Intercept page1.js settings sheet "Quality" click (which otherwise opens an empty menu) and decorate its label.
@@ -374,12 +364,6 @@
       <div class="p1-center" data-nodbl><button type="button" data-p="prev" aria-label="Previous video">${icon("prev")}</button><button type="button" data-p="center" aria-label="Play or pause">${icon("play")}</button><button type="button" data-p="next" aria-label="Next video">${icon("next")}</button></div>
       <button type="button" class="p1-unmute" data-p="unmute" data-nodbl hidden>${icon("mute")}Tap to unmute</button>
       <div class="vp-top" data-nodbl><button class="vp-gear" type="button" data-p="gear" aria-label="Quality, speed and captions" title="Settings">${icon("gear")}</button></div>
-      <div class="vp-sheet" data-nodbl hidden>
-        <div class="vp-sec"><h4>Quality</h4><div class="vp-opts"><button type="button" data-p="quality-sheet" data-qlabel>Auto</button></div>
-          <span hidden>${QUALITIES.map((q) => `<button type="button" data-p="q" data-q="${q}">${q}</button>`).join("")}</span></div>
-        <div class="vp-sec"><h4>Speed</h4><div class="vp-opts">${SPEEDS.map((s) => `<button type="button" data-p="speed" data-s="${s}" class="${s === 1 ? "on" : ""}">${s === 1 ? "Normal" : s + "x"}</button>`).join("")}</div></div>
-        <div class="vp-sec"><h4>Captions</h4><div class="vp-opts"><button type="button" data-p="cc">Auto-CC ${icon("check")}</button></div></div>
-        <button type="button" class="vp-close" data-p="sheet-close">Done</button></div>
       <div class="mini-ctl" data-p="mini-max"><button type="button" data-p="mini-play" aria-label="Play or pause">${icon("pause")}</button><button type="button" class="mini-x" data-p="mini-close" aria-label="Close miniplayer">${icon("close")}</button></div>
       <div class="vp-bar" data-nodbl>
         <input class="vp-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek">
@@ -410,10 +394,26 @@
       paintQ();
     };
     const openQ = () => {
-      const s = $(".vp-sheet", root);
-      if (s) s.hidden = true;
       if (closeQ) closeQ();
       closeQ = openQualitySheet(quality, effectiveP, (q) => setQuality(q, true));
+    };
+    const openPlayerSettingsSheet = () => {
+      if (App.p1Menu) {
+        const mr = $("#modal-root"), fs = document.fullscreenElement;
+        if (mr && fs && mr.parentNode !== fs) fs.appendChild(mr);
+        App.p1Menu([
+          [icon("gear"), "Quality", openQ, root._v29QualityLabel()],
+          [icon("speed"), "Playback speed", () => App.p1Menu(SPEEDS.map((s) => [v.playbackRate === s ? icon("check") : "", s === 1 ? "Normal" : s + "x", () => {
+            v.playbackRate = s;
+            const sb = $("[data-m=speed]", root); if (sb) sb.textContent = s === 1 ? "1x" : s + "x";
+            $$("[data-p=speed]", root).forEach((x) => x.classList.toggle("on", Number(x.dataset.s) === s));
+          }])), v.playbackRate + "x"],
+          ["CC", "Captions", () => { const ccb = $('.vp-top [data-p="cc"]', root); const on = cc.toggle(); if (ccb) ccb.classList.toggle("on", on); }],
+          [icon(v.muted ? "mute" : "volume"), v.muted ? "Unmute" : "Mute", () => { v.muted = !v.muted; }],
+        ]);
+        return;
+      }
+      openQ();
     };
     root._v29OpenQuality = openQ;
     root._v29QualityLabel = () => (quality === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(quality));
@@ -508,7 +508,7 @@
     root.addEventListener("pointerdown", (e) => { ptype = e.pointerType; if (e.target.closest("button, input")) arm(); }, true);
     root.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showCtl(); });
     root.addEventListener("click", (e) => {
-      if (root.classList.contains("mini") || e.target.closest("button, input, a, .vp-pop, .vp-sheet, .mini-ctl, .ad-layer, .p1-lock")) return;
+      if (root.classList.contains("mini") || e.target.closest("button, input, a, .vp-pop, #modal-root, .modal-back, #v29-save-toast, .mini-ctl, .ad-layer, .p1-lock")) return;
       clearTimeout(clickT);
       if (ptype === "mouse") { showCtl(); clickT = setTimeout(toggle, 230); return; }
       root.classList.contains("idle") ? showCtl() : hideCtl();
@@ -528,8 +528,7 @@
       else if (k === "q") { setQuality(Q_OLD[b.dataset.q] || b.dataset.q, true); }
       else if (k === "quality-sheet") { openQ(); }
       else if (k === "cc") { b.classList.toggle("on", cc.toggle()); }
-      else if (k === "gear") { const s = $(".vp-sheet", root); if (s) s.hidden = !s.hidden; }
-      else if (k === "sheet-close") { const s = $(".vp-sheet", root); if (s) s.hidden = true; }
+      else if (k === "gear") { openPlayerSettingsSheet(); }
       else if (k === "mini-play") toggle();
       else if (k === "mini-close" && floated) { App.closeFloat(); }
       else if (k === "mini-close") { dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock(); }
@@ -546,7 +545,7 @@
     let sdrag = null;
     root.addEventListener("pointerdown", (e) => {
       if (docked || e.pointerType === "mouse" || (e.button && e.button !== 0)) return;   // touch / pen only
-      if (e.target.closest("button, input, .vp-pop, .vp-sheet, .vp-bar, .vp-top, .mini-ctl")) return;
+      if (e.target.closest("button, input, .vp-pop, #modal-root, .modal-back, #v29-save-toast, .vp-bar, .vp-top, .mini-ctl")) return;
       sdrag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     root.addEventListener("pointermove", (e) => {      // the player follows the finger on the way down

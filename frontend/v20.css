@@ -1,6 +1,6 @@
 /* LokaChat v20: badges, AI disclosure, Jump Ahead, memberships */
 .v20-badge{display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;font:700 9px/1 sans-serif;font-style:normal;vertical-align:middle}
-.v20-badge.biz{background:var(--loka-cyan, #78F8F8);color:#090C10}
+.v20-badge.biz{background:var(--brand-gradient,linear-gradient(135deg,#00F0FF 0%,#2E6BFF 50%,#A833FF 100%));color:#fff}
 .v20-badge.star{background:#fff;color:#000}
 .v20-ai{position:absolute;left:10px;top:10px;z-index:4;padding:4px 9px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font-size:11px;pointer-events:none}
 .reel{position:relative}

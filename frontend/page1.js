@@ -14,8 +14,11 @@
 
   /** A bottom sheet of rows: [icon, label, handler, valueText]. */
   function sheet(title, rows, host) {
+    const mr = $("#modal-root"), fs = document.fullscreenElement;
+    if (mr && fs && mr.parentNode !== fs) fs.appendChild(mr);
     const m = modal(`<div class="p1-sheet">${title ? `<h3>${esc(title)}</h3>` : ""}${rows.map((r, i) => `<button type="button" class="p1-row" data-i="${i}"><span class="p1-ic">${r[0]}</span><span class="grow">${esc(r[1])}</span><small class="muted">${esc(r[3] || "")}</small></button>`).join("")}</div>`, { cls: "sheet11", noFocus: true });
-    if (host) host.appendChild(m.el.parentNode);          // stay visible while the player is fullscreen
+    if (host && (!fs || host !== fs)) host.appendChild(m.el.parentNode);          // keep inside fullscreen #modal-root when active
+    if (App.wireSheet) App.wireSheet(m.el);
     m.el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-i]"); if (!b) return;
       e.stopPropagation(); m.close(); rows[Number(b.dataset.i)][2]();
@@ -109,9 +112,9 @@
     <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${icon("more")}</button>
     <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b>${eyeViews(p.views)}</div></div>`;
 
-  /** Takes an EVEN number of reels (max `want`) off the list - never 1 or 3. */
-  function reelShelf(list, want) {
-    const n = Math.min(want, list.length - (list.length % 2));
+  /** Takes up to `want` reels (4 on the Home shelf) off the list. */
+  function reelShelf(list, want = 4) {
+    const n = Math.min(want, list.length);
     if (!n) return "";
     return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">${icon("more")}</button></div>
       <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;
@@ -147,7 +150,7 @@
     if (comm.length) html += `<section class="p1-box"><h3 class="x-h">${icon("users")}Communities</h3><div class="x-carousel hscroll">${comm.map(communitySlide).join("")}</div></section>`;
     for (let i = 0, block = 0; i < videos.length; i += 3, block++) {
       html += `<div class="p1-grid">${videos.slice(i, i + 3).map(videoCard).join("")}</div>`;
-      if (block % 2 === 0 && !fewer) html += reelShelf(reels, 2);
+      if (block % 2 === 0 && !fewer) html += reelShelf(reels, 4);
       else if (ads.length) html += adCard(ads.shift());
     }
     box.innerHTML = `<div class="p1-feed">${html}</div>`;
@@ -361,7 +364,7 @@
     const badge = document.createElement("div");
     badge.className = "v285-2x"; badge.textContent = "2x Speed"; badge.hidden = true;
     root.appendChild(badge);
-    const NO_HOLD = "button, input, a, .vp-pop, .vp-sheet, .vp-bar, .vp-top, .mini-ctl, .ad-layer, .p1-lock, .v285-upnext";
+    const NO_HOLD = "button, input, a, .vp-pop, #modal-root, .modal-back, #v29-save-toast, .vp-bar, .vp-top, .mini-ctl, .ad-layer, .p1-lock, .v285-upnext";
     let hold = null, heldAt = 0;
     const release = (open, e) => {
       if (!hold) return;
