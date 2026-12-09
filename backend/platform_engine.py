@@ -34,15 +34,19 @@ def member_gate(h, posts: list, uid: str, followed: set) -> list:
     if not gated:
         return posts
     mine, prices = {}, {}
-    if any(p["access_level"] == "member_only" for p in gated):
-        stamp = h.iso(h.now())
-        for m in h.rows(h.table("channel_memberships").select("*").eq("user_id", uid).eq("status", "active")):
-            if not m.get("expires_at") or h.parse_ts(m["expires_at"]) > h.parse_ts(stamp):
-                mine[m["creator_id"]] = m.get("tier_id")
-        ids = [i for i in set(mine.values()) | {p.get("member_tier_id") for p in gated} if i]
-        if ids:
-            prices = {t["id"]: t["price_cents"] for t in
-                      h.rows(h.table("channel_membership_tiers").select("id,price_cents").in_("id", ids))}
+    if any(p.get("access_level") == "member_only" for p in gated):
+        try:
+            stamp = h.iso(h.now())
+            for m in h.rows(h.table("channel_memberships").select("*").eq("user_id", uid).eq("status", "active")):
+                if not m.get("expires_at") or h.parse_ts(m["expires_at"]) > h.parse_ts(stamp):
+                    mine[m["creator_id"]] = m.get("tier_id")
+            ids = [i for i in set(mine.values()) | {p.get("member_tier_id") for p in gated} if i]
+            if ids:
+                prices = {t["id"]: t["price_cents"] for t in
+                          h.rows(h.table("channel_membership_tiers").select("id,price_cents").in_("id", ids))}
+        except Exception:
+            log.exception("member_gate membership lookup failed")
+            mine, prices = {}, {}
 
     def allowed(p: dict) -> bool:
         level = p.get("access_level") or "public"
@@ -205,53 +209,105 @@ def build_router(h) -> APIRouter:
         return {"joined_tier_id": None}
 
     # ------------------------------------------------------------ two-stage ranked feed
+    def _fallback_candidates(user: dict, followed: set, limit: int) -> list:
+        try:
+            window = h.rows(h.table("posts").select("*").eq("visibility", "public").eq("is_sponsored", False)
+                            .in_("type", ["video", "photo"]).order("created_at", desc=True).limit(max(limit * 3, 90)))
+        except Exception:
+            try:
+                window = h.rows(h.table("posts").select("*").eq("visibility", "public")
+                                .in_("type", ["video", "photo"]).order("created_at", desc=True).limit(max(limit * 3, 90)))
+            except Exception:
+                log.exception("Fallback candidate fetch failed in /feed/ranked")
+                return []
+        visible = h.filter_visible(window, user, followed)
+        rank_fn = getattr(h, "rank_posts", None)
+        if callable(rank_fn):
+            try:
+                return rank_fn(visible)[:limit]
+            except Exception:
+                log.exception("rank_posts fallback failed in /feed/ranked")
+        return visible[:limit]
+
     @r.get("/feed/ranked")
     def ranked(limit: int = 30, user: dict = me):
         h.limiter.hit(f"feed20:{user['id']}", 60, 60)
         limit, uid = max(1, min(limit, 60)), user["id"]
+        followed = set(h.following_ids(uid))
+        organic: list = []
         try:
-            followed = set(h.following_ids(uid))
-            h.refresh_interest(uid)
-            # stage 1: ANN + trending + newest candidates
-            sims = {m["post_id"]: m.get("similarity") or 0 for m in
-                    h.rows(get_db().rpc("match_recommended_posts", {"user_uuid": uid, "match_count": 200}))}
-            posts, ids = [], list(sims)
-            for i in range(0, len(ids), 80):
-                posts += h.rows(h.table("posts").select("*").in_("id", ids[i:i + 80]))
-            private = h.private_ids([p["author_id"] for p in posts])
-            posts = h.filter_visible([p for p in posts if p["author_id"] not in private], user, followed)
-            # stage 2: deep scoring
-            done: dict = {}
-            for i in range(0, len(posts), 80):
-                for w in h.rows(h.table("watch_history").select("post_id,position,duration")
-                                .in_("post_id", [p["id"] for p in posts[i:i + 80]])):
-                    if w.get("duration"):
-                        done.setdefault(w["post_id"], []).append(min(1.0, (w.get("position") or 0) / w["duration"]))
-            scores, stats = {}, []
-            for p in posts:
-                seen = done.get(p["id"], [])
-                completion = (sum(seen) + 1.0) / (len(seen) + 3)
-                engagement = min(1.0, ((p.get("likes") or 0) + 2 * (p.get("comments") or 0)) / ((p.get("views") or 0) + 10))
-                fresh = 0.5 ** (max(0.0, (h.now() - h.parse_ts(p["created_at"])).total_seconds()) / 259200)
-                weak_synthetic = p.get("is_ai_generated") and len(seen) >= 5 and completion < 0.35
-                scores[p["id"]] = (0.35 * sims.get(p["id"], 0) + 0.25 * completion + 0.15 * engagement + 0.15 * fresh
-                                   + 0.10 * SUITABILITY.get(p.get("brand_safety_score") or "safe", 1.0)
-                                   + (0.10 if p["author_id"] in followed else 0) - (0.20 if weak_synthetic else 0))
-                stats.append({"post_id": p["id"], "completion_rate": completion, "engagement_rate": engagement,
-                              "trending_score": engagement * math.log1p(p.get("views") or 0) * fresh,
-                              "updated_at": h.iso(h.now())})
-            if stats:
-                h.table("post_rank_stats").upsert(stats, on_conflict="post_id").execute()
-            organic = sorted(posts, key=lambda p: scores[p["id"]], reverse=True)[:limit]
+            try:
+                h.refresh_interest(uid)
+            except Exception:
+                log.warning("refresh_interest skipped in /feed/ranked")
+            sims: dict = {}
+            posts: list = []
+            try:
+                sims = {m["post_id"]: m.get("similarity") or 0 for m in
+                        h.rows(get_db().rpc("match_recommended_posts", {"user_uuid": uid, "match_count": 200}))
+                        if m.get("post_id")}
+                ids = list(sims)
+                for i in range(0, len(ids), 80):
+                    posts += h.rows(h.table("posts").select("*").in_("id", ids[i:i + 80]))
+            except Exception:
+                log.warning("match_recommended_posts unavailable; using organic fallback")
+                posts = []
+
+            if posts:
+                private = h.private_ids([p["author_id"] for p in posts if p.get("author_id")])
+                posts = h.filter_visible([p for p in posts if p.get("author_id") not in private], user, followed)
+
+            if posts:
+                # stage 2: deep scoring
+                done: dict = {}
+                try:
+                    for i in range(0, len(posts), 80):
+                        for w in h.rows(h.table("watch_history").select("post_id,position,duration")
+                                        .in_("post_id", [p["id"] for p in posts[i:i + 80]])):
+                            if w.get("duration"):
+                                done.setdefault(w["post_id"], []).append(min(1.0, (w.get("position") or 0) / w["duration"]))
+                except Exception:
+                    log.warning("watch_history unavailable in /feed/ranked")
+                scores, stats = {}, []
+                now_ts = h.now()
+                for p in posts:
+                    seen = done.get(p["id"], [])
+                    completion = (sum(seen) + 1.0) / (len(seen) + 3)
+                    engagement = min(1.0, ((p.get("likes") or 0) + 2 * (p.get("comments") or 0)) / ((p.get("views") or 0) + 10))
+                    try:
+                        age_s = max(0.0, (now_ts - h.parse_ts(p["created_at"])).total_seconds())
+                    except Exception:
+                        age_s = 0.0
+                    fresh = 0.5 ** (age_s / 259200)
+                    weak_synthetic = p.get("is_ai_generated") and len(seen) >= 5 and completion < 0.35
+                    scores[p["id"]] = (0.35 * sims.get(p["id"], 0) + 0.25 * completion + 0.15 * engagement + 0.15 * fresh
+                                       + 0.10 * SUITABILITY.get(p.get("brand_safety_score") or "safe", 1.0)
+                                       + (0.10 if p.get("author_id") in followed else 0) - (0.20 if weak_synthetic else 0))
+                    stats.append({"post_id": p["id"], "completion_rate": completion, "engagement_rate": engagement,
+                                  "trending_score": engagement * math.log1p(p.get("views") or 0) * fresh,
+                                  "updated_at": h.iso(now_ts)})
+                if stats:
+                    try:
+                        h.table("post_rank_stats").upsert(stats, on_conflict="post_id").execute()
+                    except Exception:
+                        log.warning("post_rank_stats upsert skipped in /feed/ranked")
+                organic = sorted(posts, key=lambda p: scores.get(p["id"], 0.0), reverse=True)[:limit]
         except HTTPException:
             raise
         except Exception:
-            log.exception("Ranked feed failed")
-            raise HTTPException(503, "Recommendations are unavailable")
+            log.exception("Ranked feed stage failed; falling back to organic posts")
+            organic = []
+
         if not organic:
-            raise HTTPException(503, "Not enough data for recommendations yet")
-        ads = [] if user.get("is_platform_premium") else h.filter_visible(
-            h.sponsored_pool(["video", "photo", "clip"], {p["id"] for p in organic}), user)
+            organic = _fallback_candidates(user, followed, limit)
+        if not organic:
+            return {"posts": []}
+        try:
+            ads = [] if user.get("is_platform_premium") else h.filter_visible(
+                h.sponsored_pool(["video", "photo", "clip"], {p["id"] for p in organic}), user, followed)
+        except Exception:
+            log.warning("sponsored_pool failed in /feed/ranked")
+            ads = []
         return {"posts": h.shape_posts(h.inject_ads(organic, ads, 6), user)}
 
     # ------------------------------------------------------------ playback, ads, ledger

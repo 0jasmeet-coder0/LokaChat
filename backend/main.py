@@ -216,37 +216,54 @@ def send_otp_to(user: dict, purpose: str, bg: BackgroundTasks) -> dict:
 
 
 def following_ids(uid: str) -> list:
-    return [r["following_id"] for r in rows(table("follows").select("following_id").eq("follower_id", uid))]
+    try:
+        return [r["following_id"] for r in rows(table("follows").select("following_id").eq("follower_id", uid))]
+    except Exception:
+        log.exception("following_ids failed for %s", uid)
+        return []
 
 
 # ---------------------------------------------------------------- v8: blocks, private accounts, message policy
 def blocked_pairs(uid: str) -> set:
     """Ids of users the caller blocked + users who blocked the caller (a block hides both sides from each other)."""
-    mine = rows(table("blocks").select("blocked_id").eq("blocker_id", uid))
-    theirs = rows(table("blocks").select("blocker_id").eq("blocked_id", uid))
-    return {r["blocked_id"] for r in mine} | {r["blocker_id"] for r in theirs}
+    out: set = set()
+    try:
+        mine = rows(table("blocks").select("blocked_id").eq("blocker_id", uid))
+        theirs = rows(table("blocks").select("blocker_id").eq("blocked_id", uid))
+        out = {r["blocked_id"] for r in mine} | {r["blocker_id"] for r in theirs}
+    except Exception:
+        log.exception("blocked_pairs failed for %s", uid)
+    return out
 
 
 def private_ids(author_ids) -> set:
-    ids = list(set(author_ids))
+    ids = list({i for i in author_ids if i})
     if not ids:
         return set()
-    return {u["id"] for u in rows(table("users").select("id").in_("id", ids).eq("account_privacy", "private"))}
+    try:
+        return {u["id"] for u in rows(table("users").select("id").in_("id", ids).eq("account_privacy", "private"))}
+    except Exception:
+        log.exception("private_ids failed")
+        return set()
 
 
 def filter_visible(posts: list, user: dict, followed=None) -> list:
     """Server-side privacy gate: drops posts by blocked users and by PRIVATE accounts the viewer doesn't follow."""
     uid = user["id"]
-    others = [p for p in posts if p["author_id"] != uid]
+    others = [p for p in posts if p.get("author_id") != uid]
     if not others:
         return list(posts)
     fset = set(following_ids(uid) if followed is None else followed)
     blocked = blocked_pairs(uid)
-    priv = private_ids([p["author_id"] for p in others])
-    seen = [p for p in posts if p["author_id"] == uid
+    priv = private_ids([p["author_id"] for p in others if p.get("author_id")])
+    seen = [p for p in posts if p.get("author_id") == uid
             or (p.get("moderation_status") != "rejected"        # v19: safety-rejected posts are creator-only
-                and p["author_id"] not in blocked and (p["author_id"] not in priv or p["author_id"] in fset))]
-    return platform_engine.member_gate(_helpers, seen, uid, fset)   # v20: followers_only / member_only
+                and p.get("author_id") not in blocked and (p.get("author_id") not in priv or p.get("author_id") in fset))]
+    try:
+        return platform_engine.member_gate(_helpers, seen, uid, fset)   # v20: followers_only / member_only
+    except Exception:
+        log.exception("member_gate failed; returning public/follow-visible posts")
+        return seen
 
 
 def dm_denied(sender: dict, target: dict) -> Optional[str]:
@@ -988,44 +1005,68 @@ def can_view(post: dict, user: dict, followed: set) -> bool:
 def shape_posts(posts: list, user: dict) -> list:
     if not posts:
         return []
-    post_ids = [p["id"] for p in posts]
-    authors = {u["id"]: u for u in rows(table("users").select("*").in_("id", list({p["author_id"] for p in posts})))}
-    liked = {r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))}
-    saved = {r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))}
-
-    social_ids = list(following_ids(user["id"]) | {user["id"]})
+    post_ids = [p["id"] for p in posts if p.get("id")]
+    author_ids = list({p["author_id"] for p in posts if p.get("author_id")})
     try:
-        reposts_rows = rows(table("post_reposts").select("post_id,user_id,note,created_at").in_("post_id", post_ids).in_("user_id", social_ids)) if social_ids else []
+        authors = {u["id"]: u for u in rows(table("users").select("*").in_("id", author_ids))} if author_ids else {}
+    except Exception:
+        log.exception("shape_posts authors lookup failed")
+        authors = {}
+    try:
+        liked = {r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))} if post_ids else set()
+    except Exception:
+        log.exception("shape_posts post_likes lookup failed")
+        liked = set()
+    try:
+        saved = {r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", user["id"]).in_("post_id", post_ids))} if post_ids else set()
+    except Exception:
+        log.exception("shape_posts saved_posts lookup failed")
+        saved = set()
+
+    try:
+        social_ids = list(set(following_ids(user["id"])) | {user["id"]})
+    except Exception:
+        social_ids = [user["id"]]
+    try:
+        reposts_rows = rows(table("post_reposts").select("post_id,user_id,note,created_at").in_("post_id", post_ids).in_("user_id", social_ids)) if (post_ids and social_ids) else []
     except Exception:
         reposts_rows = []
     try:
-        friend_likes = rows(table("post_likes").select("post_id,user_id").in_("post_id", post_ids).in_("user_id", social_ids)) if social_ids else []
+        friend_likes = rows(table("post_likes").select("post_id,user_id").in_("post_id", post_ids).in_("user_id", social_ids)) if (post_ids and social_ids) else []
     except Exception:
         friend_likes = []
 
-    extra_uids = list(({r["user_id"] for r in reposts_rows} | {r["user_id"] for r in friend_likes}) - set(authors))
+    extra_uids = list(({r["user_id"] for r in reposts_rows if r.get("user_id")} | {r["user_id"] for r in friend_likes if r.get("user_id")}) - set(authors))
     if extra_uids:
-        for u in rows(table("users").select("*").in_("id", extra_uids)):
-            authors[u["id"]] = u
+        try:
+            for u in rows(table("users").select("*").in_("id", extra_uids)):
+                authors[u["id"]] = u
+        except Exception:
+            log.exception("shape_posts extra_uids lookup failed")
 
     reposts_by_post: dict[str, list] = {}
     my_reposts: dict[str, dict] = {}
     for r in reposts_rows:
-        reposts_by_post.setdefault(r["post_id"], []).append(r)
-        if r["user_id"] == user["id"]:
-            my_reposts[r["post_id"]] = r
+        pid = r.get("post_id")
+        if not pid:
+            continue
+        reposts_by_post.setdefault(pid, []).append(r)
+        if r.get("user_id") == user["id"]:
+            my_reposts[pid] = r
 
     likes_by_post: dict[str, list] = {}
     for r in friend_likes:
-        likes_by_post.setdefault(r["post_id"], []).append(r["user_id"])
+        pid, fuid = r.get("post_id"), r.get("user_id")
+        if pid and fuid:
+            likes_by_post.setdefault(pid, []).append(fuid)
 
     def build_bubbles(pid: str) -> list:
         out = []
         seen_u = set()
         # Friends first or self — reposts prioritized over likes
-        for r in sorted(reposts_by_post.get(pid, []), key=lambda x: (1 if x["user_id"] == user["id"] else 0)):
-            uid = r["user_id"]
-            if uid in seen_u or uid not in authors:
+        for r in sorted(reposts_by_post.get(pid, []), key=lambda x: (1 if x.get("user_id") == user["id"] else 0)):
+            uid = r.get("user_id")
+            if not uid or uid in seen_u or uid not in authors:
                 continue
             seen_u.add(uid)
             out.append({"kind": "repost", "note": r.get("note") or "", "is_me": uid == user["id"], "user": pub(authors[uid])})
@@ -1037,23 +1078,23 @@ def shape_posts(posts: list, user: dict) -> list:
         return out[:8]
 
     return [{
-        "id": p["id"], "type": p["type"], "title": p["title"], "caption": p.get("caption") or "",
-        "visibility": p["visibility"], "mime": p.get("mime") or "", "duration": p.get("duration") or 0,
+        "id": p["id"], "type": p.get("type") or "video", "title": p.get("title") or "", "caption": p.get("caption") or "",
+        "visibility": p.get("visibility") or "public", "mime": p.get("mime") or "", "duration": p.get("duration") or 0,
         "comments": p.get("comments") or 0, "music": p.get("music") or "", "saved": p["id"] in saved,
-        "media_url": public_url(p["media_path"]), "poster_url": public_url(p.get("poster_path")),
+        "media_url": public_url(p.get("media_path")), "poster_url": public_url(p.get("poster_path")),
         "views": p.get("views") or 0, "likes": p.get("likes") or 0, "liked": p["id"] in liked,
-        "reposts": max(p.get("reposts") or 0, len(reposts_by_post.get(p["id"], []))),
+        "reposts": max(int(p.get("reposts") or 0), len(reposts_by_post.get(p["id"], []))),
         "reposted": p["id"] in my_reposts,
         "repost_note": (my_reposts.get(p["id"]) or {}).get("note") or "",
         "activity_bubbles": build_bubbles(p["id"]),
         "is_sponsored": bool(p.get("is_sponsored")), "cta_label": p.get("cta_label") or "", "cta_url": p.get("cta_url") or "",
-        "format": p.get("format") or FORMAT_BY_TYPE.get(p["type"], "post"), "allow_download": p.get("allow_download") is not False,
+        "format": p.get("format") or FORMAT_BY_TYPE.get(p.get("type") or "video", "post"), "allow_download": p.get("allow_download") is not False,
         "ad_placement": p.get("ad_placement") or "none",
-        **({"ad_budget": float(p.get("ad_budget") or 0)} if p["author_id"] == user["id"] else {}),   # budget is private to the creator
+        **({"ad_budget": float(p.get("ad_budget") or 0)} if p.get("author_id") == user["id"] else {}),   # budget is private to the creator
         "pinned_comment_id": p.get("pinned_comment_id"),
         "is_ai_generated": bool(p.get("is_ai_generated")), "access_level": p.get("access_level") or "public",
-        "ai_summaries_allowed": (authors.get(p["author_id"]) or {}).get("ai_summaries_allowed") is not False,
-        "created_at": p["created_at"], "expires_at": p.get("expires_at"), "author": pub(authors.get(p["author_id"])),
+        "ai_summaries_allowed": (authors.get(p.get("author_id")) or {}).get("ai_summaries_allowed") is not False,
+        "created_at": p.get("created_at"), "expires_at": p.get("expires_at"), "author": pub(authors.get(p.get("author_id"))),
     } for p in posts]
 
 
@@ -1111,24 +1152,36 @@ def create_post(body: PostCreate, user: dict = Depends(current_user)):
 def engagement_scores(posts: list) -> dict:
     """YouTube-style ranking: (views*1 + likes*4 + comments*6 + watch_completion*5), decayed by age.
     watch_completion = sum over viewers of the fraction of the video they watched (from watch_history)."""
-    ids = [p["id"] for p in posts]
+    ids = [p["id"] for p in posts if p.get("id")]
     done: dict = {}
     if ids:
-        for w in rows(table("watch_history").select("post_id,position,duration").in_("post_id", ids)):
-            d = w.get("duration") or 0
-            if d > 0:
-                done[w["post_id"]] = done.get(w["post_id"], 0.0) + min(1.0, (w.get("position") or 0) / d)
+        try:
+            for w in rows(table("watch_history").select("post_id,position,duration").in_("post_id", ids)):
+                d = w.get("duration") or 0
+                if d > 0:
+                    done[w["post_id"]] = done.get(w["post_id"], 0.0) + min(1.0, (w.get("position") or 0) / d)
+        except Exception:
+            log.exception("watch_history lookup failed in engagement_scores")
     t, out = now(), {}
     for p in posts:
-        hours = max(0.0, (t - parse_ts(p["created_at"])).total_seconds() / 3600)
+        try:
+            hours = max(0.0, (t - parse_ts(p["created_at"])).total_seconds() / 3600)
+        except Exception:
+            hours = 0.0
         raw = (p.get("views") or 0) * 1 + (p.get("likes") or 0) * 4 + (p.get("comments") or 0) * 6 + done.get(p["id"], 0.0) * 5
         out[p["id"]] = (raw + 1) / ((hours + 2) ** 1.2)      # +1: brand-new posts with no engagement still order by freshness
     return out
 
 
 def rank_posts(posts: list) -> list:
-    scores = engagement_scores(posts)
-    return sorted(posts, key=lambda p: scores[p["id"]], reverse=True)
+    if not posts:
+        return []
+    try:
+        scores = engagement_scores(posts)
+        return sorted(posts, key=lambda p: scores.get(p["id"], 0.0), reverse=True)
+    except Exception:
+        log.exception("rank_posts failed; returning unranked posts")
+        return list(posts)
 
 
 def inject_ads(items: list, ads: list, every: int) -> list:
@@ -1148,8 +1201,12 @@ def inject_ads(items: list, ads: list, every: int) -> list:
 
 
 def sponsored_pool(types: list, exclude_ids: set, n: int = 8) -> list:
-    ads = rows(table("posts").select("*").eq("is_sponsored", True).eq("ad_placement", "feed").eq("visibility", "public").in_("type", types).order("created_at", desc=True).limit(40))
-    ads = [a for a in ads if a["id"] not in exclude_ids]
+    try:
+        ads = rows(table("posts").select("*").eq("is_sponsored", True).eq("ad_placement", "feed").eq("visibility", "public").in_("type", types).order("created_at", desc=True).limit(40))
+    except Exception:
+        log.exception("sponsored_pool failed")
+        return []
+    ads = [a for a in ads if a.get("id") not in exclude_ids]
     random.shuffle(ads)
     return ads[:n]
 
@@ -1173,7 +1230,15 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
         # v6: engagement-ranked. Pull a recent window of organic posts, rank it, keep the best `limit`,
         # then weave Sponsored posts in (Home grid: every 6 posts, Reels: every 5 reels).
         kinds = {"recommended": ["video", "photo"], "clips": ["clip"], "explore": ["video", "clip", "photo"]}[tab]
-        window = rows(base().eq("visibility", "public").eq("is_sponsored", False).in_("type", kinds).order("created_at", desc=True).limit(max(limit * 3, 90)))
+        try:
+            window = rows(base().eq("visibility", "public").eq("is_sponsored", False).in_("type", kinds).order("created_at", desc=True).limit(max(limit * 3, 90)))
+        except Exception:
+            log.exception("feed primary window failed for tab=%s; trying without is_sponsored filter", tab)
+            try:
+                window = rows(base().eq("visibility", "public").in_("type", kinds).order("created_at", desc=True).limit(max(limit * 3, 90)))
+            except Exception:
+                log.exception("feed fallback window failed for tab=%s", tab)
+                window = []
         organic = rank_posts(filter_visible(window, user, set(followed)))[:limit]
         if tab == "explore":
             return {"posts": shape_posts(organic, user)}
@@ -1182,34 +1247,62 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
             ads = []                                   # searches show only real matches
         return {"posts": shape_posts(inject_ads(organic, ads, 6 if tab == "recommended" else 5), user)}
     elif tab in ("liked", "liked_reels"):
-        lids = [r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", uid).order("created_at", desc=True).limit(150))]
-        kinds = ["clip"] if tab == "liked_reels" else ["video", "photo"]
-        found = filter_visible([p for p in rows(table("posts").select("*").in_("id", lids).in_("type", kinds)) if basic_view(p, user, set(followed))], user, set(followed)) if lids else []
-        order = {pid: i for i, pid in enumerate(lids)}
-        found.sort(key=lambda p: order.get(p["id"], 1e9))      # most recently liked first
+        try:
+            lids = [r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", uid).order("created_at", desc=True).limit(150))]
+            kinds = ["clip"] if tab == "liked_reels" else ["video", "photo"]
+            found = filter_visible([p for p in rows(table("posts").select("*").in_("id", lids).in_("type", kinds)) if basic_view(p, user, set(followed))], user, set(followed)) if lids else []
+            order = {pid: i for i, pid in enumerate(lids)}
+            found.sort(key=lambda p: order.get(p["id"], 1e9))      # most recently liked first
+        except Exception:
+            log.exception("feed tab=%s failed", tab)
+            found = []
         return {"posts": shape_posts(found[:limit], user)}
     elif tab == "following":
-        if followed:
-            found += rows(base().in_("author_id", followed).in_("type", ["video", "photo", "clip", "community"]).order("created_at", desc=True).limit(limit))
-        found += rows(base().eq("author_id", uid).eq("visibility", "followers").in_("type", ["video", "photo", "clip", "community"]).order("created_at", desc=True).limit(limit))
+        try:
+            if followed:
+                found += rows(base().in_("author_id", followed).in_("type", ["video", "photo", "clip", "community"]).order("created_at", desc=True).limit(limit))
+            found += rows(base().eq("author_id", uid).eq("visibility", "followers").in_("type", ["video", "photo", "clip", "community"]).order("created_at", desc=True).limit(limit))
+        except Exception:
+            log.exception("feed tab=following failed")
+            found = []
     elif tab == "community":
-        found = rows(base().eq("type", "community").eq("visibility", "public").order("created_at", desc=True).limit(limit))
-        found += rows(base().eq("type", "community").eq("visibility", "followers").in_("author_id", followed + [uid]).order("created_at", desc=True).limit(limit))
+        try:
+            found = rows(base().eq("type", "community").eq("visibility", "public").order("created_at", desc=True).limit(limit))
+            found += rows(base().eq("type", "community").eq("visibility", "followers").in_("author_id", followed + [uid]).order("created_at", desc=True).limit(limit))
+        except Exception:
+            log.exception("feed tab=community failed")
+            found = []
     elif tab == "saved":
-        sids = [r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", uid).order("created_at", desc=True).limit(100))]
-        found = [p for p in rows(base().in_("id", sids)) if basic_view(p, user, set(followed))] if sids else []
+        try:
+            sids = [r["post_id"] for r in rows(table("saved_posts").select("post_id").eq("user_id", uid).order("created_at", desc=True).limit(100))]
+            found = [p for p in rows(base().in_("id", sids)) if basic_view(p, user, set(followed))] if sids else []
+        except Exception:
+            log.exception("feed tab=saved failed")
+            found = []
     elif tab == "stories":
-        found = rows(base().in_("author_id", followed + [uid]).eq("type", "story").gt("expires_at", iso(now())).order("created_at", desc=True).limit(100))
+        try:
+            found = rows(base().in_("author_id", followed + [uid]).eq("type", "story").gt("expires_at", iso(now())).order("created_at", desc=True).limit(100))
+        except Exception:
+            log.exception("feed tab=stories failed")
+            found = []
     elif tab == "mine":
-        found = [p for p in rows(base().eq("author_id", uid).order("created_at", desc=True).limit(limit)) if is_live(p)]
+        try:
+            found = [p for p in rows(base().eq("author_id", uid).order("created_at", desc=True).limit(limit)) if is_live(p)]
+        except Exception:
+            log.exception("feed tab=mine failed")
+            found = []
     elif tab == "user":
         target = get_user_by_name(username)
         if not target or (target["id"] != uid and target["id"] in blocked_pairs(uid)):
             raise HTTPException(404, "User not found")
-        found = [p for p in rows(base().eq("author_id", target["id"]).neq("type", "story").order("created_at", desc=True).limit(limit))
-                 if basic_view(p, user, set(followed))]
+        try:
+            found = [p for p in rows(base().eq("author_id", target["id"]).neq("type", "story").order("created_at", desc=True).limit(limit))
+                     if basic_view(p, user, set(followed))]
+        except Exception:
+            log.exception("feed tab=user failed")
+            found = []
     found = filter_visible(found, user, set(followed))      # v8: blocks + private accounts, enforced on the server
-    found.sort(key=lambda p: p["created_at"], reverse=True)
+    found.sort(key=lambda p: p.get("created_at") or "", reverse=True)
     return {"posts": shape_posts(found[:limit], user)}
 
 
@@ -1485,7 +1578,7 @@ _helpers = SimpleNamespace(
     following_ids=following_ids, viewable_post=viewable_post, shape_posts=shape_posts, membership=membership, valid_path=valid_path,
     blocked_pairs=blocked_pairs, get_user=get_user, get_user_by_name=get_user_by_name, dm_denied=dm_denied,
     parse_ts=parse_ts, filter_visible=filter_visible, private_ids=private_ids, me_shape=me_shape,
-    sponsored_pool=sponsored_pool, inject_ads=inject_ads, refresh_interest=lambda uid: None,
+    sponsored_pool=sponsored_pool, inject_ads=inject_ads, rank_posts=rank_posts, refresh_interest=lambda uid: None,
 )
 import notes_engine  # v23: 24h ephemeral notes; registered BEFORE social so these routes win over the legacy notes block there
 app.include_router(notes_engine.build_router(_helpers))
@@ -1535,3 +1628,21 @@ _raw_cosmetics_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspat
 if os.path.isdir(_raw_cosmetics_dir):
     from fastapi.staticfiles import StaticFiles  # noqa: E402
     app.mount("/cosmetics_media", StaticFiles(directory=_raw_cosmetics_dir), name="cosmetics_media")
+else:
+    import urllib.parse  # noqa: E402
+    from fastapi.responses import RedirectResponse  # noqa: E402
+
+    @app.get("/cosmetics_media/{file_path:path}")
+    def cosmetics_media_redirect(file_path: str):
+        cdn_base = (os.getenv("COSMETICS_CDN_URL") or "").strip().rstrip("/")
+        if not cdn_base:
+            sb_url = _supabase_url()
+            if sb_url:
+                bucket = (os.getenv("COSMETICS_BUCKET") or "cosmetics").strip() or "cosmetics"
+                cdn_base = f"{sb_url}/storage/v1/object/public/{urllib.parse.quote(bucket, safe='')}"
+        if not cdn_base or ".." in file_path:
+            raise HTTPException(404, "Cosmetic asset not found")
+        safe_rel = "/".join(urllib.parse.quote(part, safe="") for part in file_path.strip("/").split("/") if part)
+        if not safe_rel:
+            raise HTTPException(404, "Cosmetic asset not found")
+        return RedirectResponse(f"{cdn_base}/{safe_rel}", status_code=307)

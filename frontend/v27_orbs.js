@@ -56,7 +56,7 @@
   };
 
   // ============================================================ Persistent Memory + localStorage Cache (0ms Render)
-  const CAT_KEY = "loka_v30_catalog_v1";
+  const CAT_KEY = "loka_v30_catalog_v2";
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
   const WISH_KEY = () => `loka_wish_${(S.user && S.user.id) || "anon"}`;
@@ -140,10 +140,9 @@
     ST.chatNp.clear();
     ST.chatNpPending.clear();
     ST.hydratedUid = "";
-    clearParticles();
   }
 
-  // ============================================================ High-Craft Multi-Layered Visual Effects + Canvas Particles
+  // ============================================================ Plain Raw Cosmetic Assets (Static Preview in Grid, Play Only When Opened / Equipped)
   function itemColors(item, variantId) {
     if (item && item.variants && item.variants.length) {
       const v = item.variants.find((x) => x.id === variantId) || item.variants[0];
@@ -156,245 +155,84 @@
     if (!url) return "";
     const s = String(url).trim().replace(/\\/g, "/");
     if (!s || s.includes("..")) return "";
-    if (s.startsWith("/cosmetics_media/")) {
+    if (s.startsWith("/api/cosmetics_media/") || s.startsWith("/cosmetics_media/")) {
+      const tail = s.startsWith("/api/cosmetics_media/") ? s.slice(4) : s;
       const root = ((api && api.apiRoot && api.apiRoot()) || "").replace(/\/+$/, "");
-      return root + s;
+      return root ? (root + tail) : s;
     }
     if (/^https?:\/\//i.test(s) || s.startsWith("/")) return s;
     return "";
   }
 
-  function inferParticleKind(item) {
-    if (!item) return "";
-    if (item.style && item.style.particle) return item.style.particle;
-    const key = `${item.id || ""} ${(item.style && item.style.effect) || ""} ${item.collection || ""}`.toLowerCase();
-    if (/sakura|rose|coral|autumn/.test(key)) return "sakura";
-    if (/obsidian|molten|ember|raven|crow|glitch|flame|fire/.test(key)) return "embers";
-    if (item.asset_url && (item.rarity === "legendary" || item.rarity === "epic")) return "stardust";
-    return "";
+  let videoObserver = null;
+  function freezeStaticVideo(v) {
+    if (!v || v.tagName !== "VIDEO") return;
+    try { v.pause(); } catch (e) {}
+    if (v.dataset.v27StaticDone) return;
+    v.dataset.v27StaticDone = "1";
+    const seekStatic = () => {
+      if (v.dataset.lokaDecor !== "static") return;
+      try {
+        const dur = v.duration;
+        const target = (dur && isFinite(dur) && dur < 0.1) ? Math.max(0.01, dur * 0.25) : 0.05;
+        if (Math.abs((v.currentTime || 0) - target) > 0.01) v.currentTime = target;
+        v.pause();
+      } catch (e) {}
+    };
+    v.addEventListener("play", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
+    v.addEventListener("seeked", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
+    if (v.readyState >= 1) seekStatic();
+    else v.addEventListener("loadedmetadata", seekStatic, { once: true });
   }
 
-  let videoObserver = null;
-  function observeDecorVideos(root) {
-    if (!root || !window.IntersectionObserver) return;
+  function observeDecorVideos(root = document) {
+    if (!root) return;
+    $$('video[data-loka-decor="static"]', root).forEach(freezeStaticVideo);
+    const playVideos = $$('video[data-loka-decor="play"]', root);
+    if (!playVideos.length) return;
+    if (!window.IntersectionObserver) {
+      playVideos.forEach((v) => { v.play().catch(() => {}); });
+      return;
+    }
     if (!videoObserver) {
       videoObserver = new IntersectionObserver((entries) => {
         entries.forEach((en) => {
           const v = en.target;
-          if (!v || v.tagName !== "VIDEO") return;
+          if (!v || v.tagName !== "VIDEO" || v.dataset.lokaDecor !== "play") return;
           if (en.isIntersecting) { v.play().catch(() => {}); }
           else { try { v.pause(); } catch (e) {} }
         });
       }, { rootMargin: "120px" });
     }
-    $$("video[data-loka-decor]", root).forEach((v) => {
+    playVideos.forEach((v) => {
       if (!v.dataset.v27Obs) { v.dataset.v27Obs = "1"; videoObserver.observe(v); }
+      v.play().catch(() => {});
     });
   }
 
-  function customAssetLayer(url, cls = "v27-custom-asset", item = null, variantId = null) {
+  function customAssetLayer(url, cls = "v27-custom-asset", item = null, opts = {}) {
     const safe = safeAssetUrl(url);
     if (!safe) return "";
     const clean = esc(safe);
-    const cols = itemColors(item, variantId);
-    const c1 = cols[0] || "#38BDF8", c2 = cols[1] || c1;
     const isVideo = (item && item.media_type === "video") || /\.(webm|mp4)(\?|$)/i.test(safe);
-    const screenBlend = Boolean((item && item.black_bg) || isVideo);
-    const blendCls = screenBlend ? " v27-screen-blend" : "";
-    const style = `style="--v27-glow:${esc(c1)}99;--v27-glow2:${esc(c2)}cc"`;
+    const animate = opts && opts.animate === true;
     if (isVideo) {
-      return `<video class="${cls}${blendCls}" src="${clean}" autoplay loop muted playsinline preload="metadata" data-loka-decor="1" ${style} aria-hidden="true"></video>`;
-    }
-    return `<img class="${cls}${blendCls}" src="${clean}" alt="" loading="lazy" decoding="async" ${style} aria-hidden="true">`;
-  }
-
-  // ---- Lightweight Shared RAF Canvas Particle System ----
-  const activeCanvases = new Map(); // canvas -> { ctx, kind, cols, parts, w, h }
-  let fxRaf = 0;
-  const reducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  function makeParticle(kind, cols, w, h, randomY) {
-    const col = cols[Math.floor(Math.random() * cols.length)] || "#38BDF8";
-    if (kind === "sakura") {
-      return {
-        x: Math.random() * w,
-        y: randomY ? Math.random() * h : -4,
-        vx: (Math.random() - 0.35) * 0.45,
-        vy: 0.25 + Math.random() * 0.45,
-        r: 2.2 + Math.random() * 2.4,
-        rot: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 0.05,
-        a: 0.45 + Math.random() * 0.45,
-        col,
-      };
-    }
-    if (kind === "embers") {
-      return {
-        x: Math.random() * w,
-        y: randomY ? Math.random() * h : h + 4,
-        vx: (Math.random() - 0.5) * 0.42,
-        vy: -(0.35 + Math.random() * 0.65),
-        r: 1.2 + Math.random() * 1.9,
-        rot: 0,
-        vr: 0,
-        a: 0.4 + Math.random() * 0.55,
-        phase: Math.random() * Math.PI * 2,
-        col,
-      };
-    }
-    // stardust
-    return {
-      x: Math.random() * w,
-      y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 0.24,
-      vy: -(0.12 + Math.random() * 0.28),
-      r: 1.3 + Math.random() * 2.1,
-      rot: Math.random() * Math.PI,
-      vr: 0.025,
-      a: 0.35 + Math.random() * 0.55,
-      phase: Math.random() * Math.PI * 2,
-      col,
-    };
-  }
-
-  // v28.3: only canvases that are actually on screen keep the rAF loop alive
-  const fxIO = window.IntersectionObserver ? new IntersectionObserver((list) => {
-    list.forEach((en) => {
-      const st = activeCanvases.get(en.target);
-      if (!st) { fxIO.unobserve(en.target); return; }
-      if (st.vis && !en.target.isConnected) { activeCanvases.delete(en.target); fxIO.unobserve(en.target); return; }
-      st.vis = en.isIntersecting;
-    });
-    ensureParticleLoop();
-  }) : null;
-  const anyFxVisible = () => { for (const st of activeCanvases.values()) if (st.vis) return true; return false; };
-
-  function tickParticles(ts) {
-    fxRaf = 0;
-    if (!activeCanvases.size || document.visibilityState === "hidden" || reducedMotion()) return;
-    for (const [cv, st] of activeCanvases.entries()) {
-      if (!cv.isConnected) { activeCanvases.delete(cv); continue; }
-      if (!st.vis) continue;
-      if (cv.offsetParent === null) continue; // skip hidden panes with 0 CPU
-      const cw = cv.clientWidth, ch = cv.clientHeight;
-      if (!cw || !ch) continue;
-      if (cw !== st.w || ch !== st.h) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        st.w = cw; st.h = ch;
-        cv.width = Math.round(cw * dpr);
-        cv.height = Math.round(ch * dpr);
-        st.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        st.parts.forEach((p) => { p.x = Math.random() * cw; p.y = Math.random() * ch; });
+      if (animate) {
+        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true"></video>`;
       }
-      const ctx = st.ctx;
-      ctx.clearRect(0, 0, cw, ch);
-      for (let i = 0; i < st.parts.length; i++) {
-        const p = st.parts[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.rot += p.vr;
-        if (st.kind === "sakura") {
-          p.x += Math.sin(ts * 0.002 + i) * 0.2;
-          if (p.y > ch + 6 || p.x < -8 || p.x > cw + 8) Object.assign(p, makeParticle("sakura", st.cols, cw, ch, false));
-          ctx.save();
-          ctx.globalAlpha = p.a;
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.fillStyle = p.col;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        } else if (st.kind === "embers") {
-          p.x += Math.sin(ts * 0.004 + p.phase) * 0.25;
-          const pulse = 0.55 + 0.45 * Math.sin(ts * 0.006 + p.phase);
-          if (p.y < -6) Object.assign(p, makeParticle("embers", st.cols, cw, ch, false));
-          ctx.globalAlpha = p.a * pulse;
-          ctx.fillStyle = p.col;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          // stardust 4-point sparkle
-          const tw = 0.35 + 0.65 * Math.abs(Math.sin(ts * 0.003 + p.phase));
-          if (p.y < -6) { p.y = ch + 4; p.x = Math.random() * cw; }
-          ctx.save();
-          ctx.globalAlpha = p.a * tw;
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.fillStyle = p.col;
-          const s = p.r * 1.4;
-          ctx.beginPath();
-          ctx.moveTo(0, -s); ctx.lineTo(s * 0.32, -s * 0.32);
-          ctx.lineTo(s, 0); ctx.lineTo(s * 0.32, s * 0.32);
-          ctx.lineTo(0, s); ctx.lineTo(-s * 0.32, s * 0.32);
-          ctx.lineTo(-s, 0); ctx.lineTo(-s * 0.32, -s * 0.32);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
-      }
+      return `<video class="${cls}" src="${clean}#t=0.05" muted playsinline preload="metadata" data-loka-decor="static" aria-hidden="true"></video>`;
     }
-    if (anyFxVisible()) fxRaf = requestAnimationFrame(tickParticles);
+    return `<img class="${cls}" src="${clean}" alt="" loading="lazy" decoding="async" aria-hidden="true">`;
   }
 
-  function ensureParticleLoop() {
-    if (!fxRaf && anyFxVisible() && !reducedMotion() && document.visibilityState === "visible") {
-      fxRaf = requestAnimationFrame(tickParticles);
-    }
-  }
-
-  function clearParticles() {
-    if (fxRaf) { cancelAnimationFrame(fxRaf); fxRaf = 0; }
-    activeCanvases.clear();
-  }
-
-  function attachParticles(host, item, variantId, count = 10) {
-    if (!host || !item || reducedMotion()) return;
-    const kind = inferParticleKind(item);
-    if (!kind) return;
-    const cols = itemColors(item, variantId).filter((c) => !/^#0[0-9a-f]{5}$/i.test(c) && !/^#1[0-9a-f]{5}$/i.test(c));
-    const palette = cols.length ? cols : ["#38BDF8", "#F59E0B", "#FF2E93"];
-    const fxKey = `${item.id}:${variantId || "d"}:${kind}`;
-    const existing = host.querySelector(":scope > .v27-fx-canvas");
-    if (existing && existing.dataset.v27Fx === fxKey && activeCanvases.has(existing)) return;
-    if (existing) { activeCanvases.delete(existing); existing.remove(); }
-    const cv = document.createElement("canvas");
-    cv.className = "v27-fx-canvas";
-    cv.dataset.v27Fx = fxKey;
-    cv.setAttribute("aria-hidden", "true");
-    host.appendChild(cv);
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    const w = Math.max(48, host.clientWidth || 80);
-    const h = Math.max(48, host.clientHeight || 80);
-    const parts = Array.from({ length: count }, () => makeParticle(kind, palette, w, h, true));
-    activeCanvases.set(cv, { ctx, kind, cols: palette, parts, w: 0, h: 0, vis: !fxIO });
-    if (fxIO) fxIO.observe(cv); else ensureParticleLoop();
-  }
-
-  function mountDeclaredFx(root = document) {
-    $$("[data-v27-fx]", root).forEach((el) => {
-      const id = el.dataset.v27Fx;
-      const item = ST.itemsById.get(id);
-      if (item) attachParticles(el, item, ST.variantPick.get(id), Number(el.dataset.v27Fxc || 12));
-    });
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") ensureParticleLoop();
-    else if (fxRaf) { cancelAnimationFrame(fxRaf); fxRaf = 0; }
-  });
-
-  function avatarDecorSvg(item, variantId) {
+  function avatarDecorSvg(item, variantId, opts = {}) {
     if (!item || !item.asset_url) return "";
-    const anim = (item.style && item.style.anim) || "static";
-    return customAssetLayer(item.asset_url, `v27-av-svg v27-decor-img v27-custom-asset anim-${esc(anim)}`, item, variantId);
+    return customAssetLayer(item.asset_url, "v27-av-svg v27-decor-img v27-custom-asset", item, opts);
   }
 
   function noteEffectsHtml(item) {
     if (!item) return "";
-    if (item.asset_url) return customAssetLayer(item.asset_url, "v27-note-top v27-custom-asset", item);
+    if (item.asset_url) return customAssetLayer(item.asset_url, "v27-note-top v27-custom-asset", item, { animate: true });
     return `<span class="v27-note-halo" aria-hidden="true"></span>`;
   }
 
@@ -403,15 +241,9 @@
     const targetId = nt ? nt.id : "";
     const curId = bub.dataset.v27Nt || "";
     const hasFx = !!$(".v27-note-halo, .v27-note-top", bub);
-    if (curId === targetId && (!targetId || hasFx)) {
-      if (nt) attachParticles(bub, nt, null, 7);
-      return;
-    }
+    if (curId === targetId && (!targetId || hasFx)) return;
     bub.dataset.v27Nt = targetId;
-    $$(".v27-note-halo, .v27-note-top, .v27-note-corner, .v27-fx-canvas", bub).forEach((x) => {
-      activeCanvases.delete(x);
-      x.remove();
-    });
+    $$(".v27-note-halo, .v27-note-top, .v27-note-corner", bub).forEach((x) => x.remove());
     Array.from(bub.classList).forEach((c) => { if (c.startsWith("v27-nt-")) bub.classList.remove(c); });
     if (!nt) {
       bub.classList.remove("v27-note-fx");
@@ -431,22 +263,16 @@
     bub.style.setProperty("--v27-glow", `${cols[0] || "#38BDF8"}66`);
     bub.style.setProperty("--v27-glow2", `${cols[1] || cols[0] || "#FF2E93"}55`);
     bub.insertAdjacentHTML("beforeend", noteEffectsHtml(nt));
-    attachParticles(bub, nt, null, 7);
   }
 
-  function nameplateArtSvg(item, includeScrim = true) {
+  function nameplateArtSvg(item, opts = {}) {
     if (!item || !item.asset_url) return "";
-    const anim = (item.style && item.style.anim) || "drift";
-    return customAssetLayer(item.asset_url, `v27-np-art v27-banner-img v27-custom-asset anim-${esc(anim)}`, item)
-      + (includeScrim ? `<span class="v27-np-scrim" aria-hidden="true"></span>` : "")
-      + `<span class="v27-shimmer" aria-hidden="true"></span>`;
+    return customAssetLayer(item.asset_url, "v27-np-art v27-banner-img v27-custom-asset", item, opts);
   }
 
-  function bannerHtml(item, cls = "v27-banner") {
+  function bannerHtml(item, cls = "v27-banner", opts = {}) {
     if (!item || !item.asset_url) return "";
-    const anim = (item.style && item.style.anim) || "drift";
-    const scrim = cls.includes("v27-chat-banner") || cls.includes("v27-np-bg");
-    return `<div class="${cls} anim-${esc(anim)}" data-v27-bn="${esc(item.id)}" data-v27-fx="${esc(item.id)}" data-v27-fxc="10" style="background-color:#12141A">${nameplateArtSvg(item, scrim)}</div>`;
+    return `<div class="${cls}" data-v27-bn="${esc(item.id)}" style="background-color:#12141A">${nameplateArtSvg(item, opts)}</div>`;
   }
 
   // ============================================================ Catalog + Wallet + Cosmetics Sync
@@ -598,21 +424,15 @@
     const targetId = item ? item.id : "";
     const curId = el.dataset.v27Av || "";
     const hasDecor = !!$(".v27-av-svg, .v27-decor-img", el);
-    const tiny = isTinyAvatar(el);
-    const hasFx = !item || tiny || !inferParticleKind(item) || !!el.querySelector(":scope > .v27-fx-canvas");
     const noArt = !!targetId && el.dataset.v27NoArt === targetId;   // v28.3: item with no usable art must not rewrite forever
-    if (curId === targetId && (!targetId || ((hasDecor || noArt) && hasFx))) return;
+    if (curId === targetId && (!targetId || hasDecor || noArt)) return;
     el.dataset.v27Av = targetId;
-    $$(".v27-av-svg, .v27-decor-img, .v27-fx-canvas", el).forEach((n) => {
-      activeCanvases.delete(n);
-      n.remove();
-    });
+    $$(".v27-av-svg, .v27-decor-img", el).forEach((n) => n.remove());
     if (item && item.asset_url) {
       el.classList.add("v27-av-host");
-      el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id)));
+      el.insertAdjacentHTML("beforeend", avatarDecorSvg(item, ST.variantPick.get(item.id), { animate: true }));
       el.dataset.v27NoArt = $(".v27-av-svg, .v27-decor-img", el) ? "" : item.id;
       observeDecorVideos(el);
-      if (!tiny) attachParticles(el, item, ST.variantPick.get(item.id), 8);
     } else {
       el.classList.remove("v27-av-host");
     }
@@ -623,27 +443,18 @@
     if (bn && !bn.asset_url) bn = null;
     const targetId = bn ? bn.id : "";
     const existing = row.querySelector(`:scope > .${bgCls}`);
-    if (existing && existing.dataset.v27Bn === targetId) {
-      if (bn && bn.asset_url) attachParticles(existing, bn, null, 8);
-      return;
-    }
-    if (existing) {
-      $$(".v27-fx-canvas", existing).forEach((c) => activeCanvases.delete(c));
-      existing.remove();
-    }
+    if (existing && existing.dataset.v27Bn === targetId) return;
+    if (existing) existing.remove();
     if (!bn) {
       row.classList.remove("v27-has-np");
       return;
     }
     row.classList.add("v27-has-np");
-    const art = nameplateArtSvg(bn, true);
+    const art = nameplateArtSvg(bn, { animate: true });
     row.insertAdjacentHTML("afterbegin",
       `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" style="background-color:#12141A">${art}</div>`);
     const bgEl = row.querySelector(`:scope > .${bgCls}`);
-    if (bgEl) {
-      observeDecorVideos(bgEl);
-      if (bn.asset_url || inferParticleKind(bn)) attachParticles(bgEl, bn, null, 8);
-    }
+    if (bgEl) observeDecorVideos(bgEl);
   }
 
   function applyBannerInto(host, bn, cls = "v27-banner") {
@@ -651,18 +462,10 @@
     if (bn && (bn.ui_kind === "nameplate" || bn.asset_url)) bn = null; // nameplates belong to chat rows only
     const targetId = bn ? bn.id : "";
     const existing = host.querySelector(`:scope > .${cls.split(" ")[0]}`);
-    if (existing && existing.dataset.v27Bn === targetId) {
-      if (bn) attachParticles(existing, bn, null, 12);
-      return;
-    }
-    if (existing) {
-      $$(".v27-fx-canvas", existing).forEach((c) => activeCanvases.delete(c));
-      existing.remove();
-    }
+    if (existing && existing.dataset.v27Bn === targetId) return;
+    if (existing) existing.remove();
     if (!bn) return;
-    host.insertAdjacentHTML("afterbegin", bannerHtml(bn, cls));
-    const el = host.querySelector(`:scope > .${cls.split(" ")[0]}`);
-    if (el) attachParticles(el, bn, null, 12);
+    host.insertAdjacentHTML("afterbegin", bannerHtml(bn, cls, { animate: true }));
   }
 
   function chatPeer(chat) {
@@ -699,10 +502,7 @@
     const v18You = $("#v18-you");
     if (v18You) {
       let wrap = $(".v27-you-banner-wrap", v18You);
-      if (wrap) {
-        $$(".v27-fx-canvas", wrap).forEach((c) => activeCanvases.delete(c));
-        wrap.remove();
-      }
+      if (wrap) wrap.remove();
     }
     const profHead = $(".prof-head, .you-head, .p11");
     if (profHead) {
@@ -744,7 +544,6 @@
         }
         applyBannerInto(pv, myBn, "v27-banner");
       } else if (pv) {
-        $$(".v27-fx-canvas", pv).forEach((c) => activeCanvases.delete(c));
         pv.remove();
       }
       const bBtn = $(".v21-full [data-banner] .muted");
@@ -887,7 +686,7 @@
           if (bg) bg.remove();
           msg.classList.add("v27-msg-np");
           const g = (bn.style && bn.style.gradient) || ["#1E293B", "#38BDF8"];
-          msg.insertAdjacentHTML("afterbegin", `<div class="v27-msg-np-bg" data-v27-bn="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${nameplateArtSvg(bn, true)}</div>`);
+          msg.insertAdjacentHTML("afterbegin", `<div class="v27-msg-np-bg" data-v27-bn="${esc(bn.id)}" style="background-image:linear-gradient(120deg,${g.join(",")})">${nameplateArtSvg(bn, { animate: true })}</div>`);
         }
       } else if (bg) {
         bg.remove();
@@ -900,9 +699,6 @@
         badge.remove();
       }
     });
-
-    // 8. Any explicit particle-tagged shop/detail previews
-    mountDeclaredFx(document);
 
     if (toFetch.length) queueCosmetics(toFetch);
   }
@@ -1080,6 +876,7 @@
     const body = $(".v27-sb", scrim);
     const close = () => {
       const i = sheets.indexOf(h); if (i < 0) return;
+      $$("video", scrim).forEach((v) => { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} });
       sheets.splice(i, 1); scrim.remove(); if (opts.onClose) opts.onClose();
     };
     const h = { scrim, el: scrim.firstElementChild, body, close };
@@ -1142,7 +939,7 @@
     const cols = itemColors(it);
     const eff = (it.style && it.style.effect) || it.id;
     const style = `style="--v27-c1:${esc(cols[0] || "#38BDF8")};--v27-c2:${esc(cols[1] || cols[0] || "#FF2E93")};--v27-c3:${esc(cols[2] || cols[1] || cols[0] || "#818CF8")};--v27-glow:${esc(cols[0] || "#38BDF8")}66;--v27-glow2:${esc(cols[1] || cols[0] || "#FF2E93")}55"`;
-    return `<div class="v27-note-preview v27-nt-${esc(eff)}" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" ${style}>
+    return `<div class="v27-note-preview v27-nt-${esc(eff)}" ${style}>
       <span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}${noteEffectsHtml(it)}
     </div>`;
   }
@@ -1155,8 +952,8 @@
     if (uk === "nameplate") {
       return `<div class="v27-mini-np">
         <div class="v27-mini-np-ghost"><i></i><b></b></div>
-        <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="7" style="background-color:#12141A;padding:6px 8px">
-          ${nameplateArtSvg(it)}
+        <div class="v27-np-row" style="background-color:#12141A;padding:6px 8px">
+          ${nameplateArtSvg(it, { animate: false })}
           <span style="width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.25);display:grid;place-items:center;flex:none">${I.userGhost(12)}</span>
           <span style="height:7px;width:44px;border-radius:4px;background:rgba(255,255,255,.85)"></span>
         </div>
@@ -1170,14 +967,14 @@
         return notePreviewCloudHtml(firstIt, it.name, "Bundle");
       }
       return `<div style="display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:100%">
-        <div class="v27-mini-av v27-av-host" style="width:62px;height:62px" ${firstIt ? `data-v27-fx="${esc(firstIt.id)}" data-v27-fxc="7"` : ""}>${I.userGhost(24)}${firstIt ? avatarDecorSvg(firstIt) : ""}</div>
+        <div class="v27-mini-av v27-av-host" style="width:62px;height:62px">${I.userGhost(24)}${firstIt ? avatarDecorSvg(firstIt, null, { animate: false }) : ""}</div>
       </div>`;
     }
     if (uk === "note_decor") {
       return notePreviewCloudHtml(it, "24h Note", "Vibe active");
     }
-    // Avatar Effect
-    return `<div class="v27-mini-av v27-av-host" data-v27-fx="${esc(it.id)}" data-v27-fxc="7">${I.userGhost(26)}${avatarDecorSvg(it, ST.variantPick.get(it.id))}</div>`;
+    // Avatar Effect (static preview in grid)
+    return `<div class="v27-mini-av v27-av-host">${I.userGhost(26)}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: false })}</div>`;
   }
 
   function shopCardHtml(it, showTokenTag = false) {
@@ -1251,8 +1048,8 @@
               <div class="v27-np-preview-box" style="margin-top:24px">
                 <div class="v27-np-sec">Admins — 3</div>
                 <div class="v27-np-member"><div class="av" style="background:#22C55E;color:#0B0C10">P</div><span>Phibi</span></div>
-                <div class="v27-np-row" data-v27-fx="${esc(it.id)}" data-v27-fxc="14" style="background-color:#12141A">
-                  ${nameplateArtSvg(it)}
+                <div class="v27-np-row" style="background-color:#12141A">
+                  ${nameplateArtSvg(it, { animate: true })}
                   <div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div>
                 </div>
                 <div class="v27-np-member"><div class="av" style="background:#EC4899;color:#fff">L</div><span>Locke</span></div>
@@ -1267,7 +1064,7 @@
                 <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
                 <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
               </div>
-              <div style="width:100%;margin-top:18px">${bannerHtml(it)}</div>
+              <div style="width:100%;margin-top:18px">${bannerHtml(it, "v27-banner", { animate: true })}</div>
             </div>`;
         } else if (uk === "bundle") {
           primaryLabel = "Buy Bundle";
@@ -1275,12 +1072,12 @@
           const activeSub = bItems[selectedBundleIdx] || bItems[0];
           const subPreview = activeSub
             ? (activeSub.ui_kind === "nameplate"
-              ? `<div class="v27-np-row" data-v27-fx="${esc(activeSub.id)}" data-v27-fxc="14" style="width:100%;background-image:linear-gradient(120deg,${((activeSub.style && activeSub.style.gradient) || ["#1E293B", "#38BDF8"]).join(",")})">${nameplateArtSvg(activeSub)}<div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div></div>`
+              ? `<div class="v27-np-row" style="width:100%;background-color:#12141A">${nameplateArtSvg(activeSub, { animate: true })}<div class="v27-np-member" style="padding:0"><div class="av">${pfpInner}</div><span class="v27-np-name">${esc(u.display_name || u.username || "You")}</span></div></div>`
               : activeSub.kind === "banner"
-                ? bannerHtml(activeSub)
+                ? bannerHtml(activeSub, "v27-banner", { animate: true })
                 : activeSub.kind === "note_decor"
                   ? `<div style="display:flex;flex-direction:column;align-items:center;gap:12px">${notePreviewCloudHtml(activeSub, "Mood: Starlight", "Loka Radio")}<div class="v27-dt-av" style="width:90px;height:90px">${pfpInner}</div></div>`
-                  : `<div class="v27-dt-av v27-av-host" data-v27-fx="${esc(activeSub.id)}" data-v27-fxc="12">${pfpInner}${avatarDecorSvg(activeSub)}</div>`)
+                  : `<div class="v27-dt-av v27-av-host">${pfpInner}${avatarDecorSvg(activeSub, null, { animate: true })}</div>`)
             : "";
           stageHtml = `
             <div class="v27-dt-stage">
@@ -1314,7 +1111,7 @@
                 <button type="button" class="v27-icon-btn" data-dpv aria-label="Preview">${I.eye(18)}</button>
                 <button type="button" class="v27-wish-btn ${wished ? "on" : ""}" style="position:static" data-dwish>${I.heart(16, wished)}</button>
               </div>
-              <div class="v27-dt-av v27-av-host" data-v27-fx="${esc(it.id)}" data-v27-fxc="12">${pfpInner}${avatarDecorSvg(it, curVar)}</div>
+              <div class="v27-dt-av v27-av-host">${pfpInner}${avatarDecorSvg(it, curVar, { animate: true })}</div>
             </div>`;
           if (it.variants && it.variants.length) {
             extraMeta = `
@@ -1366,7 +1163,6 @@
           ${extraMeta}
           ${ctaHtml}
           ${it.owned && it.kind === "banner" && (uk === "nameplate" || it.asset_url) ? `<div class="v27-cta-stack"><button type="button" class="v27-btn-redeem" data-dchat>Equip on a group or channel</button></div>` : ""}`;
-        mountDeclaredFx(body);
         observeDecorVideos(body);
       };
       render();
@@ -1382,8 +1178,9 @@
         if (e.target.closest("[data-dpv]")) {
           const stage = $(".v27-dt-stage", body);
           if (stage) {
-            stage.animate([{ transform: "scale(1)" }, { transform: "scale(1.03)" }, { transform: "scale(1)" }], { duration: 360 });
-            mountDeclaredFx(stage);
+            $$('video[data-loka-decor="play"]', stage).forEach((v) => {
+              try { v.currentTime = 0; v.play().catch(() => {}); } catch (err) {}
+            });
           }
           toast(`Previewing ${it.name}`);
           return;
@@ -1569,7 +1366,6 @@
         }
 
         if (listEl) listEl.innerHTML = innerHtml;
-        mountDeclaredFx(listEl || body);
         observeDecorVideos(listEl || body);
       };
       render();

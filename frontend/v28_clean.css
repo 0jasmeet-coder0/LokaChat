@@ -144,7 +144,9 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
 #v18-you .v31-acts .v31-white { background: #FFFFFF !important; color: #0B0D11 !important; }
 #v18-you .v31-acts .v31-dark { background: #22252E !important; color: #FFFFFF !important; }
 
-#v18-you .v18-folders { display: flex !important; flex-direction: column !important; grid-template-columns: none !important; gap: 14px !important; }
+body #v18-you .v18-chips,
+body #v18-you .v30-lib-chips { margin-bottom: 16px !important; }
+body #v18-you .v18-folders { display: flex !important; flex-direction: column !important; grid-template-columns: none !important; padding: 6px 12px 0 !important; gap: 14px !important; }
 #v18-you .v18-folders > * { width: 100% !important; max-width: none !important; margin: 0 !important; }
 #v18-you .v29-plrow { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; }
 #v18-you .v18-folder { display: flex !important; flex-direction: row !important; align-items: center; gap: 14px; text-align: left; padding: 0 !important; background: none !important; border: 0 !important; color: #fff; }

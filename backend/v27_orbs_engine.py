@@ -22,6 +22,7 @@ import os
 import random
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -62,8 +63,41 @@ _DEFAULT_COLLECTIONS: list[dict[str, Any]] = [
 ]
 
 
-def _scan_raw_cosmetics_fallback() -> list[dict[str, Any]]:
-    import urllib.parse
+_CATALOG_CACHE: Optional[tuple[list[dict[str, Any]], list[dict[str, Any]]]] = None
+
+
+def _resolve_cdn_base() -> str:
+    cdn = (os.getenv("COSMETICS_CDN_URL") or "").strip().rstrip("/")
+    if cdn:
+        return cdn
+    if not os.path.isdir(_RAW_COSMETICS_DIR):
+        sb_url = (os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").strip().rstrip("/")
+        if not sb_url:
+            try:
+                from config import settings
+                sb_url = (getattr(settings, "SUPABASE_URL", "") or "").strip().rstrip("/")
+            except Exception:
+                sb_url = ""
+        if sb_url:
+            bucket = (os.getenv("COSMETICS_BUCKET") or "cosmetics").strip() or "cosmetics"
+            return f"{sb_url}/storage/v1/object/public/{urllib.parse.quote(bucket, safe='')}"
+    return ""
+
+
+def _rewrite_asset_url(url: str, cdn_base: str) -> str:
+    if not isinstance(url, str):
+        return ""
+    s = url.strip()
+    for prefix in ("/api/cosmetics_media/", "/cosmetics_media/"):
+        if s.startswith(prefix):
+            rel = s[len(prefix):].lstrip("/")
+            if cdn_base:
+                return f"{cdn_base}/{rel}"
+            return f"/api/cosmetics_media/{rel}"
+    return s
+
+
+def _scan_raw_cosmetics_fallback(cdn_base: str = "") -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     exts = {".png", ".webp", ".gif", ".webm", ".mp4"}
     video_exts = {".webm", ".mp4"}
@@ -94,16 +128,20 @@ def _scan_raw_cosmetics_fallback() -> list[dict[str, Any]]:
                 "id": cid, "kind": kind, "ui_kind": ui_kind, "name": title or fname,
                 "price": 240 if is_vid else 180, "rarity": "epic" if is_vid else "rare",
                 "collection": default_col, "token_exclusive": False, "token_redeemable": True,
-                "media_type": "video" if is_vid else "image", "black_bg": is_vid,
-                "asset_url": f"/cosmetics_media/{folder}/{enc}",
-                "style": {"ring" if kind == "avatar_decor" else "gradient": ["#38BDF8", "#818CF8", "#0F172A"], "anim": "drift" if is_vid else "static", "effect": cid},
+                "media_type": "video" if is_vid else "image", "black_bg": False,
+                "asset_url": _rewrite_asset_url(f"/cosmetics_media/{folder}/{enc}", cdn_base),
+                "style": {"ring" if kind == "avatar_decor" else "gradient": ["#38BDF8", "#818CF8", "#0F172A"], "anim": "static", "effect": cid},
             })
     return out
 
 
 def _load_custom_catalog() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    global _CATALOG_CACHE
+    if _CATALOG_CACHE is not None:
+        return _CATALOG_CACHE
     cols = list(_DEFAULT_COLLECTIONS)
     items: list[dict[str, Any]] = []
+    cdn_base = _resolve_cdn_base()
     if os.path.isfile(_CATALOG_JSON_PATH):
         try:
             with open(_CATALOG_JSON_PATH, "r", encoding="utf-8") as fh:
@@ -116,20 +154,20 @@ def _load_custom_catalog() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
                 raw_items = data
             else:
                 raw_items = []
-            cdn_base = (os.getenv("COSMETICS_CDN_URL") or "").rstrip("/")
             for raw in raw_items:
                 if not isinstance(raw, dict) or not raw.get("id") or not raw.get("asset_url"):
                     continue
                 it = dict(raw)
-                if cdn_base and isinstance(it.get("asset_url"), str) and it["asset_url"].startswith("/cosmetics_media/"):
-                    it["asset_url"] = cdn_base + "/" + it["asset_url"][len("/cosmetics_media/"):]
+                it["black_bg"] = False
+                it["asset_url"] = _rewrite_asset_url(it["asset_url"], cdn_base)
                 items.append(it)
         except Exception:
             log.exception("Failed to read backend/custom_catalog.json; falling back to raw_cosmetics scan")
-            items = _scan_raw_cosmetics_fallback()
+            items = _scan_raw_cosmetics_fallback(cdn_base)
     else:
-        items = _scan_raw_cosmetics_fallback()
-    return cols, items
+        items = _scan_raw_cosmetics_fallback(cdn_base)
+    _CATALOG_CACHE = (cols, items)
+    return _CATALOG_CACHE
 
 
 CUSTOM_COLLECTIONS, SHOP_CATALOG = _load_custom_catalog()
@@ -399,11 +437,21 @@ def build_router(h) -> APIRouter:
 
     # -------------------------------------------------------------- shop
     def owned_ids(uid: str) -> set[str]:
-        return {r["item_id"] for r in ex(T("user_inventory").select("item_id").eq("user_id", uid))}
+        try:
+            return {r["item_id"] for r in ex(T("user_inventory").select("item_id").eq("user_id", uid))}
+        except Exception:
+            log.exception("owned_ids lookup failed for %s", uid)
+            return set()
 
     @router.get("/shop/catalog")
     def shop_catalog(user: dict = Depends(cur)):
-        row = get_row(user["id"])
+        try:
+            row = get_row(user["id"])
+        except HTTPException:
+            raise
+        except Exception:
+            log.exception("shop_catalog user row lookup failed for %s; using empty wallet fallback", user["id"])
+            row = {"id": user["id"], "earned_orbs": 0, "paid_orbs": 0, "creator_earnings_paise": 0}
         owned = owned_ids(user["id"])
         eq = {row.get("avatar_decor_id"), row.get("note_decor_id"), row.get("banner_id")}
         items = []
@@ -511,7 +559,11 @@ def build_router(h) -> APIRouter:
         ids = [i for i in dict.fromkeys(body.user_ids) if isinstance(i, str) and 0 < len(i) <= 64]
         if not ids:
             return {"users": {}}
-        data = ex(T("users").select("id,avatar_decor_id,note_decor_id,banner_id,premium_until").in_("id", ids))
+        try:
+            data = ex(T("users").select("id,avatar_decor_id,note_decor_id,banner_id,premium_until").in_("id", ids))
+        except Exception:
+            log.exception("cosmetics_batch lookup failed")
+            return {"users": {}}
         out = {}
         for r in data:
             av = r.get("avatar_decor_id")

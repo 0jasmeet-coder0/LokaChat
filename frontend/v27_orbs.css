@@ -20,45 +20,6 @@
   inherits: false;
 }
 @keyframes v27spin { to { --v27-ang: 360deg; } }
-@keyframes v27rot { to { transform: translate3d(-50%, -50%, 0) rotate(360deg); } }
-@keyframes v27rot-ccw { to { transform: translate3d(-50%, -50%, 0) rotate(-360deg); } }
-@keyframes v27pulse { 0%, 100% { transform: translate3d(-50%, -50%, 0) scale(1); opacity: .92; } 50% { transform: translate3d(-50%, -50%, 0) scale(1.05); opacity: 1; } }
-@keyframes v27DecorFloat {
-  0%, 100% {
-    transform: translate3d(-50%, -50%, 0) scale(1);
-    filter: drop-shadow(0 0 6px var(--v27-glow, rgba(120, 248, 248, .52)));
-  }
-  50% {
-    transform: translate3d(-50%, calc(-50% - 2.5px), 0) scale(1.032);
-    filter: drop-shadow(0 0 15px var(--v27-glow2, rgba(248, 72, 120, .76)));
-  }
-}
-@keyframes v27DecorPulse {
-  0%, 100% {
-    transform: translate3d(-50%, -50%, 0) scale(1);
-    filter: drop-shadow(0 0 7px var(--v27-glow, rgba(245, 158, 11, .55)));
-  }
-  50% {
-    transform: translate3d(-50%, -50%, 0) scale(1.045);
-    filter: drop-shadow(0 0 18px var(--v27-glow2, rgba(253, 230, 138, .85)));
-  }
-}
-@keyframes v27BannerBreath {
-  0%, 100% {
-    transform: scale(1.055) translate3d(0, 0, 0);
-    filter: saturate(1.02) brightness(1) drop-shadow(0 0 6px var(--v27-glow, rgba(120, 248, 248, .22)));
-  }
-  50% {
-    transform: scale(1.09) translate3d(-5px, -1px, 0);
-    filter: saturate(1.16) brightness(1.09) drop-shadow(0 0 14px var(--v27-glow2, rgba(248, 72, 120, .38)));
-  }
-}
-@keyframes v27ShimmerSweep {
-  0%, 18% { transform: translate3d(-140%, 0, 0) skewX(-22deg); opacity: 0; }
-  32% { opacity: .65; }
-  58% { transform: translate3d(260%, 0, 0) skewX(-22deg); opacity: 0; }
-  100% { transform: translate3d(260%, 0, 0) skewX(-22deg); opacity: 0; }
-}
 @keyframes v27NoteHalo {
   0%, 100% { opacity: .52; transform: scale(.98); }
   50% { opacity: .96; transform: scale(1.04); }
@@ -73,10 +34,6 @@
   93% { transform: translate3d(1.5px, -.5px, 0); }
   96% { transform: translate3d(-1px, 0, 0); }
 }
-@keyframes v27glitch { 0%, 92%, 100% { transform: translate3d(-50%, -50%, 0); } 94% { transform: translate3d(-48%, -51%, 0); } 96% { transform: translate3d(-52%, -49%, 0); } 98% { transform: translate3d(-50%, -50%, 0) scale(1.03); } }
-@keyframes v27drift { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
-@keyframes v27petal { 0% { transform: translateY(-4px) rotate(0deg); opacity: .9; } 50% { transform: translateY(5px) rotate(22deg); opacity: 1; } 100% { transform: translateY(-4px) rotate(0deg); opacity: .9; } }
-@keyframes v27twinkle { 0%, 100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
 @keyframes v27burst { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 20% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -140%) scale(1.4); opacity: 0; } }
 
 /* Hide legacy topbar pill if ever present */
@@ -196,9 +153,18 @@ body.in-chat #v27-you-dock { display: none !important; }
   border: 1.5px solid #1E2129;
 }
 
-/* ---------- High-Craft Avatar Decor (PNG + SVG, GPU Accelerated + Canvas Particles) ---------- */
+/* ---------- Plain Raw Avatar Decors & Nameplates (Zero Added Animations/Glows/Filters) ---------- */
 .v27-av-host { position: relative !important; overflow: visible !important; }
-.v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img { width: 138% !important; height: 138% !important; max-width: none !important; max-height: none !important; object-fit: contain; pointer-events: none; }
+.v27-av-host > img:not(.v27-decor-img):not(.v27-av-svg) { border-radius: 50%; }
+.v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img {
+  width: 138% !important;
+  height: 138% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: contain;
+  border-radius: 0 !important;
+  pointer-events: none;
+}
 body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
 .v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
 .v27-qcover .v27-qart { width: 100%; height: 100%; }
@@ -207,50 +173,19 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 132%;
-  height: 132%;
+  width: 134%;
+  height: 134%;
   transform: translate3d(-50%, -50%, 0);
   pointer-events: none;
   z-index: 3;
   overflow: visible;
-  will-change: transform, filter;
-}
-.v27-decor-img {
-  width: 134%;
-  height: 134%;
   object-fit: contain;
-  animation: v27DecorFloat 3.6s ease-in-out infinite;
+  border-radius: 0 !important;
+  filter: none !important;
+  animation: none !important;
 }
-.v27-decor-img.anim-pulse, .v27-decor-img.anim-shine { animation: v27DecorPulse 2.8s ease-in-out infinite; }
-.v27-decor-img.anim-float, .v27-decor-img.anim-drift { animation: v27DecorFloat 3.6s ease-in-out infinite; }
-.v27-decor-img.anim-spin, .v27-decor-img.anim-orbit { animation: v27rot 14s linear infinite; }
-.v27-decor-img.anim-glitch, .v27-decor-img.anim-rift { animation: v27glitch 3s steps(1) infinite; }
-/* v28.3: scrolling lists animate transform only (animated drop-shadow repaints every frame) */
-:is(#v17-list, #v23-tray, .mrow, .chat-item) .v27-decor-img:not(.anim-spin):not(.anim-orbit) { animation: v27pulse 3.2s ease-in-out infinite !important; filter: none !important; }
-
-.v27-av-svg.anim-spin, .v27-av-svg.anim-orbit { animation: v27rot 14s linear infinite; }
-.v27-av-svg.anim-pulse, .v27-av-svg.anim-wave, .v27-av-svg.anim-shine { animation: v27pulse 2.8s ease-in-out infinite; }
-.v27-av-svg.anim-glitch, .v27-av-svg.anim-rift { animation: v27glitch 3s steps(1) infinite; }
 .v27-av-svg.v27-custom-asset { object-fit: contain; pointer-events: none; }
-.v27-av-svg .v27-petal { animation: v27petal 3.4s ease-in-out infinite; transform-origin: center; }
-.v27-av-svg .v27-twk { animation: v27twinkle 2.2s ease-in-out infinite; transform-origin: center; }
-.v27-av-svg .v27-inner-spin { animation: v27rot-ccw 10s linear infinite; transform-origin: 160px 160px; }
 
-/* Lightweight particle canvas + light-sweep shimmer */
-.v27-fx-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 4;
-}
-.v27-av-host > .v27-fx-canvas {
-  inset: -22%;
-  width: 144%;
-  height: 144%;
-  z-index: 4;
-}
 .v27-banner-img {
   position: absolute;
   inset: 0;
@@ -260,37 +195,12 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   object-position: right center;
   pointer-events: none;
   z-index: 0;
-  will-change: transform, filter;
-  transform: scale(1.06) translate3d(0, 0, 0);
-  animation: v27BannerBreath 7.2s ease-in-out infinite;
+  transform: none;
+  filter: none;
+  animation: none;
+  mix-blend-mode: normal;
 }
-.v27-screen-blend { mix-blend-mode: screen !important; }
 .v27-np-art.v27-custom-asset { object-fit: cover; object-position: right center; pointer-events: none; }
-.v27-np-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background: linear-gradient(90deg, rgba(18, 20, 26, .9) 0%, rgba(18, 20, 26, .48) 44%, rgba(18, 20, 26, .08) 78%, transparent 100%);
-}
-.v27-shimmer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 1;
-}
-.v27-shimmer::after {
-  content: "";
-  position: absolute;
-  top: -20%;
-  bottom: -20%;
-  left: 0;
-  width: 34%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .18), transparent);
-  will-change: transform;
-  animation: v27ShimmerSweep 4.8s ease-in-out infinite;
-}
 .v27-note-top.v27-custom-asset { object-fit: contain; pointer-events: none; }
 
 /* ---------- @property Conic-Gradient Note Clouds (#v23-tray & Shop Previews) ---------- */
@@ -317,8 +227,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v27-note-preview.v27-nt-cyber_glitch {
   animation: v27spin 2.2s linear infinite, v27NoteGlitch 3s steps(1) infinite !important;
 }
-#v23-tray > .v23-item > .v23-bub.v27-note-fx > *:not(.v27-note-halo):not(.v27-note-top):not(.v27-note-corner):not(.v27-fx-canvas),
-.v27-note-preview > *:not(.v27-note-halo):not(.v27-note-top):not(.v27-note-corner):not(.v27-fx-canvas) {
+#v23-tray > .v23-item > .v23-bub.v27-note-fx > *:not(.v27-note-halo):not(.v27-note-top):not(.v27-note-corner),
+.v27-note-preview > *:not(.v27-note-halo):not(.v27-note-top):not(.v27-note-corner) {
   position: relative;
   z-index: 2;
 }
@@ -340,7 +250,6 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   pointer-events: none;
   z-index: 4;
   animation: v27NoteFloat 2.8s ease-in-out infinite;
-  filter: drop-shadow(0 0 6px var(--v27-glow, rgba(120, 248, 248, .6)));
 }
 .v27-note-top { right: -8px; top: -9px; }
 .v27-note-corner.tl { left: -8px; top: -8px; width: 15px; height: 15px; animation-delay: -.9s; }
@@ -370,11 +279,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   border: var(--v27-bd);
   background: var(--v27-card);
   margin-bottom: 10px;
-  background-size: 200% 200%;
 }
-.v27-banner.anim-drift, .v27-banner.anim-wave, .v27-banner.anim-shine { animation: v27drift 8s ease infinite; }
 .v27-banner svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .88; }
-.v27-banner > .v27-fx-canvas { z-index: 2; }
 .v27-you-banner-wrap { margin: 8px 12px 2px; }
 .v27-you-banner-wrap .v27-banner { margin-bottom: 0; }
 #v18-channel.v27-has-banner .v18-banner,
@@ -428,8 +334,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   pointer-events: none;
   z-index: 0;
 }
-.v27-np-row > *:not(.v27-np-art):not(.v27-np-scrim):not(.v27-shimmer):not(.v27-fx-canvas) { position: relative; z-index: 2; }
-.v27-np-row > .v27-fx-canvas { z-index: 1; }
+.v27-np-row > *:not(.v27-np-art) { position: relative; z-index: 2; }
+.v27-mini-np .v27-np-row { min-height: 44px; }
 .v27-np-row .v27-np-name { font-weight: 700; font-size: 14px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, .65); }
 
 .chat-item.v27-has-np,
@@ -453,19 +359,12 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .drawer.info .user-row .v27-np-bg {
   position: absolute;
   inset: 0;
-  opacity: .92;
   pointer-events: none;
   z-index: 0;
   background-color: #12141A;
   isolation: isolate;
   border-radius: inherit;
   overflow: hidden;
-}
-.chat-item .v27-np-bg > .v27-fx-canvas,
-#v17-list .v17-row .v27-np-bg > .v27-fx-canvas,
-.drawer.info .info-head .v27-np-bg > .v27-fx-canvas,
-.v27-chat-banner > .v27-fx-canvas {
-  z-index: 1;
 }
 .chat-item.v27-has-np > *:not(.v27-np-bg),
 #v17-list .v17-row.v27-has-np > *:not(.v27-np-bg),
@@ -918,7 +817,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   font-weight: 800;
   color: #fff;
 }
-.v27-dt-av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.v27-dt-av > img:not(.v27-decor-img):not(.v27-av-svg) { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 
 .v27-np-preview-box {
   width: 100%;
@@ -1217,10 +1116,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v27-more-btn:active { transform: scale(.99); }
 
 @media (prefers-reduced-motion: reduce) {
-  .v27-decor-img, .v27-banner-img, .v27-av-svg, .v27-shimmer::after,
-  .v27-note-halo, .v27-note-top, .v27-note-corner, .v27-banner,
-  .v27-np-row, .v27-np-bg, #v23-tray .v23-bub.v27-note-fx, .v27-note-preview {
+  .v27-note-halo, .v27-note-top, .v27-note-corner,
+  #v23-tray .v23-bub.v27-note-fx, .v27-note-preview {
     animation: none !important;
   }
-  .v27-fx-canvas { display: none !important; }
 }

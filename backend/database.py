@@ -1,6 +1,7 @@
 """Supabase (PostgreSQL) access. The server uses the service_role key, which
 bypasses Row Level Security - so every endpoint in main.py must enforce its own
 permission checks."""
+import os
 from typing import Any, Optional
 
 from config import settings
@@ -15,7 +16,16 @@ def get_db():
         if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_KEY:
             raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set")
         from supabase import create_client
-        _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+        timeout_s = max(3, int(os.getenv("SUPABASE_TIMEOUT", "8") or "8"))
+        try:
+            try:
+                from supabase.client import ClientOptions
+            except ImportError:
+                from supabase.lib.client_options import ClientOptions
+            opts = ClientOptions(postgrest_client_timeout=timeout_s, storage_client_timeout=max(timeout_s, 15))
+            _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY, options=opts)
+        except Exception:
+            _client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
     return _client
 
 

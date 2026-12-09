@@ -167,7 +167,7 @@
     <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
   const rows = (list) => (list.length ? list.map((p) => row(p)).join("") : '<p class="muted small v18-pad">Nothing here yet.</p>');
-  const chips = (action, items, on) => `<div class="v18-chips hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const backBar = (title, right) => `<div class="v18-bar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><b class="grow ellipsis">${esc(title)}</b>${right || ""}</div>`;
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
   App.actions["v18-go"] = (el) => App.go(el.dataset.to);
@@ -260,7 +260,7 @@
       <button type="button" class="v18-h" data-v24="1" data-action="v18-go" data-to="/history"><b class="v24-hist">History<i class="v24-chev">${chev("m9 5 7 7-7 7")}</i></b></button>
       ${preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>'}
       <div class="v18-h"><b>Library</b></div>
-      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter)}
+      ${chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter, "v30-lib-chips")}
       <div class="v18-folders">${library}</div>`;
     if (box._html !== html) { box._html = html; box.innerHTML = html; }   // repaint only when something changed
   }
