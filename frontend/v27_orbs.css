@@ -154,8 +154,15 @@ body.in-chat #v27-you-dock { display: none !important; }
 }
 
 /* ---------- Plain Raw Avatar Decors & Nameplates (Zero Added Animations/Glows/Filters) ---------- */
-.v27-av-host { position: relative !important; overflow: visible !important; }
-.v27-av-host > img:not(.v27-decor-img):not(.v27-av-svg) { border-radius: 50%; }
+.v27-av-host,
+.avatar.v27-av-host,
+.v25-pfp-circle > .avatar.v27-av-host,
+.v27-mini-av,
+.v27-dt-av { position: relative !important; overflow: visible !important; }
+.v27-av-host > img:not(.v27-decor-img):not(.v27-av-svg),
+.v27-av-host > .v23-av,
+.v27-av-host > .v23-av img { border-radius: 50% !important; }
+.v27-bthumb .v27-mini-av { width: 48px !important; height: 48px !important; }
 /* Decor is anchored strictly inside the circular .avatar container: 118% at -9%/-9%, never intercepts taps */
 .v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img {
   position: absolute !important;
@@ -179,13 +186,12 @@ body.in-chat #v27-you-dock { display: none !important; }
   filter: none !important;
   animation: none !important;
 }
-/* v30.2: decor art is invisible until really loaded; a failed one never shows a broken-image box */
+/* v30.3: decor/banner art is visible immediately by default; broken assets hide cleanly via inline onerror */
 .v27-av-svg, .v27-decor-img, .v27-custom-asset {
   border: 0 !important; outline: 0 !important; color: transparent !important;
   background: transparent !important; box-shadow: none !important;
-  opacity: 0; transition: opacity .12s linear;
+  opacity: 1 !important;
 }
-.v27-av-svg.is-loaded, .v27-decor-img.is-loaded, .v27-custom-asset.is-loaded { opacity: 1; }
 body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
 .v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
 .v27-qcover .v27-qart { width: 100%; height: 100%; }

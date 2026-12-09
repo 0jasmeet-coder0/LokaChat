@@ -566,11 +566,66 @@ body #v18-you .v18-folders { display: flex !important; flex-direction: column !i
   cursor: pointer;
 }
 
-/* ---------- v30.2: Reels Cleanup, 42px Floating Bubbles & Zero-Lag Play/Like ---------- */
+/* ---------- v30.3: Reels Tap-Anywhere Fix, 42px Floating Bubbles, Organic 2D Drift & Zero-Lag Play/Like ---------- */
 .v30-reel-foot { display: none !important; }
 .reel-stage { touch-action: pan-y; }
 body .reel .reel-info { bottom: calc(20px + var(--v14-nav, 0px)) !important; }
 body .reel .reel-side { bottom: calc(20px + var(--v14-nav, 0px)) !important; }
+
+/* Full-width Reel overlay wrappers, bottom gradient scrims & empty flex rows pass clicks straight to the video stage */
+.reel-stage::after,
+.reel-pause,
+.v13-speed,
+.v16-heart,
+.v15-top,
+.v15-bar,
+.v15-chips,
+.v30-top-tabs,
+.v16-actions,
+.reel .reel-info,
+.reel .reel-info > *,
+.reel .v30-rbubs,
+.reel .v30-rbub-item,
+.reel .v30-tag-wrap,
+.reel .v30-tag-dots,
+.reel .v15-own,
+.reel .v16-author,
+.reel .reel-ad,
+.reel .ticker,
+.reel .v16-ownfoot,
+.reel .v15-vis,
+.reel .reel-side,
+.reel .v13-disc {
+  pointer-events: none !important;
+}
+.v15-top button,
+.v15-top a,
+.v15-top [data-action],
+.reel .v14-lens,
+.reel .v21-scrub,
+.reel .reel-side button,
+.reel .reel-side a,
+.reel .reel-side [data-action],
+.reel .reel-info button,
+.reel .reel-info a,
+.reel .reel-info [data-action],
+.reel .reel-info .v13-av,
+.reel .reel-info .v16-author > b,
+.reel .reel-info .reel-cap,
+.reel .reel-info .v30-rb-btn,
+.reel .reel-info .v30-tag-pill,
+.reel .reel-info .reel-bubble {
+  pointer-events: auto !important;
+}
+.reel .reel-info .reel-cap {
+  width: fit-content;
+  max-width: 100%;
+}
+body.v13-clear .reel .reel-info *,
+body.v13-clear .v15-top *,
+body.v13-clear .reel .reel-side * {
+  pointer-events: none !important;
+}
 
 .reel-side .chip-btn[data-like] .ic {
   fill: none;
@@ -586,8 +641,18 @@ body .reel .reel-side { bottom: calc(20px + var(--v14-nav, 0px)) !important; }
 .reel-side .chip-btn[data-like].liked .n { color: #FFFFFF; }
 
 @keyframes v30BubbleDrift {
-  0%, 100% { transform: translate3d(0, -3px, 0); }
-  50% { transform: translate3d(0, 3px, 0); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  20% { transform: translate3d(3px, -4px, 0) rotate(1.3deg); }
+  40% { transform: translate3d(-2px, -6px, 0) rotate(-1.1deg); }
+  62% { transform: translate3d(-4px, -1px, 0) rotate(-1.5deg); }
+  82% { transform: translate3d(2px, 3px, 0) rotate(1.1deg); }
+}
+@keyframes v30BubbleDriftAlt {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  22% { transform: translate3d(-3px, -3px, 0) rotate(-1.4deg); }
+  45% { transform: translate3d(2px, -5.5px, 0) rotate(1.2deg); }
+  68% { transform: translate3d(3.5px, 1.5px, 0) rotate(1.5deg); }
+  86% { transform: translate3d(-2px, 2.5px, 0) rotate(-0.9deg); }
 }
 .v30-rbubs {
   display: flex;
@@ -595,15 +660,22 @@ body .reel .reel-side { bottom: calc(20px + var(--v14-nav, 0px)) !important; }
   gap: 10px !important;
   margin-bottom: 14px !important;
   min-height: 0;
-  pointer-events: auto;
+  pointer-events: none !important;
 }
 .v30-rbubs:empty { display: none; margin-bottom: 0 !important; }
 .v30-rbub-item {
   margin-left: 0 !important;
-  animation: v30BubbleDrift 4.2s ease-in-out infinite;
+  animation-name: v30BubbleDrift;
+  animation-duration: var(--v30-dur, 8.4s);
+  animation-timing-function: ease-in-out;
+  animation-delay: var(--v30-delay, 0s);
+  animation-iteration-count: infinite;
   will-change: transform;
 }
-.v30-rbub-item:nth-child(2n) { animation-delay: -2.1s; }
+.v30-rbub-item:nth-child(2n) { animation-name: v30BubbleDriftAlt; animation-duration: var(--v30-dur, 7.8s); animation-delay: var(--v30-delay, -2.6s); }
+.v30-rbub-item:nth-child(3n) { animation-duration: var(--v30-dur, 9.1s); animation-delay: var(--v30-delay, -4.9s); }
+.v30-rbub-item:nth-child(4n) { animation-duration: var(--v30-dur, 8.7s); animation-delay: var(--v30-delay, -1.7s); }
+.v30-rbub-item:nth-child(5n) { animation-duration: var(--v30-dur, 7.5s); animation-delay: var(--v30-delay, -5.8s); }
 .v30-rb-btn {
   width: 42px !important;
   height: 42px !important;

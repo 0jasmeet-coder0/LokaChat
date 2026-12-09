@@ -56,7 +56,7 @@
   };
 
   // ============================================================ Persistent Memory + localStorage Cache (0ms Render)
-  const CAT_KEY = "loka_v30_catalog_v2";
+  const CAT_KEY = "loka_v30_catalog_v3";
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
   const WISH_KEY = () => `loka_wish_${(S.user && S.user.id) || "anon"}`;
@@ -155,12 +155,25 @@
     if (!url) return "";
     const s = String(url).trim().replace(/\\/g, "/");
     if (!s || s.includes("..")) return "";
-    if (s.startsWith("/api/cosmetics_media/") || s.startsWith("/cosmetics_media/")) {
-      const tail = s.startsWith("/api/cosmetics_media/") ? s.slice(4) : s;
-      const root = ((api && api.apiRoot && api.apiRoot()) || "").replace(/\/+$/, "");
-      return root ? (root + tail) : s;
+    if (/^https?:\/\//i.test(s)) return s;
+    const cfg = window.LOKA_CONFIG || {};
+    const apiRoot = ((api && api.apiRoot && api.apiRoot()) || cfg.API_URL || "").replace(/\/+$/, "");
+    const sbUrl = (cfg.SUPABASE_URL || "").replace(/\/+$/, "");
+    const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname || "") && !(api && api.isNative && api.isNative());
+    const mCos = s.match(/^\/?cosmetics\/(.+)$/i);
+    if (mCos) {
+      const rel = mCos[1].replace(/^\/+/, "");
+      if (sbUrl) return `${sbUrl}/storage/v1/object/public/cosmetics/${rel}`;
+      return `${apiRoot || "/api"}/cosmetics_media/${rel}`;
     }
-    if (/^https?:\/\//i.test(s) || s.startsWith("/")) return s;
+    const mMed = s.match(/^\/?(?:api\/)?cosmetics_media\/(.+)$/i) || s.match(/^\/?((?:avatar_decors|nameplates)\/.+)$/i);
+    if (mMed) {
+      const rel = mMed[1].replace(/^\/+/, "");
+      if (/^https?:\/\//i.test(apiRoot)) return `${apiRoot}/cosmetics_media/${rel}`;
+      if (!isLocalHost && sbUrl) return `${sbUrl}/storage/v1/object/public/cosmetics/${rel}`;
+      return `${apiRoot || "/api"}/cosmetics_media/${rel}`;
+    }
+    if (s.startsWith("/")) return s;
     return "";
   }
 
@@ -168,7 +181,6 @@
   function freezeStaticVideo(v) {
     if (!v || v.tagName !== "VIDEO") return;
     try { v.pause(); } catch (e) {}
-    if (v.readyState >= 2) v.classList.add("is-loaded");
     if (v.dataset.v27StaticDone) return;
     v.dataset.v27StaticDone = "1";
     const seekStatic = () => {
@@ -182,31 +194,17 @@
     };
     v.addEventListener("play", () => { if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {} });
     v.addEventListener("loadeddata", () => {
-      v.classList.add("is-loaded");
       if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
     });
     v.addEventListener("seeked", () => {
-      v.classList.add("is-loaded");
       if (v.dataset.lokaDecor === "static") try { v.pause(); } catch (e) {}
     });
     if (v.readyState >= 1) seekStatic();
     else v.addEventListener("loadedmetadata", seekStatic, { once: true });
   }
 
-  function syncLoadedAssets(root = document) {
-    $$("img.v27-custom-asset, img.v27-decor-img, img.v27-av-svg", root).forEach((im) => {
-      if (!im.complete) return;
-      if (im.naturalWidth > 0) im.classList.add("is-loaded");
-      else window.lokaDecorFail(im);
-    });
-    $$("video.v27-custom-asset, video.v27-decor-img, video.v27-av-svg", root).forEach((vd) => {
-      if (vd.readyState >= 2) vd.classList.add("is-loaded");
-    });
-  }
-
   function observeDecorVideos(root = document) {
     if (!root) return;
-    syncLoadedAssets(root);
     $$('video[data-loka-decor="static"]', root).forEach(freezeStaticVideo);
     const playVideos = $$('video[data-loka-decor="play"]', root);
     if (!playVideos.length) return;
@@ -230,22 +228,9 @@
     });
   }
 
-  // v30.2: failed decor/banner asset -> remember the failure on the host (so it is not re-inserted in a loop) and drop the node
+  // v30.3: failed decor/banner asset hides itself cleanly without removing DOM hosts
   window.lokaDecorFail = function (n) {
-    try {
-      const h = n && n.parentNode;
-      if (h && h.dataset) {
-        if (h.dataset.v27Av !== undefined) h.dataset.v27NoArt = h.dataset.v27Av || "x";
-        if (h.dataset.v27Np !== undefined) h.dataset.v27NoArt = h.dataset.v27Np || "x";
-        if (h.dataset.v27Bn !== undefined) h.dataset.v27NoArt = h.dataset.v27Bn || "x";
-        if (h.dataset.v27Nt !== undefined) h.dataset.v27NoArt = h.dataset.v27Nt || "x";
-      }
-      if (h && h.classList && h.classList.contains("v27-av-host")) {
-        const rest = Array.from(h.querySelectorAll(":scope > .v27-av-svg, :scope > .v27-decor-img")).filter((x) => x !== n);
-        if (!rest.length) h.classList.remove("v27-av-host");
-      }
-    } catch (e) {}
-    try { if (n && n.remove) n.remove(); } catch (e) {}
+    try { if (n && n.style) n.style.display = "none"; } catch (e) {}
   };
 
   function liveItem(id) {
@@ -267,12 +252,12 @@
     const animate = opts && opts.animate === true;
     if (isVideo) {
       if (animate) {
-        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="lokaDecorFail(this)" onloadeddata="this.classList.add('is-loaded')"></video>`;
+        return `<video class="${cls}" src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="this.style.display='none'"></video>`;
       }
-      return `<video class="${cls}" src="${clean}#t=0.05" autoplay loop muted playsinline preload="auto" data-loka-decor="static" aria-hidden="true" onerror="lokaDecorFail(this)" onloadeddata="this.classList.add('is-loaded')" onseeked="this.classList.add('is-loaded')"></video>`;
+      return `<video class="${cls}" src="${clean}#t=0.05" autoplay loop muted playsinline preload="auto" data-loka-decor="static" aria-hidden="true" onerror="this.style.display='none'"></video>`;
     }
-    // v30.2: a 404 / deleted asset removes itself (never a broken-image box); hidden until it has really loaded
-    return `<img class="${cls}" src="${clean}" alt="" decoding="async" aria-hidden="true" onerror="lokaDecorFail(this)" onload="this.classList.add('is-loaded')">`;
+    // v30.3: visible immediately (no opacity:0 trap); hide only on actual load failure
+    return `<img class="${cls}" src="${clean}" alt="" decoding="async" aria-hidden="true" onerror="this.style.display='none'">`;
   }
 
   function avatarDecorSvg(item, variantId, opts = {}) {

@@ -70,7 +70,11 @@ def _resolve_cdn_base() -> str:
     cdn = (os.getenv("COSMETICS_CDN_URL") or "").strip().rstrip("/")
     if cdn:
         return cdn
-    if not os.path.isdir(_RAW_COSMETICS_DIR):
+    has_local_raw = os.path.isdir(_RAW_COSMETICS_DIR) and any(
+        os.path.isdir(os.path.join(_RAW_COSMETICS_DIR, d)) and os.listdir(os.path.join(_RAW_COSMETICS_DIR, d))
+        for d in ("avatar_decors", "nameplates")
+    )
+    if os.getenv("VERCEL") or not has_local_raw:
         sb_url = (os.getenv("SUPABASE_URL") or os.getenv("NEXT_PUBLIC_SUPABASE_URL") or "").strip().rstrip("/")
         if not sb_url:
             try:
@@ -87,10 +91,20 @@ def _resolve_cdn_base() -> str:
 def _rewrite_asset_url(url: str, cdn_base: str) -> str:
     if not isinstance(url, str):
         return ""
-    s = url.strip()
-    for prefix in ("/api/cosmetics_media/", "/cosmetics_media/"):
+    s = url.strip().replace("\\", "/")
+    if not s or ".." in s:
+        return ""
+    if s.startswith("http://") or s.startswith("https://"):
+        return s
+    for prefix in ("/api/cosmetics_media/", "/cosmetics_media/", "api/cosmetics_media/", "cosmetics_media/", "/cosmetics/", "cosmetics/"):
         if s.startswith(prefix):
             rel = s[len(prefix):].lstrip("/")
+            if cdn_base:
+                return f"{cdn_base}/{rel}"
+            return f"/api/cosmetics_media/{rel}"
+    for folder in ("avatar_decors/", "nameplates/"):
+        if s.startswith(folder) or s.startswith("/" + folder):
+            rel = s.lstrip("/")
             if cdn_base:
                 return f"{cdn_base}/{rel}"
             return f"/api/cosmetics_media/{rel}"

@@ -836,7 +836,7 @@
   function activityBubblesHtml(p) {
     const list = mergedActivity(p);
     if (!list.length) return "";
-    return list.map((b) => {
+    return list.map((b, idx) => {
       const isMe = !!b.is_me;
       const isRep = b.kind === "repost";
       const badge = isRep
@@ -850,7 +850,12 @@
         : isRep
           ? `data-action="v30-reply-repost" data-id="${esc(p.id)}" data-user="${esc(b.user.username)}" data-name="${esc(b.user.display_name || b.user.username)}" aria-label="Reply to ${esc(b.user.display_name || b.user.username)}'s repost"`
           : `data-action="open-profile" data-user="${esc(b.user.username)}" aria-label="${esc(b.user.display_name || b.user.username)} liked this reel"`;
-      return `<div class="v30-rbub-item ${isMe ? "is-me" : ""}">${thought}<button type="button" class="v30-rb-btn" data-nodbl ${act}><span class="v30-rb-av">${avatar(b.user, "s")}</span>${badge}</button></div>`;
+      const seedStr = `${p.id || ""}:${(b.user && b.user.username) || ""}:${b.kind || ""}:${idx}`;
+      let h = 2166136261;
+      for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+      const dur = (7.5 + ((h >>> 0) % 21) * 0.1).toFixed(2);
+      const delay = (-(((h >>> 8) % 85) * 0.1 + idx * 1.37)).toFixed(2);
+      return `<div class="v30-rbub-item reel-bubble ${isMe ? "is-me" : ""}" style="--v30-dur:${dur}s;--v30-delay:${delay}s">${thought}<button type="button" class="v30-rb-btn" data-nodbl ${act}><span class="v30-rb-av">${avatar(b.user, "s")}</span>${badge}</button></div>`;
     }).join("");
   }
 
@@ -1177,8 +1182,10 @@
           <button type="button" data-action="v15-search" aria-label="Search">${icon("search")}</button></div></div>
           <div class="v15-chips">${[["subs", "Follow"], ["live", "Live"]].map(([k, l]) => `<button type="button" data-action="v15-chip" data-chip="${k}">${l}</button>`).join("")}</div></div>`;
       $("#reels", pane).addEventListener("click", (e) => {
-        const st = e.target.closest(".reel-stage");
-        if (!st || e.target.closest("button, a, input, textarea, [data-nodbl]")) return;
+        if (e.target.closest("button, a, input, textarea, [data-action], [data-nodbl], .reel-side, .reel-bubble, .v30-rbub-item, .v21-scrub, .v13-av")) return;
+        const reel = e.target.closest(".reel");
+        const st = e.target.closest(".reel-stage") || (reel && $(".reel-stage", reel));
+        if (!st) return;
         const v = $("video", st);
         if (!v) return;
         const wasPaused = v.paused;

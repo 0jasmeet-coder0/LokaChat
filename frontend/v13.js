@@ -258,8 +258,10 @@
 
   document.addEventListener("pointerdown", (e) => {
     swallowUntil = 0;                                // a new press is never blocked by an old hold
-    const st = e.target.closest && e.target.closest(".reel-stage");
-    if (!st || e.target.closest("button, a, input, textarea") || (e.button && e.button !== 0)) return;
+    if (e.target.closest && e.target.closest("button, a, input, textarea, [data-action], [data-nodbl], .reel-side, .reel-bubble, .v30-rbub-item, .v21-scrub, .v13-av")) return;
+    const reel = e.target.closest && e.target.closest(".reel");
+    const st = (e.target.closest && e.target.closest(".reel-stage")) || (reel && $(".reel-stage", reel));
+    if (!st || (e.button && e.button !== 0)) return;
     endHold();
     const sec = st.closest(".reel"), id = sec && sec.dataset.id;
     const v = $("video", st); if (!v) return;
@@ -295,9 +297,9 @@
   // once a hold has fired the feed must not scroll, otherwise the browser cancels the pointer
   document.addEventListener("touchmove", (e) => { if (hold && hold.fired && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
   document.addEventListener("touchend", (e) => {
-    if (Date.now() < swallowUntil && e.target.closest && e.target.closest(".reel-stage")) { e.preventDefault(); e.stopPropagation(); }
+    if (Date.now() < swallowUntil && e.target.closest && (e.target.closest(".reel-stage") || e.target.closest(".reel"))) { e.preventDefault(); e.stopPropagation(); }
   }, { capture: true, passive: false });
-  document.addEventListener("contextmenu", (e) => { if (e.target.closest && e.target.closest(".reel-stage")) e.preventDefault(); }, true);
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest && (e.target.closest(".reel-stage") || e.target.closest(".reel"))) e.preventDefault(); }, true);
   document.addEventListener("click", (e) => {
     if (Date.now() < swallowUntil) { swallowUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
