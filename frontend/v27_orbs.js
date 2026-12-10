@@ -394,7 +394,7 @@
     // Strictly freeze member rows inside Group Options / Group Info (.drawer.info)
     if (el.closest(".drawer.info, .loka-info-drawer, .loka-member-list")) return false;
     // 4b. Previewing inside Shop Detail or 2-Bar Locker Sheet
-    if (el.closest(".v27-dt-stage, .v27-locker-stage, .v27-np-stage")) return true;
+    if (el.closest(".v27-dt-stage, .v27-locker-stage, .v27-np-stage, .v31-lk-stage")) return true;
     // 2. Clicking / Tapping someone's PFP inside Large Blurred Circle Preview
     if (el.closest(".v25-pfp, .v21-pfp")) return true;
     // 4a. Viewing Full Profile / Channel Page (#/you, #/u/:handle, #v18-user, #v18-channel) when visible
@@ -1338,7 +1338,176 @@
   }
 
   let lockerOpening = false;
+
+  // ============================================================ v31.4: flagship customization sheet (#0F0F0F, no X)
+  // Sticky live preview on top, Avatar Decors | Nameplates segment, All / Free / Premium chips,
+  // 3-col decor tiles or 1-col nameplate banners, sticky Equip / Equipped / Unlock with Premium pill.
+  // Tapping a tile only previews; the bottom pill commits.
   async function openLockerSheet(kind = "avatar_decor", chatId = "") {
+    if (lockerOpening || !S.user) return;
+    const target = chatId ? (S.chats || []).find((c) => c.id === chatId) : null;
+    if (chatId && !target) return;
+    lockerOpening = true;
+    try {
+      await ensureCatalog();
+      if (!ST.wallet) await refreshWallet();
+      if (target) {
+        try {
+          const r = await api.post("/v27/chats/nameplates", { conversation_ids: [target.id] });
+          ST.chatNp.set(target.id, { id: (r.chats || {})[target.id] || null, at: Date.now() });
+        } catch (e) { /* keep what we had */ }
+      }
+    } finally { lockerOpening = false; }
+
+    let curKind = kind === "nameplate" ? "nameplate" : "avatar_decor";
+    const isNp = () => curKind === "nameplate";
+    const eqKeyOf = () => (isNp() ? "banner_id" : "avatar_decor_id");
+    const slotOf = () => (isNp() ? "banner" : "avatar_decor");
+    const equippedId = () => (target ? chatCosId(target.id, isNp()) : (ST.wallet && ST.wallet.equipped && ST.wallet.equipped[eqKeyOf()])) || "";
+    let tierFilter = "all", pageLimit = 48, busy = false, sel = equippedId();
+    const crown = `<span class="v31-lk-crown" aria-hidden="true">${I.crown(11, 2.4)}</span>`;
+    const slash = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>';
+
+    openSheet((body) => {
+      body.innerHTML = `
+        <div class="v31-lk-top">
+          <div class="v31-lk-stage" data-lk-stage></div>
+          <div class="v31-lk-seg" role="tablist">
+            <button type="button" role="tab" data-lk-kind="avatar_decor">Avatar Decors</button>
+            <button type="button" role="tab" data-lk-kind="nameplate">Nameplates</button>
+          </div>
+          <div class="v31-lk-chips">
+            <button type="button" data-lk-tab="all">All</button>
+            <button type="button" data-lk-tab="free">Free</button>
+            <button type="button" data-lk-tab="premium">Premium</button>
+          </div>
+        </div>
+        <div class="v31-lk-grid" data-lk-grid></div>
+        <div class="v31-lk-foot" data-lk-foot></div>
+        <div class="v31-lk-cta" data-lk-cta-bar></div>`;
+      const stageEl = $("[data-lk-stage]", body), gridEl = $("[data-lk-grid]", body), footEl = $("[data-lk-foot]", body), ctaEl = $("[data-lk-cta-bar]", body);
+
+      const who = () => {
+        const u = target ? { display_name: target.title, avatar_url: ((App.channelMeta && App.channelMeta.get(target.id)) || target).avatar_url } : (S.user || {});
+        const name = u.display_name || u.username || "You";
+        const pfp = u.avatar_url ? `<img src="${esc(u.avatar_url)}" alt="">` : esc(name.charAt(0).toUpperCase());
+        const n = target ? ((target.members || []).length || target.member_count || 1) : 0;
+        const status = target ? (target.type === "channel" ? "Channel" : `${n} ${n === 1 ? "member" : "members"}`) : "Active now";
+        return { name, pfp, status };
+      };
+      const filtered = () => {
+        const list = ((ST.catalog && ST.catalog.items) || []).filter((it) => {
+          if (!it || !(isNp() ? (it.ui_kind === "nameplate" || it.kind === "banner") : (it.ui_kind || it.kind) === "avatar_decor")) return false;
+          const free = isItemFree(it);
+          return tierFilter === "free" ? free : tierFilter === "premium" ? !free : true;
+        });
+        if (tierFilter === "all") list.sort((a, b) => Number(isItemFree(b)) - Number(isItemFree(a)));
+        return list;
+      };
+
+      const renderStage = () => {
+        const w = who(), it = sel ? liveItem(sel) : null, cap = `<div class="v31-lk-cap">${it ? esc(it.name) : "None"}</div>`;
+        stageEl.innerHTML = isNp()
+          ? `<div class="v27-np-row v31-lk-nprow">${it ? nameplateArtSvg(it, { animate: true }) : ""}<div class="v31-lk-np-av">${w.pfp}</div><div class="v31-lk-np-txt"><b>${esc(w.name)}</b><small>${esc(w.status)}</small></div></div>${cap}`
+          : `<div class="v27-dt-av v27-av-host v31-lk-pfp">${w.pfp}${it ? avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: true }) : ""}</div>${cap}`;
+        observeDecorVideos(stageEl);
+      };
+      const renderCta = () => {
+        const it = sel ? liveItem(sel) : null;
+        if (sel === equippedId()) ctaEl.innerHTML = `<button type="button" class="v31-lk-btn muted" disabled>${sel ? "Equipped" : "Nothing equipped"}</button>`;
+        else if (it && !isItemUnlocked(it)) ctaEl.innerHTML = `<button type="button" class="v31-lk-btn" data-lk-act="unlock">${I.crown(16)}<span>Unlock with Premium</span></button>`;
+        else ctaEl.innerHTML = `<button type="button" class="v31-lk-btn" data-lk-act="equip"${busy ? " disabled" : ""}>${sel ? "Equip" : "Remove"}</button>`;
+      };
+      const renderGrid = () => {
+        const np = isNp(), list = filtered(), slice = list.slice(0, pageLimit);
+        gridEl.className = "v31-lk-grid " + (np ? "is-np" : "is-av");
+        const none = tierFilter !== "premium" ? `<button type="button" class="v31-lk-tile none ${!sel ? "on" : ""}" data-lk-pick="" aria-label="None">${slash}${np ? "<span>None</span>" : ""}</button>` : "";
+        gridEl.innerHTML = none + slice.map((it) => {
+          const prem = !isItemFree(it);
+          const inner = np
+            ? `${nameplateArtSvg(it, { animate: false })}<span class="v31-lk-band-name">${esc(it.name)}</span>`
+            : `<div class="v27-mini-av v27-av-host">${I.userGhost(22)}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: false })}</div>`;
+          return `<button type="button" class="v31-lk-tile ${it.id === sel ? "on" : ""}" data-lk-pick="${esc(it.id)}" aria-label="${esc(it.name)}${prem ? ", Premium" : ""}">${inner}${prem ? crown : ""}</button>`;
+        }).join("") + (!slice.length ? `<p class="v31-lk-empty">No ${np ? "nameplates" : "avatar decors"} here.</p>` : "");
+        const left = list.length - slice.length, eqIt = liveItem(equippedId());
+        footEl.innerHTML = (left > 0 ? `<button type="button" class="v31-lk-more" data-lk-more>Show more (${left})</button>` : "")
+          + (!target && np && eqIt && isItemUnlocked(eqIt) ? `<button type="button" class="v31-lk-link" data-lk-chatnp>Use on a group or channel</button>` : "");
+        footEl.hidden = !footEl.innerHTML;
+        observeDecorVideos(gridEl);
+      };
+      const paintChrome = () => {
+        $$("[data-lk-kind]", body).forEach((b) => { const on = b.dataset.lkKind === curKind; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+        $$("[data-lk-tab]", body).forEach((b) => b.classList.toggle("on", b.dataset.lkTab === tierFilter));
+      };
+      const render = () => { paintChrome(); renderStage(); renderGrid(); renderCta(); };
+      const select = (id) => {
+        sel = id || "";
+        $$("[data-lk-pick]", gridEl).forEach((b) => b.classList.toggle("on", (b.dataset.lkPick || "") === sel));
+        renderStage(); renderCta();
+      };
+      const after = () => { applyCosmetics(); syncLockerMenuSubtitles(); };
+
+      const equip = async () => {
+        const nextId = sel || null, picked = nextId ? liveItem(nextId) : null;
+        if ((nextId || "") === equippedId()) return;
+        if (picked && !isItemUnlocked(picked)) { openPremiumSheet(() => { if (body.isConnected) render(); }); return; }
+        busy = true; renderCta();
+        if (target) {
+          try {
+            if (isNp()) {
+              const r = await api.post(`/v27/chats/${encodeURIComponent(target.id)}/nameplate`, { item_id: nextId });
+              target.banner_id = r.banner_id;
+              ST.chatNp.set(target.id, { id: r.banner_id, at: Date.now() });
+            } else await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
+            after(); toast(nextId ? "Equipped" : "Removed");
+          } catch (err) { fail(err); }
+          finally { busy = false; if (body.isConnected) { renderGrid(); renderCta(); } }
+          return;
+        }
+        const eqKey = eqKeyOf(), slot = slotOf();
+        const prevWallet = ST.wallet ? JSON.parse(JSON.stringify(ST.wallet)) : { balance: 0, equipped: {} };
+        if (!ST.wallet) ST.wallet = { balance: 0, equipped: {} };
+        if (!ST.wallet.equipped) ST.wallet.equipped = {};
+        ST.wallet.equipped[eqKey] = nextId;                    // optimistic
+        syncCatalogEquippedFromWallet(ST.wallet);
+        try {
+          const r = await api.post("/v27/shop/equip", nextId ? { item_id: nextId } : { item_id: null, slot });
+          if (r && r.wallet) ST.wallet = r.wallet;
+          syncCatalogEquippedFromWallet(ST.wallet);
+          if (ST.catalog) persistCatalog(ST.catalog);
+          persistMe(); after();
+          toast(nextId ? "Equipped" : "Removed");
+        } catch (err) {
+          ST.wallet = prevWallet;
+          syncCatalogEquippedFromWallet(ST.wallet);
+          if (err && err.status === 403 && picked) openLockedPreview(picked, () => { if (body.isConnected) render(); });
+          else fail(err);
+        } finally {
+          busy = false;
+          if (body.isConnected) { renderGrid(); renderCta(); }
+        }
+      };
+
+      body.addEventListener("click", (e) => {
+        const kb = e.target.closest("[data-lk-kind]");
+        if (kb) { if (kb.dataset.lkKind !== curKind) { curKind = kb.dataset.lkKind; sel = equippedId(); pageLimit = 48; render(); } return; }
+        const tab = e.target.closest("[data-lk-tab]");
+        if (tab) { tierFilter = tab.dataset.lkTab || "all"; pageLimit = 48; paintChrome(); renderGrid(); return; }
+        if (e.target.closest("[data-lk-more]")) { pageLimit += 48; renderGrid(); return; }
+        if (e.target.closest("[data-lk-chatnp]")) { const it = liveItem(equippedId()); if (it) openChatNameplatePicker(it); return; }
+        const pick = e.target.closest("[data-lk-pick]");
+        if (pick) { select(pick.dataset.lkPick || ""); return; }
+        const act = e.target.closest("[data-lk-act]");
+        if (!act || busy) return;
+        if (act.dataset.lkAct === "unlock") { openPremiumSheet(() => { if (body.isConnected) render(); }); return; }
+        equip();
+      });
+      render();
+    }, { stack: true, swipe: true, cls: "v27-locker-sheet v31-locker" });
+  }
+
+  /** Pre-v31.4 locker sheet, kept only as a reference; nothing calls it. */
+  async function openLockerSheetLegacy(kind = "avatar_decor", chatId = "") {
     if (lockerOpening || !S.user) return;
     const target = chatId ? (S.chats || []).find((c) => c.id === chatId) : null;
     if (chatId && !target) return;
@@ -1581,10 +1750,10 @@
       drag = false;
       try { sheet.releasePointerCapture(pid); } catch (err) { /* ignore */ }
       const v = dy / Math.max(1, performance.now() - t0);
-      sheet.style.transition = "transform .22s ease";
+      sheet.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1)";
       if (dy > 110 || (v > 0.6 && dy > 30)) {
         sheet.style.transform = "translateY(100%)";
-        setTimeout(h.close, 200);
+        setTimeout(h.close, 290);
       } else {
         sheet.style.transform = "";
       }

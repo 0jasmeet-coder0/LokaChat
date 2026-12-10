@@ -541,3 +541,22 @@ Modular, commented, no build step. Escape all interpolated text with `App.esc`. 
   - Collapsed empty `.v23-lyrics:empty`, `.v23-lyrics[hidden]`, `.v26a-lyr:empty`, `.v26a-lyr[hidden]`, and empty `.v254-cap` boxes (`display: none !important; min-height: 0; margin: 0; padding: 0`) so text-only and lyric-less notes sit flush above `"Reply to [username]"`.
 - **Cache Bump & Verification**:
   - Set `frontend/service-worker.js` `VERSION` to `"lokachat-v30-5"` and ran `node --check` on all edited JS files.
+
+
+## v31.4 (2026-12-10): single-line lyrics, new cosmetics sheet, sided call bubbles, AMOLED polish
+Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `frontend/v27_orbs.css`, `frontend/v28_clean.css`.
+
+1. **Note lyrics are single-line only** (`v23.js` `followLyrics`, `.v313-*` in `v28_clean.css`). There is a 38px grid stage, and only one `.v313-l` is in the DOM, apart from the outgoing line while it fades. On a line change the old line gets `.is-out` (fades, drifts up 10px, scales to 0.97 and blurs 2px over 300ms) and is removed. The new line gets `.is-in` and then `.is-active`, gliding up over 320ms. The `--lyric-pct` karaoke fill stays on the active line. `.is-prev` and `.is-next` are `display:none`.
+   - lrclib matching is now strict on title, artist and duration within ±3s. The lyric cache key was bumped to `loka_v314_lrc`.
+   - `detectChorusStartSec` looks for the first repeated refrain block between 28s and 75s (`CHORUS_LO`/`CHORUS_HI`). That becomes the default preview offset, because iTunes 30s previews start mid-song.
+   - The composer's lyric sync row is now a small `-1s / +1s` pill (`.v31-lsync` / `.v31-nudge`) that replaces the -5/-0.5/+0.5/+5/Auto buttons.
+2. **Avatar Decor / Nameplate sheet redesigned** (`v27_orbs.js` `openLockerSheet`, `.v31-lk-*` in `v27_orbs.css`). The sheet is `.modal.sheet11.v31-locker` on a #0F0F0F background with no X. It has:
+   - a sticky #18181B preview card: a 76px PFP with the live animated decor, or a chat-row nameplate preview showing PFP, name and status
+   - an `Avatar Decors | Nameplates` segmented control and All / Free / Premium chips
+   - a 3-column grid of 1:1 decor tiles (#1A1A1E, 16px radius) or a 1-column list of 64px nameplate banners, with a crown on premium items and a "None" slash tile first
+   - a sticky bottom pill that reads Equip, Equipped (muted) or Unlock with Premium
+
+   Tapping a tile now only previews it; the bottom pill commits the choice. The old sheet is kept as the unused `openLockerSheetLegacy`.
+3. **Call events are normal sided chat bubbles** (`v25.js` `dressCalls`, called from `tidyChat`; `.v31-call*` in `v28_clean.css`). Call-log rows in `#msgs` are detected by markup (a class containing "call", `data-call`, or `data-kind="call"`) plus text. The original row is hidden (`data-v31-call="src"`) and a `.mrow.v31-call-row` bubble is inserted after it. That bubble sits on the right (`.mine`) if I placed the call and on the left if they called me. It has a #1A1C22 background, a neutral 1px border, a 36px icon circle (coral #F87171 for missed), a title of "Missed voice call" or "Voice call", a subtitle of "Tap to call back" or the call duration, and a timestamp. Tapping it clicks the header call button.
+   - Direction is inferred from `.mine`, `data-dir`/`data-direction`, `data-uid`, `data-from` or `data-caller`, or the row text. If the original renderer adds a clear `data-dir="out|in"` attribute, detection becomes exact.
+4. **AMOLED polish and spring motion** (end of `v28_clean.css`). The app, feed, sheets, drawers, header and composer use #0F0F0F, and the video and reel stages use #000. Pills and cards are borderless #1A1A1A / #272727, and active chips are white with #0F0F0F text. `--v31-spring: cubic-bezier(0.32,0.72,0,1)` is used for sheet entry (the `translate` property), drawer/sheet/tab transitions and the inline swipe-close curves in v23, v25 and v27. Button presses use `scale: 0.97` (the independent property, so existing transforms are not overwritten).

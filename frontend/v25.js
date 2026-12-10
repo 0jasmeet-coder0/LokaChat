@@ -144,14 +144,14 @@
       y0 = null; if (!live) return;
       live = false;
       const fast = dy > 30 && dy / Math.max(1, performance.now() - t0) > 0.6;
-      el.style.transition = "transform 240ms cubic-bezier(0.22,1,0.36,1)";
+      el.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1)";   // v31.4: iOS/YouTube spring
       // v28.3: swallow only the click that trails a real drag; never leave it armed for the next tap
       if (dy > 10) {
         const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
         el.addEventListener("click", eat, { capture: true, once: true });
         setTimeout(() => el.removeEventListener("click", eat, true), 350);
       }
-      if (dy > 110 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 230); }
+      if (dy > 110 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 300); }
       else { el.style.transform = ""; morph(grab, 0); }
     };
     el.addEventListener("touchstart", (e) => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
@@ -1004,6 +1004,72 @@
   };
   setTimeout(autoSync, 800);
 
+  // ============================================================ 9. v31.4: call events are normal sided chat bubbles
+  // Any call log row in #msgs (centred banner, red outline) is hidden and replaced by a directional bubble:
+  // right side if I placed the call, left side if they called me. Detection is by markup + text, so it works
+  // whichever older script rendered the row; the source row is kept (hidden) so re-renders stay in sync.
+  const callSvg = (extra) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>${extra || ""}</svg>`;
+  const P_CALL = callSvg(), P_CALL_MISSED = callSvg('<path d="m15 3 6 6M21 3l-6 6"/>');
+  const P_VCALL = svg('<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/>');
+  const CALL_DUR = /(\d+\s*h\s*)?(\d+\s*m\s*)?\d+\s*s\b|\b\d{1,2}:\d{2}(?::\d{2})?\b(?!\s*[ap]\.?m)|\b\d+\s*(?:min|mins|minutes|sec|secs|seconds)\b/i;
+  function callInfo(node, text) {
+    const tEl = node.querySelector("time, .m-time, .time, .ts, [class*='time']");
+    const stamp = tEl ? tEl.textContent.trim() : "";
+    const body = stamp ? text.replace(stamp, " ") : text;
+    const cls = (node.getAttribute("class") || "") + " " + Array.from(node.querySelectorAll("[class]")).map((n) => n.getAttribute("class")).join(" ");
+    const missed = /missed|no answer|unanswered|declined|cancel/i.test(body) || /miss/i.test(cls);
+    const video = /video/i.test(body) || /video/i.test(cls);
+    const dur = missed ? "" : ((body.match(CALL_DUR) || [""])[0] || "").trim();
+    const uidEl = node.matches("[data-uid],[data-sender-id],[data-from],[data-caller]") ? node : node.querySelector("[data-uid],[data-sender-id],[data-from],[data-caller]");
+    const uid = uidEl ? (uidEl.dataset.uid || uidEl.dataset.senderId || uidEl.dataset.from || uidEl.dataset.caller || "") : "";
+    const dir = (node.dataset.dir || node.dataset.direction || "").toLowerCase();
+    let mine = node.classList.contains("mine") || !!node.querySelector(".mine") || /^(out|outgoing|mine|me)$/.test(dir)
+      || node.dataset.mine === "1" || node.dataset.mine === "true" || /\b(outgoing|out)\b/i.test(cls);
+    if (!mine && uid && S.user) mine = uid === S.user.id;
+    if (!mine && !uid && /\b(you called|outgoing|you cancelled|you started)\b/i.test(body)) mine = true;
+    if (mine && /\b(incoming|called you|you missed)\b/i.test(body) && !node.classList.contains("mine")) mine = false;
+    return { missed, video, dur, stamp, mine };
+  }
+  function callBubbleHtml(c) {
+    const kind = c.video ? "video" : "voice";
+    const title = c.missed ? `Missed ${kind} call` : `${c.video ? "Video" : "Voice"} call`;
+    const sub = c.missed ? "Tap to call back" : (c.dur || "Tap to call back");
+    const ic = c.missed ? P_CALL_MISSED : c.video ? P_VCALL : P_CALL;
+    return `<button type="button" class="v31-callb${c.missed ? " missed" : ""}" data-v31-callback="${kind}" aria-label="${title}. Call back">`
+      + `<span class="v31-call-ic">${ic}</span><span class="v31-call-tx"><b>${title}</b><small>${esc(sub)}</small></span>`
+      + `${c.stamp ? `<time class="v31-call-ts">${esc(c.stamp)}</time>` : ""}</button>`;
+  }
+  function dressCalls(box) {
+    $$(":scope > .v31-call-row", box).forEach((row) => {            // the source was re-rendered away: drop the orphan
+      const src = row.previousElementSibling;
+      if (!src || src.dataset.v31Call !== "src") row.remove();
+    });
+    Array.from(box.children).forEach((el) => {
+      if (el.dataset.v31Call || el.classList.contains("v31-call-row") || el.hasAttribute("data-lk-day")) return;
+      const text = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 140 || !/call/i.test(text)) return;
+      const tagged = /call/i.test(el.getAttribute("class") || "") || !!el.querySelector('[class*="call" i], [data-call], [data-kind="call"]') || el.dataset.kind === "call" || el.hasAttribute("data-call");
+      if (!tagged || el.querySelector("video, audio, textarea, input")) return;
+      const row = document.createElement("div");
+      const c = callInfo(el, text);
+      row.className = "mrow v31-call-row" + (c.mine ? " mine" : "");
+      row.dataset.v31Call = "row";
+      row.innerHTML = callBubbleHtml(c);
+      el.dataset.v31Call = "src";
+      el.style.setProperty("display", "none", "important");
+      el.after(row);
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-v31-callback]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const video = b.dataset.v31Callback === "video";
+    const btns = $$('.conv-head .loka-dm-call, .conv-head [data-action*="call"]').filter((x) => x.offsetParent && !x.hidden);
+    const pick = btns.find((x) => video === /video/i.test((x.dataset.action || "") + " " + (x.getAttribute("aria-label") || ""))) || btns[0];
+    if (pick) pick.click(); else toast("Calling isn't available in this chat", "err");
+  });
+
   // One date label per day (hide any other script's separator), and exactly one audio call button in a DM header.
   const DAY_RX = /^(today|yesterday|(mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2} [a-z]{3,9},? \d{4}|[a-z]{3,9} \d{1,2},? \d{4})$/i;
   function tidyChat() {
@@ -1012,6 +1078,7 @@
       if (el.hasAttribute("data-lk-day") || el.classList.contains("mrow") || el.style.display === "none") return;
       if (DAY_RX.test(el.textContent.trim())) el.style.setProperty("display", "none", "important");
     });
+    if (box) dressCalls(box);
     const mine = $(".conv-head .loka-dm-call");
     if (mine) {
       const other = $$('.conv-head [data-action*="call"]').some((b) => b !== mine && b.offsetParent);
