@@ -111,6 +111,7 @@
     function go() {
       if (done) return;
       off();
+      if (from && player.duration > 0 && from > player.duration - 2) { from = 0; if (clip) clip.from = 0; }   // trim past the end of the file
       if (from) { try { player.currentTime = from; } catch (e) { /* ignore */ } }
       player.play().then(() => {
         if (my !== seq) return;
@@ -133,7 +134,6 @@
       clearTimeout(stopTimer);
       if (player.paused) {                                 // tap again = resume from currentTime
         if (node) node.classList.add("v23-playing");
-        stopTimer = setTimeout(stopPreview, Math.max(0, from + 30 - player.currentTime) * 1000);
         player.play().catch(() => stopPreview());
       } else {                                             // tap = pause
         player.pause();
@@ -145,7 +145,8 @@
     try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
     playKey = key;
     if (node) node.classList.add("v23-playing");
-    buffered(url, from, node, () => { stopTimer = setTimeout(stopPreview, 30000); });
+    clip = { from, len: 30 };                              // v31.3: the 30s window loops until the sheet closes
+    buffered(url, from, node);
   }
   /** Music picker: loops the selected window. */
   function playTrim(o) {
@@ -279,20 +280,35 @@
     // v24: one ✕ (top-left), bubble + PFP with the palette badge, icon row (Music / Prompt / Location / audience pill), Share pill BELOW the row
     const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
       <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
-      <div class="v23-lsync" hidden><div class="v23-lsync-info"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns"><button type="button" data-ls="-5">-5s</button><button type="button" data-ls="-1">-1s</button><button type="button" data-ls="1">+1s</button><button type="button" data-ls="5">+5s</button><button type="button" data-ls="auto">Auto</button></div></div>
+      <div class="v23-lsync" hidden><div class="v23-lsync-info" role="button" tabindex="0" data-k="lplay" aria-label="Play to check lyric sync"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns"><button type="button" data-ls="-5">-5s</button><button type="button" data-ls="-0.5">-0.5s</button><button type="button" data-ls="0.5">+0.5s</button><button type="button" data-ls="5">+5s</button><button type="button" data-ls="auto">Auto</button></div></div>
       <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
       <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>
-      <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: stopPreview });
+      <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: () => { player.removeEventListener("timeupdate", lsLine); stopPreview(); } });
     const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el), lsync = $(".v23-lsync", el);
     let tracks = [], reqId = 0, syncData = null, syncReq = 0;
+    function lsLine() {                                    // the sync line follows the audio, so nudges can be judged by ear
+      if (!st.track || !syncData || !syncData.t.length || lsync.hidden || playing !== st.track.preview_url) return;
+      const line = lineAtSec(syncData.t, player.currentTime + (st.lyricOffsetSec || 0)), out = $(".v23-lsync-info small", lsync);
+      if (out.textContent !== line) out.textContent = line;
+    }
+    player.addEventListener("timeupdate", lsLine);
     const renderLyricSync = () => {
       if (!st.track || !syncData || !syncData.t || !syncData.t.length || syncData.untrusted) { lsync.hidden = true; return; }
       const isFull = /api\.audius\.co/.test(st.track.preview_url || "");
+      if (isFull && st.autoStart) {                        // full track: move the 30s window onto the chorus
+        st.autoStart = false;
+        const c = Math.floor(syncData.chorus);
+        if (c > 0 && c + 30 <= (st.track.dur || 0)) {
+          const live = playing === st.track.preview_url;
+          st.track.start_ms = c * 1000; st.track.end_ms = c * 1000 + 30000;
+          if (live) preview(st.track);
+        }
+      }
       const off = st.lyricOffsetSec != null ? st.lyricOffsetSec : (isFull ? 0 : (syncData.chorus || 45));
-      st.lyricOffsetSec = Math.max(0, Math.round(off * 10) / 10);
+      st.lyricOffsetSec = Math.max(isFull ? -30 : 0, Math.round(off * 10) / 10);
       st.track.lyric_offset_sec = st.lyricOffsetSec;
       const line = lineAtSec(syncData.t, trimOf(st.track) + st.lyricOffsetSec) || syncData.t[0][1];
-      $(".v23-lsync-info b", lsync).textContent = `Lyrics start · ${Math.round(st.lyricOffsetSec)}s`;
+      $(".v23-lsync-info b", lsync).textContent = `${isFull ? "Lyric shift" : "Lyrics start"} · ${st.lyricOffsetSec.toFixed(1)}s`;
       $(".v23-lsync-info small", lsync).textContent = line;
       lsync.hidden = false;
     };
@@ -381,8 +397,11 @@
     const vv = window.visualViewport;
     const lift = () => { if (vv) el.style.bottom = Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"; };
     if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); lift(); }
-    const attach = (t) => {
-      const s = Number(t.start_ms) || 0;
+    const attach = (t, auto) => {
+      let s = Number(t.start_ms) || 0;
+      const len = Number(t.dur) || 0;
+      st.autoStart = !!auto && !s && len > 45 && /api\.audius\.co/.test(t.preview_url || "");
+      if (st.autoStart) s = Math.round(Math.min(len * 0.35, len - 30)) * 1000;
       st.lyricOffsetSec = t.lyric_offset_sec != null ? Number(t.lyric_offset_sec) : null;
       st.track = { track_id: t.track_id || "", title: t.title, artist: t.artist, cover_url: t.cover_url, preview_url: t.preview_url, start_ms: s, end_ms: s + 30000, dur: Number(t.dur) || 0 };
       if (st.lyricOffsetSec != null) st.track.lyric_offset_sec = st.lyricOffsetSec;
@@ -405,7 +424,8 @@
           st.lyricOffsetSec = isFull ? 0 : ((syncData && Number.isFinite(syncData.chorus)) ? syncData.chorus : 45);
         } else {
           const baseOff = st.lyricOffsetSec != null ? st.lyricOffsetSec : ((syncData && syncData.chorus) || 45);
-          st.lyricOffsetSec = Math.max(0, Math.min(3600, baseOff + Number(d.ls)));
+          const low = /api\.audius\.co/.test(st.track.preview_url || "") ? -30 : 0;
+          st.lyricOffsetSec = Math.max(low, Math.min(3600, baseOff + Number(d.ls)));
         }
         renderLyricSync();
         return;
@@ -416,8 +436,9 @@
         api.post("/audios/toggle", { title: t.title, artist: t.artist, url: t.preview_url, cover: t.cover_url }).catch(() => { b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark; });
         return;
       }
-      if (d.i !== undefined) { const t = tracks[+d.i]; if (t) { attach(t); preview(t, b); } return; }          // pill: attach + auto-preview 30 s
-      if (d.r !== undefined) { const t = ($(".v23-res", panel)._l || [])[+d.r]; if (t) { attach(t); preview(t, b); } return; }
+      if (d.i !== undefined) { const t = tracks[+d.i]; if (t) { attach(t, true); preview(st.track, b); } return; }          // pill: attach + auto-preview 30 s
+      if (d.r !== undefined) { const t = ($(".v23-res", panel)._l || [])[+d.r]; if (t) { attach(t, true); preview(st.track, b); } return; }
+      if (d.k === "lplay") { if (st.track) preview(st.track); return; }
       if (d.theme) { st.theme = d.theme; st.manual = d.theme !== "default" || st.manual; open("theme"); open("theme"); return; }
       if (d.prompt !== undefined) { st.prompt = d.prompt ? { id: d.prompt, q: (PROMPT_FALLBACK.find((p) => p[0] === d.prompt) || [])[1] } : null; st.panel = ""; open("prompt"); return; }
       if (d.try !== undefined) { st.text = (d.try).slice(0, 60); ta.value = st.text; autoGold(); refresh(); onInput(); return; }
@@ -503,7 +524,7 @@
   let replying = false;
 
   // v30.5: synced lyrics with chorus block auto-detection for 30s previews & saved note.lyric_offset_sec
-  const LRC_KEY = "loka_v30_lrc";
+  const LRC_KEY = "loka_v31_lrc";
   const lyrMem = new Map();        // "title|artist" -> { t: [[sec, text], ...], p: "snippet", d: dur, chorus: sec, untrusted: bool } | null
   const lyrBusy = new Map();       // in-flight requests, so tray prefetch + viewer never fetch the same song twice
   try { const o = JSON.parse(sessionStorage.getItem(LRC_KEY) || "{}"); Object.keys(o).forEach((k) => lyrMem.set(k, o[k])); } catch (e) { /* storage blocked */ }
@@ -511,9 +532,11 @@
   const lyrKeyOf = (t) => {
     const title = String((t && t.title) || "").replace(/\s*[([].*$/, "").trim();
     const artist = String((t && t.artist) || "").split(/,|&| feat\.? | ft\.? /i)[0].trim();
-    return title && artist ? title + "|" + artist : "";
+    return title && artist ? title + "|" + artist + "|" + Math.round(Number(t.dur) || 0) : "";
   };
-  const normLyrLine = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const normName = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .replace(/\s*[([].*$/, "").replace(/\s+(feat|ft)\.? .*$/, "").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  const normLyrLine = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
   const lineAtSec = (L, sec) => {
     if (!L || !L.length) return "";
     let lo = 0, hi = L.length - 1, ans = -1;
@@ -531,14 +554,14 @@
       if (!seenAt.has(k)) seenAt.set(k, []);
       seenAt.get(k).push(sec);
     });
-    for (let i = 0; i < lines.length; i++) {
-      const sec = lines[i][0];
-      if (sec < 18 || sec > maxChorusEnd) continue;
-      const times = seenAt.get(normLyrLine(lines[i][1]));
-      if (!times || times.length < 2) continue;
-      if (times.some((t2) => t2 - sec >= 16)) return sec;
+    const repeats = (i) => { const times = i < lines.length && seenAt.get(normLyrLine(lines[i][1])); return !!times && times.some((t2) => Math.abs(t2 - lines[i][0]) >= 16); };
+    for (const need of [2, 1]) {                           // a repeated two-line block first, then any repeated line
+      for (let i = 0; i < lines.length; i++) {
+        const sec = lines[i][0];
+        if (sec >= 18 && sec <= maxChorusEnd && repeats(i) && (need === 1 || repeats(i + 1))) return sec;
+      }
     }
-    const target = dur > 40 ? Math.min(Math.max(dur * 0.28, 32), 62) : 45;
+    const target = dur > 40 ? Math.min(Math.max(dur * 0.35, 32), 80) : 45;
     let best = null, bestDist = Infinity;
     lines.forEach(([sec]) => {
       if (sec < 18) return;
@@ -571,13 +594,18 @@
     if (lyrMem.has(key)) return Promise.resolve(lyrMem.get(key));
     if (lyrBusy.has(key)) return lyrBusy.get(key);
     const [title, artist] = key.split("|");
+    const wantTitle = normName(title), wantArtist = normName(artist);
     const trackDur = Number(t && t.dur) || 0;
     const job = (async () => {
       try {
         const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
         const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: title, artist_name: artist }), { signal: c.signal }).finally(() => clearTimeout(to));
         if (!r.ok) throw new Error("lrclib " + r.status);
-        const list = (await r.json()) || [];
+        const list = ((await r.json()) || []).filter((x) => {   // same song, same cut: title + artist, and duration within 4s
+          const a = normName(x.artistName);
+          if (normName(x.trackName) !== wantTitle || !a || !(a.includes(wantArtist) || wantArtist.includes(a))) return false;
+          return !(trackDur > 45) || Math.abs((Number(x.duration) || 0) - trackDur) <= 4;
+        });
         const scoreHit = (x) => {
           let sc = x.syncedLyrics ? 100 : (x.plainLyrics ? 40 : 0);
           if (!sc) return -1;
@@ -596,49 +624,52 @@
   }
   function prefetchLyrics(list) { (list || []).forEach((n) => { if (n && n.user && n.music_track) lyricsFor(n, n.music_track); }); }
 
-  /** Collapsible lyric stage (hidden until non-empty lyrics exist). Two stacked lines cross-fade on playback. */
-  const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v26a-lyr v23-lyrics" data-lyr aria-live="off" hidden><span class="v26a-l"></span><span class="v26a-l"></span></div>' : "");
+  /** Collapsible lyric stage (hidden until lyrics exist). All lines are rendered once; playback only moves the track. */
+  const lyricBoxHtml = (n, t) => (t && lyricCached(n, t) !== null ? '<div class="v313-lyr" data-lyr aria-live="off" hidden><div class="v313-track"></div></div>' : "");
   function followLyrics(n, t, root, audioEl) {
     const box = $("[data-lyr]", root);
     const audio = audioEl || player;
     if (!box || !audio) return () => {};
-    const A = box.children[0], B = box.children[1];
-    let data = null, front = null, cur = -2, raf = 0, dead = false, autoOffset = 0;
+    const track = box.firstElementChild;
+    let data = null, rows = [], mids = [], fillEl = null, lastPct = "", cur = -2, raf = 0, dead = false, autoOffset = 0;
     const isFullStream = /api\.audius\.co/.test(t.preview_url || "");
     const base = () => {
-      if (isFullStream) return 0;
       if (n && n.lyric_offset_sec != null && Number.isFinite(Number(n.lyric_offset_sec))) return Number(n.lyric_offset_sec);
       if (t && t.lyric_offset_sec != null && Number.isFinite(Number(t.lyric_offset_sec))) return Number(t.lyric_offset_sec);
       const explicit = (Number(t.lyric_offset_ms) || Number(t.song_offset_ms) || Number(t.preview_offset_ms) || 0) / 1000;
-      return explicit || autoOffset;
+      return explicit || (isFullStream ? 0 : autoOffset);
     };
     const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
     // karaoke: the inner inline <i> carries the gradient, so wrapped lines fill one after another
-    const setLine = (el, s) => { el.innerHTML = `<span><i class="v31-k">${esc(s)}</i></span>`; };
-    const fill = (pct) => { const k = front && $(".v31-k", front); if (k) k.style.setProperty("--lyric-pct", pct.toFixed(2) + "%"); };
+    const render = (texts) => {                            // once per open: build the nodes and measure them
+      track.innerHTML = texts.map((s) => `<div class="v313-l"><i class="v313-k">${esc(s)}</i></div>`).join("");
+      box.hidden = false;
+      rows = Array.from(track.children);
+      mids = rows.map((r) => r.offsetTop + r.offsetHeight / 2);
+    };
+    const show = (i, instant) => {                         // i = -1: intro, the first line waits as "next"
+      const jump = instant || Math.abs(i - cur) > 1;       // loop restart / seek: snap, don't scroll through the song
+      track.classList.toggle("snap", jump);
+      rows.forEach((r) => r.classList.remove("is-prev", "is-active", "is-next"));
+      if (rows[i - 1]) rows[i - 1].classList.add("is-prev");
+      if (rows[i]) rows[i].classList.add("is-active");
+      if (rows[i + 1]) rows[i + 1].classList.add("is-next");
+      track.style.transform = `translate3d(0,${box.clientHeight / 2 - (mids[Math.max(i, 0)] || 0)}px,0)`;
+      fillEl = rows[i] ? rows[i].firstElementChild : null; lastPct = ""; cur = i;
+    };
+    const fill = (pct) => { const v = pct.toFixed(1) + "%"; if (fillEl && v !== lastPct) { lastPct = v; fillEl.style.setProperty("--lyric-pct", v); } };
     // lyrics are line-timed only: sweep until the next line, capped so instrumental gaps don't crawl
     const sweep = (i, sec) => {
       const L = data.t, from = L[i][0], est = Math.max(2, L[i][1].length * 0.12);
       const len = Math.max(0.4, i + 1 < L.length ? Math.min(L[i + 1][0] - from, est) : est);
       fill(Math.max(0, Math.min(1, (sec - from) / len)) * 100);
     };
-    const put = (text, instant) => {
-      const clean = String(text || "").trim();
-      if (!clean) { box.hidden = true; return; }
-      box.hidden = false;
-      if (!front) { front = A; setLine(A, clean); A.classList.add("on"); return; }
-      const back = front === A ? B : A, old = front;
-      setLine(back, clean); back.classList.remove("out"); back.classList.add("on");
-      old.classList.remove("on"); old.classList.add("out");
-      front = back;
-      if (!instant) setTimeout(() => { if (old !== front) old.classList.remove("out"); }, 260);
-    };
     const frame = () => {
       raf = 0;
       if (dead) return;
       if (playing === t.preview_url && !audio.paused && !audio.ended) {
         const sec = audio.currentTime + base(), i = at(sec);
-        if (i !== cur) { cur = i; if (i >= 0) put(data.t[i][1]); }
+        if (i !== cur) show(i);
         if (i >= 0) sweep(i, sec);
         raf = requestAnimationFrame(frame);
       }
@@ -658,11 +689,11 @@
       data = d;
       if (d.t.length && !d.untrusted) {
         autoOffset = isFullStream ? 0 : (Number.isFinite(d.chorus) ? d.chorus : detectChorusStartSec(d.t, d.d || t.dur || 0));
-        const i = at(trimOf(t) + base());
-        cur = i; put(i >= 0 ? d.t[i][1] : lineAtSec(d.t, autoOffset), true);
+        render(d.t.map((l) => l[1]));
+        show(at(trimOf(t) + base()), true);
         if (!audio.paused && playing === t.preview_url) run();
       } else if (d.p && d.p.length <= 100) {
-        put(d.p, true);
+        render([d.p]); show(0, true);
         fill(100);                         // untimed snippet: show it fully bright
       } else {
         box.hidden = true;
@@ -707,7 +738,7 @@
         ${lyricBoxHtml(n, t)}
         ${theirCapHtml}
         <form class="v25-nreply" data-form="v23-reply">
-          <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
+          <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}..." enterkeyhint="send" autocomplete="off">
             ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>
           <button type="submit" class="v312-send" aria-label="Send reply">${I.send}</button>
           <button type="button" class="v254-heart ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button>
@@ -747,7 +778,7 @@
     };
     if (form) {
       form.addEventListener("submit", (e) => { e.preventDefault(); send($("input", form).value.trim()); });
-      form.addEventListener("input", (e) => form.classList.toggle("typing", e.target.value.trim().length > 0));
+      form.addEventListener("input", (e) => form.classList.toggle("typing", e.target.value.length > 0));
       $(".v312-send", form).addEventListener("pointerdown", (e) => e.preventDefault());   // keep the keyboard up until the tap lands
     }
     m.el.addEventListener("click", (e) => {

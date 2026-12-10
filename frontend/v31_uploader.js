@@ -58,16 +58,18 @@
     const style = document.createElement("style");
     style.id = "v31-style";
     style.textContent = `
-      .v31-stk-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border-subtle,#222630);overflow-x:auto;scrollbar-width:none}
+      .v31-stk-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.07);background:#0F1115;overflow-x:auto;scrollbar-width:none}
       .v31-stk-bar::-webkit-scrollbar{display:none}
-      .v31-stk-tab{flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--border-subtle,#222630);background:var(--bg-elevated,#181B22);color:var(--text-main,#fff);font-size:12px;cursor:pointer;white-space:nowrap}
-      .v31-stk-tab.on{background:var(--accent-blue,#38BDF8);color:#000;border-color:transparent;font-weight:600}
+      .v31-stk-tab{flex:none;display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#171920;color:#9CA3AF;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+      .v31-stk-tab.on{background:#22252E;color:#FFFFFF;border-color:rgba(255,255,255,.16);font-weight:700}
+      .v31-stk-tab svg{width:14px;height:14px;color:currentColor}
       .v31-stk-tab img{width:18px;height:18px;object-fit:contain;border-radius:4px}
-      .v31-stk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px}
-      .v31-stk-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:12px;border:0;background:rgba(255,255,255,.04);cursor:pointer;transition:transform .12s}
+      .v31-stk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;background:#0F1115}
+      .v31-stk-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.05);background:#171920;color:#FFFFFF;cursor:pointer;transition:transform .12s,background .12s}
+      .v31-stk-cell:hover{background:#22252E}
       .v31-stk-cell:active{transform:scale(.94)}
       .v31-stk-cell img{width:58px;height:58px;object-fit:contain}
-      .v31-stk-cell span{font-size:11px;margin-top:2px;opacity:.75}
+      .v31-stk-cell span{font-size:11px;margin-top:2px;opacity:.78;color:#D1D5DB;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .bubble.media img.gif[src*="/stickers/"]{background:transparent!important;max-width:148px;max-height:148px;object-fit:contain;border-radius:8px}
       .v31-pack-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--bg-card,#0F1115);border:1px solid var(--border-subtle,#222630);margin-bottom:10px}
       .v31-pack-head{display:flex;align-items:center;gap:10px}
@@ -519,7 +521,7 @@
   // 5. Shared WhatsApp-Style Sticker Packs (/api/stickers/* + Chat Picker)
   // -------------------------------------------------------------------
   let myPacksCache = null;
-  let activePackId = "builtin";
+  let activePackId = "";
 
   const stickerApi = {
     explore: (q = "", limit = 30) => api.get(`/stickers/explore?q=${encodeURIComponent(q)}&limit=${limit}`),
@@ -557,15 +559,19 @@
     }
   }
 
-  function renderPackGrid(grid, pack) {
+  function renderPackGrid(grid, pack, query = "") {
     if (!grid || !pack) return;
     grid.className = "pk-grid v31-stk-grid";
-    const stks = pack.stickers || [];
+    const term = String(query || "").trim().toLowerCase();
+    const allStks = pack.stickers || [];
+    const stks = term
+      ? allStks.filter((s) => (s.emoji_tag || "").toLowerCase().includes(term) || (pack.title || "").toLowerCase().includes(term))
+      : allStks;
     grid.innerHTML = stks.map((s) => `
       <button type="button" class="v31-stk-cell" data-v31-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || pack.title)}" title="${esc(s.emoji_tag || pack.title)}">
         <img src="${esc(s.image_url)}" alt="${esc(s.emoji_tag || "Sticker")}" loading="lazy">
         ${s.emoji_tag ? `<span>${esc(s.emoji_tag)}</span>` : ""}
-      </button>`).join("") || '<p class="muted small" style="grid-column:1/-1">This pack has no stickers yet.</p>';
+      </button>`).join("") || `<p class="muted small" style="grid-column:1/-1;padding:12px">${term ? "No matching stickers in this pack." : "This pack has no stickers yet."}</p>`;
   }
 
   function openExplorer(onChanged) {
@@ -726,7 +732,18 @@
     });
   }
 
-  async function enhanceStickerPicker() {
+  function sortPacksDefaultFirst(packs) {
+    return [...(packs || [])].sort((a, b) => {
+      const aLoka = String(a && a.title || "").trim().toLowerCase() === "loka stickers" ? 1 : 0;
+      const bLoka = String(b && b.title || "").trim().toLowerCase() === "loka stickers" ? 1 : 0;
+      if (aLoka !== bLoka) return bLoka - aLoka;
+      const aDef = a && a.is_default ? 1 : 0;
+      const bDef = b && b.is_default ? 1 : 0;
+      return bDef - aDef;
+    });
+  }
+
+  async function enhanceStickerPicker(query) {
     const p = $("#picker");
     if (!p || p.hidden || p.dataset.tab !== "sticker") return;
     const grid = $("#pk-grid", p);
@@ -739,21 +756,30 @@
       grid.parentNode.insertBefore(bar, grid);
     }
 
-    if (bar.dataset.loading === "1") return;
-    bar.dataset.loading = "1";
-    let packs = [];
-    try {
-      packs = await stickerApi.mine();
-    } catch (e) {
-      packs = [];
-    } finally {
-      bar.dataset.loading = "0";
+    let packs = myPacksCache;
+    if (!packs) {
+      if (bar.dataset.loading === "1") return;
+      bar.dataset.loading = "1";
+      grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      try {
+        packs = await stickerApi.mine();
+      } catch (e) {
+        packs = [];
+      } finally {
+        bar.dataset.loading = "0";
+      }
     }
     if (!p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
 
+    const sortedPacks = sortPacksDefaultFirst(packs);
+    let sel = sortedPacks.find((pk) => pk.id === activePackId);
+    if (!sel && sortedPacks.length) {
+      sel = sortedPacks[0];
+      activePackId = sel.id;
+    }
+
     bar.innerHTML = `
-      <button type="button" class="v31-stk-tab ${activePackId === "builtin" ? "on" : ""}" data-v31-pack="builtin">Loka</button>
-      ${packs.map((pk) => `
+      ${sortedPacks.map((pk) => `
         <button type="button" class="v31-stk-tab ${activePackId === pk.id ? "on" : ""}" data-v31-pack="${esc(pk.id)}" title="${esc(pk.title)}">
           ${pk.cover_url ? `<img src="${esc(pk.cover_url)}" alt="">` : ""}
           <span>${esc(pk.title)}</span>
@@ -762,9 +788,13 @@
       <button type="button" class="v31-stk-tab" data-v31-create>+ Pack</button>
     `;
 
-    const sel = packs.find((pk) => pk.id === activePackId);
+    const qInput = $("#pk-q", p);
+    const q = typeof query === "string" ? query : (qInput ? qInput.value : "");
     if (sel) {
-      renderPackGrid(grid, sel);
+      renderPackGrid(grid, sel, q);
+    } else {
+      grid.className = "pk-grid v31-stk-grid";
+      grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">No sticker packs yet. Tap Explore or + Pack.</p>';
     }
 
     if (!p.dataset.v31Bound) {
@@ -773,11 +803,7 @@
         const packBtn = ev.target.closest("[data-v31-pack]");
         if (packBtn) {
           activePackId = packBtn.dataset.v31Pack;
-          if (activePackId === "builtin") {
-            if (App.actions && App.actions["pk-tab"]) App.actions["pk-tab"]({ dataset: { tab: "sticker" } });
-          } else {
-            enhanceStickerPicker();
-          }
+          enhanceStickerPicker();
           return;
         }
         if (ev.target.closest("[data-v31-explore]")) {
@@ -815,8 +841,8 @@
       }
     });
   }
-  if (window.LokaBus && typeof window.LokaBus.onDom === "function") {
-    window.LokaBus.onDom(() => {
+  if (window.LokaBus && typeof window.LokaBus.onDomChange === "function") {
+    window.LokaBus.onDomChange(() => {
       const p = $("#picker");
       if (p && !p.hidden && p.dataset.tab === "sticker" && !$(".v31-stk-bar", p)) {
         enhanceStickerPicker();
@@ -828,7 +854,7 @@
     const origResetChat = App.resetChat;
     App.resetChat = function () {
       myPacksCache = null;
-      activePackId = "builtin";
+      activePackId = "";
       return origResetChat.apply(this, arguments);
     };
   }
@@ -842,6 +868,7 @@
     probeVideo,
     requestAiOnDemand,
     stickers: stickerApi,
+    renderStickerGrid: (q) => enhanceStickerPicker(q),
     limits: {
       R2_MAX_BYTES,
       B2_MAX_BYTES,

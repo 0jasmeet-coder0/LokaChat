@@ -305,6 +305,8 @@
     if (!v || v.tagName !== "VIDEO") return;
     v.autoplay = false;
     v.loop = false;
+    v.removeAttribute("autoplay");
+    v.removeAttribute("loop");
     v.muted = true;
     v.playsInline = true;
     try { v.pause(); } catch (e) {}
@@ -349,10 +351,12 @@
           observeDecorVideos(host);
           node.play().catch(() => {});
         } else {
-          if (curMode === "static" && node.paused) return;
+          if (curMode === "static" && node.paused && !node.hasAttribute("autoplay")) return;
           node.dataset.lokaDecor = "static";
           node.classList.remove("v27-decor-live");
           node.classList.add("v27-decor-still");
+          node.removeAttribute("autoplay");
+          node.removeAttribute("loop");
           freezeStaticVideo(node);
           try {
             node.pause();
@@ -387,12 +391,12 @@
 
   function shouldAnimateAvatar(el) {
     if (!el || !el.isConnected) return false;
+    // Strictly freeze member rows inside Group Options / Group Info (.drawer.info)
+    if (el.closest(".drawer.info, .loka-info-drawer, .loka-member-list")) return false;
     // 4b. Previewing inside Shop Detail or 2-Bar Locker Sheet
     if (el.closest(".v27-dt-stage, .v27-locker-stage, .v27-np-stage")) return true;
     // 2. Clicking / Tapping someone's PFP inside Large Blurred Circle Preview
     if (el.closest(".v25-pfp, .v21-pfp")) return true;
-    // 3. Opening Chat Info / Group Info / User Options drawer
-    if (el.closest(".drawer.info, .loka-info-drawer")) return true;
     // 4a. Viewing Full Profile / Channel Page (#/you, #/u/:handle, #v18-user, #v18-channel) when visible
     if (el.closest("#v18-you, #v18-user, #v18-channel, #u-prof, #you-head, .prof-head, .you-head, .v21-full .pic, .v29-pfp") && !el.closest("[hidden]")) {
       return true;
@@ -565,7 +569,8 @@
 
   function nameplateArtSvg(item, opts = {}) {
     if (!item || !item.asset_url) return "";
-    return customAssetLayer(item.asset_url, "v27-np-art v27-banner-img v27-custom-asset", item, opts);
+    const animate = opts && opts.animate === true;
+    return customAssetLayer(item.asset_url, "v27-np-art v27-banner-img v27-custom-asset", item, { freezeImg: !animate, ...opts });
   }
 
   function bannerHtml(item, cls = "v27-banner", opts = {}) {
@@ -832,21 +837,23 @@
     }
   }
 
-  function applyRowNameplate(row, bn, bgCls = "v27-np-bg") {
+  function applyRowNameplate(row, bn, bgCls = "v27-np-bg", opts = {}) {
     if (!row) return;
     if (bn && !bn.asset_url) bn = null;
+    const inInfoDrawer = !!(row.closest && row.closest(".drawer.info, .loka-info-drawer, .loka-member-list"));
+    const animate = typeof opts.animate === "boolean" ? opts.animate : !inInfoDrawer;
     const targetId = bn ? bn.id : "";
     const existing = row.querySelector(`:scope > .${bgCls}`);
-    if (existing && existing.dataset.v27Bn === targetId) return;
+    if (existing && existing.dataset.v27Bn === targetId && existing.dataset.v27Anim === String(animate)) return;
     if (existing) existing.remove();
     if (!bn) {
       row.classList.remove("v27-has-np");
       return;
     }
     row.classList.add("v27-has-np");
-    const art = nameplateArtSvg(bn, { animate: true });
+    const art = nameplateArtSvg(bn, { animate, freezeImg: !animate });
     row.insertAdjacentHTML("afterbegin",
-      `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" style="background-color:#12141A">${art}</div>`);
+      `<div class="${bgCls}" data-v27-bn="${esc(bn.id)}" data-v27-anim="${animate}" style="background-color:#12141A">${art}</div>`);
     const bgEl = row.querySelector(`:scope > .${bgCls}`);
     if (bgEl) observeDecorVideos(bgEl);
   }
@@ -892,6 +899,7 @@
 
     // 1. Elements with explicit data-uid or data-user (Comments, Reels, Profiles, Suggestions, Live avatars)
     $$("[data-uid], [data-user]").forEach((el) => {
+      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet")) return;
       const key = resolveKey(el.dataset.uid, el.dataset.user);
       if (!key) return;
       let av = (el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring"))
@@ -1827,12 +1835,21 @@
 
   // v28.7: no private body observer; the shared LokaBus batch (already 120ms-debounced, observer paused) drives the scan
   const isV27Node = (n) => n && n.nodeType === 1 && /\bv27-/.test((n.getAttribute && n.getAttribute("class")) || "");
+  const isOptNode = (n) => {
+    const el = n && n.nodeType === 3 ? n.parentNode : n;
+    return !!(el && el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet"));
+  };
   const onBatch = (batch) => {
     if (!S.user) return;
-    const relevant = batch.added.some((n) => (n.nodeType === 1 && !isV27Node(n))
-        || (n.nodeType === 3 && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains("avatar")))
-      || batch.removed.some((r) => isV27Node(r.node) && r.parent && r.parent.isConnected);
-    if (!relevant) return;
+    const hasRelevantAdd = batch.added.some((n) => !isOptNode(n) && ((n.nodeType === 1 && !isV27Node(n))
+        || (n.nodeType === 3 && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains("avatar"))));
+    const hasRelevantRem = batch.removed.some((r) => !isOptNode(r.parent) && isV27Node(r.node) && r.parent && r.parent.isConnected);
+    if (!hasRelevantAdd && !hasRelevantRem) return;
+    // When an options sheet is open and only the options modal was added/updated, sync its labels without rescanning the DOM
+    const optSheetOpen = !!$(".v25-opt-sheet, .v25-opts-sheet");
+    if (optSheetOpen && !batch.added.some((n) => !isOptNode(n) && n.nodeType === 1 && n.querySelector && n.querySelector(".avatar, .v26-av, .v23-ring, [data-uid], [data-user], .loka-mem-row"))) {
+      return;
+    }
     clearTimeout(scanTimer); scanTimer = 0;
     applyAll();                       // observer is already paused for the whole batch
   };

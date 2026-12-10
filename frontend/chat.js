@@ -897,7 +897,7 @@
       const epoch = currentEpoch(chat) || chat.key_epoch || 1;
       body.innerHTML = `<div class="loka-grp-tabpane" data-tab-pane="settings">
         <div class="loka-info-card">
-          <button type="button" class="loka-set-row" role="switch" aria-checked="${!st.muted}" data-action="ch-mute-toggle" data-id="${id}">
+          <button type="button" class="loka-set-row" role="switch" aria-checked="${!st.muted}" data-action="ch-mute-toggle" data-mute-mode="on" data-id="${id}">
             <span class="loka-set-ico">${st.muted ? SVGI.bellOff : SVGI.bell}</span>
             <span class="grow"><b>Notifications</b><small>${st.muted ? "Muted on your account" : "All messages"}</small></span>
             <span class="v25-sw"></span>
@@ -1167,6 +1167,31 @@
     if (tabOnly && dr._rerenderTab) dr._rerenderTab();
     else if (dr._rerender) dr._rerender();
   }
+  function syncMuteUi(chatId, muted) {
+    const idSel = CSS.escape(chatId);
+    const apply = () => {
+      updateHeaderMuteUi(chatId, muted);
+      $$(`.drawer.info [data-action="ch-mute-toggle"][data-id="${idSel}"]`).forEach((sw) => {
+        const isOnMode = sw.dataset.muteMode === "on";
+        sw.setAttribute("aria-checked", String(isOnMode ? !muted : !!muted));
+        const ico = $(".loka-set-ico", sw);
+        if (ico) ico.innerHTML = muted ? SVGI.bellOff : SVGI.bell;
+        const sm = $("small", sw);
+        if (sm) sm.textContent = isOnMode
+          ? (muted ? "Muted on your account" : "All messages")
+          : (muted ? "Muted across your devices" : "Receiving channel updates");
+      });
+      $$(`[data-opt-mute="${idSel}"]`).forEach((optSw) => {
+        optSw.setAttribute("aria-checked", String(!!muted));
+        const sm = $("small", optSw);
+        if (sm) sm.textContent = muted ? "Muted" : "On";
+      });
+    };
+    if (window.LokaBus && typeof window.LokaBus.mute === "function") window.LokaBus.mute(apply);
+    else apply();
+  }
+  App.syncMuteUi = syncMuteUi;
+
   function updateHeaderMuteUi(chatId, muted) {
     const btn = $(`.conv-head .loka-ch-bell[data-id="${CSS.escape(chatId)}"]`);
     if (btn) {
@@ -1179,17 +1204,22 @@
       roBtn.innerHTML = `${muted ? SVGI.bellOff : SVGI.bell}<span>${muted ? "Unmute" : "Mute"}</span>`;
     }
   }
-  App.actions["ch-mute-toggle"] = async (el) => {
+  App.actions["ch-mute-toggle"] = (el) => {
     const id = el && el.dataset && el.dataset.id; if (!id) return;
-    const cur = !!getChSettings(id).muted;
-    const next = !cur;
-    try {
-      if (App.channelMeta) await App.channelMeta.updateSettings(id, { muted: next });
-      else setPref("mute", id, next ? "1" : "");
-      updateHeaderMuteUi(id, next);
-      refreshOpenDrawer(id, find(id) && find(id).type === "group");
-      toast(next ? "Notifications muted" : "Notifications unmuted");
-    } catch (e) { fail(e, "Couldn't update notifications"); }
+    const prev = !!getChSettings(id).muted;
+    const next = !prev;
+    setPref("mute", id, next ? "1" : "");
+    syncMuteUi(id, next);
+    toast(next ? "Notifications muted" : "Notifications unmuted");
+    if (App.channelMeta) {
+      App.channelMeta.updateSettings(id, { muted: next }).catch((e) => {
+        if (e && (e.status === 403 || e.status === 422)) {
+          setPref("mute", id, prev ? "1" : "");
+          syncMuteUi(id, prev);
+          fail(e, "Couldn't update notifications");
+        }
+      });
+    }
   };
   App.actions["ch-edit-pic"] = (el) => {
     const id = el && el.dataset && el.dataset.id; if (!id || !App.channelMeta) return;
@@ -1345,14 +1375,27 @@
     });
   };
 
-  App.actions["grp-reactions-toggle"] = async (el) => {
+  function toggleSwitchRowInPlace(el, checked, subtitle) {
+    const apply = () => {
+      if (!el || !el.isConnected) return;
+      el.setAttribute("aria-checked", String(!!checked));
+      const sm = $("small", el);
+      if (sm && typeof subtitle === "string") sm.textContent = subtitle;
+    };
+    if (window.LokaBus && typeof window.LokaBus.mute === "function") window.LokaBus.mute(apply);
+    else apply();
+  }
+
+  App.actions["grp-reactions-toggle"] = (el) => {
     const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
-    const next = getChSettings(chat.id).group_reactions === false;
-    try {
-      await App.channelMeta.updateSettings(chat.id, { group_reactions: next });
-      refreshOpenDrawer(chat.id, true);
-      toast(next ? "Group reactions enabled" : "Group reactions disabled");
-    } catch (e) { fail(e, "Couldn't update reactions"); }
+    const prev = getChSettings(chat.id).group_reactions !== false;
+    const next = !prev;
+    toggleSwitchRowInPlace(el, next, next ? "Members can react to messages" : "Reactions turned off");
+    toast(next ? "Group reactions enabled" : "Group reactions disabled");
+    App.channelMeta.updateSettings(chat.id, { group_reactions: next }).catch((e) => {
+      toggleSwitchRowInPlace(el, prev, prev ? "Members can react to messages" : "Reactions turned off");
+      fail(e, "Couldn't update reactions");
+    });
   };
   App.actions["grp-media-vis"] = (el) => {
     const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
@@ -1394,25 +1437,29 @@
       });
     });
   };
-  App.actions["grp-lock-toggle"] = async (el) => {
+  App.actions["grp-lock-toggle"] = (el) => {
     const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
-    const next = !getChSettings(chat.id).chat_lock;
-    try {
-      await App.channelMeta.updateSettings(chat.id, { chat_lock: next });
-      if (next) try { sessionStorage.setItem("loka_unlocked:" + chat.id, "1"); } catch (e) { /* ignore */ }
-      refreshOpenDrawer(chat.id, true);
-      toast(next ? "Chat lock enabled" : "Chat lock turned off");
-    } catch (e) { fail(e, "Couldn't update chat lock"); }
+    const prev = !!getChSettings(chat.id).chat_lock;
+    const next = !prev;
+    toggleSwitchRowInPlace(el, next, next ? "Locked when opening this chat" : "Lock and protect this chat");
+    if (next) try { sessionStorage.setItem("loka_unlocked:" + chat.id, "1"); } catch (e) { /* ignore */ }
+    toast(next ? "Chat lock enabled" : "Chat lock turned off");
+    App.channelMeta.updateSettings(chat.id, { chat_lock: next }).catch((e) => {
+      toggleSwitchRowInPlace(el, prev, prev ? "Locked when opening this chat" : "Lock and protect this chat");
+      fail(e, "Couldn't update chat lock");
+    });
   };
-  App.actions["grp-restrict-toggle"] = async (el) => {
+  App.actions["grp-restrict-toggle"] = (el) => {
     const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
-    const next = !getChSettings(chat.id).restricted_chat;
+    const prev = !!getChSettings(chat.id).restricted_chat;
+    const next = !prev;
     const payload = isManager(chat) ? { restricted_chat: next, restricted_local: next } : { restricted_local: next };
-    try {
-      await App.channelMeta.updateSettings(chat.id, payload);
-      refreshOpenDrawer(chat.id, true);
-      toast(next ? "Chat restricted" : "Restriction removed");
-    } catch (e) { fail(e, "Couldn't update restriction"); }
+    toggleSwitchRowInPlace(el, next, next ? "Forwarding & alerts restricted" : "Standard group permissions");
+    toast(next ? "Chat restricted" : "Restriction removed");
+    App.channelMeta.updateSettings(chat.id, payload).catch((e) => {
+      toggleSwitchRowInPlace(el, prev, prev ? "Forwarding & alerts restricted" : "Standard group permissions");
+      fail(e, "Couldn't update restriction");
+    });
   };
   App.actions["grp-customize"] = (el) => {
     const id = el && el.dataset && el.dataset.id;
@@ -1628,7 +1675,7 @@
         </span>
         <button class="ci send" type="submit" aria-label="Send">${SVGI.send}</button>
       </div>
-      <input type="file" id="att-file" accept="image/*,video/*" hidden>
+      <input type="file" id="att-file" accept="image/*,video/*" multiple hidden>
       <input type="file" id="att-doc-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*,text/*" hidden>
       <input type="file" id="att-cam-file" accept="image/*" capture="environment" hidden>
     </form>`;
@@ -1644,12 +1691,19 @@
 
   // ---------- message rendering ----------
   const RECENT_MEDIA_KEY = () => "loka_recent_media:" + (S.user && S.user.id || "anon");
+  const sessionRecentMedia = [];
   function getRecentMedia() {
     try { const arr = JSON.parse(localStorage.getItem(RECENT_MEDIA_KEY()) || "[]"); return Array.isArray(arr) ? arr : []; }
     catch (e) { return []; }
   }
   function rememberRecentMedia(url, kind, name) {
     if (!url || kind === "doc" || kind === "audio" || kind === "voice") return;
+    if (kind === "image") {
+      const idx = sessionRecentMedia.findIndex((x) => x.url === url);
+      if (idx >= 0) sessionRecentMedia.splice(idx, 1);
+      sessionRecentMedia.unshift({ url, kind: "image", name: name || "Photo" });
+      if (sessionRecentMedia.length > 16) sessionRecentMedia.length = 16;
+    }
     if (String(url).startsWith("blob:")) return; // blob URLs don't survive reload; runtime attCache covers active session
     try {
       const list = getRecentMedia().filter((x) => x && x.url !== url);
@@ -1658,27 +1712,9 @@
     } catch (e) { /* ignore */ }
   }
 
-  const SVG_STICKERS = [
-    ["wave", "Wave", "#00F0FF", '<path d="M8 14V7a1.5 1.5 0 0 1 3 0v5m0-6.5V4.5a1.5 1.5 0 0 1 3 0V12m0-5.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-12 0v-2.5a1.5 1.5 0 0 1 3 0"/>'],
-    ["aurora", "Aurora", "#2E6BFF", '<circle cx="12" cy="12" r="9"/><path d="M7 14c1.5-3.5 3.5-5 5-5s3.5 1.5 5 5"/><circle cx="9.5" cy="9.5" r="1"/><circle cx="14.5" cy="9.5" r="1"/>'],
-    ["heart", "Love", "#F84878", '<path d="M12 20.5s-7.5-4.7-7.5-10.2A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z"/>'],
-    ["fire", "Hype", "#F59E0B", '<path d="M12 2.5c2 3 5 5.3 5 9.5a5 5 0 1 1-10 0c0-2.1.9-3.9 2.2-5.4.1 1.7 1.1 2.7 2.2 3.1-.4-2.5.1-4.8.6-7.2z"/>'],
-    ["rocket", "Launch", "#A833FF", '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/>'],
-    ["star", "Star", "#00E5D4", '<polygon points="12 2.5 14.9 8.6 21.5 9.4 16.6 14 17.9 20.5 12 17.2 6.1 20.5 7.4 14 2.5 9.4 9.1 8.6 12 2.5"/>'],
-    ["bolt", "Energy", "#00F0FF", '<polygon points="13 2 4.5 13.5 11.5 13.5 10.5 22 19.5 10.5 12.5 10.5 13 2"/>'],
-    ["crown", "Crown", "#F59E0B", '<path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z"/><line x1="4" y1="21" x2="20" y2="21"/>'],
-    ["trophy", "Win", "#2E6BFF", '<path d="M8 4h8v5a4 4 0 0 1-8 0V4z"/><path d="M8 6H4.5a1.5 1.5 0 0 0 0 3H8M16 6h3.5a1.5 1.5 0 0 1 0 3H16"/><path d="M12 13v5M8 21h8"/>'],
-    ["check", "Done", "#14B8A6", '<circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>'],
-    ["music", "Vibe", "#A833FF", '<circle cx="8" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/><path d="M10.5 17.5V6l9-2v11.5M10.5 10l9-2"/>'],
-    ["spark", "Sparkle", "#00F0FF", '<path d="M12 3l2 5.8L20 11l-6 2.2L12 19l-2-5.8L4 11l6-2.2z"/>'],
-  ];
-
   function renderSvgSticker(pl) {
-    const def = SVG_STICKERS.find(([id]) => id === pl.sid) || SVG_STICKERS[1];
-    const [id, title, color, body] = def;
-    return `<div class="loka-stk-bubble" style="--stk-col:${color}" title="${esc(pl.t || title)}">
-      <svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>
-      <span>${esc(pl.t || title)}</span>
+    return `<div class="loka-stk-bubble" title="${esc((pl && pl.t) || "Sticker")}">
+      <span>${esc((pl && pl.t) || "Sticker")}</span>
     </div>`;
   }
 
@@ -2320,7 +2356,7 @@
     "❤️ heart love|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|🤍 white heart|💔 broken heart|💕 hearts|💖 sparkle heart|💯 hundred|🔥 fire hot|✨ sparkles|⭐ star|🌟 glow|💥 boom|🎉 party popper|🎊 confetti|🎁 gift|🏆 trophy win|🥇 gold medal|" +
     "🐶 dog|🐱 cat|🦊 fox|🐼 panda|🦁 lion|🐸 frog|🦄 unicorn|🐢 turtle|🌹 rose|🌸 blossom|🌈 rainbow|☀️ sun|🌙 moon|⚡ lightning|❄️ snow|🌊 wave|🍕 pizza|🍔 burger|🍟 fries|🍩 donut|🍦 ice cream|☕ coffee|🍺 beer|🍷 wine|🎂 cake|" +
     "⚽ football soccer|🏀 basketball|🏏 cricket|🎮 gaming|🎵 music note|🎧 headphones|🎤 mic sing|📸 camera|🚀 rocket|✈️ plane|🚗 car|🏠 home|💡 idea|📚 books|💻 laptop|📱 phone|⏰ clock time|✅ check done|❌ cross|⚠️ warning|🔒 lock|🎯 target|💸 money fly|🤑 money face").split("|").map((s) => { const i = s.indexOf(" "); return [s.slice(0, i), s.slice(i + 1)]; });
-  const STICKERS = SVG_STICKERS.map(([id, title]) => [id, title]);
+  const STICKERS = [];
   App.STICKERS = STICKERS;
 
   App.actions["pick-toggle"] = () => {
@@ -2353,18 +2389,17 @@
       grid.innerHTML = EMOJI.filter(([, k]) => !q || k.includes(q)).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
       return;
     }
-    const svgStickerHtml = SVG_STICKERS.filter(([, title]) => !q || title.toLowerCase().includes(q)).map(([id, title, color, body]) =>
-      `<button type="button" class="loka-stk-item" data-action="pk-svg-sticker" data-sid="${esc(id)}" data-t="${esc(title)}" style="--stk-col:${color}">
-        <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="${color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>
-        <span>${esc(title)}</span>
-      </button>`).join("");
     if (p.dataset.tab === "sticker") {
-      grid.className = "pk-grid loka-stkgrid";
-      grid.innerHTML = svgStickerHtml || '<p class="muted small">No stickers found</p>';
+      grid.className = "pk-grid v31-stk-grid";
+      if (window.LokaUploader && typeof window.LokaUploader.renderStickerGrid === "function") {
+        window.LokaUploader.renderStickerGrid(q);
+      } else {
+        grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">Loading stickers...</p>';
+      }
       return;
     }
     const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
-    if (!key) { grid.className = "pk-grid loka-stkgrid"; grid.innerHTML = svgStickerHtml || '<p class="muted small">Nothing found</p>'; return; }
+    if (!key) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">No GIFs available.</p>'; return; }
     grid.className = "pk-grid gifgrid"; grid.innerHTML = '<div class="spinner"></div>';
     try {
       const url = `https://api.giphy.com/v1/gifs/${q ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${q ? "&q=" + encodeURIComponent(q) : ""}`;
@@ -2372,7 +2407,7 @@
       const { data } = await res.json();
       if ($("#pk-grid") !== grid) return;
       grid.innerHTML = data.map((g) => `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(g.images.fixed_height.url)}" data-t="${esc(g.title || "GIF")}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
-    } catch (e) { grid.className = "pk-grid loka-stkgrid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))} - showing stickers instead.</p>` + svgStickerHtml; }
+    } catch (e) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`; }
   }
   App.actions["pk-tab"] = (el) => { const p = $("#picker"); if (p) { p.dataset.tab = el.dataset.tab; paintPicker(); } };
   App.actions["pk-emoji"] = (el) => {
@@ -2383,15 +2418,6 @@
       inp.focus();
     }
   };
-  App.actions["pk-svg-sticker"] = (el) => {
-    const chat = find(openId);
-    if (chat) {
-      $("#picker").hidden = true;
-      sendPayload(chat, { k: "svg_sticker", sid: el.dataset.sid, t: el.dataset.t, ...(replyTo ? { r: replyTo } : {}) });
-      clearReply();
-    }
-  };
-  App.actions["pk-sticker"] = App.actions["pk-svg-sticker"];
   App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t }); } };
 
   // ---------- attachment bottom sheet (Screenshot 1: 4x2 grid + camera/recent strip) + voice ----------
@@ -2417,6 +2443,14 @@
       const pl = m.payload || {};
       if (pl.k === "image") push(m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : ""), pl.n);
     });
+    sessionRecentMedia.forEach((x) => { if (x && x.kind === "image") push(x.url, x.name); });
+    msgStore.forEach((list, cid) => {
+      if (cid === chat.id) return;
+      (list || []).slice().reverse().forEach((m) => {
+        const pl = m.payload || {};
+        if (pl.k === "image") push(m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : ""), pl.n);
+      });
+    });
     getRecentMedia().forEach((x) => { if (x && x.kind === "image") push(x.url, x.name); });
     const feed = (App.cacheGet("explore") || []).concat(Array.from(S.postCache.values()));
     feed.forEach((p) => {
@@ -2436,33 +2470,16 @@
         </button>`).join("")}</div>
       <div class="loka-att-strip-wrap">
         <div class="loka-att-strip hscroll">
-          <button type="button" class="loka-att-cam-tile" data-action="chat-camera" aria-label="Open camera">
-            <video class="loka-att-cam-live" autoplay muted playsinline></video>
+          <button type="button" class="loka-att-cam-tile" aria-label="Open camera">
             <span class="loka-att-cam-ov">${SVGI.camera}<b>Camera</b></span>
           </button>
           ${thumbs.map((t) => `<button type="button" class="loka-att-thumb" data-recent-url="${esc(t.url)}" data-recent-name="${esc(t.name)}"><img src="${esc(t.url)}" alt="${esc(t.name)}" loading="lazy"></button>`).join("")}
+          <button type="button" class="loka-att-pick-tile" data-att-multi aria-label="Choose photos">
+            <span class="loka-att-cam-ov">${SVGI.gallery}<b>Photos</b></span>
+          </button>
         </div>
       </div>
     </div>`, { cls: "sheet11 loka-att-modal", noFocus: true });
-
-    let camStream = null;
-    const stopCam = () => {
-      if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
-    };
-    const origClose = m.close.bind(m);
-    m.close = () => { stopCam(); origClose(); };
-    if (m.el.parentElement && window.MutationObserver) {
-      const mo = new MutationObserver(() => { if (!m.el.isConnected) { stopCam(); mo.disconnect(); } });
-      mo.observe(m.el.parentElement, { childList: true });
-    }
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then((stream) => {
-        if (!m.el.isConnected) { stream.getTracks().forEach((t) => t.stop()); return; }
-        camStream = stream;
-        const v = $(".loka-att-cam-live", m.el);
-        if (v) { v.srcObject = stream; v.classList.add("ready"); }
-      }).catch(() => { /* Graceful fallback to static Camera icon tile */ });
-    }
 
     m.el.addEventListener("click", async (e) => {
       const recBtn = e.target.closest("[data-recent-url]");
@@ -2476,6 +2493,12 @@
           const f = new File([blob], /\.[a-z0-9]+$/i.test(name) ? name : "photo.jpg", { type: blob.type || "image/jpeg" });
           sendFile(chat, f, "image");
         } catch (err) { toast("Couldn't attach selected photo", "err"); }
+        return;
+      }
+      if (e.target.closest("[data-att-multi]")) {
+        m.close();
+        const f = $("#att-file");
+        if (f) f.click();
         return;
       }
       if (e.target.closest(".loka-att-cam-tile")) { m.close(); openCameraCapture(chat); return; }
@@ -2733,8 +2756,11 @@
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.id === "att-file" || e.target.id === "att-cam-file") {
-      const f = e.target.files[0]; e.target.value = "";
-      const chat = find(openId); if (f && chat) sendFile(chat, f, e.target.id === "att-cam-file" ? "image" : null);
+      const files = Array.from(e.target.files || []);
+      const isCam = e.target.id === "att-cam-file";
+      e.target.value = "";
+      const chat = find(openId);
+      if (chat) files.forEach((f) => sendFile(chat, f, isCam ? "image" : null));
     } else if (e.target.id === "att-doc-file") {
       const f = e.target.files[0]; e.target.value = "";
       const chat = find(openId); if (f && chat) sendDocFile(chat, f);
@@ -2753,6 +2779,7 @@
     const kind = forceKind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
     if (kind === "doc") { sendDocFile(chat, file); return; }
     const localUrl = URL.createObjectURL(file);
+    if (kind === "image") rememberRecentMedia(localUrl, "image", file.name || "Photo");
     const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: dur || 0, _file: file, ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
     sendPayload(chat, payload, { localUrl });

@@ -9,7 +9,7 @@
   // ============================================================ 0. Single-fire 220ms tap lock on interactive buttons
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("button, [role=button], [data-action], [data-dock], [data-item], [data-g], [data-qpri], [data-qcta], [data-dbuy], [data-deq], [data-duneq], [data-mb], [data-k], a.rail-item, #bottomnav a");
-    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock]")) return;
+    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock], [role='switch'], [data-opt-mute]")) return;
     const now = Date.now(), until = Number(btn.dataset.v28Lock || 0);
     if (until > now) {
       e.stopImmediatePropagation();
@@ -47,7 +47,7 @@
   const CHROME = "button,.btn,.menu,.att-menu,#toast-root,.tabs,h1,h2,h3,h4,label,header,.reacts,.mctx-pill,.mctx-menu,.v17-nheart,.liker,.v18-pav,.nb-trk,.v13-note,.muted";
   function cleanText(node) {
     const el = node.parentElement, text = node.nodeValue;
-    if (!el || !text || !has(text) || el.closest(USER) || el.closest("#v18-you, #you-head, .you-sec") || !el.closest(CHROME)) return;
+    if (!el || !text || !has(text) || el.closest(USER) || el.closest("#v18-you, #you-head, .you-sec, .v25-opt-sheet, .v25-opts-sheet") || !el.closest(CHROME)) return;
     const frag = document.createDocumentFragment();
     let last = 0; RX.lastIndex = 0;
     for (const m of text.matchAll(RX)) {
@@ -64,10 +64,14 @@
   function scrub(root) {
     if (root.nodeType === 3) { cleanText(root); return; }
     if (root.nodeType !== 1) return;
-    [root, ...root.querySelectorAll("[placeholder],[title],[aria-label]")].forEach((el) => ["placeholder", "title", "aria-label"].forEach((a) => {
-      const v = el.getAttribute(a);
-      if (v && has(v)) el.setAttribute(a, v.replace(RX, "").trim());
-    }));
+    if (root.closest && root.closest(".v25-opt-sheet, .v25-opts-sheet")) return;
+    [root, ...root.querySelectorAll("[placeholder],[title],[aria-label]")].forEach((el) => {
+      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet")) return;
+      ["placeholder", "title", "aria-label"].forEach((a) => {
+        const v = el.getAttribute(a);
+        if (v && has(v)) el.setAttribute(a, v.replace(RX, "").trim());
+      });
+    });
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [];
     while (walker.nextNode()) found.push(walker.currentNode);
     found.forEach(cleanText);
@@ -75,6 +79,10 @@
   // v28.7: no private body observer any more; the shared LokaBus (v28_core_perf.js) hands us each 120ms batch
   // with its observer already paused, so the scrub's own writes are never re-observed.
   const Bus = window.LokaBus;
+  const isInOptSheet = (n) => {
+    const el = n && n.nodeType === 3 ? n.parentElement : n;
+    return !!(el && el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet"));
+  };
   const onDom = (fn) => {
     if (Bus) return Bus.onDomChange(fn);
     let t = 0;   // fallback only if v28_core_perf.js failed to load
@@ -84,10 +92,10 @@
   const onRoute = (fn) => (Bus ? Bus.onRoute(fn) : window.addEventListener("hashchange", () => fn(document.body.dataset.route)));
   onDom((batch) => {
     batch.added.forEach((n) => {
-      if (!n.isConnected) return;
+      if (!n.isConnected || isInOptSheet(n)) return;
       if (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains("v25-i"))) scrub(n);
     });
-    batch.text.forEach((n) => { if (n.isConnected) scrub(n); });
+    batch.text.forEach((n) => { if (n.isConnected && !isInOptSheet(n)) scrub(n); });
   });
   if (Bus) Bus.mute(() => scrub(document.body)); else scrub(document.body);
   // without a GIPHY key the GIF drawer only holds emoji stickers, so its buttons are hidden
@@ -557,8 +565,8 @@
   const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const isChatMuted = (id) => {
     try {
-      if (App.channelMeta) {
-        const st = App.channelMeta.settings && App.channelMeta.settings(id);
+      if (App.channelMeta && typeof App.channelMeta.getSettings === "function") {
+        const st = App.channelMeta.getSettings(id);
         if (st && typeof st.muted === "boolean") return st.muted;
       }
       return !!localStorage.getItem("loka_mute:" + id);
@@ -569,6 +577,8 @@
     const id = (el && el.dataset && el.dataset.id) || (convInfo && convInfo.dataset.id);
     const chat = chatOf(id);
     if (!chat) return;
+    // Close any already-open Options sheet before opening to avoid stacking modals or duplicate listeners
+    $$(".modal .v25-opt-sheet, .modal .v25-opts-sheet").forEach((s) => App.actions["close-modal"](s));
     const isDm = chat.type === "direct", isCh = chat.type === "channel";
     const o = isDm && (chat.members || []).find((u) => u.id !== S.user.id);
     const restricted = o ? readList("loka_restrict").includes(o.username) : false;
@@ -585,7 +595,7 @@
       </button>`;
     const cosGroup = isDm || canEditChat(chat) ? `<div class="v25-grp">${cosRow("avatar_decor", P_AV, "Avatar Decor")}${cosRow("nameplate", P_NP, "Nameplate")}</div>` : "";
 
-    const m = App.modal(`<h3>Options</h3><div class="v22-opts v25-opts-sheet">
+    const m = App.modal(`<h3>Options</h3><div class="v22-opts v25-opts-sheet v25-opt-sheet">
       <div class="v25-grp"><button type="button" class="v25-opt-row" role="switch" aria-checked="${muted}" data-opt-mute="${esc(chat.id)}">
         ${P_BELL}<span class="grow"><b>Mute notifications</b><small>${muted ? "Muted" : "On"}</small></span><span class="v25-sw"></span>
       </button></div>
@@ -605,25 +615,40 @@
       <button type="button" class="v25-opt-row danger-t" ${reportAttrs}>${P_FLAG}<span class="grow"><b>${isCh ? "Report channel" : chat.type === "group" ? "Report group" : "Report"}</b></span></button></div>
     </div>`, { cls: "sheet11", noFocus: true });
 
-    if (App.syncCosmeticLabels) App.syncCosmeticLabels();
+    if (cosGroup && App.syncCosmeticLabels) {
+      if (Bus) Bus.mute(() => App.syncCosmeticLabels());
+      else App.syncCosmeticLabels();
+    }
 
-    m.el.addEventListener("click", async (e) => {
+    if (m.el.dataset.v25OptBound) return;
+    m.el.dataset.v25OptBound = "1";
+    m.el.addEventListener("click", (e) => {
       const muteBtn = e.target.closest("[data-opt-mute]");
       if (muteBtn) {
-        if (chat.type !== "direct" && App.actions["ch-mute-toggle"]) {
-          await App.actions["ch-mute-toggle"]({ dataset: { id: chat.id } });
-          const nowMuted = isChatMuted(chat.id);
-          muteBtn.setAttribute("aria-checked", String(nowMuted));
+        const next = muteBtn.getAttribute("aria-checked") !== "true";
+        const applyMuteDom = (val) => {
+          muteBtn.setAttribute("aria-checked", String(val));
+          muteBtn.classList.toggle("is-on", val);
           const sm = $("small", muteBtn);
-          if (sm) sm.textContent = nowMuted ? "Muted" : "On";
-        } else {
-          const next = !isChatMuted(chat.id);
-          try { next ? localStorage.setItem("loka_mute:" + chat.id, "1") : localStorage.removeItem("loka_mute:" + chat.id); } catch (err) {}
-          muteBtn.setAttribute("aria-checked", String(next));
-          const sm = $("small", muteBtn);
-          if (sm) sm.textContent = next ? "Muted" : "On";
-          toast(next ? "Muted on this device" : "Unmuted");
+          if (sm) sm.textContent = val ? "Muted" : "On";
+          if (App.syncMuteUi) App.syncMuteUi(chat.id, val);
+        };
+        if (Bus) Bus.mute(() => applyMuteDom(next));
+        else applyMuteDom(next);
+        try { next ? localStorage.setItem("loka_mute:" + chat.id, "1") : localStorage.removeItem("loka_mute:" + chat.id); } catch (err) {}
+        if (!isDm && App.channelMeta) {
+          const prev = App.channelMeta.getSettings(chat.id);
+          App.channelMeta.updateSettings(chat.id, { muted: next }).catch((err) => {
+            if (err && (err.status === 403 || err.status === 422)) {
+              if (muteBtn.isConnected) {
+                if (Bus) Bus.mute(() => applyMuteDom(!!prev.muted));
+                else applyMuteDom(!!prev.muted);
+              }
+              fail(err, "Couldn't update notifications");
+            }
+          });
         }
+        toast(next ? (isDm ? "Muted on this device" : "Notifications muted") : (isDm ? "Unmuted" : "Notifications unmuted"));
         return;
       }
       const disBtn = e.target.closest("[data-opt-disappear]");
@@ -995,8 +1020,13 @@
   }
 
   // v28.7: runs on the shared LokaBus batch (observer paused during the callback) instead of a private body observer
-  onDom(() => {
+  onDom((batch) => {
     try {
+      if (batch) {
+        const hasExternalAdd = (batch.added || []).some((n) => !isInOptSheet(n));
+        const hasExternalText = (batch.text || []).some((n) => !isInOptSheet(n));
+        if (!hasExternalAdd && !hasExternalText && $(".v25-opt-sheet, .v25-opts-sheet")) return;
+      }
       const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
       if (r === "messages") tidyChat();
@@ -1010,6 +1040,7 @@
   // v25.4 #2: re-evaluate FAB visibility on route changes and bottom-nav taps (immediate, no observer delay).
   onRoute(() => paint());
   document.addEventListener("click", (e) => {
+    if (e.target.closest(".v25-opt-sheet, .v25-opts-sheet, [data-opt-mute], [role='switch']")) return;
     if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);
   }, true);
 })();

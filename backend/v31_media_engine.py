@@ -567,6 +567,32 @@ def build_router(h) -> APIRouter:
     # ================================================================
     # 3. Shared WhatsApp-Style Sticker Packs
     # ================================================================
+    def _ensure_default_loka_stickers() -> None:
+        """One-time startup normalization: rename official 'Outline' pack to 'Loka Stickers' and mark default/public."""
+        try:
+            outline_packs = h.rows(
+                T("sticker_packs").select("id,title,is_default,is_public,creator_id").ilike("title", "outline")
+            )
+            for p in outline_packs:
+                try:
+                    T("sticker_packs").update({"title": "Loka Stickers", "is_public": True, "is_default": True}).eq("id", p["id"]).execute()
+                except Exception:
+                    T("sticker_packs").update({"title": "Loka Stickers", "is_public": True}).eq("id", p["id"]).execute()
+
+            loka_packs = h.rows(
+                T("sticker_packs").select("id,title,is_default,is_public,creator_id").eq("title", "Loka Stickers")
+            )
+            for p in loka_packs:
+                if not p.get("is_default") or not p.get("is_public"):
+                    try:
+                        T("sticker_packs").update({"is_public": True, "is_default": True}).eq("id", p["id"]).execute()
+                    except Exception:
+                        T("sticker_packs").update({"is_public": True}).eq("id", p["id"]).execute()
+        except Exception:
+            log.exception("Could not normalize default Loka Stickers pack")
+
+    _ensure_default_loka_stickers()
+
     def _hydrate_packs(pack_rows: list[dict], viewer_id: str) -> list[dict]:
         if not pack_rows:
             return []
@@ -624,7 +650,10 @@ def build_router(h) -> APIRouter:
         term = re.sub(r"[%,]", "", q.strip())
         if term:
             qb = qb.ilike("title", f"%{term}%")
-        packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).range(offset, offset + limit - 1))
+        try:
+            packs = h.rows(qb.order("is_default", desc=True).order("install_count", desc=True).order("created_at", desc=True).range(offset, offset + limit - 1))
+        except Exception:
+            packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).range(offset, offset + limit - 1))
         return {"packs": _hydrate_packs(packs, user["id"])}
 
     @r.get("/stickers/mine")
@@ -653,7 +682,15 @@ def build_router(h) -> APIRouter:
         for p in created + installed + defaults:
             if p["id"] not in by_id and (p.get("is_public", True) or p.get("creator_id") == uid):
                 by_id[p["id"]] = p
-        ordered = sorted(by_id.values(), key=lambda x: x.get("created_at") or "", reverse=True)
+        ordered = sorted(
+            by_id.values(),
+            key=lambda x: (
+                1 if (x.get("title") or "").strip().lower() == "loka stickers" else 0,
+                1 if (x.get("is_default") or x.get("creator_id") is None) else 0,
+                x.get("created_at") or "",
+            ),
+            reverse=True,
+        )
         return {"packs": _hydrate_packs(ordered, uid)}
 
     @r.post("/stickers/create")

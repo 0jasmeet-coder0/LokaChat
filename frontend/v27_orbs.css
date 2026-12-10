@@ -306,6 +306,16 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   margin-bottom: 10px;
   border: var(--v27-bd);
 }
+.drawer.info .loka-mem-row .v27-av-svg,
+.drawer.info .loka-mem-row .v27-decor-img,
+.drawer.info .loka-mem-row .v27-np-art,
+.drawer.info .user-row .v27-av-svg,
+.drawer.info .user-row .v27-decor-img,
+.drawer.info .user-row .v27-np-art,
+.drawer.info .v27-decor-still {
+  animation: none !important;
+  transition: none !important;
+}
 
 /* Edit Profile preview + Video/Live Comments */
 .v27-edit-banner-pv {

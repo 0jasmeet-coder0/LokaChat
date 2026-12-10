@@ -81,6 +81,7 @@ function toSlug(name) {
 
 function toPackTitle(folderName) {
   const normalized = folderName.replace(/[_]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (/^outline$/i.test(normalized)) return "Loka Stickers";
   const titled = normalized
     .split(" ")
     .map((w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : ""))
@@ -224,24 +225,31 @@ async function runPool(items, concurrency, fn) {
 
 async function findExistingOfficialPack(env, packTitle) {
   const baseUrl = `${env.SUPABASE_URL}/rest/v1/sticker_packs`;
-  const withDefaultUrl = `${baseUrl}?select=id,title,is_default,creator_id&title=eq.${encodeURIComponent(packTitle)}&or=(creator_id.is.null,is_default.eq.true)&limit=1`;
-  let res = await sbFetch(withDefaultUrl, env.SUPABASE_SERVICE_KEY);
-  if (res.ok) {
-    const rows = await res.json();
-    return { existing: rows?.[0] || null, hasIsDefault: true };
-  }
-
-  const errText = await res.text().catch(() => "");
-  if (errText.includes("is_default")) {
-    const fallbackUrl = `${baseUrl}?select=id,title,creator_id&title=eq.${encodeURIComponent(packTitle)}&creator_id=is.null&limit=1`;
-    res = await sbFetch(fallbackUrl, env.SUPABASE_SERVICE_KEY);
+  const titles = packTitle === "Loka Stickers" ? ["Loka Stickers", "Outline"] : [packTitle];
+  let hasIsDefault = true;
+  for (const title of titles) {
+    const withDefaultUrl = `${baseUrl}?select=id,title,is_default,creator_id&title=eq.${encodeURIComponent(title)}&or=(creator_id.is.null,is_default.eq.true)&limit=1`;
+    let res = await sbFetch(withDefaultUrl, env.SUPABASE_SERVICE_KEY);
     if (res.ok) {
       const rows = await res.json();
-      return { existing: rows?.[0] || null, hasIsDefault: false };
+      if (rows?.[0]) return { existing: rows[0], hasIsDefault: true };
+      continue;
     }
-  }
 
-  throw new Error(`Failed querying sticker_packs (${res.status}): ${errText}`);
+    const errText = await res.text().catch(() => "");
+    if (errText.includes("is_default")) {
+      hasIsDefault = false;
+      const fallbackUrl = `${baseUrl}?select=id,title,creator_id&title=eq.${encodeURIComponent(title)}&creator_id=is.null&limit=1`;
+      res = await sbFetch(fallbackUrl, env.SUPABASE_SERVICE_KEY);
+      if (res.ok) {
+        const rows = await res.json();
+        if (rows?.[0]) return { existing: rows[0], hasIsDefault: false };
+        continue;
+      }
+    }
+    throw new Error(`Failed querying sticker_packs (${res.status}): ${errText}`);
+  }
+  return { existing: null, hasIsDefault };
 }
 
 async function upsertPackAndStickers(env, pack, items) {
