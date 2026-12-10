@@ -255,6 +255,21 @@
     restricted_local: false,
   };
   const chSetKey = (cid) => "loka_ch_settings:" + ((S.user && S.user.id) || "anon") + ":" + cid;
+  const chatCosKey = (cid) => "loka_v28_chat_cos_" + cid;
+  const readChatCos = (cid) => {
+    if (!cid) return {};
+    try { return JSON.parse(localStorage.getItem(chatCosKey(cid)) || "{}") || {}; }
+    catch (e) { return {}; }
+  };
+  const writeChatCos = (cid, patch) => {
+    if (!cid || !patch || typeof patch !== "object") return {};
+    const cur = readChatCos(cid);
+    const next = { ...cur, _at: Date.now() };
+    if (patch.avatar_decor_id !== undefined) next.avatar_decor_id = patch.avatar_decor_id || null;
+    if (patch.banner_id !== undefined) next.banner_id = patch.banner_id || null;
+    try { localStorage.setItem(chatCosKey(cid), JSON.stringify(next)); } catch (e) { /* ignore */ }
+    return next;
+  };
   const readChLocal = (cid) => {
     try { return JSON.parse(localStorage.getItem(chSetKey(cid)) || "{}") || {}; }
     catch (e) { return {}; }
@@ -271,8 +286,23 @@
   function syncChatFromMeta(item) {
     if (!item) return;
     const local = readChLocal(item.id);
+    const cachedCos = readChatCos(item.id);
     const merged = { ...DEFAULT_CH_SETTINGS, ...local, ...(item.settings || {}) };
     if (localStorage.getItem("loka_mute:" + item.id) && item.settings && item.settings.muted === undefined) merged.muted = true;
+    const avId = item.avatar_decor_id !== undefined
+      ? (item.avatar_decor_id || null)
+      : (item.settings && item.settings.avatar_decor_id !== undefined ? (item.settings.avatar_decor_id || null) : cachedCos.avatar_decor_id);
+    const bnId = item.banner_id !== undefined
+      ? (item.banner_id || null)
+      : (item.settings && item.settings.banner_id !== undefined ? (item.settings.banner_id || null) : cachedCos.banner_id);
+    if (avId !== undefined) { item.avatar_decor_id = avId; merged.avatar_decor_id = avId || ""; }
+    if (bnId !== undefined) { item.banner_id = bnId; merged.banner_id = bnId || ""; }
+    if (avId !== undefined || bnId !== undefined) {
+      writeChatCos(item.id, {
+        ...(avId !== undefined ? { avatar_decor_id: avId } : {}),
+        ...(bnId !== undefined ? { banner_id: bnId } : {}),
+      });
+    }
     item.settings = merged;
     writeChLocal(item.id, merged);
     const chat = (S.chats || []).find((c) => c.id === item.id);
@@ -282,6 +312,8 @@
       if (item.avatar_url) chat.avatar_url = item.avatar_url;
       if (item.member_count) chat.member_count = item.member_count;
       if (item.created_at && !chat.created_at) chat.created_at = item.created_at;
+      if (avId !== undefined) chat.avatar_decor_id = avId;
+      if (bnId !== undefined) chat.banner_id = bnId;
     }
   }
   function loadMeta(force) {
@@ -296,6 +328,7 @@
         items.forEach(syncChatFromMeta);
         meta = new Map(items.map((c) => [c.id, c]));
         paint();
+        if (App.refreshCosmetics) App.refreshCosmetics();
       })
       .catch((e) => console.warn("v25 channels", e))
       .finally(() => { busy = false; });
@@ -304,46 +337,88 @@
   App.channelMeta = {
     get: (id) => meta.get(id) || null,
     refresh: () => loadMeta(true),
+    getCosmetics: (id) => readChatCos(id),
+    setCosmetics: (id, patch) => {
+      const next = writeChatCos(id, patch);
+      const item = meta.get(id);
+      if (item) {
+        if (patch.avatar_decor_id !== undefined) item.avatar_decor_id = next.avatar_decor_id;
+        if (patch.banner_id !== undefined) item.banner_id = next.banner_id;
+        if (item.settings) {
+          if (patch.avatar_decor_id !== undefined) item.settings.avatar_decor_id = next.avatar_decor_id || "";
+          if (patch.banner_id !== undefined) item.settings.banner_id = next.banner_id || "";
+        }
+      }
+      const chat = (S.chats || []).find((c) => c.id === id);
+      if (chat) {
+        if (patch.avatar_decor_id !== undefined) chat.avatar_decor_id = next.avatar_decor_id;
+        if (patch.banner_id !== undefined) chat.banner_id = next.banner_id;
+      }
+      return next;
+    },
     getSettings: (id) => {
       const m = meta.get(id);
       const local = readChLocal(id);
+      const cos = readChatCos(id);
       let muteLs = false;
       try { muteLs = !!localStorage.getItem("loka_mute:" + id); } catch (e) { /* ignore */ }
       return {
         ...DEFAULT_CH_SETTINGS,
+        ...(cos.avatar_decor_id ? { avatar_decor_id: cos.avatar_decor_id } : {}),
+        ...(cos.banner_id ? { banner_id: cos.banner_id } : {}),
         ...local,
         ...(m && m.settings ? m.settings : {}),
+        ...(m && m.avatar_decor_id !== undefined ? { avatar_decor_id: m.avatar_decor_id || "" } : {}),
+        ...(m && m.banner_id !== undefined ? { banner_id: m.banner_id || "" } : {}),
         ...(muteLs && (!m || !m.settings || m.settings.muted === undefined) ? { muted: true } : {}),
       };
     },
     async updateSettings(id, patch) {
       const prev = App.channelMeta.getSettings(id);
+      const prevCos = readChatCos(id);
       const next = { ...prev, ...patch };
       writeChLocal(id, next);
+      if (patch.avatar_decor_id !== undefined || patch.banner_id !== undefined) writeChatCos(id, patch);
       let item = meta.get(id);
       if (item) {
         item.settings = next;
         if (typeof patch.title === "string") item.title = patch.title;
         if (typeof patch.description === "string") item.description = patch.description;
+        if (patch.avatar_decor_id !== undefined) item.avatar_decor_id = patch.avatar_decor_id || null;
+        if (patch.banner_id !== undefined) item.banner_id = patch.banner_id || null;
       }
       const chat = (S.chats || []).find((c) => c.id === id);
       if (chat) {
         if (typeof patch.title === "string") chat.title = patch.title;
         if (typeof patch.description === "string") chat.description = patch.description;
+        if (patch.avatar_decor_id !== undefined) chat.avatar_decor_id = patch.avatar_decor_id || null;
+        if (patch.banner_id !== undefined) chat.banner_id = patch.banner_id || null;
       }
       try {
         const res = await api.patch(`/v25/channels/${encodeURIComponent(id)}/settings`, patch);
-        if (res && res.settings) {
-          const confirmed = { ...next, ...res.settings };
+        if (res && (res.settings || res.avatar_decor_id !== undefined || res.banner_id !== undefined)) {
+          const confirmed = { ...next, ...(res.settings || {}) };
+          if (res.avatar_decor_id !== undefined) confirmed.avatar_decor_id = res.avatar_decor_id || "";
+          if (res.banner_id !== undefined) confirmed.banner_id = res.banner_id || "";
           writeChLocal(id, confirmed);
+          if (confirmed.avatar_decor_id !== undefined || confirmed.banner_id !== undefined) {
+            writeChatCos(id, {
+              ...(confirmed.avatar_decor_id !== undefined ? { avatar_decor_id: confirmed.avatar_decor_id || null } : {}),
+              ...(confirmed.banner_id !== undefined ? { banner_id: confirmed.banner_id || null } : {}),
+            });
+          }
           if (item) {
             item.settings = confirmed;
             if (typeof res.title === "string") item.title = res.title;
             if (typeof res.description === "string") item.description = res.description;
+            if (confirmed.avatar_decor_id !== undefined) item.avatar_decor_id = confirmed.avatar_decor_id || null;
+            if (confirmed.banner_id !== undefined) item.banner_id = confirmed.banner_id || null;
           }
           if (chat) {
             if (typeof res.title === "string") chat.title = res.title;
             if (typeof res.description === "string") chat.description = res.description;
+            if (confirmed.avatar_decor_id !== undefined) chat.avatar_decor_id = confirmed.avatar_decor_id || null;
+            if (confirmed.banner_id !== undefined) chat.banner_id = confirmed.banner_id || null;
           }
         }
         return res;
@@ -351,6 +426,7 @@
         // Revert group-wide admin-only failures while keeping local device settings if needed
         if (e && (e.status === 403 || e.status === 422)) {
           writeChLocal(id, prev);
+          writeChatCos(id, { avatar_decor_id: prevCos.avatar_decor_id ?? null, banner_id: prevCos.banner_id ?? null });
           if (item) item.settings = prev;
         }
         throw e;
@@ -400,7 +476,18 @@
   }
   function dress(av, c) {
     if (!av) return;
-    if (c.avatar_url && av.dataset.v25 !== c.avatar_url) { av.dataset.v25 = c.avatar_url; av.innerHTML = `<img class="v25-pic" src="${esc(c.avatar_url)}" alt="">`; }
+    if (c.avatar_url && av.dataset.v25 !== c.avatar_url) {
+      av.dataset.v25 = c.avatar_url;
+      const img = $("img.v25-pic", av) || $("img:not(.v27-decor-img):not(.v27-av-svg)", av);
+      if (img) {
+        img.className = "v25-pic";
+        img.src = c.avatar_url;
+      } else {
+        const decors = $$(".v27-av-svg, .v27-decor-img", av);
+        av.innerHTML = `<img class="v25-pic" src="${esc(c.avatar_url)}" alt="">`;
+        decors.forEach((d) => av.appendChild(d));
+      }
+    }
     av.classList.toggle("v25-ring", c.stories.length > 0);
   }
   function paint() {
@@ -749,7 +836,18 @@
       const path = `${S.user.id}/channel-${Date.now()}.jpg`;
       await api.upload(path, blob, "image/jpeg");
       const r = await api.put(`/v25/channels/${id}/avatar`, { path });
-      if (circle && r && r.avatar_url) { const edit = $(".v25-pfp-edit", circle); circle.innerHTML = `<img src="${esc(r.avatar_url)}" alt="">`; if (edit) circle.appendChild(edit); }
+      if (circle && r && r.avatar_url) {
+        const host = $(".avatar", circle) || circle;
+        const img = $("img:not(.v27-decor-img):not(.v27-av-svg)", host);
+        if (img) img.src = r.avatar_url;
+        else {
+          const decors = $$(".v27-av-svg, .v27-decor-img", host);
+          const edit = $(".v25-pfp-edit", circle);
+          host.innerHTML = `<img src="${esc(r.avatar_url)}" alt="">`;
+          decors.forEach((d) => host.appendChild(d));
+          if (edit && host === circle) circle.appendChild(edit);
+        }
+      }
       toast("Picture updated"); loadMeta(true);
     } catch (e) { fail(e, "Couldn't update the picture"); }
   }
@@ -772,13 +870,15 @@
       : c ? location.origin + location.pathname + "#/messages/" + c.id : location.origin + location.pathname;
     let inner;
     if (person) inner = `<span class="avatar" data-uid="${esc(person.id || "")}" data-user="${esc(person.username || "")}">${person.avatar_url ? `<img src="${esc(person.avatar_url)}" alt="">` : esc(((person.display_name || person.username || "?").trim().charAt(0) || "?").toUpperCase())}</span>`;
-    else { const m = c && meta.get(c.id); inner = m && m.avatar_url ? `<img src="${esc(m.avatar_url)}" alt="">` : svg(CH_ICON[c.type] || CH_ICON.group); }
+    else { const m = c && meta.get(c.id); const picUrl = (m && m.avatar_url) || (c && c.avatar_url) || ""; inner = `<span class="avatar" data-chat-id="${esc(c ? c.id : "")}">${picUrl ? `<img src="${esc(picUrl)}" alt="">` : svg(CH_ICON[(c && c.type) || "group"] || CH_ICON.group)}</span>`; }
     const name = person ? person.display_name || person.username || "" : c ? c.title || "" : "";
     const el = document.createElement("div");
     el.className = "v25-pfp"; el.dataset.noswipe = "";
     if (person && (person.id || person.username)) {
       if (person.id) el.dataset.uid = person.id;
       if (person.username) el.dataset.user = person.username;
+    } else if (c && c.id) {
+      el.dataset.chatId = c.id;
     }
     el.innerHTML = `<div class="v25-pfp-circle">${inner}${canEditChat(c) ? `<button type="button" class="v25-pfp-edit" data-k="edit" aria-label="Change picture">${P_PENCIL}</button>` : ""}</div>
       ${name ? `<div class="v25-pfp-name">${esc(name)}</div>` : ""}
@@ -811,15 +911,19 @@
       const circle = $(".v25-pfp-circle", el), m = meta.get(c.id);
       if (pfpEl !== el || !circle) return;
       if (m && m.avatar_url) {
+        const host = $(".avatar", circle) || circle;
         const edit = $(".v25-pfp-edit", circle);
-        const img = $("img", circle);
+        const img = $("img:not(.v27-decor-img):not(.v27-av-svg)", host);
         if (!img) {
-          circle.innerHTML = `<img src="${esc(m.avatar_url)}" alt="">`;
-          if (edit) circle.appendChild(edit);
+          const decors = $$(".v27-av-svg, .v27-decor-img", host);
+          host.innerHTML = `<img src="${esc(m.avatar_url)}" alt="">`;
+          decors.forEach((d) => host.appendChild(d));
+          if (edit && host === circle) circle.appendChild(edit);
         } else if (img.getAttribute("src") !== m.avatar_url) {
           img.src = m.avatar_url;
         }
       }
+      if (App.refreshCosmetics) App.refreshCosmetics();
       const allowed = (m && m.can_manage) || canEditChat(c);
       const existingEdit = $(".v25-pfp-edit", circle);
       if (allowed && !existingEdit) {

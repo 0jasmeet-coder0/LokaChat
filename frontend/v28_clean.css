@@ -1575,14 +1575,18 @@ body.v31-fs-open .v31-ambient { display: none !important; }
 
 /* Lowered top overlay controls away from status bar / cutout with soft gradient scrim */
 .vplayer .vp-top {
-  top: 0 !important;
+  top: 6px !important;
   left: 0 !important;
   right: 0 !important;
-  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 22px !important;
+  padding: 6px 10px !important;
   gap: 8px !important;
   align-items: center;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.28) 62%, transparent 100%) !important;
   transition: opacity 240ms var(--v31-spring) !important;
+}
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16, :fullscreen, :-webkit-full-screen) .vp-top {
+  top: 0 !important;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px 22px !important;
 }
 .vplayer.v31-fs-rot .vp-top {
   padding: 16px calc(env(safe-area-inset-bottom, 0px) + 16px) 22px calc(env(safe-area-inset-top, 0px) + 16px) !important;
@@ -1703,7 +1707,7 @@ html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
   .watch .w-meta, .watch .p1-cprev, .watch .w-card { width: auto !important; margin-left: 12px !important; margin-right: 12px !important; }
   .watch .w-meta .w-card, .watch .p1-cprev .w-card { margin: 0 !important; }
   .watch .p1-creator .w-actions.p1-actrow { flex: 0 0 100%; width: 100%; min-width: 0; }
-  #bottomnav { position: fixed !important; box-sizing: border-box; left: 0 !important; right: 0 !important; bottom: 0 !important; max-width: 100%; transform: none !important; translate: none !important; }
+  #bottomnav { position: fixed !important; box-sizing: border-box; left: 0 !important; right: 0 !important; bottom: 0 !important; max-width: 100%; }
 }
 
 :where(button, a, [data-action]) { touch-action: manipulation; }
@@ -1725,3 +1729,31 @@ html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
 .v315-next img:not([src]) { display: none; }
 .vplayer.v31-fs-9x16 .v315-q :is([data-v315="share"], [data-v315="ai"]), .vplayer.v31-fs-9x16 .v315-next span { display: none; }
 .vplayer.v31-fs-9x16 .vp-row > .v31-fit-btn { display: none !important; }
+
+/* ---------- v31.6 ---------- */
+body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bottomnav { transform: none !important; translate: none !important; }
+
+body .vplayer.vplayer.mini { position: fixed !important; z-index: 65 !important; transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1) !important; }
+body .vplayer.vplayer.mini.dragging { transition: none !important; will-change: transform; }
+.vplayer.mini .mini-ctl { touch-action: none; }
+
+/* creator + Subscribe + action pills on one scrollable row */
+body .watch .w-meta.w-meta { display: flex !important; flex-wrap: nowrap !important; align-items: center; gap: 8px !important; overflow-x: auto; scrollbar-width: none; }
+body .watch .w-meta.w-meta::-webkit-scrollbar { display: none; }
+body .watch .w-meta.w-meta > * { flex: 0 0 auto !important; }
+body .watch .w-meta.w-meta > .grow { display: none; }
+body .watch .w-meta .w-actions.w-actions { flex: 0 0 auto !important; width: auto !important; max-width: none !important; margin: 0 !important; overflow: visible; }
+
+/* red progress */
+.vplayer .vp-seek { accent-color: #FF0033 !important; background: linear-gradient(90deg, #FF0033 var(--p, 0%), rgba(255,255,255,0.28) var(--p, 0%)) !important; }
+.vplayer .vp-seek::-webkit-slider-runnable-track { background: transparent !important; }
+.vplayer .vp-seek::-webkit-slider-thumb { background: #FF0033 !important; }
+.vplayer .vp-seek::-moz-range-thumb { background: #FF0033 !important; }
+.vplayer .vp-seek::-moz-range-progress { background: #FF0033 !important; }
+
+/* full-width comments */
+@media (max-width: 767px) {
+  body .watch .p1-cprev, body .watch .w-comments { width: calc(100% - 24px) !important; max-width: none !important; margin: 10px 12px !important; }
+  body .watch .p1-cprev .w-comments { width: 100% !important; margin: 0 !important; }
+  body .p1-comments { width: 100% !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+}

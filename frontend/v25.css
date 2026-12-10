@@ -150,13 +150,21 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 .v25-pfp-circle > img, .v25-pfp-circle .v25-pic { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .v25-pfp-circle > .avatar, .v25-pfp-circle > .avatar img { width: 100%; height: 100%; border-radius: 50%; }
 .v25-pfp-circle > .avatar { overflow: hidden; font-size: 64px; }
-.v25-pfp-circle > .avatar.v27-av-host { overflow: visible !important; }
+.v25-pfp-circle > .avatar.v27-av-host { overflow: visible !important; z-index: 1; }
 .v25-pfp-circle .ic { width: 52%; height: 52%; color: #fff; }
 .v25-pfp-name { color: #fff; font-weight: 700; font-size: 17px; text-align: center; max-width: 80vw; }
 .v25-pfp-acts { display: flex; gap: 10px; }
 .v25-pfp-acts button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 10px 4px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1); color: #fff; font-size: 12px; font-weight: 600; }
 .v25-pfp-acts button svg { width: 24px; height: 24px; }
-.v25-pfp-edit { position: absolute; right: 12px; bottom: 12px; z-index: 5; width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.5); border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
+.v27-decor-wrap,
+.v27-decor-img { z-index: 2; pointer-events: none; }
+.v25-pfp-edit,
+.loka-pfp-edit-btn,
+.edit-pic-btn,
+.cam-badge,
+[data-act*="avatar"],
+[data-act*="pfp"] { position: absolute; z-index: 12 !important; pointer-events: auto; }
+.v25-pfp-edit { right: 12px; bottom: 12px; width: 44px; height: 44px; border: 3px solid rgba(0,0,0,.5); border-radius: 50%; background: #fff; color: #000; display: grid; place-items: center; }
 .v25-pfp-edit svg { width: 22px; height: 22px; }
 
 /* v25.3 #4: home feed inline autoplay: circular pills, red progress bar + scrubber dot */

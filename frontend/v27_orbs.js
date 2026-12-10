@@ -54,12 +54,31 @@
   const COS_TTL = 45 * 1000;
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
+  const CHAT_COS_KEY = (cid) => `loka_v28_chat_cos_${cid}`;
   const WISH_KEY = () => `loka_wish_${(S.user && S.user.id) || "anon"}`;
   const loadWish = () => { try { return new Set(JSON.parse(localStorage.getItem(WISH_KEY()) || "[]")); } catch (e) { return new Set(); } };
   const saveWish = (set) => { try { localStorage.setItem(WISH_KEY(), JSON.stringify(Array.from(set))); } catch (e) {} };
   const readJson = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v === null ? d : v; } catch (e) { return d; } };
   const writeJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const normUname = (u) => String(u || "").trim().replace(/^@+/, "").toLowerCase();
+  const readChatCos = (cid) => {
+    if (!cid) return {};
+    if (App.channelMeta && App.channelMeta.getCosmetics) {
+      const c = App.channelMeta.getCosmetics(cid);
+      if (c && typeof c === "object") return c;
+    }
+    return readJson(CHAT_COS_KEY(cid), {}) || {};
+  };
+  const writeChatCos = (cid, patch) => {
+    if (!cid || !patch || typeof patch !== "object") return {};
+    if (App.channelMeta && App.channelMeta.setCosmetics) return App.channelMeta.setCosmetics(cid, patch);
+    const cur = readChatCos(cid);
+    const next = { ...cur, _at: Date.now() };
+    if (patch.avatar_decor_id !== undefined) next.avatar_decor_id = patch.avatar_decor_id || null;
+    if (patch.banner_id !== undefined) next.banner_id = patch.banner_id || null;
+    writeJson(CHAT_COS_KEY(cid), next);
+    return next;
+  };
 
   const ST = {
     wallet: null,
@@ -124,6 +143,7 @@
         } else {
           cat.items.forEach((it) => { if (it && it.id) ST.itemsById.set(it.id, it); });
           tagCatalogFreeFlags(cat.items);
+          if (!ST.catalog) ST.catalog = { items: cat.items, _cached: true };
         }
       }
     }
@@ -189,6 +209,7 @@
     let n = 0;
     for (const [k, c] of ST.cosmetics.entries()) {
       if (!c || !isFreshCos(c, now)) continue;
+      if (String(k).startsWith("chat:") || (c.id && String(c.id).startsWith("chat:"))) continue;
       const storeKey = c.id || k;
       if (!storeKey || storeKey === S.user.id || (ownLow && normUname(storeKey) === ownLow)) continue;
       if (seen.has(storeKey)) continue;
@@ -257,9 +278,29 @@
   }
 
   // ============================================================ Static Snapshot & Hover-Only Decor Playback
+  const TRANSPARENT_PX = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const staticSnapCache = new Map(); // safeUrl -> dataUrl | false
   const staticSnapPending = new Set();
+  const videoSnapQueue = [];
+  let videoSnapBusy = false;
   const hoveredAvatars = new Set();
+
+  function applyStaticSnapToDom(safeUrl, dataUrl) {
+    if (typeof dataUrl === "string" && dataUrl) {
+      $$('img[data-loka-decor="static"], img[data-loka-snap], img[data-loka-vsnap]').forEach((node) => {
+        const key = node.dataset.liveSrc || node.dataset.lokaSnap || node.dataset.lokaVsnap || "";
+        if (key === safeUrl && node.getAttribute("src") !== dataUrl) {
+          node.src = dataUrl;
+        }
+      });
+    } else if (dataUrl === false) {
+      $$('img[data-loka-snap]').forEach((node) => {
+        if (node.dataset.lokaSnap === safeUrl && node.getAttribute("src") === TRANSPARENT_PX) {
+          node.src = safeUrl;
+        }
+      });
+    }
+  }
 
   function captureStaticSnap(safeUrl) {
     if (!safeUrl || staticSnapCache.has(safeUrl) || staticSnapPending.has(safeUrl)) return;
@@ -284,20 +325,76 @@
         ctx.drawImage(im, 0, 0, w, h);
         const dataUrl = cv.toDataURL("image/png");
         staticSnapCache.set(safeUrl, dataUrl);
-        $$('img[data-loka-decor="static"]').forEach((node) => {
-          if (node.dataset.liveSrc === safeUrl && node.getAttribute("src") !== dataUrl) {
-            node.src = dataUrl;
-          }
-        });
+        applyStaticSnapToDom(safeUrl, dataUrl);
       } catch (e) {
         staticSnapCache.set(safeUrl, false);
+        applyStaticSnapToDom(safeUrl, false);
       }
     };
     im.onerror = () => {
       staticSnapPending.delete(safeUrl);
       staticSnapCache.set(safeUrl, false);
+      applyStaticSnapToDom(safeUrl, false);
     };
     im.src = safeUrl;
+  }
+
+  function pumpVideoSnapQueue() {
+    if (videoSnapBusy || !videoSnapQueue.length) return;
+    const safeUrl = videoSnapQueue.shift();
+    if (!safeUrl || staticSnapCache.has(safeUrl)) { pumpVideoSnapQueue(); return; }
+    videoSnapBusy = true;
+    const v = document.createElement("video");
+    v.crossOrigin = "anonymous";
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      staticSnapPending.delete(safeUrl);
+      staticSnapCache.set(safeUrl, val);
+      applyStaticSnapToDom(safeUrl, val);
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {}
+      videoSnapBusy = false;
+      pumpVideoSnapQueue();
+    };
+    const timer = setTimeout(() => finish(false), 4500);
+    const grab = () => {
+      try {
+        const vw = v.videoWidth || 160;
+        const vh = v.videoHeight || 160;
+        const scale = Math.min(1, 256 / Math.max(vw, vh, 1));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(vw * scale));
+        cv.height = Math.max(1, Math.round(vh * scale));
+        const ctx = cv.getContext("2d");
+        if (!ctx) throw new Error("no-ctx");
+        ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        finish(cv.toDataURL("image/png"));
+      } catch (e) { finish(false); }
+    };
+    v.addEventListener("seeked", grab, { once: true });
+    v.addEventListener("loadeddata", () => {
+      try {
+        const dur = v.duration;
+        const target = (dur && isFinite(dur) && dur < 0.1) ? Math.max(0.01, dur * 0.25) : 0.05;
+        if (Math.abs((v.currentTime || 0) - target) > 0.01) v.currentTime = target;
+        else grab();
+      } catch (e) { grab(); }
+    }, { once: true });
+    v.addEventListener("error", () => finish(false), { once: true });
+    v.src = safeUrl;
+    try { v.load(); } catch (e) { finish(false); }
+  }
+
+  function captureVideoSnap(safeUrl) {
+    if (!safeUrl || staticSnapCache.has(safeUrl) || staticSnapPending.has(safeUrl)) return;
+    staticSnapPending.add(safeUrl);
+    videoSnapQueue.push(safeUrl);
+    pumpVideoSnapQueue();
   }
 
   let videoObserver = null;
@@ -508,6 +605,34 @@
     const isVideo = /\.(webm|mp4)([?#]|$)/i.test(safe) || (item && item.media_type === "video");
     const animate = opts && opts.animate === true;
     const freezeImg = !!(opts && opts.freezeImg);
+    const staticTile = !!(opts && opts.staticTile);
+    if (staticTile && !animate) {
+      const explicitStillRaw = item && (item.static_url || item.still_url || item.thumb_url || item.thumbnail_url || item.poster_url || item.preview_image_url);
+      const explicitStill = explicitStillRaw ? safeAssetUrl(explicitStillRaw) : "";
+      if (explicitStill && !/\.(webm|mp4)([?#]|$)/i.test(explicitStill)) {
+        return `<img class="${cls} v27-decor-still" src="${esc(explicitStill)}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+      }
+      if (isVideo) {
+        const snap = staticSnapCache.get(safe);
+        if (typeof snap === "string" && snap) {
+          return `<img class="${cls} v27-decor-still" src="${esc(snap)}" data-live-src="${clean}" data-loka-vsnap="${clean}" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+        }
+        if (snap === undefined) captureVideoSnap(safe);
+        return `<img class="${cls} v27-decor-still" src="${TRANSPARENT_PX}" data-live-src="${clean}" data-loka-vsnap="${clean}" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+      }
+      if (/\.(png|jpe?g)([?#]|$)/i.test(safe)) {
+        return `<img class="${cls} v27-decor-still" src="${clean}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+      }
+      const snap = staticSnapCache.get(safe);
+      if (typeof snap === "string" && snap) {
+        return `<img class="${cls} v27-decor-still" src="${esc(snap)}" data-live-src="${clean}" data-loka-snap="${clean}" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+      }
+      if (snap === false) {
+        return `<img class="${cls} v27-decor-still" src="${clean}" data-live-src="${clean}" loading="lazy" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+      }
+      captureStaticSnap(safe);
+      return `<img class="${cls} v27-decor-still" src="${TRANSPARENT_PX}" data-live-src="${clean}" data-loka-snap="${clean}" decoding="async" alt="" aria-hidden="true" onerror="this.style.display='none'">`;
+    }
     if (isVideo) {
       if (animate) {
         return `<video class="${cls} v27-decor-live" src="${clean}" data-live-src="${clean}" autoplay loop muted playsinline preload="auto" data-loka-decor="play" aria-hidden="true" onerror="this.style.display='none'"></video>`;
@@ -581,7 +706,7 @@
   // ============================================================ Catalog + Wallet + Cosmetics Sync
   async function ensureCatalog(force = false) {
     hydrateCache();
-    if (!force && ST.catalog) return ST.catalog;
+    if (!force && ST.catalog && !ST.catalog._cached) return ST.catalog;
     if (ST.catalogBusy) return ST.catalogBusy;
     ST.catalogBusy = (async () => {
       try {
@@ -694,8 +819,16 @@
   // Group & Channel nameplates: cached per conversation, re-checked after 60s
   let chatNpTimer = 0;
   function queueChatNameplate(id) {
+    if (!id) return;
+    if (!ST.chatNp.has(id)) {
+      const cached = readChatCos(id);
+      const chatObj = (S.chats || []).find((c) => c.id === id);
+      const metaObj = App.channelMeta && App.channelMeta.get ? App.channelMeta.get(id) : null;
+      const seed = (metaObj && metaObj.banner_id) || (chatObj && chatObj.banner_id) || cached.banner_id || null;
+      if (seed) ST.chatNp.set(id, { id: seed, at: 0 });
+    }
     const hit = ST.chatNp.get(id);
-    if (hit && Date.now() - hit.at < 60000) return;
+    if (hit && hit.at && Date.now() - hit.at < 60000) return;
     ST.chatNpPending.add(id);
     if (chatNpTimer) return;
     chatNpTimer = setTimeout(async () => {
@@ -707,7 +840,9 @@
       catch (e) { /* keep what we had */ }
       ids.forEach((x) => {
         const old = ST.chatNp.get(x);
-        ST.chatNp.set(x, { id: found ? found[x] || null : (old && old.id) || null, at: Date.now() });
+        const val = found ? (found[x] || null) : ((old && old.id) || readChatCos(x).banner_id || null);
+        ST.chatNp.set(x, { id: val, at: Date.now() });
+        if (found) writeChatCos(x, { banner_id: val });
       });
       applyCosmetics();
       syncLockerMenuSubtitles();
@@ -716,8 +851,32 @@
 
   // a group/channel's own equipped ids (never mine)
   function chatCosId(chatId, isNp) {
-    if (isNp) { const hit = ST.chatNp.get(chatId); return (hit && hit.id) || ""; }
-    return (App.channelMeta && App.channelMeta.getSettings(chatId).avatar_decor_id) || "";
+    if (!chatId) return "";
+    const cached = readChatCos(chatId);
+    const chatObj = (S.chats || []).find((c) => c.id === chatId);
+    const metaObj = App.channelMeta && App.channelMeta.get ? App.channelMeta.get(chatId) : null;
+    if (isNp) {
+      const hit = ST.chatNp.get(chatId);
+      if (hit && hit.id !== undefined) return hit.id || "";
+      return (metaObj && metaObj.banner_id)
+        || (chatObj && chatObj.banner_id)
+        || (App.channelMeta && App.channelMeta.getSettings(chatId).banner_id)
+        || cached.banner_id
+        || "";
+    }
+    return (App.channelMeta && App.channelMeta.getSettings(chatId).avatar_decor_id)
+      || (metaObj && metaObj.avatar_decor_id)
+      || (chatObj && chatObj.avatar_decor_id)
+      || cached.avatar_decor_id
+      || "";
+  }
+
+  function ensureChatCosEntry(chatId) {
+    const key = "chat:" + chatId;
+    const decor = chatCosId(chatId, false);
+    const banner = chatCosId(chatId, true);
+    ST.cosmetics.set(key, { avatar_decor_id: decor || null, banner_id: banner || null, _at: Date.now() });
+    return key;
   }
 
   async function openChatNameplatePicker(item) {
@@ -741,6 +900,8 @@
           const r = await api.post(`/v27/chats/${encodeURIComponent(chat.id)}/nameplate`, { item_id: chat.banner_id === item.id ? null : item.id });
           chat.banner_id = r.banner_id;
           ST.chatNp.set(chat.id, { id: r.banner_id, at: Date.now() });
+          writeChatCos(chat.id, { banner_id: r.banner_id || null });
+          ensureChatCosEntry(chat.id);
           render();
           applyCosmetics();
         } catch (err) { fail(err); btn.disabled = false; }
@@ -811,8 +972,20 @@
       else if (el.tagName === "IMG") return;
     }
     if (!(el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring") || el.classList.contains("v27-dt-av") || el.classList.contains("v27-mini-av"))) return;
-    const altName = el.dataset.user || (el.closest && el.closest("[data-user]") ? el.closest("[data-user]").dataset.user : "") || "";
-    const c = lookupCos(uid, altName || uid);
+    const isChatKey = String(uid).startsWith("chat:");
+    if (isChatKey) {
+      el.dataset.v27ChatId = String(uid).slice(5);
+    } else {
+      if (el.dataset.v27ChatId) return;
+      if (el.closest && el.closest(".v25-pfp[data-chat-id], .loka-info-hero")) return;
+      const chatRow = el.closest && el.closest(".v17-row[data-id], .chat-item[data-id]");
+      if (chatRow && chatRow.dataset.id) {
+        const chatObj = (S.chats || []).find((c) => c.id === chatRow.dataset.id) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(chatRow.dataset.id));
+        if (chatObj && chatObj.type && chatObj.type !== "direct") return;
+      }
+    }
+    const altName = isChatKey ? "" : (el.dataset.user || (el.closest && el.closest("[data-user]") ? el.closest("[data-user]").dataset.user : "") || "");
+    const c = isChatKey ? ST.cosmetics.get(uid) : lookupCos(uid, altName || uid);
     if (!c) return;
     // an equipped id that is not in the live catalog is ignored (treated as no decor, nothing rendered)
     const item = liveItem(c.avatar_decor_id);
@@ -899,7 +1072,18 @@
 
     // 1. Elements with explicit data-uid or data-user (Comments, Reels, Profiles, Suggestions, Live avatars)
     $$("[data-uid], [data-user]").forEach((el) => {
-      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet")) return;
+      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet, .v25-pfp[data-chat-id], .loka-info-hero")) return;
+      const chatRow = el.closest && el.closest(".v17-row[data-id], .chat-item[data-id]");
+      if (chatRow && chatRow.dataset.id) {
+        const chatObj = (S.chats || []).find((c) => c.id === chatRow.dataset.id) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(chatRow.dataset.id));
+        if (chatObj && chatObj.type && chatObj.type !== "direct") return;
+      }
+      const inConvHead = el.closest && el.closest(".conv-head");
+      if (inConvHead && !el.closest("#msgs")) {
+        const infoBtn = $('[data-action="chat-info"]', inConvHead);
+        const chatObj = infoBtn && ((S.chats || []).find((c) => c.id === infoBtn.dataset.id) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(infoBtn.dataset.id)));
+        if (chatObj && chatObj.type && chatObj.type !== "direct") return;
+      }
       const key = resolveKey(el.dataset.uid, el.dataset.user);
       if (!key) return;
       let av = (el.classList.contains("avatar") || el.classList.contains("v26-av") || el.classList.contains("v23-av") || el.classList.contains("v23-ring"))
@@ -1007,22 +1191,25 @@
     let activePeerKey = "";
     if (convHead) {
       const infoBtn = $('[data-action="chat-info"]', convHead);
-      const chat = infoBtn && (S.chats || []).find((c) => c.id === infoBtn.dataset.id);
+      const convId = (infoBtn && infoBtn.dataset.id) || "";
+      const chat = convId && ((S.chats || []).find((c) => c.id === convId) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(convId)));
       activeChat = chat || null;
-      const peer = chatPeer(chat);
-      const headName = $('[data-action="open-profile"][data-user]', convHead)?.dataset.user
-        || (peer && peer.username) || "";
-      const peerKey = resolveKey(peer && peer.id, headName);
-      activePeerKey = peerKey;
-      const peerC = peerKey ? lookupCos(peerKey, headName) : null;
       const peerAv = $(".avatar", convHead);
-      if (peerAv && peerKey) applyDecorToAvatar(peerAv, peerKey);
       let bn = null;
       if (chat && chat.type && chat.type !== "direct") {
+        const cKey = ensureChatCosEntry(chat.id);
+        if (peerAv) applyDecorToAvatar(peerAv, cKey);
         queueChatNameplate(chat.id);
-        const hit = ST.chatNp.get(chat.id);
-        if (hit && hit.id) bn = liveItem(hit.id);
+        const bnId = chatCosId(chat.id, true);
+        if (bnId) bn = liveItem(bnId);
       } else {
+        const peer = chatPeer(chat);
+        const headName = $('[data-action="open-profile"][data-user]', convHead)?.dataset.user
+          || (peer && peer.username) || "";
+        const peerKey = resolveKey(peer && peer.id, headName);
+        activePeerKey = peerKey;
+        const peerC = peerKey ? lookupCos(peerKey, headName) : null;
+        if (peerAv && peerKey) applyDecorToAvatar(peerAv, peerKey);
         const bnId = peerC && peerC.banner_id;
         if (bnId) bn = liveItem(bnId);
       }
@@ -1056,10 +1243,24 @@
     $$(".drawer.info").forEach((drawer) => {
       const idEl = $("[data-id]", drawer);
       const chatId = drawer.dataset.chatId || (idEl && idEl.dataset.id) || "";
-      const chat = chatId && (S.chats || []).find((c) => c.id === chatId);
+      const chat = chatId && ((S.chats || []).find((c) => c.id === chatId) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(chatId)));
+      const isNonDirect = !!(chat && chat.type && chat.type !== "direct");
       const peer = chatPeer(chat);
       const head = $(".info-head", drawer);
-      if (head) {
+      const hero = $(".loka-info-hero", drawer);
+      if (isNonDirect) {
+        const cKey = ensureChatCosEntry(chat.id);
+        const heroAv = hero && $(".avatar", hero);
+        const headAv = head && $(".avatar", head);
+        if (heroAv) applyDecorToAvatar(heroAv, cKey);
+        if (headAv) applyDecorToAvatar(headAv, cKey);
+        queueChatNameplate(chat.id);
+        const bnId = chatCosId(chat.id, true);
+        const chatBn = bnId ? liveItem(bnId) : null;
+        const showHeroNp = chatBn && (chatBn.ui_kind === "nameplate" || chatBn.asset_url);
+        if (hero) applyRowNameplate(hero, showHeroNp ? chatBn : null, "v27-np-bg");
+        else if (head) applyRowNameplate(head, showHeroNp ? chatBn : null, "v27-np-bg");
+      } else if (head) {
         const peerKey = resolveKey(peer && peer.id, peer && peer.username);
         const peerC = peerKey ? lookupCos(peerKey, peer && peer.username) : null;
         if (peerKey) {
@@ -1069,14 +1270,6 @@
         const peerBn = peerC && peerC.banner_id ? liveItem(peerC.banner_id) : null;
         const showNp = peerBn && (peerBn.ui_kind === "nameplate" || peerBn.asset_url);
         applyRowNameplate(head, showNp ? peerBn : null, "v27-np-bg");
-      }
-      const hero = $(".loka-info-hero", drawer);
-      if (hero && chat && chat.type && chat.type !== "direct") {
-        queueChatNameplate(chat.id);
-        const hit = ST.chatNp.get(chat.id);
-        const chatBn = hit && hit.id ? liveItem(hit.id) : null;
-        const showHeroNp = chatBn && (chatBn.ui_kind === "nameplate" || chatBn.asset_url);
-        applyRowNameplate(hero, showHeroNp ? chatBn : null, "v27-np-bg");
       }
       $$(".loka-mem-row, .user-row", drawer).forEach((urow) => {
         const isSelfRow = !urow.dataset.uid && !urow.dataset.user
@@ -1094,33 +1287,55 @@
       });
     });
 
-    // 4c. Group/channel avatar decor: the chat's own, keyed "chat:<id>"
-    (S.chats || []).forEach((chat) => {
-      if (!chat || !chat.type || chat.type === "direct") return;
-      const decor = chatCosId(chat.id, false), key = "chat:" + chat.id;
+    // 4c. Group/channel avatar decor & PFP circle overlay: always keyed "chat:<id>"
+    $$(".v25-pfp[data-chat-id]").forEach((pfp) => {
+      const cid = pfp.dataset.chatId;
+      if (!cid) return;
+      const cKey = ensureChatCosEntry(cid);
+      const av = $(".v25-pfp-circle > .avatar", pfp);
+      if (av) applyDecorToAvatar(av, cKey);
+    });
+    const chatMap = new Map();
+    (S.chats || []).forEach((c) => { if (c && c.id && c.type && c.type !== "direct") chatMap.set(c.id, c); });
+    chatMap.forEach((chat) => {
+      const key = ensureChatCosEntry(chat.id);
+      const decor = (ST.cosmetics.get(key) || {}).avatar_decor_id;
       if (!decor && !ST.cosmetics.has(key)) return;
-      ST.cosmetics.set(key, { avatar_decor_id: decor || null });
       const id = CSS.escape(chat.id);
-      $$(`.chat-item[data-id="${id}"] .avatar, .v17-row[data-id="${id}"] .avatar, .conv-head [data-id="${id}"] .avatar, .drawer.info[data-chat-id="${id}"] .loka-info-hero .avatar`)
+      $$(`.chat-item[data-id="${id}"] .avatar, .v17-row[data-id="${id}"] .avatar, .drawer.info[data-chat-id="${id}"] .loka-info-hero .avatar, .drawer.info[data-chat-id="${id}"] .info-head .avatar`)
         .forEach((av) => applyDecorToAvatar(av, key));
+      if (convHead) {
+        const infoBtn = $('[data-action="chat-info"]', convHead);
+        if (infoBtn && infoBtn.dataset.id === chat.id) {
+          const av = $(".avatar", convHead);
+          if (av) applyDecorToAvatar(av, key);
+        }
+      }
     });
 
     // 5. Chat List rows (#v17-list .v17-row AND #chat-scroll .chat-item)
     $$("#v17-list .v17-row, #chat-scroll .chat-item").forEach((row) => {
-      const conv = row.dataset.id && (S.chats || []).find((c) => c.id === row.dataset.id);
-      if (row.dataset.id && conv && conv.type && conv.type !== "direct") {
-        queueChatNameplate(row.dataset.id);
-        const hit = ST.chatNp.get(row.dataset.id);
-        if (hit) applyRowNameplate(row, (hit.id && liveItem(hit.id)) || null, "v27-np-bg");
+      const rid = row.dataset.id;
+      const conv = rid && ((S.chats || []).find((c) => c.id === rid) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(rid)));
+      if (rid && conv && conv.type && conv.type !== "direct") {
+        const cKey = ensureChatCosEntry(rid);
+        const av = $(".avatar", row);
+        if (av) applyDecorToAvatar(av, cKey);
+        queueChatNameplate(rid);
+        const bnId = chatCosId(rid, true);
+        applyRowNameplate(row, (bnId && liveItem(bnId)) || null, "v27-np-bg");
         return;
       }
       const peer = chatPeer(conv);
       const uid = row.dataset.uid || (peer && peer.id) || "";
       const uname = row.dataset.user || (peer && peer.username) || "";
-      if (!uid && !uname && row.dataset.id && !conv) {
-        queueChatNameplate(row.dataset.id);
-        const hit = ST.chatNp.get(row.dataset.id);
-        if (hit) applyRowNameplate(row, (hit.id && liveItem(hit.id)) || null, "v27-np-bg");
+      if (!uid && !uname && rid && !conv) {
+        const cKey = ensureChatCosEntry(rid);
+        const av = $(".avatar", row);
+        if (av) applyDecorToAvatar(av, cKey);
+        queueChatNameplate(rid);
+        const bnId = chatCosId(rid, true);
+        applyRowNameplate(row, (bnId && liveItem(bnId)) || null, "v27-np-bg");
         return;
       }
       const key = resolveKey(uid, uname);
@@ -1347,26 +1562,28 @@
     if (lockerOpening || !S.user) return;
     const target = chatId ? (S.chats || []).find((c) => c.id === chatId) : null;
     if (chatId && !target) return;
-    lockerOpening = true;
-    try {
-      await ensureCatalog();
-      if (!ST.wallet) await refreshWallet();
-      if (target) {
-        try {
-          const r = await api.post("/v27/chats/nameplates", { conversation_ids: [target.id] });
-          ST.chatNp.set(target.id, { id: (r.chats || {})[target.id] || null, at: Date.now() });
-        } catch (e) { /* keep what we had */ }
-      }
-    } finally { lockerOpening = false; }
+    hydrateCache();
+    const hasLocalCatalog = !!(ST.catalog && Array.isArray(ST.catalog.items) && ST.catalog.items.length);
+    if (!hasLocalCatalog) {
+      lockerOpening = true;
+      try {
+        await ensureCatalog();
+        if (!ST.wallet) await refreshWallet();
+      } finally { lockerOpening = false; }
+    }
 
     let curKind = kind === "nameplate" ? "nameplate" : "avatar_decor";
     const isNp = () => curKind === "nameplate";
     const eqKeyOf = () => (isNp() ? "banner_id" : "avatar_decor_id");
     const slotOf = () => (isNp() ? "banner" : "avatar_decor");
     const equippedId = () => (target ? chatCosId(target.id, isNp()) : (ST.wallet && ST.wallet.equipped && ST.wallet.equipped[eqKeyOf()])) || "";
-    let tierFilter = "all", pageLimit = 48, busy = false, sel = equippedId();
+    const CHUNK = 24;
+    let tierFilter = "all", busy = false, sel = equippedId();
+    let activeList = [], renderedCount = 0, gridObs = null;
     const crown = `<span class="v31-lk-crown" aria-hidden="true">${I.crown(11, 2.4)}</span>`;
     const slash = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>';
+
+    const disconnectObs = () => { if (gridObs) { gridObs.disconnect(); gridObs = null; } };
 
     openSheet((body) => {
       body.innerHTML = `
@@ -1383,9 +1600,10 @@
           </div>
         </div>
         <div class="v31-lk-grid" data-lk-grid></div>
+        <div class="v31-lk-sentinel" data-lk-sentinel aria-hidden="true"></div>
         <div class="v31-lk-foot" data-lk-foot></div>
         <div class="v31-lk-cta" data-lk-cta-bar></div>`;
-      const stageEl = $("[data-lk-stage]", body), gridEl = $("[data-lk-grid]", body), footEl = $("[data-lk-foot]", body), ctaEl = $("[data-lk-cta-bar]", body);
+      const stageEl = $("[data-lk-stage]", body), gridEl = $("[data-lk-grid]", body), sentinelEl = $("[data-lk-sentinel]", body), footEl = $("[data-lk-foot]", body), ctaEl = $("[data-lk-cta-bar]", body);
 
       const who = () => {
         const u = target ? { display_name: target.title, avatar_url: ((App.channelMeta && App.channelMeta.get(target.id)) || target).avatar_url } : (S.user || {});
@@ -1418,22 +1636,56 @@
         else if (it && !isItemUnlocked(it)) ctaEl.innerHTML = `<button type="button" class="v31-lk-btn" data-lk-act="unlock">${I.crown(16)}<span>Unlock with Premium</span></button>`;
         else ctaEl.innerHTML = `<button type="button" class="v31-lk-btn" data-lk-act="equip"${busy ? " disabled" : ""}>${sel ? "Equip" : "Remove"}</button>`;
       };
+      const renderFoot = () => {
+        const np = isNp(), eqIt = liveItem(equippedId());
+        footEl.innerHTML = (!target && np && eqIt && isItemUnlocked(eqIt))
+          ? `<button type="button" class="v31-lk-link" data-lk-chatnp>Use on a group or channel</button>`
+          : "";
+        footEl.hidden = !footEl.innerHTML;
+      };
+      const tileHtml = (it, np) => {
+        const prem = !isItemFree(it);
+        const inner = np
+          ? `${nameplateArtSvg(it, { animate: false, staticTile: true })}<span class="v31-lk-band-name">${esc(it.name)}</span>`
+          : `<div class="v27-mini-av v27-av-host">${I.userGhost(22)}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: false, staticTile: true })}</div>`;
+        return `<button type="button" class="v31-lk-tile ${it.id === sel ? "on" : ""}" data-lk-pick="${esc(it.id)}" aria-label="${esc(it.name)}${prem ? ", Premium" : ""}">${inner}${prem ? crown : ""}</button>`;
+      };
+      const appendChunk = () => {
+        if (renderedCount >= activeList.length) {
+          sentinelEl.hidden = true;
+          disconnectObs();
+          return;
+        }
+        const np = isNp();
+        const slice = activeList.slice(renderedCount, renderedCount + CHUNK);
+        renderedCount += slice.length;
+        if (slice.length) gridEl.insertAdjacentHTML("beforeend", slice.map((it) => tileHtml(it, np)).join(""));
+        if (renderedCount >= activeList.length) {
+          sentinelEl.hidden = true;
+          disconnectObs();
+        }
+      };
       const renderGrid = () => {
-        const np = isNp(), list = filtered(), slice = list.slice(0, pageLimit);
+        disconnectObs();
+        const np = isNp();
+        activeList = filtered();
+        renderedCount = 0;
         gridEl.className = "v31-lk-grid " + (np ? "is-np" : "is-av");
         const none = tierFilter !== "premium" ? `<button type="button" class="v31-lk-tile none ${!sel ? "on" : ""}" data-lk-pick="" aria-label="None">${slash}${np ? "<span>None</span>" : ""}</button>` : "";
-        gridEl.innerHTML = none + slice.map((it) => {
-          const prem = !isItemFree(it);
-          const inner = np
-            ? `${nameplateArtSvg(it, { animate: false })}<span class="v31-lk-band-name">${esc(it.name)}</span>`
-            : `<div class="v27-mini-av v27-av-host">${I.userGhost(22)}${avatarDecorSvg(it, ST.variantPick.get(it.id), { animate: false })}</div>`;
-          return `<button type="button" class="v31-lk-tile ${it.id === sel ? "on" : ""}" data-lk-pick="${esc(it.id)}" aria-label="${esc(it.name)}${prem ? ", Premium" : ""}">${inner}${prem ? crown : ""}</button>`;
-        }).join("") + (!slice.length ? `<p class="v31-lk-empty">No ${np ? "nameplates" : "avatar decors"} here.</p>` : "");
-        const left = list.length - slice.length, eqIt = liveItem(equippedId());
-        footEl.innerHTML = (left > 0 ? `<button type="button" class="v31-lk-more" data-lk-more>Show more (${left})</button>` : "")
-          + (!target && np && eqIt && isItemUnlocked(eqIt) ? `<button type="button" class="v31-lk-link" data-lk-chatnp>Use on a group or channel</button>` : "");
-        footEl.hidden = !footEl.innerHTML;
-        observeDecorVideos(gridEl);
+        const firstSlice = activeList.slice(0, CHUNK);
+        renderedCount = firstSlice.length;
+        gridEl.innerHTML = none + firstSlice.map((it) => tileHtml(it, np)).join("") + (!activeList.length ? `<p class="v31-lk-empty">No ${np ? "nameplates" : "avatar decors"} here.</p>` : "");
+        const hasMore = renderedCount < activeList.length;
+        sentinelEl.hidden = !hasMore;
+        renderFoot();
+        if (hasMore && window.IntersectionObserver) {
+          gridObs = new IntersectionObserver((entries) => {
+            if (entries.some((en) => en.isIntersecting)) appendChunk();
+          }, { root: body, rootMargin: "240px" });
+          gridObs.observe(sentinelEl);
+        } else if (hasMore) {
+          while (renderedCount < activeList.length) appendChunk();
+        }
       };
       const paintChrome = () => {
         $$("[data-lk-kind]", body).forEach((b) => { const on = b.dataset.lkKind === curKind; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
@@ -1458,10 +1710,17 @@
               const r = await api.post(`/v27/chats/${encodeURIComponent(target.id)}/nameplate`, { item_id: nextId });
               target.banner_id = r.banner_id;
               ST.chatNp.set(target.id, { id: r.banner_id, at: Date.now() });
-            } else await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
+              writeChatCos(target.id, { banner_id: r.banner_id || null });
+              ensureChatCosEntry(target.id);
+            } else {
+              await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
+              target.avatar_decor_id = nextId || null;
+              writeChatCos(target.id, { avatar_decor_id: nextId || null });
+              ensureChatCosEntry(target.id);
+            }
             after(); toast(nextId ? "Equipped" : "Removed");
           } catch (err) { fail(err); }
-          finally { busy = false; if (body.isConnected) { renderGrid(); renderCta(); } }
+          finally { busy = false; if (body.isConnected) { renderFoot(); renderCta(); } }
           return;
         }
         const eqKey = eqKeyOf(), slot = slotOf();
@@ -1484,16 +1743,15 @@
           else fail(err);
         } finally {
           busy = false;
-          if (body.isConnected) { renderGrid(); renderCta(); }
+          if (body.isConnected) { renderFoot(); renderCta(); }
         }
       };
 
       body.addEventListener("click", (e) => {
         const kb = e.target.closest("[data-lk-kind]");
-        if (kb) { if (kb.dataset.lkKind !== curKind) { curKind = kb.dataset.lkKind; sel = equippedId(); pageLimit = 48; render(); } return; }
+        if (kb) { if (kb.dataset.lkKind !== curKind) { curKind = kb.dataset.lkKind; sel = equippedId(); render(); } return; }
         const tab = e.target.closest("[data-lk-tab]");
-        if (tab) { tierFilter = tab.dataset.lkTab || "all"; pageLimit = 48; paintChrome(); renderGrid(); return; }
-        if (e.target.closest("[data-lk-more]")) { pageLimit += 48; renderGrid(); return; }
+        if (tab) { tierFilter = tab.dataset.lkTab || "all"; paintChrome(); renderGrid(); return; }
         if (e.target.closest("[data-lk-chatnp]")) { const it = liveItem(equippedId()); if (it) openChatNameplatePicker(it); return; }
         const pick = e.target.closest("[data-lk-pick]");
         if (pick) { select(pick.dataset.lkPick || ""); return; }
@@ -1503,7 +1761,25 @@
         equip();
       });
       render();
-    }, { stack: true, swipe: true, cls: "v27-locker-sheet v31-locker" });
+
+      if (hasLocalCatalog && ST.catalog && ST.catalog._cached) {
+        ensureCatalog().then(() => { if (body.isConnected) { renderStage(); renderCta(); } });
+      } else if (!ST.wallet) {
+        refreshWallet().then(() => { if (body.isConnected) { renderStage(); renderCta(); } });
+      }
+      if (target) {
+        api.post("/v27/chats/nameplates", { conversation_ids: [target.id] }).then((r) => {
+          const val = (r.chats || {})[target.id] || null;
+          ST.chatNp.set(target.id, { id: val, at: Date.now() });
+          writeChatCos(target.id, { banner_id: val });
+          ensureChatCosEntry(target.id);
+          if (body.isConnected) {
+            if (isNp() && !sel) { sel = equippedId(); renderStage(); }
+            renderFoot(); renderCta();
+          }
+        }).catch(() => {});
+      }
+    }, { stack: true, swipe: true, cls: "v27-locker-sheet v31-locker", onClose: disconnectObs });
   }
 
   /** Pre-v31.4 locker sheet, kept only as a reference; nothing calls it. */

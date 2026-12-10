@@ -71,6 +71,13 @@ body[data-route="you"] #bottomnav {
 .v27-av-host > .v23-av img { border-radius: 50% !important; }
 .v27-bthumb .v27-mini-av { width: 48px !important; height: 48px !important; }
 /* Decor is anchored strictly inside the circular .avatar container: 118% at -9%/-9%, never intercepts taps */
+.v27-decor-wrap,
+.v27-decor-img,
+.v27-av-host > .v27-av-svg,
+.v27-av-host > .v27-decor-img {
+  z-index: 2 !important;
+  pointer-events: none !important;
+}
 .v27-av-host > .v27-av-svg, .v27-av-host > .v27-decor-img {
   position: absolute !important;
   display: block;
@@ -87,11 +94,19 @@ body[data-route="you"] #bottomnav {
   max-height: none !important;
   object-fit: contain !important;
   border-radius: 0 !important;
-  pointer-events: none !important;
-  z-index: 3;
   overflow: visible;
   filter: none !important;
   animation: none !important;
+}
+.v25-pfp-edit,
+.loka-pfp-edit-btn,
+.edit-pic-btn,
+.cam-badge,
+[data-act*="avatar"],
+[data-act*="pfp"] {
+  position: absolute;
+  z-index: 12 !important;
+  pointer-events: auto;
 }
 /* v30.3: decor/banner art is visible immediately by default; broken assets hide cleanly via inline onerror */
 .v27-av-svg, .v27-decor-img, .v27-custom-asset {
@@ -1230,6 +1245,10 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
 .v31-lk-grid { display: grid; gap: 10px; }
 .v31-lk-grid.is-av { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .v31-lk-grid.is-np { grid-template-columns: 1fr; }
+.v31-lk-grid video { display: none !important; }
+.v31-lk-grid .v27-decor-still { animation: none !important; }
+.v31-lk-sentinel { height: 1px; width: 100%; pointer-events: none; }
+.v31-lk-sentinel[hidden] { display: none; }
 .v31-lk-tile {
   position: relative; display: grid; place-items: center; padding: 0; border: 0;
   border-radius: 16px; background: #1A1A1E; color: #71717A; cursor: pointer; overflow: hidden;

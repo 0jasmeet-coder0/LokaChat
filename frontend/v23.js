@@ -524,7 +524,7 @@
   let replying = false;
 
   // v30.5: synced lyrics with chorus block auto-detection for 30s previews & saved note.lyric_offset_sec
-  const LRC_KEY = "loka_v315_lrc";   // v31.5: bumped for reliable cleanup, plainLyrics support & q= fallback
+  const LRC_KEY = "loka_v316_lrc";   // v31.6: bumped for /api/get + /api/search?q= fallback & saved synced_lyrics support
   const lyrMem = new Map();          // key -> { hasLyrics, isPlain, lines: [{t, text}], t: [[sec, text]], p, d, chorus }
   const lyrBusy = new Map();         // in-flight requests, so tray prefetch + viewer never fetch the same song twice
   try { const o = JSON.parse(sessionStorage.getItem(LRC_KEY) || "{}"); Object.keys(o).forEach((k) => lyrMem.set(k, o[k])); } catch (e) { /* storage blocked */ }
@@ -632,9 +632,31 @@
   }
   const parseLrc = (raw, hitDur = 0, trackDur = 0) => parseLyricsData(raw, raw, hitDur, trackDur);
   const NO_LYRICS = Object.freeze({ hasLyrics: false, isPlain: false, lines: [], t: [], p: "", d: 0, chorus: 0 });
+  const savedNoteLyrics = (n, t) => {
+    const trackDur = Number(t && t.dur) || 0;
+    const syncedRaw = (n && (n.synced_lyrics || n.lyrics)) || (t && (t.synced_lyrics || t.lyrics)) || "";
+    const plainRaw = (n && n.lyrics) || (t && t.lyrics) || "";
+    if (Array.isArray(syncedRaw) && syncedRaw.length) {
+      const lines = syncedRaw
+        .map((x) => Array.isArray(x) ? { t: Number(x[0]) || 0, text: String(x[1] || "").trim() } : { t: Number(x && x.t) || 0, text: String((x && x.text) || "").trim() })
+        .filter((x) => x.text)
+        .sort((a, b) => a.t - b.t);
+      if (lines.length) {
+        const tArr = lines.map((l) => [l.t, l.text]);
+        const chorus = detectChorusStartSec(tArr, trackDur);
+        return { hasLyrics: true, isPlain: false, lines, t: tArr, p: lineAtSec(tArr, chorus) || lines[0].text, d: trackDur, chorus };
+      }
+    }
+    if ((typeof syncedRaw === "string" && syncedRaw.trim()) || (typeof plainRaw === "string" && plainRaw.trim())) {
+      const parsed = parseLyricsData(typeof syncedRaw === "string" ? syncedRaw : "", typeof plainRaw === "string" ? plainRaw : "", 0, trackDur);
+      if (parsed.hasLyrics && parsed.lines.length > 0) return parsed;
+    }
+    return null;
+  };
   /** Cached lyrics for a note, synchronously: parsed object ({ hasLyrics, lines, ... }) or undefined (not fetched yet). */
   const lyricCached = (n, t) => {
-    if (n && n.lyrics) return parseLrc(n.lyrics, 0, Number(t && t.dur) || 0);
+    const saved = savedNoteLyrics(n, t);
+    if (saved) return saved;
     const k = lyrKeyOf(t);
     if (!k || !lyrMem.has(k)) return undefined;
     const v = lyrMem.get(k);
@@ -642,7 +664,8 @@
     return v;
   };
   function lyricsFor(n, t) {
-    if (n && n.lyrics) return Promise.resolve(parseLrc(n.lyrics, 0, Number(t && t.dur) || 0));
+    const saved = savedNoteLyrics(n, t);
+    if (saved) return Promise.resolve(saved);
     const key = lyrKeyOf(t);
     if (!key) return Promise.resolve(NO_LYRICS);
     if (lyrMem.has(key)) return Promise.resolve(lyricCached(n, t));
@@ -650,9 +673,17 @@
     const title = cleanSongTitle(t && t.title), artist = cleanArtistName(t && t.artist);
     const wantTitle = normName(title);
     const trackDur = Number(t && t.dur) || 0;
-    const fetchLrclib = async (params) => {
+    const fetchLrclibGet = async (trackName, artistName) => {
       const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
-      const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams(params), { signal: c.signal }).finally(() => clearTimeout(to));
+      const url = `https://lrclib.net/api/get?track_name=${encodeURIComponent(trackName)}&artist_name=${encodeURIComponent(artistName)}`;
+      const r = await fetch(url, { signal: c.signal }).finally(() => clearTimeout(to));
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("lrclib " + r.status);
+      return await r.json();
+    };
+    const fetchLrclibSearch = async (url) => {
+      const c = new AbortController(), to = setTimeout(() => c.abort(), 6000);
+      const r = await fetch(url, { signal: c.signal }).finally(() => clearTimeout(to));
       if (!r.ok) throw new Error("lrclib " + r.status);
       const json = await r.json();
       return Array.isArray(json) ? json : [];
@@ -680,21 +711,38 @@
       return scored.length ? scored[0].parsed : null;
     };
     const job = (async () => {
+      let anySucceeded = false;
       try {
         let best = null;
-        if (artist) {
-          const strictRows = await fetchLrclib({ track_name: title, artist_name: artist });
-          best = pickBest(strictRows, true);
+        if (title && artist) {
+          try {
+            const exactHit = await fetchLrclibGet(title, artist);
+            anySucceeded = true;
+            if (exactHit && !(exactHit.instrumental && !exactHit.syncedLyrics && !exactHit.plainLyrics)) {
+              const parsed = parseLyricsData(exactHit.syncedLyrics, exactHit.plainLyrics, Number(exactHit.duration) || 0, trackDur);
+              if (parsed.hasLyrics && parsed.lines.length) best = parsed;
+            }
+          } catch (e) { /* fall back to /api/search */ }
+          if (!best) {
+            try {
+              const strictUrl = `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`;
+              const strictRows = await fetchLrclibSearch(strictUrl);
+              anySucceeded = true;
+              best = pickBest(strictRows, true);
+            } catch (e) { /* fall back to q= */ }
+          }
         }
         if (!best) {
           const q = (title + " " + artist).trim();
           if (q) {
-            const fallbackRows = await fetchLrclib({ q });
+            const fallbackUrl = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+            const fallbackRows = await fetchLrclibSearch(fallbackUrl);
+            anySucceeded = true;
             best = pickBest(fallbackRows, true);
           }
         }
         const out = best && best.hasLyrics && best.lines.length ? best : NO_LYRICS;
-        lyrMem.set(key, out); saveLyr();
+        if (anySucceeded || out.hasLyrics) { lyrMem.set(key, out); saveLyr(); }
         return out;
       } catch (e) { return NO_LYRICS; }      // network failure is not cached, so a later open can retry
       finally { lyrBusy.delete(key); }
@@ -704,13 +752,14 @@
   }
   function prefetchLyrics(list) { (list || []).forEach((n) => { if (n && n.user && n.music_track) lyricsFor(n, n.music_track); }); }
 
-  /** v31.5: single-line lyric stage (collapsed to 0px unless real lyrics exist). Only ONE line is ever on screen;
+  /** v31.6: single-line lyric stage (collapsed to display:none unless real lyrics exist). Only ONE line is ever on screen;
       a line change drifts the old line up and out while the new one glides up into the centre. */
   const lyricBoxHtml = (n, t) => {
     if (!t) return "";
     const cached = lyricCached(n, t);
     if (cached && !cached.hasLyrics) return "";
-    return '<div class="v313-lyr" data-lyr aria-live="off" hidden><div class="v313-track"></div></div>';
+    const ready = !!(cached && cached.hasLyrics && cached.lines && cached.lines.length > 0);
+    return `<div class="v313-lyr${ready ? " has-lyrics" : ""}" data-lyr aria-live="off"${ready ? "" : ' hidden style="display:none"'}><div class="v313-track"></div></div>`;
   };
   function followLyrics(n, t, root, audioEl) {
     const box = $("[data-lyr]", root);
@@ -719,7 +768,16 @@
     const track = box.firstElementChild;
     let data = null, lines = [], fillEl = null, lastPct = "", cur = -2, raf = 0, dead = false, autoOffset = 0;
     const isFullStream = /api\.audius\.co/.test((t && t.preview_url) || "");
-    const isTrackActive = () => !!t && !!t.preview_url && (playing === t.preview_url || audio.currentSrc === t.preview_url || audio.src === t.preview_url);
+    const resolvedPreviewUrl = (() => {
+      if (!t || !t.preview_url) return "";
+      try { return new URL(t.preview_url, location.href).href; } catch (e) { return t.preview_url; }
+    })();
+    const isTrackActive = () => !!t && !!t.preview_url && (
+      playing === t.preview_url
+      || audio.currentSrc === t.preview_url
+      || audio.src === t.preview_url
+      || (resolvedPreviewUrl && (audio.currentSrc === resolvedPreviewUrl || audio.src === resolvedPreviewUrl))
+    );
     const base = () => {
       if (n && n.lyric_offset_sec != null && Number.isFinite(Number(n.lyric_offset_sec))) return Number(n.lyric_offset_sec);
       if (t && t.lyric_offset_sec != null && Number.isFinite(Number(t.lyric_offset_sec))) return Number(t.lyric_offset_sec);
@@ -729,8 +787,23 @@
     const currentSec = () => (data && data.isPlain ? Math.max(0, audio.currentTime - trimOf(t)) : audio.currentTime + base());
     const at = (sec) => { const L = data.t; let lo = 0, hi = L.length - 1, ans = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (L[mid][0] <= sec) { ans = mid; lo = mid + 1; } else hi = mid - 1; } return ans; };
     // karaoke: the inner inline <i> carries the gradient, so wrapped lines fill one after another
-    const render = (texts) => { lines = texts; track.innerHTML = ""; box.hidden = false; box.classList.add("has-lyrics"); };
-    const hideBox = () => { halt(); track.innerHTML = ""; box.classList.remove("has-lyrics"); box.hidden = true; };
+    const render = (texts) => {
+      lines = texts;
+      track.innerHTML = "";
+      box.hidden = false;
+      box.removeAttribute("hidden");
+      box.style.display = "";
+      box.classList.add("has-lyrics");
+    };
+    const hideBox = () => {
+      halt();
+      track.innerHTML = "";
+      box.classList.remove("has-lyrics");
+      box.hidden = true;
+      box.setAttribute("hidden", "");
+      box.style.display = "none";
+    };
+    const fill = (pct) => { const v = pct.toFixed(1) + "%"; if (fillEl && v !== lastPct) { lastPct = v; fillEl.style.setProperty("--lyric-pct", v); } };
     const show = (i, instant) => {                         // i = -1: intro, nothing on stage yet
       cur = i; fillEl = null; lastPct = "";
       $$(".v313-l", track).forEach((old) => {              // outgoing line: fade + drift up, then drop the node
@@ -742,12 +815,12 @@
       if (!text) return;
       const el = document.createElement("div");
       el.className = "v313-l " + (instant ? "is-active" : "is-in");
-      el.innerHTML = `<i class="v313-k">${esc(text)}</i>`;
+      el.innerHTML = `<i class="v313-k" style="--lyric-pct:0.0%">${esc(text)}</i>`;
       track.appendChild(el);
       if (!instant) { void el.offsetWidth; el.classList.remove("is-in"); el.classList.add("is-active"); }   // incoming: glide up into centre
       fillEl = el.firstElementChild;
+      lastPct = "0.0%";
     };
-    const fill = (pct) => { const v = pct.toFixed(1) + "%"; if (fillEl && v !== lastPct) { lastPct = v; fillEl.style.setProperty("--lyric-pct", v); } };
     // lyrics are line-timed only: sweep until the next line, capped so instrumental gaps don't crawl
     const sweep = (i, sec) => {
       const L = data.t, from = L[i][0], est = Math.max(2, L[i][1].length * 0.12);

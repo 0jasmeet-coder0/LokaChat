@@ -445,7 +445,7 @@
     root._v29QualityLabel = () => (quality === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(quality));
     setQuality(quality, false);
     const cc = App.attachCC(root, v);
-    const undock = () => { docked = false; root.classList.remove("mini"); box.style.minHeight = ""; };
+    const undock = () => { docked = false; root.classList.remove("mini"); root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = ""; box.style.minHeight = ""; };
     // v8: swipe-down collapses the stage into the floating miniplayer, swipe-up goes fullscreen
     const dockTo = (want) => {
       if (floated || fsMode) return;
@@ -459,7 +459,7 @@
       root.classList.remove("dragging", "dragged");
       root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       if (!on) box.style.minHeight = "";
-      else flip(from);
+      else { rest(); flip(from); follow(); }
     };
     const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
     const SPRING_MS = 320;
@@ -468,9 +468,10 @@
       const to = root.getBoundingClientRect();
       if (!root.animate || !to.width || !from.width) return;
       if (snapAnim) { try { snapAnim.cancel(); } catch (er) { /* ignore */ } snapAnim = null; }
+      const base = root.style.transform;
       snapAnim = root.animate([
-        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
-        { transformOrigin: "0 0", transform: "none" }
+        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) ${base} scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transformOrigin: "0 0", transform: base || "none" }
       ], { duration: SPRING_MS, easing: EASE });
       snapAnim.onfinish = () => { snapAnim = null; };
     };
@@ -584,7 +585,7 @@
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       };
       if (!root.animate) { done(); return; }
-      const a = root.animate([{ transform: "none", opacity: 1 }, { transform: `translateY(${window.innerHeight - root.getBoundingClientRect().top + 20}px)`, opacity: 0 }],
+      const a = root.animate([{ transform: root.style.transform || "none", opacity: 1 }, { transform: `translateY(${window.innerHeight - root.getBoundingClientRect().top + 20}px) ${root.style.transform}`, opacity: 0 }],
         { duration: SPRING_MS, easing: EASE, fill: "forwards" });
       a.onfinish = () => { done(); a.cancel(); };
     };
@@ -733,14 +734,35 @@
       const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 8;
       return { x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)), y: Math.min(Math.max(pad, y), Math.max(pad, window.innerHeight - h - pad - App.navClear())) };
     };
-    const place = (x, y) => { root.style.left = x + "px"; root.style.top = y + "px"; root.style.right = "auto"; root.style.bottom = "auto"; };
+    // v31.6: the mini player is pinned at 0,0 and moved only by translate3d, always clamped on screen
+    const place = (x, y) => {
+      [["left", "0px"], ["top", "0px"], ["right", "auto"], ["bottom", "auto"]].forEach(([k, val]) => root.style.setProperty(k, val, "important"));
+      root.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    };
+    var mpos = { left: false, top: false }, followRaf = 0, followT = 0;
+    function rest() {
+      if (!root.classList.contains("mini") || pdrag) return;
+      root.classList.remove("p1-tuck-l", "p1-tuck-r");
+      const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
+      const topY = br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : 8;
+      const p2 = clampXY(mpos.left ? 8 : window.innerWidth, mpos.top ? topY : window.innerHeight);
+      place(p2.x, p2.y);
+    }
+    // re-rest while the tab bar slides away or back, and once more after it settles
+    function follow() {
+      if (!root.classList.contains("mini")) return;
+      if (!followRaf) followRaf = requestAnimationFrame(() => { followRaf = 0; rest(); });
+      clearTimeout(followT); followT = setTimeout(rest, 360);
+    }
+    const FOLLOW_ON = ["scroll", "resize", "hashchange", "popstate", "transitionend"];
+    FOLLOW_ON.forEach((n) => window.addEventListener(n, follow, { capture: true, passive: true }));
     ctl.addEventListener("pointerdown", (e) => {
       if (!root.classList.contains("mini")) return;
       if (e.button && e.button !== 0) return;
       if (e.target.closest("button")) return;                 // let the play / close buttons work
       if (root.matches(".p1-tuck-l, .p1-tuck-r")) return;     // a tucked tab is only tapped
       const r = root.getBoundingClientRect();
-      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
+      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, maxX: Math.max(8, window.innerWidth - r.width - 8), maxY: Math.max(8, window.innerHeight - r.height - 8 - App.navClear()), moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
     });
     ctl.addEventListener("pointermove", (e) => {
       if (!pdrag || e.pointerId !== pdrag.id) return;
@@ -749,8 +771,7 @@
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
-      const pos = clampXY(pdrag.ox + dx, pdrag.oy + dy);
-      place(pos.x, pos.y);
+      place(Math.min(Math.max(8, pdrag.ox + dx), pdrag.maxX), Math.min(Math.max(8, pdrag.oy + dy), pdrag.maxY));
     });
     const endDrag = (e) => {
       if (!pdrag || (e && e.pointerId !== pdrag.id)) return;
@@ -767,16 +788,14 @@
       const from = e && e.type === "pointerup" && trail.find((s) => e.timeStamp - s.t <= 120);
       if (from) {
         const dt = Math.max(16, e.timeStamp - from.t), vx = (e.clientX - from.x) / dt, vy = (e.clientY - from.y) / dt;
-        if (Math.abs(vx) > 0.5 && Math.abs(vx) > Math.abs(vy) && root.p1Tuck) { root.p1Tuck(vx < 0 ? "l" : "r"); return; }
         if (Math.abs(vy) > 0.4 && Math.abs(vy) > Math.abs(vx)) {
           if (vy > 0 && !startedTop) { closeDown(); return; }   // second downward flick closes
           toTop = vy < 0;
         }
       }
-      const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
-      const topY = br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : pad;
-      const x = box2.left + w / 2 < window.innerWidth / 2 ? pad : window.innerWidth - w - pad;
-      place(x, toTop ? topY : window.innerHeight - h - pad - App.navClear());
+      mpos.left = box2.left + w / 2 < window.innerWidth / 2;
+      mpos.top = toTop;
+      rest();
     };
     ctl.addEventListener("pointerup", endDrag);
     ctl.addEventListener("pointercancel", endDrag);
@@ -828,13 +847,13 @@
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         box.style.minHeight = "";
         document.body.appendChild(root);           // moved synchronously, so playback continues
-        flip(from);
+        rest(); flip(from); follow();
         return true;
       },
       unfloat(host) {
         floated = docked = dismissed = false;
         root.classList.remove("mini", "v9-float", "v9-tall", "dragging", "dragged");
-        root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+        root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         host.appendChild(root);
         box = host;
         showCtl();
@@ -876,6 +895,8 @@
         scaler.destroy();
         cc.destroy();
         document.removeEventListener("keydown", key);
+        FOLLOW_ON.forEach((n) => window.removeEventListener(n, follow, { capture: true }));
+        cancelAnimationFrame(followRaf); clearTimeout(followT);
         clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick);
         if (adNode) { adNode.remove(); adNode = null; }
         try { v.pause(); } catch (e) { /* ignore */ }
