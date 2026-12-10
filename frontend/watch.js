@@ -381,6 +381,29 @@
           <button class="vp-b" data-p="full" aria-label="Fullscreen">${icon("full")}</button></div></div></div>`;
     const root = $(".vplayer", box), v = $("video", root), seek = $(".vp-seek", root), vol = $(".vp-vol", root), time = $(".vp-time", root);
     const fitBtn = $('[data-v31="fit"]', root);
+    // v31.5: fullscreen HUD (outline SVGs)
+    const svg = (d, c) => `<svg class="${c || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const THUMB = '<path d="M7 10v10H3V10h4zm0 0 4-7c2 0 3 1 2.5 3L13 9h6a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 17.600 20H7"/>';
+    const hud = document.createElement("div");
+    hud.className = "v315-q";
+    hud.innerHTML = [["like", "Like", THUMB], ["dislike", "Dislike", `<g transform="rotate(180 12 12)">${THUMB}</g>`], ["comment", "Comment", '<path d="M4 4h16v13H9l-5 4V4zM8 9h8M8 13h5"/>'], ["save", "Save", '<path d="M6 3h12v18l-6-5-6 5V3z"/>'], ["share", "Share", '<path d="M13 5l8 7-8 7v-4c-5 0-8 1-10 4 0-6 4-10 10-10V5z"/>'], ["ai", "Ask AI", '<path d="M12 3c1 5 4 8 9 9-5 1-8 4-9 9-1-5-4-8-9-9 5-1 8-4 9-9z"/>'], ["more", "More", '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/>']]
+      .map(([k, l, d]) => `<button type="button" data-v315="${k}" aria-label="${l}">${svg(d)}</button>`).join("") + '<button type="button" class="v315-next" data-v315="next"><span></span><img alt=""></button>';
+    $(".vp-bar", root).appendChild(hud);
+    $('[data-p="full"]', root).insertAdjacentHTML("beforeend", svg('<path d="M4 14h6v6M10 14l-7 7M20 10h-6V4M14 10l7-7"/>', "v315-exit"));
+    hud.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = e.target.closest("[data-v315]"); if (!b) return;
+      const k = b.dataset.v315;
+      if (k === "like") { App.toggleLike(p.id); return; }
+      if (k === "dislike") { b.dataset.id = p.id; App.actions.dislike(b); return; }
+      if (k === "more") { openPlayerSettingsSheet(); return; }
+      exitFull();
+      if (k === "comment") { App.openComments(p.id); return; }
+      if (k === "next") { const n = $(".w-next"); if (n) n.scrollIntoView({ block: "nearest" }); resetShell(); return; }
+      const t = $({ save: '.watch .w-actions [data-action*="save"]', share: '.watch .w-actions [data-action="share"]', ai: '.watch .w-actions :is([data-action*="ai"], [aria-label*="AI"])' }[k]);
+      if (t) t.click(); else toast("Not available for this video");
+    });
+    const resetShell = () => { [document.documentElement, document.body, document.getElementById("app")].forEach((n) => { if (n) n.scrollLeft = 0; }); };
     let dragging = false, idleT = 0, clickT = 0, lastSent = 0, counted = false, docked = false, dismissed = false, releasedFromDrag = 0, floated = false;
     let fsMode = "", fitContain = false, dragSuppressUntil = 0, snapAnim = null, exitingNative = false, detailsOff = null;
     let quality = savedQuality(), closeQ = null, effectiveP = 0;
@@ -481,6 +504,9 @@
       root.style.transform = "";
       root.classList.remove("v31-dragging", "v31-snapping");
       fsMode = mode;
+      const nextImg = $(".w-next .thumb img");
+      $(".v315-next span", root).textContent = mode === "9x16" ? "Up next" : "More videos";
+      if (nextImg) $(".v315-next img", root).src = nextImg.src;
       root.classList.toggle("v31-fs-16x9", mode === "16x9");
       root.classList.toggle("v31-fs-9x16", mode === "9x16");
       document.body.classList.add("v31-fs-open");
@@ -535,6 +561,7 @@
         Promise.resolve(pExit).catch(() => {}).finally(() => { exitingNative = false; });
       }
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (er) { /* ignore */ }
+      resetShell();
       if (hadMode) flip(from);
       showCtl();
     };
@@ -652,7 +679,7 @@
       else if (k === "mini-close" && floated) { App.closeFloat(); }
       else if (k === "mini-close") { dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock(); }
       else if (k === "mini-max" && floated) { if (Date.now() - releasedFromDrag >= 350) App.go("/watch/" + p.id); }
-      else if (k === "mini-max") { if (Date.now() - releasedFromDrag < 350) return; undock(); box.scrollIntoView({ behavior: "smooth", block: "start" }); showCtl(); }
+      else if (k === "mini-max") { if (Date.now() - releasedFromDrag < 350) return; undock(); box.scrollIntoView({ block: "nearest" }); resetShell(); showCtl(); }
       else if (k === "pip") {
         if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
         else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => toast("Picture-in-picture isn't available here", "err"));
@@ -660,97 +687,45 @@
       }
       else if (k === "full") { toggleFull(); }
     });
-    // v31.4: fluid short-hold (~95ms) + swipe gesture tracker on the video stage
-    // - Inline: short-hold & swipe UP (< -42px) -> 16:9 landscape fullscreen; swipe DOWN (> 60px) -> miniplayer/home
-    // - 16:9 fullscreen: swipe DOWN (> 45px) -> spring back to inline watch view without pausing
-    // - 9:16 fullscreen: swipe UP (< -42px) -> spring back to inline watch view without pausing
-    // - Stationary > 250ms 2x hold & normal tap controls remain completely intact
-    const SHORT_HOLD_MS = 95;
+    // v31.5: zero-hold swipes. Touch events only, so taps are never delayed or captured.
     const is2xActive = () => {
       const b2x = $(".v285-2x", root);
       return v.playbackRate > 1.05 || !!(b2x && !b2x.hidden);
     };
-    const NO_STAGE_SWIPE = "button, input, .vp-pop, #modal-root, .modal-back, #v29-save-toast, .vp-bar, .vp-top, .mini-ctl, .ad-layer, .p1-lock, .v285-upnext, .v20-jump";
-    let sdrag = null;
-    const clearStageDrag = () => {
-      if (sdrag && sdrag.armT) clearTimeout(sdrag.armT);
-      sdrag = null;
-      root.classList.remove("v31-dragging");
+    const NO_STAGE_SWIPE = "input, .vp-bar, .vp-pop, #modal-root, .modal-back, #v29-save-toast, .mini-ctl, .ad-layer, .p1-lock, .v285-upnext, .v20-jump";
+    const swipe = (el, can, dirOk, paint, done) => {
+      let s = null;
+      const start = (e) => { const t = e.touches[0]; s = e.touches.length === 1 && can(e.target) ? { x: t.clientX, y: t.clientY, dx: 0, dy: 0, on: false } : null; };
+      const move = (e) => {
+        if (!s) return;
+        if (e.touches.length > 1 || is2xActive()) { s = null; root.classList.remove("v31-dragging"); snapBack(); return; }
+        const t = e.touches[0], mx = t.clientX - s.x, my = t.clientY - s.y, rot = root.classList.contains("v31-fs-rot");
+        s.dy = rot ? -mx : my; s.dx = rot ? my : mx;
+        const vertical = Math.abs(s.dy) > Math.abs(s.dx) * 1.3;
+        if ((s.on || (vertical && dirOk(s.dy))) && e.cancelable) e.preventDefault();
+        if (!s.on) { if (!vertical || Math.abs(s.dy) <= 16 || !dirOk(s.dy)) return; s.on = true; root.classList.add("v31-dragging"); }
+        paint(s.dy);
+      };
+      const end = (e) => {
+        const g = s; s = null;
+        if (!g || !g.on) return;
+        root.classList.remove("v31-dragging");
+        dragSuppressUntil = Date.now() + 60;
+        if (e.type === "touchend") done(g.dy); else snapBack();
+      };
+      const on = [["touchstart", start], ["touchmove", move], ["touchend", end], ["touchcancel", end]];
+      on.forEach(([n, f]) => el.addEventListener(n, f, { passive: n !== "touchmove" }));
+      return () => on.forEach(([n, f]) => el.removeEventListener(n, f));
     };
-    root.addEventListener("pointerdown", (e) => {
-      if (docked || floated || e.pointerType === "mouse" || (e.button && e.button !== 0)) return;
-      if (root.classList.contains("p1-locked") || e.target.closest(NO_STAGE_SWIPE)) return;
-      clearStageDrag();
-      sdrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), armed: false, active: false, armT: 0 };
-      sdrag.armT = setTimeout(() => {
-        if (sdrag && !is2xActive()) sdrag.armed = true;
-      }, SHORT_HOLD_MS);
-    });
-    root.addEventListener("pointermove", (e) => {
-      if (!sdrag || e.pointerId !== sdrag.id) return;
-      if (is2xActive() || (performance.now() - sdrag.t >= 245 && !sdrag.active && Math.hypot(e.clientX - sdrag.x, e.clientY - sdrag.y) <= 10)) {
-        clearStageDrag();
-        snapBack();
-        return;
-      }
-      const dx = e.clientX - sdrag.x, dy = e.clientY - sdrag.y;
-      const rot = root.classList.contains("v31-fs-rot");
-      const vdy = rot ? -dx : dy, vdx = rot ? dy : dx;
-      if (!sdrag.active) {
-        if (Math.abs(vdy) < 12 || Math.abs(vdy) <= Math.abs(vdx) * 1.25) return;
-        if (fsMode === "16x9" && vdy < 0) return;
-        if (fsMode === "9x16" && vdy > 0) return;
-        sdrag.active = true;
-        clearTimeout(sdrag.armT);
-        root.classList.add("v31-dragging");
-        if (snapAnim) { try { snapAnim.cancel(); } catch (er) { /* ignore */ } snapAnim = null; }
-      }
-      if (fsMode === "16x9") {
-        const pull = Math.max(0, vdy);
-        const sc = Math.max(0.86, 1 - pull * 0.00055);
-        root.style.transform = `translate3d(0, ${(pull * 0.85).toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
-      } else if (fsMode === "9x16") {
-        const pull = Math.min(0, vdy);
-        const sc = Math.max(0.86, 1 + pull * 0.00055);
-        root.style.transform = `translate3d(0, ${(pull * 0.85).toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
-      } else if (vdy < 0) {
-        const up = Math.max(-160, vdy * 0.45);
-        const sc = 1 + Math.min(-vdy, 180) * 0.00045;
-        root.style.transform = `translate3d(0, ${up.toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
-      } else {
-        root.style.transform = `translate3d(0, ${vdy.toFixed(1)}px, 0)`;
-      }
-    });
-    const endStageDrag = (e) => {
-      if (!sdrag || (e && e.pointerId !== sdrag.id)) return;
-      const wasActive = sdrag.active;
-      const dx = e.clientX - sdrag.x, dy = e.clientY - sdrag.y;
-      const rot = root.classList.contains("v31-fs-rot");
-      const vdy = rot ? -dx : dy, vdx = rot ? dy : dx;
-      clearStageDrag();
-      if (wasActive) dragSuppressUntil = Date.now() + 360;
-      if (e.type === "pointercancel" || !wasActive || Math.abs(vdy) <= Math.abs(vdx) * 1.2) {
-        snapBack();
-        return;
-      }
-      if (fsMode === "16x9") {
-        if (vdy > 45) exitFull();
+    swipe(root, (t) => !docked && !floated && !root.classList.contains("p1-locked") && !t.closest(NO_STAGE_SWIPE),
+      (dy) => (fsMode === "16x9" ? dy > 0 : fsMode === "9x16" ? dy < 0 : true),
+      (dy) => { root.style.transform = `translate3d(0, ${(dy * 0.5).toFixed(1)}px, 0)`; },
+      (dy) => {
+        if ((fsMode === "16x9" && dy > 44) || (fsMode === "9x16" && dy < -44)) exitFull();
+        else if (!fsMode && dy < -44) enterFull("16x9");
+        else if (!fsMode && dy > 60) { root.style.transform = ""; if (opts.onDown) opts.onDown(); else dockTo(true); }
         else snapBack();
-      } else if (fsMode === "9x16") {
-        if (vdy < -42) exitFull();
-        else snapBack();
-      } else if (vdy < -42) {
-        enterFull("16x9");
-      } else if (vdy > 60) {
-        root.style.transform = "";
-        if (opts.onDown) opts.onDown();
-        else dockTo(true);
-      } else {
-        snapBack();
-      }
-    };
-    root.addEventListener("pointerup", endStageDrag);
-    root.addEventListener("pointercancel", endStageDrag);
+      });
     // ---- miniplayer: drag to any corner (pointer events cover mouse + touch), tap to maximize ----
     const ctl = $(".mini-ctl", root);
     let pdrag = null;
@@ -766,8 +741,6 @@
       if (root.matches(".p1-tuck-l, .p1-tuck-r")) return;     // a tucked tab is only tapped
       const r = root.getBoundingClientRect();
       pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
-      try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
-      e.preventDefault();
     });
     ctl.addEventListener("pointermove", (e) => {
       if (!pdrag || e.pointerId !== pdrag.id) return;
@@ -775,7 +748,7 @@
       if (pdrag.trail.length > 12) pdrag.trail.shift();
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
-      if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); }
+      if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
       const pos = clampXY(pdrag.ox + dx, pdrag.oy + dy);
       place(pos.x, pos.y);
     });
@@ -842,6 +815,10 @@
       float() {
         if (floated) return true;
         if (!(v.currentTime > 0 || !v.paused)) return false;
+        exitFull();
+        resetShell();
+        window.scrollTo(0, 0);
+        const shell = document.getElementById("app"); if (shell) shell.scrollTop = 0;
         floated = docked = true;
         const from = root.getBoundingClientRect();
         root.style.transform = "";
@@ -866,89 +843,16 @@
       isFull: () => !!fsMode,
       enterFull,
       exitFull,
-      /** v31.4: short-hold (~95ms) + swipe DOWN (>48px at scrollTop <= 4) on dark details area -> 9:16 vertical fullscreen */
+      /** v31.5: swipe DOWN on the details area while it is scrolled to the top -> 9:16 fullscreen */
       bindDetailsSwipe(area) {
         if (detailsOff) { detailsOff(); detailsOff = null; }
         if (!area) return;
-        const scrollerTop = () => Math.max(window.scrollY || 0, document.documentElement.scrollTop || 0, document.body.scrollTop || 0);
-        let ddrag = null;
-        const cancelDD = () => {
-          if (ddrag && ddrag.armT) clearTimeout(ddrag.armT);
-          ddrag = null;
-          root.classList.remove("v31-dragging");
-        };
-        const onDown = (e) => {
-          if (fsMode || docked || floated || e.pointerType === "mouse" || (e.button && e.button !== 0)) return;
-          if (root.classList.contains("p1-locked") || e.target.closest("#w-stage, input, textarea, select, [contenteditable]")) return;
-          if (scrollerTop() > 4) return;
-          cancelDD();
-          ddrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), armed: false, active: false, armT: 0 };
-          ddrag.armT = setTimeout(() => {
-            if (ddrag && scrollerTop() <= 4) ddrag.armed = true;
-          }, SHORT_HOLD_MS);
-        };
-        const onMove = (e) => {
-          if (!ddrag || e.pointerId !== ddrag.id) return;
-          const dx = e.clientX - ddrag.x, dy = e.clientY - ddrag.y;
-          if (!ddrag.armed) {
-            if (Math.hypot(dx, dy) > 12) { cancelDD(); return; }
-            if (performance.now() - ddrag.t >= SHORT_HOLD_MS && scrollerTop() <= 4) ddrag.armed = true;
-            else return;
-          }
-          if (!ddrag.active) {
-            if (scrollerTop() > 4 || dy < -10 || Math.abs(dx) > Math.abs(dy) * 1.15) { cancelDD(); return; }
-            if (dy > 12 && dy > Math.abs(dx) * 1.25) {
-              ddrag.active = true;
-              root.classList.add("v31-dragging");
-              if (snapAnim) { try { snapAnim.cancel(); } catch (er) { /* ignore */ } snapAnim = null; }
-            } else {
-              return;
-            }
-          }
-          const pull = Math.max(0, Math.min(dy, 260));
-          const sc = 1 + Math.min(pull / 260, 1) * 0.08;
-          root.style.transform = `translate3d(0, ${(pull * 0.35).toFixed(1)}px, 0) scale(${sc.toFixed(4)})`;
-        };
-        const onTouchMove = (e) => {
-          if (!ddrag || !ddrag.armed || scrollerTop() > 4 || !e.touches || !e.touches[0]) return;
-          const dy = e.touches[0].clientY - ddrag.y, dx = e.touches[0].clientX - ddrag.x;
-          if (ddrag.active || (dy > 6 && dy > Math.abs(dx) * 1.15)) {
-            if (e.cancelable) e.preventDefault();
-          }
-        };
-        const onEnd = (e) => {
-          if (!ddrag || (e && e.pointerId !== ddrag.id)) return;
-          const wasActive = ddrag.active;
-          const dx = e.clientX - ddrag.x, dy = e.clientY - ddrag.y;
-          cancelDD();
-          if (wasActive) {
-            dragSuppressUntil = Date.now() + 360;
-            if (e.stopPropagation) e.stopPropagation();
-          }
-          if (e.type !== "pointerup" || !wasActive || dy <= 48 || dy <= Math.abs(dx) * 1.2) {
-            snapBack();
-            return;
-          }
-          enterFull("9x16");
-        };
-        const onClickCap = (e) => {
-          if (Date.now() < dragSuppressUntil) { e.stopImmediatePropagation(); e.preventDefault(); }
-        };
-        area.addEventListener("pointerdown", onDown);
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", onEnd, true);
-        window.addEventListener("pointercancel", onEnd, true);
-        area.addEventListener("touchmove", onTouchMove, { passive: false });
-        area.addEventListener("click", onClickCap, true);
-        detailsOff = () => {
-          cancelDD();
-          area.removeEventListener("pointerdown", onDown);
-          window.removeEventListener("pointermove", onMove);
-          window.removeEventListener("pointerup", onEnd, true);
-          window.removeEventListener("pointercancel", onEnd, true);
-          area.removeEventListener("touchmove", onTouchMove);
-          area.removeEventListener("click", onClickCap, true);
-        };
+        const atTop = (el) => { for (; el; el = el.parentElement) if (el.scrollTop > 2) return false; return (window.scrollY || 0) <= 2; };
+        detailsOff = swipe(area,
+          (t) => !fsMode && !docked && !floated && !root.classList.contains("p1-locked") && !t.closest("#w-stage, input, textarea, select, [contenteditable]") && atTop(t),
+          (dy) => dy > 0,
+          (dy) => { root.style.transform = `translate3d(0, ${(Math.max(0, Math.min(dy, 260)) * 0.35).toFixed(1)}px, 0)`; },
+          (dy) => { if (dy > 48) enterFull("9x16"); else snapBack(); });
       },
       /** Start right away; if the browser blocks sound, start muted and offer an unmute button. */
       autoplay() {

@@ -1629,7 +1629,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
   position: fixed !important;
   inset: 0 !important;
   z-index: var(--z-takeover) !important;
-  width: 100vw !important;
+  width: 100% !important;
   height: 100dvh !important;
   max-width: none !important;
   max-height: none !important;
@@ -1652,7 +1652,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 .vplayer.v31-fs-16x9 video,
 .vplayer.v31-fs-16x9 .vp-canvas { width: 100%; height: 100%; max-width: none !important; object-fit: contain !important; }
 .vplayer.v31-fs-9x16 video,
-.vplayer.v31-fs-9x16 .vp-canvas { width: 100%; height: 100%; max-width: none !important; object-fit: cover !important; }
+.vplayer.v31-fs-9x16 .vp-canvas { width: 100%; height: 100%; max-width: none !important; object-fit: contain !important; }
 .vplayer.v31-fs-9x16.v31-fit video,
 .vplayer.v31-fs-9x16.v31-fit .vp-canvas { object-fit: contain !important; }
 
@@ -1687,3 +1687,41 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 }
 .vplayer.mini .vp-top,
 .vplayer.mini .v31-fit-btn { display: none !important; }
+
+/* ---------- v31.5: viewport lock, watch width, fullscreen HUD ---------- */
+html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: hidden !important; }
+html, body, #app { overflow-x: clip !important; }   /* clip never creates a sideways scroller */
+body[data-route="watch"] { overscroll-behavior-y: none; }
+html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
+
+/* the nowrap pill row must not stretch the column past the screen */
+@media (max-width: 767px) {
+  .watch { grid-template-columns: minmax(0, 1fr) !important; }
+  .watch, .watch .w-main, .watch .w-next, .watch .w-stage { box-sizing: border-box; width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
+  .watch .w-main > * { box-sizing: border-box; min-width: 0; max-width: 100%; }
+  .watch .w-stage { margin-left: 0 !important; margin-right: 0 !important; }
+  .watch .w-meta, .watch .p1-cprev, .watch .w-card { width: auto !important; margin-left: 12px !important; margin-right: 12px !important; }
+  .watch .w-meta .w-card, .watch .p1-cprev .w-card { margin: 0 !important; }
+  .watch .p1-creator .w-actions.p1-actrow { flex: 0 0 100%; width: 100%; min-width: 0; }
+  #bottomnav { position: fixed !important; box-sizing: border-box; left: 0 !important; right: 0 !important; bottom: 0 !important; max-width: 100%; transform: none !important; translate: none !important; }
+}
+
+:where(button, a, [data-action]) { touch-action: manipulation; }
+.w-stage .vplayer:not(.mini) { touch-action: none; }
+
+.v315-q, .v315-exit { display: none; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-bar { display: flex !important; flex-direction: column; align-items: stretch; gap: 6px; box-sizing: border-box; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-row { order: 1; display: flex !important; align-items: center; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-row > :not(.vp-time):not(.grow):not([data-p="full"]) { display: none !important; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-row > :is(.vp-time, [data-p="full"]) { display: inline-flex !important; align-items: center; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) [data-p="full"] > :not(.v315-exit) { display: none; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .v315-exit { display: block; width: 24px; height: 24px; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-seek { order: 2; width: 100%; accent-color: #FF0033; background: linear-gradient(90deg, #FF0033 var(--p, 0%), rgba(255,255,255,0.28) var(--p, 0%)); height: 3px; }
+.vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .v315-q { order: 3; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.v315-q button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: #FFFFFF; }
+.v315-q svg { width: 25px; height: 25px; }
+.v315-q .v315-next { display: flex; align-items: center; gap: 8px; width: auto; margin-left: auto; font-size: 13px; font-weight: 600; }
+.v315-next img { width: 56px; height: 32px; object-fit: cover; border: 2px solid #FFFFFF; border-radius: 9px; }
+.v315-next img:not([src]) { display: none; }
+.vplayer.v31-fs-9x16 .v315-q :is([data-v315="share"], [data-v315="ai"]), .vplayer.v31-fs-9x16 .v315-next span { display: none; }
+.vplayer.v31-fs-9x16 .vp-row > .v31-fit-btn { display: none !important; }
