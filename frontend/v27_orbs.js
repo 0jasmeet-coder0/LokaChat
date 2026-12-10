@@ -705,7 +705,14 @@
         ST.chatNp.set(x, { id: found ? found[x] || null : (old && old.id) || null, at: Date.now() });
       });
       applyCosmetics();
+      syncLockerMenuSubtitles();
     }, 60);
+  }
+
+  // a group/channel's own equipped ids (never mine)
+  function chatCosId(chatId, isNp) {
+    if (isNp) { const hit = ST.chatNp.get(chatId); return (hit && hit.id) || ""; }
+    return (App.channelMeta && App.channelMeta.getSettings(chatId).avatar_decor_id) || "";
   }
 
   async function openChatNameplatePicker(item) {
@@ -1079,6 +1086,17 @@
       });
     });
 
+    // 4c. Group/channel avatar decor: the chat's own, keyed "chat:<id>"
+    (S.chats || []).forEach((chat) => {
+      if (!chat || !chat.type || chat.type === "direct") return;
+      const decor = chatCosId(chat.id, false), key = "chat:" + chat.id;
+      if (!decor && !ST.cosmetics.has(key)) return;
+      ST.cosmetics.set(key, { avatar_decor_id: decor || null });
+      const id = CSS.escape(chat.id);
+      $$(`.chat-item[data-id="${id}"] .avatar, .v17-row[data-id="${id}"] .avatar, .conv-head [data-id="${id}"] .avatar, .drawer.info[data-chat-id="${id}"] .loka-info-hero .avatar`)
+        .forEach((av) => applyDecorToAvatar(av, key));
+    });
+
     // 5. Chat List rows (#v17-list .v17-row AND #chat-scroll .chat-item)
     $$("#v17-list .v17-row, #chat-scroll .chat-item").forEach((row) => {
       const conv = row.dataset.id && (S.chats || []).find((c) => c.id === row.dataset.id);
@@ -1251,6 +1269,12 @@
   }
 
   function syncLockerMenuSubtitles() {
+    $$("[data-v27-chat-label]").forEach((el) => {
+      const id = el.dataset.chatId, isNp = el.dataset.v27ChatLabel === "nameplate";
+      if (isNp) queueChatNameplate(id);
+      const it = liveItem(chatCosId(id, isNp)), label = it ? it.name : "None";
+      if (el.textContent !== label) el.textContent = label;
+    });
     $$('[data-v27-eq-label="avatar_decor"]').forEach((el) => {
       const label = equippedLabelFor("avatar_decor");
       if (el.textContent !== label) el.textContent = label;
@@ -1306,8 +1330,10 @@
   }
 
   let lockerOpening = false;
-  async function openLockerSheet(kind = "avatar_decor") {
+  async function openLockerSheet(kind = "avatar_decor", chatId = "") {
     if (lockerOpening || !S.user) return;
+    const target = chatId ? (S.chats || []).find((c) => c.id === chatId) : null;
+    if (chatId && !target) return;
     lockerOpening = true;
     try {
       await ensureCatalog();
@@ -1317,7 +1343,14 @@
     const isNp = kind === "nameplate";
     const slot = isNp ? "banner" : "avatar_decor";
     const eqKey = isNp ? "banner_id" : "avatar_decor_id";
-    const title = isNp ? "Nameplates" : "Avatar Decors";
+    const title = (target ? (target.type === "channel" ? "Channel " : "Group ") : "") + (isNp ? "Nameplates" : "Avatar Decors");
+    const equippedId = () => (target ? chatCosId(target.id, isNp) : (ST.wallet && ST.wallet.equipped && ST.wallet.equipped[eqKey]) || "");
+    if (target && isNp) {
+      try {
+        const r = await api.post("/v27/chats/nameplates", { conversation_ids: [target.id] });
+        ST.chatNp.set(target.id, { id: (r.chats || {})[target.id] || null, at: Date.now() });
+      } catch (e) { /* keep what we had */ }
+    }
     let tierFilter = "all";
     let searchQ = "";
     let pageLimit = 48;
@@ -1370,10 +1403,9 @@
           filtered.sort((a, b) => Number(isItemFree(b)) - Number(isItemFree(a)));
         }
 
-        const eq = (ST.wallet && ST.wallet.equipped) || {};
-        const curId = eq[eqKey] || "";
+        const curId = equippedId();
         const curItem = curId ? liveItem(curId) : null;
-        const u = S.user || {};
+        const u = target ? { display_name: target.title, avatar_url: ((App.channelMeta && App.channelMeta.get(target.id)) || target).avatar_url } : S.user || {};
         const pfpInner = u.avatar_url
           ? `<img src="${esc(u.avatar_url)}" alt="">`
           : esc((u.display_name || u.username || "U").charAt(0).toUpperCase());
@@ -1425,7 +1457,7 @@
           footEl.innerHTML = `
             ${left > 0 ? `<button type="button" class="v27-more-btn" data-lk-more style="margin:0">Show more (${left} left)</button>` : ""}
             ${!prem ? `<button type="button" class="v27-lk-shop-pill" data-lk-prem>${I.premium(15)}<span>Unlock All with Loka Premium</span></button>` : ""}
-            ${isNp && curItem && (isItemFree(curItem) || prem) ? `<button type="button" class="v27-lk-shop-pill" data-lk-chatnp><span>Use on Group / Channel</span></button>` : ""}`;
+            ${!target && isNp && curItem && (isItemFree(curItem) || prem) ? `<button type="button" class="v27-lk-shop-pill" data-lk-chatnp><span>Use on Group / Channel</span></button>` : ""}`;
         }
         observeDecorVideos(body);
       };
@@ -1457,6 +1489,23 @@
         const pickedItem = nextId ? liveItem(nextId) : null;
         if (pickedItem && !isItemUnlocked(pickedItem)) {
           openLockedPreview(pickedItem, () => { if (body.isConnected) render(); });
+          return;
+        }
+        if (target) {
+          if ((nextId || "") === equippedId()) return;
+          busy = true;
+          try {
+            if (isNp) {
+              const r = await api.post(`/v27/chats/${encodeURIComponent(target.id)}/nameplate`, { item_id: nextId });
+              target.banner_id = r.banner_id;
+              ST.chatNp.set(target.id, { id: r.banner_id, at: Date.now() });
+            } else await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
+            applyCosmetics();
+            syncLockerMenuSubtitles();
+            render();
+            toast(nextId ? "Equipped!" : "Unequipped");
+          } catch (err) { fail(err); }
+          finally { busy = false; }
           return;
         }
         const prevWallet = ST.wallet ? JSON.parse(JSON.stringify(ST.wallet)) : { balance: 0, equipped: {} };
@@ -1728,7 +1777,7 @@
   App.openCosmeticLocker = openLockerSheet;
   App.refreshCosmetics = () => scheduleScan(true);
   App.syncCosmeticLabels = syncLockerMenuSubtitles;
-  App.actions["v27-locker"] = (el) => openLockerSheet((el && el.dataset && el.dataset.kind) || "avatar_decor");
+  App.actions["v27-locker"] = (el) => openLockerSheet((el && el.dataset && el.dataset.kind) || "avatar_decor", (el && el.dataset && el.dataset.chatId) || "");
   App.actions["v27-premium"] = () => openPremiumSheet();
 
   const prevPaintSettings11 = App.paintSettings11;

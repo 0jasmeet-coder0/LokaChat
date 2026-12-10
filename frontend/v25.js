@@ -284,6 +284,7 @@
       .then((r) => {
         metaAt = Date.now(); metaFor = uid;
         const items = r.items || [];
+        Object.entries(r.cleared || {}).forEach(([cid, at]) => { if (setClearedAt(uid, cid, at) && App.applyCutoff) App.applyCutoff(cid); });
         items.forEach(syncChatFromMeta);
         meta = new Map(items.map((c) => [c.id, c]));
         paint();
@@ -446,10 +447,22 @@
     } catch (e) { fail(e, "Couldn't upload"); }
   }
   const P_CLEAR = '<svg class="ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-  const clearedKey = (uid, cid) => "loka_chat_cleared:" + uid + ":" + cid;
-  const getClearedAt = (uid, cid) => { try { return localStorage.getItem(clearedKey(uid, cid)) || ""; } catch (e) { return ""; } };
-  function clearLocalChatData(uid, cid) {
-    try { localStorage.setItem(clearedKey(uid, cid), new Date().toISOString()); } catch (e) { /* ignore */ }
+  // one-sided cutoff: only messages with created_at > cleared_at render for this user
+  const clearedKey = (uid, cid) => "loka_cleared_" + uid + "_" + cid;
+  const getClearedAt = (uid, cid) => {
+    try {
+      const a = localStorage.getItem(clearedKey(uid, cid)) || "", b = localStorage.getItem("loka_chat_cleared:" + uid + ":" + cid) || "";
+      return (Date.parse(b) || 0) > (Date.parse(a) || 0) ? b : a;
+    } catch (e) { return ""; }
+  };
+  function setClearedAt(uid, cid, at) {   // only ever moves forward
+    if (!((Date.parse(at) || 0) > (Date.parse(getClearedAt(uid, cid)) || 0))) return false;
+    try { localStorage.setItem(clearedKey(uid, cid), at); } catch (e) { return false; }
+    return true;
+  }
+  App.clearedAt = (cid) => (S.user ? getClearedAt(S.user.id, cid) : "");
+  function clearLocalChatData(uid, cid, at) {
+    setClearedAt(uid, cid, at);
     try { localStorage.removeItem("loka_callcards:" + cid); } catch (e) { /* ignore */ }
     try { localStorage.removeItem("loka_v21_sys:" + uid + ":" + cid); } catch (e) { /* ignore */ }
     try {
@@ -489,16 +502,20 @@
     const id = el && el.dataset && el.dataset.id;
     const chat = chatOf(id);
     if (!chat || !S.user) return;
-    if (!(await App.confirm("Clear chat?", "All messages in this conversation will be cleared.", "Clear", true))) return;
+    if (!(await App.confirm("Clear chat?", "Messages are cleared for you only. Others still see them.", "Clear", true))) return;
     await App.busy(el, async () => {
-      await api.del("/chats/" + encodeURIComponent(chat.id) + "/messages");
-      clearLocalChatData(S.user.id, chat.id);
+      let at = (chat.last_message && chat.last_message.created_at) || new Date().toISOString(), synced = false;
+      try {
+        const r = await api.post("/v25/chats/" + encodeURIComponent(chat.id) + "/clear", {});
+        if (r && r.cleared_at) { at = r.cleared_at; synced = r.persisted !== false; }
+      } catch (e) { console.warn("clear chat sync", e); }
+      clearLocalChatData(S.user.id, chat.id, at);
       chat.last_message = null;
       chat.pinned_message_id = null;
       App.closeAllModals();
       App.closeDrawers();
       if (App.refreshChats) await App.refreshChats();
-      toast("Chat cleared");
+      toast(synced ? "Chat cleared" : "Chat cleared on this device");
     });
   };
 
@@ -562,30 +579,30 @@
       : `data-action="ch-report" data-id="${esc(chat.id)}"`;
     const encAction = isCh ? `data-action="ci-privacy" data-id="${esc(chat.id)}"` : `data-action="grp-encryption" data-id="${esc(chat.id)}"`;
     const disAction = chat.type === "group" ? `data-action="grp-disappear" data-id="${esc(chat.id)}"` : `data-opt-disappear="${esc(chat.id)}"`;
+    // DMs keep my own cosmetics; groups/channels edit the chat's own (admins only)
+    const cosRow = (kind, icon, label) => `<button type="button" class="v25-opt-row" data-action="v27-locker" data-kind="${kind}"${isDm ? "" : ` data-chat-id="${esc(chat.id)}"`}>
+        ${icon}<span class="grow"><b>${label}</b><small ${isDm ? `data-v27-eq-label="${kind}"` : `data-v27-chat-label="${kind}" data-chat-id="${esc(chat.id)}"`}>None</small></span>${P_CHEV}
+      </button>`;
+    const cosGroup = isDm || canEditChat(chat) ? `<div class="v25-grp">${cosRow("avatar_decor", P_AV, "Avatar Decor")}${cosRow("nameplate", P_NP, "Nameplate")}</div>` : "";
 
     const m = App.modal(`<h3>Options</h3><div class="v22-opts v25-opts-sheet">
-      <button type="button" class="v25-opt-row" role="switch" aria-checked="${muted}" data-opt-mute="${esc(chat.id)}">
+      <div class="v25-grp"><button type="button" class="v25-opt-row" role="switch" aria-checked="${muted}" data-opt-mute="${esc(chat.id)}">
         ${P_BELL}<span class="grow"><b>Mute notifications</b><small>${muted ? "Muted" : "On"}</small></span><span class="v25-sw"></span>
-      </button>
-      <button type="button" class="v25-opt-row" data-action="v27-locker" data-kind="avatar_decor">
-        ${P_AV}<span class="grow"><b>Avatar Decor</b><small data-v27-eq-label="avatar_decor">None</small></span>${P_CHEV}
-      </button>
-      <button type="button" class="v25-opt-row" data-action="v27-locker" data-kind="nameplate">
-        ${P_NP}<span class="grow"><b>Nameplate</b><small data-v27-eq-label="nameplate">None</small></span>${P_CHEV}
-      </button>
-      <button type="button" class="v25-opt-row" ${disAction}>
+      </button></div>
+      ${cosGroup}
+      <div class="v25-grp"><button type="button" class="v25-opt-row" ${disAction}>
         ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
       </button>
       <button type="button" class="v25-opt-row" ${encAction}>
         ${P_LOCK}<span class="grow"><b>Encryption</b></span>${P_CHEV}
-      </button>
-      <button type="button" class="v25-opt-row danger-t" data-action="v25-clear-chat" data-id="${esc(chat.id)}">
+      </button></div>
+      <div class="v25-grp"><button type="button" class="v25-opt-row danger-t" data-action="v25-clear-chat" data-id="${esc(chat.id)}">
         ${P_CLEAR}<span class="grow"><b>Clear chat</b></span>
       </button>
       ${isDm && o ? `<button type="button" class="v25-opt-row" data-action="restrict" data-user="${esc(o.username)}" data-id="${esc(chat.id)}">${P_EYE}<span class="grow"><b>${restricted ? "Unrestrict" : "Restrict"}</b></span></button>
       <button type="button" class="v25-opt-row danger-t" data-action="block" data-user="${esc(o.username)}">${P_BLOCK}<span class="grow"><b>Block</b></span></button>` : ""}
       <button type="button" class="v25-opt-row danger-t" data-action="leave-chat" data-id="${esc(chat.id)}">${App.icon("logout")}<span class="grow"><b>${exitLabel}</b></span></button>
-      <button type="button" class="v25-opt-row danger-t" ${reportAttrs}>${P_FLAG}<span class="grow"><b>${isCh ? "Report channel" : chat.type === "group" ? "Report group" : "Report"}</b></span></button>
+      <button type="button" class="v25-opt-row danger-t" ${reportAttrs}>${P_FLAG}<span class="grow"><b>${isCh ? "Report channel" : chat.type === "group" ? "Report group" : "Report"}</b></span></button></div>
     </div>`, { cls: "sheet11", noFocus: true });
 
     if (App.syncCosmeticLabels) App.syncCosmeticLabels();
@@ -962,11 +979,27 @@
   };
   setTimeout(autoSync, 800);
 
+  // One date label per day (hide any other script's separator), and exactly one audio call button in a DM header.
+  const DAY_RX = /^(today|yesterday|(mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2} [a-z]{3,9},? \d{4}|[a-z]{3,9} \d{1,2},? \d{4})$/i;
+  function tidyChat() {
+    const box = $("#msgs");
+    if (box) Array.from(box.children).forEach((el) => {
+      if (el.hasAttribute("data-lk-day") || el.classList.contains("mrow") || el.style.display === "none") return;
+      if (DAY_RX.test(el.textContent.trim())) el.style.setProperty("display", "none", "important");
+    });
+    const mine = $(".conv-head .loka-dm-call");
+    if (mine) {
+      const other = $$('.conv-head [data-action*="call"]').some((b) => b !== mine && b.offsetParent);
+      if (mine.hidden !== other) mine.hidden = other;
+    }
+  }
+
   // v28.7: runs on the shared LokaBus batch (observer paused during the callback) instead of a private body observer
   onDom(() => {
     try {
       const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
+      if (r === "messages") tidyChat();
       if (r === "settings") paintSyncRow();
       if (r === "messages") loadMeta();
       else if (r === "home") $$(".p1-media").forEach(dressVideo);

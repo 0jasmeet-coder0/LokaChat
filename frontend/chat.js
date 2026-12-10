@@ -325,8 +325,25 @@
   const previewMsg = (chat, m) => (m.sender_id === S.user.id ? "You: " : "") + (m.failed ? "Encrypted message" : previewOf(m.payload));
 
   // ---------- data (stale-while-revalidate) ----------
+  // "Clear chat" cutoff: only messages newer than cleared_at exist for this user (unsent ones are always kept)
+  const mineOnly = (cid, list) => {
+    const cut = (App.clearedAt && Date.parse(App.clearedAt(cid))) || 0;
+    return cut ? (list || []).filter((m) => m.pending || m.failedSend || Date.parse(m.created_at) > cut) : list || [];
+  };
+  // innerHTML only when the markup really changed, so repeat paints don't flash
+  const setHtml = (box, html) => {
+    if (box._html === html && box._first && box._first === box.firstElementChild) return false;
+    box.innerHTML = html; box._html = html; box._first = box.firstElementChild;
+    return true;
+  };
+  App.applyCutoff = (cid) => {
+    const l = msgStore.get(cid); if (l) msgStore.set(cid, mineOnly(cid, l));
+    const c = find(cid); if (!c) return;
+    if (c.last_message && !mineOnly(cid, [c.last_message]).length) { c.last_message = null; previews.set(cid, "No messages yet"); }
+    paintList(); if (openId === cid && $("#msgs")) paintMessages(c, msgStore.get(cid) || []);
+  };
   async function computePreviews(chats) {
-    await Promise.all(chats.map(async (c) => { if (c.last_message) previews.set(c.id, previewMsg(c, await decode(c, c.last_message))); else previews.set(c.id, "No messages yet"); }));
+    await Promise.all(chats.map(async (c) => { if (c.last_message && mineOnly(c.id, [c.last_message]).length) previews.set(c.id, previewMsg(c, await decode(c, c.last_message))); else previews.set(c.id, "No messages yet"); }));
   }
   async function loadChats(force) {
     const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: 15000 });
@@ -346,8 +363,8 @@
   async function loadMessages(chat, force) {
     const key = "msgs:" + chat.id;
     const messages = await App.swr(key, async () => (await api.get(`/chats/${chat.id}/messages?limit=${PAGE}`)).messages, () => {}, { force, fresh: 6000 });
-    const list = await Promise.all(messages.map((m) => decode(chat, m)));
-    const prev = msgStore.get(chat.id) || [];
+    const list = await Promise.all(mineOnly(chat.id, messages).map((m) => decode(chat, m)));
+    const prev = mineOnly(chat.id, msgStore.get(chat.id));
     const ids = new Set(list.map((x) => x.id));
     // keep already loaded older pages (only when they connect to the newest page, so there is no hole)
     const older = list.length >= PAGE && prev.some((x) => ids.has(x.id))
@@ -358,7 +375,7 @@
     return msgStore.get(chat.id);
   }
   async function mergeOlder(chat, raw) {
-    const decoded = await Promise.all(raw.map((m) => decode(chat, m)));
+    const decoded = await Promise.all(mineOnly(chat.id, raw).map((m) => decode(chat, m)));
     const cur = msgStore.get(chat.id) || [], have = new Set(cur.map((x) => x.id));
     msgStore.set(chat.id, decoded.filter((x) => !have.has(x.id)).concat(cur).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)));
   }
@@ -410,12 +427,20 @@
       const id = ctx.args[0] || null;
       $("#chat-wrap").classList.toggle("has-conv", !!id);
       setInChat(!!id);
-      if (S.chats.length || App.cacheGet("chats")) { S.chats = App.cacheGet("chats") || S.chats; paintList(); }
+      if (S.chats.length || App.cacheGet("chats")) {
+        S.chats = App.cacheGet("chats") || S.chats;
+        if (!previews.size) { await computePreviews(S.chats); if (ctx.stale()) return; }   // paint once, with previews
+        paintList();
+      }
       paintNotes();
       App.loadNotes().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
       App.loadStories().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
-      if (id) { const c = find(id); if (c) openConv(c, ctx); else $("#conv").innerHTML = '<div class="spinner"></div>'; }
-      else { openId = null; paintEmptyConv(); }
+      if (id) {
+        const c = find(id);
+        if (!c) $("#conv").innerHTML = '<div class="spinner"></div>';
+        else if (openId !== id || !$("#msgs")) openConv(c, ctx);   // already open: don't rebuild it
+        else loadMessages(c).then((list) => { if (openId === c.id) paintMessages(c, list); }).catch(() => {});
+      } else { openId = null; paintEmptyConv(); }
       await loadChats();
       if (ctx.stale()) return;
       if (id) { const c = find(id); if (!c) { App.go("/messages"); return; } if (openId !== id || !$("#msgs")) openConv(c, ctx); }
@@ -449,7 +474,7 @@
       return `<div class="nt-item" data-action="${me ? "note-menu" : g ? "open-story" : n ? "note-view" : "dm"}" data-id="${esc(u.id)}" data-user="${esc(u.username)}">${bubble}
         ${avatar(u, "l", g ? (App.groupSeen(g) ? "seen" : "new") : null, g ? u.id : null)}<span class="nm ellipsis">${me ? "Your note" : esc(u.display_name)}</span></div>`;
     };
-    row.innerHTML = item(S.user, true) + sorted.map((u) => item(u, false)).join("");
+    setHtml(row, item(S.user, true) + sorted.map((u) => item(u, false)).join(""));
   }
   // ---------- music (iTunes Search API: free, no key, 30 s .m4a previews) ----------
   const okHost = (u) => { try { const x = new URL(u); const h = x.hostname.toLowerCase(); return x.protocol === "https:" && (h === "api.audius.co" || h === "apple.com" || h.endsWith(".apple.com") || h.endsWith(".mzstatic.com")); } catch (e) { return false; } };
@@ -1444,17 +1469,16 @@
     const q = chatQuery.toLowerCase();
     if (S.msgTab === "chats") {
       const chats = S.chats.filter((c) => c.type !== "channel" && (!q || titleOf(c).toLowerCase().includes(q) || (other(c).username || "").includes(q)));
-      box.innerHTML = (chats.length ? chats.map(row).join("") : q ? "" : App.emptyBox("chat", "No messages yet", "Send a private message to someone you know.", `<button class="btn primary" data-action="new-chat">Send message</button>`))
-        + (q.length >= 2 ? '<div id="chat-people"></div>' : '<div id="chat-suggest"></div>');
-      if (q.length >= 2) searchPeople(q); else loadSuggested();
+      const changed = setHtml(box, (chats.length ? chats.map(row).join("") : q ? "" : App.emptyBox("chat", "No messages yet", "Send a private message to someone you know.", `<button class="btn primary" data-action="new-chat">Send message</button>`))
+        + (q.length >= 2 ? '<div id="chat-people"></div>' : '<div id="chat-suggest"></div>'));
+      if (q.length >= 2) searchPeople(q); else if (changed) loadSuggested();
     } else if (S.msgTab === "channels") {
       const mine = S.chats.filter((c) => c.type === "channel");
-      box.innerHTML = (mine.length ? mine.map(row).join("") : "") + `<div class="muted small" style="padding:14px 10px 6px">Discover channels</div><div id="discover"><div class="spinner"></div></div>`;
-      loadDiscover();
+      if (setHtml(box, (mine.length ? mine.map(row).join("") : "") + `<div class="muted small" style="padding:14px 10px 6px">Discover channels</div><div id="discover"><div class="spinner"></div></div>`)) loadDiscover();
     } else {
       const groups = App.cacheGet("stories");
-      box.innerHTML = groups && groups.length ? `<div class="story-grid" style="padding:10px">${App.storyItemsHtml(groups, true)}</div>`
-        : App.emptyBox("clips", "No stories right now", "Stories from people you follow appear here for 24 hours.", `<button class="btn primary" data-action="add-story">Add yours</button>`);
+      setHtml(box, groups && groups.length ? `<div class="story-grid" style="padding:10px">${App.storyItemsHtml(groups, true)}</div>`
+        : App.emptyBox("clips", "No stories right now", "Stories from people you follow appear here for 24 hours.", `<button class="btn primary" data-action="add-story">Add yours</button>`));
     }
   }
   let peopleSeq = 0;
@@ -1551,7 +1575,7 @@
       ? `<button type="button" class="icon-btn loka-ch-bell ${st.muted ? "muted-on" : ""}" data-action="ch-mute-toggle" data-id="${esc(chat.id)}" aria-label="${st.muted ? "Unmute notifications" : "Mute notifications"}" title="${st.muted ? "Unmute" : "Mute"}">${st.muted ? SVGI.bellOff : SVGI.bell}</button>
          <button type="button" class="icon-btn loka-ch-more" data-action="ch-head-menu" data-id="${esc(chat.id)}" aria-label="Channel options" title="Options">${SVGI.moreV}</button>
          <span data-action="chat-info" data-id="${esc(chat.id)}" data-v21="1" hidden></span>`
-      : `<button type="button" class="icon-btn" data-action="chat-info" data-id="${esc(chat.id)}" data-v21="1" aria-label="Chat details" title="Details">${isGrp ? SVGI.moreV : icon("info")}</button>`;
+      : `${chat.type === "direct" ? `<button type="button" class="icon-btn loka-dm-call" data-action="v21-call" data-id="${esc(chat.id)}" aria-label="Audio call" title="Audio call">${SVGI.voice}</button>` : ""}<button type="button" class="icon-btn" data-action="chat-info" data-id="${esc(chat.id)}" data-v21="1" aria-label="Chat details" title="Details">${isGrp ? SVGI.moreV : icon("info")}</button>`;
 
     const bottomBar = canPost(chat)
       ? composerHtml(chat)
@@ -1771,7 +1795,12 @@
   function formatDatePill(iso) {
     const d = iso ? new Date(iso) : new Date();
     if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    const midnight = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
+    const ago = Math.round((midnight(new Date()) - midnight(d)) / 864e5);
+    if (ago === 0) return "Today";
+    if (ago === 1) return "Yesterday";
+    if (ago > 1 && ago <= 6) return d.toLocaleDateString("en-GB", { weekday: "long" });
+    return `${d.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]} ${d.getFullYear()}`;
   }
   const dayKeyOf = (iso) => {
     const d = iso ? new Date(iso) : new Date();
@@ -1852,7 +1881,7 @@
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
     const isCh = chat.type === "channel";
     const st = getChSettings(chat.id);
-    const visible = (list || []).filter((m) => !isMsgExpired(m));
+    const visible = mineOnly(chat.id, list).filter((m) => !isMsgExpired(m));
     const slice = visible.slice(-(shown.get(chat.id) || PAGE));
     const banner = isCh
       ? (st.profile_privacy !== false ? `<div class="loka-ch-privacy">${icon("shield")}<span>This channel has added privacy for your profile and phone number. Your details are only visible to you.</span></div>` : "")
@@ -1864,34 +1893,35 @@
       const dk = dayKeyOf(m.created_at);
       if (dk && dk !== lastDay) {
         lastDay = dk;
-        timeline += `<div class="loka-date-pill"><span>${esc(formatDatePill(m.created_at))}</span></div>`;
+        timeline += `<div class="loka-date-pill" data-lk-day><span>${esc(formatDatePill(m.created_at))}</span></div>`;
       }
       timeline += msgHtml(chat, m);
     });
-    box.innerHTML = pinBarHtml(chat, visible) + banner + (slice.length ? timeline
-      : `<div class="conv-empty"><div><p>${isCh ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`);
-    box.scrollTop = atBottom ? box.scrollHeight : box.scrollHeight - fromBottom;
+    if (setHtml(box, pinBarHtml(chat, visible) + banner + (slice.length ? timeline
+      : `<div class="conv-empty"><div><p>${isCh ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`))) box.scrollTop = atBottom ? box.scrollHeight : box.scrollHeight - fromBottom;
     hydrate(chat);
   }
   function repaintMsg(chat, m) {
     const row = $(`.mrow[data-mid="${m.__oldId || m.id}"]`); if (!row) return;
     row.outerHTML = msgHtml(chat, m);
+    $("#msgs")._html = null;
     hydrate(chat, $("#msgs"));
   }
   function appendMessage(chat, m) {
-    if (isMsgExpired(m)) return false;
+    if (isMsgExpired(m) || !mineOnly(chat.id, [m]).length) return false;
     const list = msgStore.get(chat.id) || [];
     if (list.some((x) => x.id === m.id)) return false;
     list.push(m); msgStore.set(chat.id, list);
     if (openId !== chat.id) return true;
     if ((shown.get(chat.id) || PAGE) > PAGE) shown.set(chat.id, shown.get(chat.id) + 1);
     const box = $("#msgs"); if (!box) return true;
+    box._html = null;
     const empty = box.querySelector(".conv-empty"); if (empty) empty.remove();
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160 || m.sender_id === S.user.id;
     const dk = dayKeyOf(m.created_at);
     const prev = list.length > 1 ? list[list.length - 2] : null;
     if (dk && (!prev || dayKeyOf(prev.created_at) !== dk)) {
-      box.insertAdjacentHTML("beforeend", `<div class="loka-date-pill"><span>${esc(formatDatePill(m.created_at))}</span></div>`);
+      box.insertAdjacentHTML("beforeend", `<div class="loka-date-pill" data-lk-day><span>${esc(formatDatePill(m.created_at))}</span></div>`);
     }
     box.insertAdjacentHTML("beforeend", msgHtml(chat, m));
     hydrate(chat, box);

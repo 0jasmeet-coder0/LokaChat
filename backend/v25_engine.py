@@ -23,6 +23,7 @@ DEFAULT_CONV_SETTINGS = {
     "group_reactions": True,
     "disappearing_sec": 0,
     "restricted_chat": False,
+    "avatar_decor_id": "",  # the group/channel's own decor, never a member's
 }
 
 DEFAULT_USER_SETTINGS = {
@@ -54,6 +55,7 @@ class ChannelSettingsIn(BaseModel):
     media_visibility: Optional[Literal["default", "show", "hide"]] = None
     chat_lock: Optional[bool] = None
     restricted_local: Optional[bool] = None
+    avatar_decor_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class MemberRoleIn(BaseModel):
@@ -111,12 +113,19 @@ def build_router(h):
     def meta(user: dict = me):
         """Picture, permission, member count, persisted settings, and live stories for every group/channel."""
         mine = h.rows(h.table("conversation_members").select("*").eq("user_id", user["id"]))
+        # this user's "Clear chat" cutoffs, for every conversation including DMs
+        cleared = {}
+        for m in mine:
+            mid = m["conversation_id"]
+            at = _dict(m.get("settings")).get("cleared_at") or _MEM_USER_SETTINGS.get((mid, user["id"]), {}).get("cleared_at")
+            if at:
+                cleared[mid] = at
         if not mine:
-            return {"items": []}
+            return {"items": [], "cleared": cleared}
         mem_by_cid = {m["conversation_id"]: m for m in mine}
         convs = [c for c in h.rows(h.table("conversations").select("*").in_("id", list(mem_by_cid))) if c["type"] in ("group", "channel")]
         if not convs:
-            return {"items": []}
+            return {"items": [], "cleared": cleared}
         ids = [c["id"] for c in convs]
         counts: dict[str, int] = {}
         try:
@@ -130,7 +139,7 @@ def build_router(h):
                              .gt("expires_at", h.iso(h.now())).order("created_at").limit(300))
         except Exception:
             log.exception("channel_stories unavailable")
-        return {"items": [{
+        return {"cleared": cleared, "items": [{
             "id": c["id"],
             "type": c["type"],
             "title": c.get("title") or "",
@@ -163,7 +172,7 @@ def build_router(h):
                 raise HTTPException(403, "Only admins can edit the description")
             conv_patch["description"] = body.description.strip()
 
-        conv_keys = ("public_channel", "profile_privacy", "group_reactions", "disappearing_sec", "restricted_chat")
+        conv_keys = ("public_channel", "profile_privacy", "group_reactions", "disappearing_sec", "restricted_chat", "avatar_decor_id")
         conv_settings_delta = {}
         for k in conv_keys:
             val = getattr(body, k)
@@ -287,22 +296,31 @@ def build_router(h):
             pass
         raise HTTPException(502, "AI image service returned no image")
 
-    @r.delete("/chats/{conversation_id}/messages")
+    @r.post("/v25/chats/{conversation_id}/clear")
+    @r.delete("/chats/{conversation_id}/messages")  # older frontends: now one-sided too
     def clear_chat_messages(conversation_id: str, user: dict = me):
-        """Clear chat history for a conversation (server-side for direct chats or group/channel admins)."""
+        """One-sided clear: store this member's cutoff. Messages are never deleted."""
         try:
             cid = check_uuid(conversation_id)
         except ValueError:
             raise HTTPException(404, "Conversation not found")
-        mem = h.membership(cid, user)
-        conv = h.first(h.table("conversations").select("*").eq("id", cid))
-        if not conv:
-            raise HTTPException(404, "Conversation not found")
-        if conv["type"] == "direct" or is_manager(conv, mem.get("role"), user["id"]):
-            h.table("conversations").update({"pinned_message_id": None}).eq("id", cid).execute()
-            h.table("messages").delete().eq("conversation_id", cid).execute()
-            return {"cleared": True, "scope": "conversation"}
-        return {"cleared": True, "scope": "local"}
+        h.membership(cid, user)
+        mem = h.first(h.table("conversation_members").select("*").eq("conversation_id", cid).eq("user_id", user["id"])) or {}
+        try:
+            last = h.rows(h.table("messages").select("created_at").eq("conversation_id", cid).order("created_at", desc=True).limit(1))
+        except Exception:
+            log.exception("latest message lookup failed")
+            last = []
+        cutoff = last[0]["created_at"] if last else h.iso(h.now())
+        cur = {**_MEM_USER_SETTINGS.get((cid, user["id"]), {}), **_dict(mem.get("settings")), "cleared_at": cutoff}
+        _MEM_USER_SETTINGS[(cid, user["id"])] = cur
+        persisted = True
+        try:
+            h.table("conversation_members").update({"settings": cur}).eq("conversation_id", cid).eq("user_id", user["id"]).execute()
+        except Exception as exc:
+            persisted = False
+            log.warning("conversation_members.settings column unavailable (%s); kept in memory", exc)
+        return {"cleared": True, "scope": "me", "cleared_at": cutoff, "persisted": persisted}
 
     @r.put("/v25/channels/{conversation_id}/avatar")
     def set_picture(conversation_id: str, body: PictureIn, user: dict = me):

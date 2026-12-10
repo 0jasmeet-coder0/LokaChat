@@ -12,3 +12,4 @@ pydantic
 python-dotenv
 httpx
 redis          # v19: only used when REDIS_URL is set
+boto3          # v31: S3v4 presigned uploads for Cloudflare R2 & Backblaze B2

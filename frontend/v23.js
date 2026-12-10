@@ -129,7 +129,17 @@
     const from = trimOf(t), key = url + "|" + from;
     if (playKey === key) {
       if (busy || Date.now() - startedAt < 400) return;   // duplicate tap
-      stopPreview(); return;                              // second tap = stop
+      startedAt = Date.now();
+      clearTimeout(stopTimer);
+      if (player.paused) {                                 // tap again = resume from currentTime
+        if (node) node.classList.add("v23-playing");
+        stopTimer = setTimeout(stopPreview, Math.max(0, from + 30 - player.currentTime) * 1000);
+        player.play().catch(() => stopPreview());
+      } else {                                             // tap = pause
+        player.pause();
+        if (node) node.classList.remove("v23-playing");
+      }
+      return;
     }
     stopPreview();
     try { if (App.stopClip) App.stopClip(); if (App.stopChip) App.stopChip(); } catch (e) { /* ignore */ }
@@ -635,6 +645,8 @@
     };
     const run = () => { if (!raf && !dead && data && data.t.length && !data.untrusted) raf = requestAnimationFrame(frame); };
     const halt = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+    const restart = () => { halt(); run(); };   // unpause: drop any stale frame, refill from audio.currentTime
+    audio.addEventListener("play", restart);
     audio.addEventListener("playing", run);
     audio.addEventListener("timeupdate", run);
     audio.addEventListener("seeked", run);
@@ -660,6 +672,7 @@
     if (hit !== undefined) init(hit); else lyricsFor(n, t).then(init);
     return () => {
       dead = true; halt();
+      audio.removeEventListener("play", restart);
       audio.removeEventListener("playing", run);
       audio.removeEventListener("timeupdate", run);
       audio.removeEventListener("seeked", run);
@@ -696,6 +709,7 @@
         <form class="v25-nreply" data-form="v23-reply">
           <div class="v255-pill"><input name="text" maxlength="300" placeholder="Reply to ${esc(n.user.username)}" enterkeyhint="send" autocomplete="off">
             ${[["✨", "sparkles"], ["😷", "mask"], ["😍", "heart eyes"]].map(([e, label]) => `<button type="button" class="v255-q" data-k="quick" data-e="${e}" aria-label="Send ${label}">${e}</button>`).join("")}</div>
+          <button type="submit" class="v312-send" aria-label="Send reply">${I.send}</button>
           <button type="button" class="v254-heart ${n.liked ? "on" : ""}" data-k="like" aria-label="Like">${n.liked ? I.heartOn : I.heart}</button>
         </form>
       </div>`;
@@ -731,7 +745,11 @@
         if (!ok) toast("Reply didn't send", "err");
       } catch (er) { fail(er, "Reply didn't send"); } finally { replying = false; }
     };
-    if (form) form.addEventListener("submit", (e) => { e.preventDefault(); send($("input", form).value.trim()); });
+    if (form) {
+      form.addEventListener("submit", (e) => { e.preventDefault(); send($("input", form).value.trim()); });
+      form.addEventListener("input", (e) => form.classList.toggle("typing", e.target.value.trim().length > 0));
+      $(".v312-send", form).addEventListener("pointerdown", (e) => e.preventDefault());   // keep the keyboard up until the tap lands
+    }
     m.el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-k]"); if (!b) return;
       const k = b.dataset.k;

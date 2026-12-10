@@ -12,3 +12,5 @@ node_modules/
 __pycache__/
 .venv/
 .screenshots/
+
+raw_stickers/

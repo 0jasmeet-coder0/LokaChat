@@ -1,0 +1,852 @@
+/* =====================================================================
+   LokaChat v31: Hybrid R2/B2 Client Uploader & Compression,
+   Cost-Controlled On-Demand AI Guardrails, and Shared Sticker Packs.
+   Exposes window.LokaUploader.
+   ===================================================================== */
+(function () {
+  "use strict";
+
+  const App = window.App || {};
+  const api = window.LokaApi;
+  const $ = App.$ || ((s, r) => (r || document).querySelector(s));
+  const esc = App.esc || ((s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const toast = App.toast || ((m) => console.log("[v31]", m));
+  const fail = App.fail || ((e, p) => toast((p ? p + ": " : "") + (e && e.message ? e.message : String(e)), "err"));
+
+  const R2_MAX_BYTES = 52428800;   // 50 MB
+  const B2_MAX_BYTES = 262144000;  // 250 MB
+  const REEL_MAX_SEC = 90;
+
+  // -------------------------------------------------------------------
+  // 1. Pass-through R2/B2 https:// URLs in LokaApi.publicUrl & Block Auto-Ingest
+  // -------------------------------------------------------------------
+  if (api && typeof api.publicUrl === "function") {
+    const origPublicUrl = api.publicUrl;
+    api.publicUrl = (path) => (/^https?:\/\//i.test(String(path || "")) ? String(path) : origPublicUrl(path));
+  }
+
+  let lastPostCreateAt = 0;
+  let allowManualIngest = false;
+  if (typeof window.fetch === "function") {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      try {
+        const urlStr = typeof input === "string" ? input : (input && input.url) || "";
+        const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+        if (method === "POST" && /\/posts\/create(?:\?|$)/.test(urlStr)) {
+          lastPostCreateAt = Date.now();
+        }
+        // Zero Auto-Ingestion on Upload: block fire-and-forget /ai/ingest/* triggered by v19_ai.js right after upload
+        if (method === "POST" && /\/ai\/ingest\//.test(urlStr) && !allowManualIngest && Date.now() - lastPostCreateAt < 5000) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: "deferred_on_demand" }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          );
+        }
+      } catch (e) { /* ignore wrapper error */ }
+      return origFetch(input, init);
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // 2. Scoped styles for v31 sticker packs & on-demand AI sheet
+  // -------------------------------------------------------------------
+  function injectStyles() {
+    if (document.getElementById("v31-style")) return;
+    const style = document.createElement("style");
+    style.id = "v31-style";
+    style.textContent = `
+      .v31-stk-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border-subtle,#222630);overflow-x:auto;scrollbar-width:none}
+      .v31-stk-bar::-webkit-scrollbar{display:none}
+      .v31-stk-tab{flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--border-subtle,#222630);background:var(--bg-elevated,#181B22);color:var(--text-main,#fff);font-size:12px;cursor:pointer;white-space:nowrap}
+      .v31-stk-tab.on{background:var(--accent-blue,#38BDF8);color:#000;border-color:transparent;font-weight:600}
+      .v31-stk-tab img{width:18px;height:18px;object-fit:contain;border-radius:4px}
+      .v31-stk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px}
+      .v31-stk-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:12px;border:0;background:rgba(255,255,255,.04);cursor:pointer;transition:transform .12s}
+      .v31-stk-cell:active{transform:scale(.94)}
+      .v31-stk-cell img{width:58px;height:58px;object-fit:contain}
+      .v31-stk-cell span{font-size:11px;margin-top:2px;opacity:.75}
+      .bubble.media img.gif[src*="/stickers/"]{background:transparent!important;max-width:148px;max-height:148px;object-fit:contain;border-radius:8px}
+      .v31-pack-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--bg-card,#0F1115);border:1px solid var(--border-subtle,#222630);margin-bottom:10px}
+      .v31-pack-head{display:flex;align-items:center;gap:10px}
+      .v31-pack-cover{width:44px;height:44px;border-radius:10px;object-fit:contain;background:var(--bg-elevated,#181B22);flex:none}
+      .v31-pack-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+      .v31-pack-strip img{width:48px;height:48px;object-fit:contain;border-radius:8px;background:rgba(255,255,255,.03);flex:none;padding:3px}
+      .v31-stk-drafts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0;max-height:220px;overflow-y:auto}
+      .v31-stk-draft{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border-radius:10px;background:var(--bg-elevated,#181B22);border:1px solid var(--border-subtle,#222630)}
+      .v31-stk-draft img{width:54px;height:54px;object-fit:contain}
+      .v31-stk-draft input{width:100%;text-align:center;font-size:12px;padding:3px 4px;border-radius:6px}
+      .v31-ai-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+      .v31-ai-tab{padding:6px 12px;border-radius:999px;border:1px solid var(--border-subtle,#222630);background:var(--bg-elevated,#181B22);color:var(--text-main,#fff);font-size:12px;cursor:pointer}
+      .v31-ai-tab.on{background:var(--accent-blue,#38BDF8);color:#000;border-color:transparent;font-weight:600}
+      .v31-ai-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.14);color:#38BDF8;margin-bottom:8px}
+      .v31-prem-gate{padding:14px;border-radius:14px;background:linear-gradient(135deg,rgba(56,189,248,.12),rgba(255,59,107,.12));border:1px solid rgba(56,189,248,.3);display:flex;flex-direction:column;gap:10px}
+      .v31-chap-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+    `;
+    document.head.appendChild(style);
+  }
+  injectStyles();
+
+  // -------------------------------------------------------------------
+  // 3. Client-side Video Probe + Downscaling / Compression (1080p / 720p H.264 MP4)
+  // -------------------------------------------------------------------
+  function emitProgress(onProgress, percent, info) {
+    if (typeof onProgress !== "function") return;
+    try {
+      onProgress(Math.max(0, Math.min(100, Math.round(percent))), info || {});
+    } catch (e) { /* ignore callback errors */ }
+  }
+
+  function probeVideo(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.muted = true;
+      v.playsInline = true;
+      let settled = false;
+      const finish = (meta) => {
+        if (settled) return;
+        settled = true;
+        URL.revokeObjectURL(url);
+        resolve(meta);
+      };
+      v.onloadedmetadata = () => finish({
+        duration: Number.isFinite(v.duration) ? v.duration : 0,
+        width: v.videoWidth || 0,
+        height: v.videoHeight || 0,
+      });
+      v.onerror = () => finish({ duration: 0, width: 0, height: 0 });
+      setTimeout(() => finish({ duration: 0, width: 0, height: 0 }), 7000);
+      v.src = url;
+    });
+  }
+
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+    const candidates = [
+      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+      "video/mp4;codecs=avc1.4D401E,mp4a.40.2",
+      "video/mp4;codecs=avc1",
+      "video/mp4",
+      "video/webm;codecs=h264,opus",
+      "video/webm;codecs=h264",
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+    ];
+    for (const mime of candidates) {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    }
+    return "";
+  }
+
+  function evenDim(n) {
+    const v = Math.max(2, Math.round(n));
+    return v % 2 === 0 ? v : v - 1;
+  }
+
+  async function compressVideo(file, mediaType, meta, onProgress) {
+    const maxEdge = mediaType === "chat_media" ? 720 : (file.size > 40 * 1024 * 1024 && mediaType === "reel" ? 720 : 1080);
+    const maxBytes = mediaType === "long_video" ? B2_MAX_BYTES : R2_MAX_BYTES;
+    const skipThreshold = mediaType === "long_video" ? 45 * 1024 * 1024 : 14 * 1024 * 1024;
+    const curMaxEdge = Math.max(meta.width || 0, meta.height || 0);
+    const needsResize = curMaxEdge > maxEdge;
+    const needsShrink = file.size > maxBytes || file.size > skipThreshold;
+
+    if (!needsResize && !needsShrink) {
+      return file;
+    }
+
+    const recMime = pickRecorderMime();
+    if (!recMime || typeof document.createElement("canvas").captureStream !== "function") {
+      return file;
+    }
+
+    emitProgress(onProgress, 4, { stage: "compressing", message: "Optimizing video..." });
+
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.src = url;
+
+      let settled = false;
+      let rafId = 0;
+      let recorder = null;
+      const done = (outFile) => {
+        if (settled) return;
+        settled = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        try { video.pause(); } catch (e) { /* ignore */ }
+        URL.revokeObjectURL(url);
+        resolve(outFile);
+      };
+
+      const failSafe = setTimeout(() => done(file), Math.max(30000, ((meta.duration || 15) * 1800) + 15000));
+
+      video.onerror = () => { clearTimeout(failSafe); done(file); };
+
+      video.onloadedmetadata = async () => {
+        try {
+          const vw = video.videoWidth || 1280;
+          const vh = video.videoHeight || 720;
+          const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (meta.duration || 10);
+          const scale = Math.min(1, maxEdge / Math.max(vw, vh));
+          const tw = evenDim(vw * scale);
+          const th = evenDim(vh * scale);
+
+          const canvas = document.createElement("canvas");
+          canvas.width = tw;
+          canvas.height = th;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) { clearTimeout(failSafe); return done(file); }
+
+          const stream = canvas.captureStream(30);
+          // Preserve audio track when the browser exposes captureStream on <video>
+          try {
+            const vStream = video.captureStream ? video.captureStream() : (video.mozCaptureStream ? video.mozCaptureStream() : null);
+            if (vStream) {
+              vStream.getAudioTracks().forEach((track) => stream.addTrack(track));
+            }
+          } catch (e) { /* muted/no-audio fallback */ }
+
+          // Compute target bitrate within bucket limit (leave ~15% headroom for audio/container)
+          const capBps = Math.floor(((maxBytes * 0.85) * 8) / Math.max(1, dur));
+          const defaultBps = maxEdge >= 1080 ? 2_600_000 : 1_400_000;
+          const videoBitsPerSecond = Math.max(350_000, Math.min(defaultBps, capBps));
+
+          const chunks = [];
+          recorder = new MediaRecorder(stream, { mimeType: recMime, videoBitsPerSecond });
+          recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          recorder.onstop = () => {
+            clearTimeout(failSafe);
+            const cleanMime = recMime.split(";")[0] || "video/mp4";
+            const ext = cleanMime.includes("mp4") ? "mp4" : "webm";
+            const blob = new Blob(chunks, { type: cleanMime });
+            if (blob.size > 0 && blob.size < file.size) {
+              const baseName = (file.name || "video").replace(/\.[^.]+$/, "");
+              done(new File([blob], `${baseName}.${ext}`, { type: cleanMime }));
+            } else {
+              done(file);
+            }
+          };
+
+          const drawFrame = () => {
+            if (settled) return;
+            if (!video.paused && !video.ended) {
+              ctx.drawImage(video, 0, 0, tw, th);
+              const pct = 5 + Math.min(30, (video.currentTime / Math.max(0.1, dur)) * 30);
+              emitProgress(onProgress, pct, { stage: "compressing", message: "Compressing video..." });
+              rafId = requestAnimationFrame(drawFrame);
+            }
+          };
+
+          video.onended = () => {
+            ctx.drawImage(video, 0, 0, tw, th);
+            if (recorder && recorder.state === "recording") recorder.stop();
+          };
+
+          recorder.start(250);
+          await video.play();
+          drawFrame();
+        } catch (e) {
+          clearTimeout(failSafe);
+          done(file);
+        }
+      };
+    });
+  }
+
+  async function compressImageIfNeeded(file, mediaType) {
+    if (mediaType === "sticker" || !file.type || !file.type.startsWith("image/")) return file;
+    if (file.type === "image/gif" || file.size <= 3.5 * 1024 * 1024) return file;
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 1440;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        if (!ctx) return resolve(file);
+        ctx.drawImage(img, 0, 0, w, h);
+        const outType = file.type === "image/png" ? "image/png" : "image/jpeg";
+        c.toBlob((blob) => {
+          if (blob && blob.size > 0 && blob.size < file.size) {
+            const ext = outType === "image/png" ? "png" : "jpg";
+            resolve(new File([blob], (file.name || "image").replace(/\.[^.]+$/, "") + "." + ext, { type: outType }));
+          } else {
+            resolve(file);
+          }
+        }, outType, 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+
+  function xhrPut(url, file, contentType, provider, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", url, true);
+      if (contentType) xhr.setRequestHeader("Content-Type", contentType);
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const frac = ev.loaded / Math.max(1, ev.total);
+        emitProgress(onProgress, 38 + frac * 57, {
+          stage: "uploading",
+          provider,
+          loaded: ev.loaded,
+          total: ev.total,
+          message: "Uploading...",
+        });
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`Direct upload failed (${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error("Network error during direct upload"));
+      xhr.onabort = () => reject(new Error("Upload aborted"));
+      xhr.send(file);
+    });
+  }
+
+  /**
+   * Main v31 Upload API:
+   *   await window.LokaUploader.upload(file, mediaType, onProgress)
+   * mediaType: "reel" | "chat_media" | "long_video" | "sticker"
+   */
+  async function upload(file, mediaType = "chat_media", onProgress) {
+    if (!api) throw new Error("LokaApi is not initialized");
+    if (!file) throw new Error("No file selected");
+    const kind = ["reel", "chat_media", "long_video", "sticker"].includes(mediaType) ? mediaType : "chat_media";
+    const maxBytes = kind === "long_video" ? B2_MAX_BYTES : R2_MAX_BYTES;
+
+    emitProgress(onProgress, 2, { stage: "preparing", message: "Inspecting media..." });
+
+    let durationSec = 0;
+    let readyFile = file;
+    const mime = (file.type || "application/octet-stream").split(";")[0].trim().toLowerCase();
+
+    if (mime.startsWith("video/")) {
+      const meta = await probeVideo(file);
+      durationSec = Math.round((meta.duration || 0) * 100) / 100;
+      if (kind === "reel" && durationSec > REEL_MAX_SEC) {
+        throw new Error(`Reels must be ${REEL_MAX_SEC} seconds or shorter`);
+      }
+      readyFile = await compressVideo(file, kind, meta, onProgress);
+    } else if (mime.startsWith("image/")) {
+      readyFile = await compressImageIfNeeded(file, kind);
+    }
+
+    if (readyFile.size > maxBytes) {
+      const mb = Math.round(maxBytes / (1024 * 1024));
+      throw new Error(`File exceeds the ${mb} MB limit (${Math.round(readyFile.size / (1024 * 1024))} MB)`);
+    }
+
+    const finalMime = (readyFile.type || mime || "application/octet-stream").split(";")[0].trim().toLowerCase();
+    emitProgress(onProgress, 36, { stage: "presigning", message: "Requesting upload slot..." });
+
+    const presign = await api.post("/media/presign", {
+      media_type: kind,
+      content_type: finalMime,
+      bytes: readyFile.size,
+      duration_sec: durationSec,
+      filename: readyFile.name || `upload.${finalMime.split("/")[1] || "bin"}`,
+    });
+
+    if (presign.upload_url) {
+      await xhrPut(presign.upload_url, readyFile, finalMime, presign.provider, onProgress);
+    } else if (presign.provider === "supabase") {
+      emitProgress(onProgress, 55, { stage: "uploading", provider: "supabase", message: "Uploading..." });
+      await api.upload(presign.object_key, readyFile, finalMime);
+      emitProgress(onProgress, 92, { stage: "uploading", provider: "supabase", message: "Uploading..." });
+    } else {
+      throw new Error("No upload URL returned by server");
+    }
+
+    emitProgress(onProgress, 96, { stage: "confirming", message: "Saving metadata..." });
+    const confirmed = await api.post("/media/confirm", {
+      media_type: kind,
+      storage_provider: presign.provider,
+      object_key: presign.object_key,
+      public_url: presign.public_url,
+      bytes: readyFile.size,
+      duration_sec: durationSec,
+    });
+
+    emitProgress(onProgress, 100, { stage: "done", message: "Complete" });
+    return {
+      asset: confirmed && confirmed.asset ? confirmed.asset : null,
+      provider: presign.provider,
+      object_key: presign.object_key,
+      public_url: presign.public_url,
+      bytes: readyFile.size,
+      duration_sec: durationSec,
+      content_type: finalMime,
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // 4. Cost-Controlled On-Demand AI Guardrails (/api/ai/on-demand)
+  // -------------------------------------------------------------------
+  async function requestAiOnDemand(videoId, featureType, question) {
+    if (!api) throw new Error("LokaApi is not initialized");
+    return api.post("/ai/on-demand", {
+      video_id: videoId,
+      feature_type: featureType,
+      ...(question ? { question } : {}),
+    });
+  }
+
+  function renderAiPayload(featureType, res) {
+    const p = (res && res.payload) || {};
+    const badge = res && res.cached
+      ? '<span class="v31-ai-badge">Cached · 0 AI calls</span>'
+      : '<span class="v31-ai-badge">Generated via Gemini</span>';
+
+    if (featureType === "summary") {
+      const pts = Array.isArray(p.key_points) ? p.key_points : [];
+      return `${badge}<div class="v13-ai-msg">${esc(p.summary || "")}</div>`
+        + (pts.length ? `<ul style="margin:8px 0 0 18px;font-size:13px;opacity:.9">${pts.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+    }
+    if (featureType === "chapters_rag") {
+      const chaps = Array.isArray(p.chapters) ? p.chapters : [];
+      const hl = Array.isArray(p.highlights) ? p.highlights : [];
+      return `${badge}`
+        + (chaps.length ? chaps.map((c) => `
+            <div class="v31-chap-row">
+              <button type="button" class="link-btn" data-v31-seek="${Number(c.timestamp_sec) || 0}">[${esc(c.timestamp || "00:00")}]</button>
+              <div><b>${esc(c.title || "")}</b><div class="muted small">${esc(c.summary || "")}</div></div>
+            </div>`).join("") : '<p class="muted small">No chapters extracted.</p>')
+        + (hl.length ? `<div style="margin-top:8px"><b class="small">Highlights</b><ul style="margin:4px 0 0 18px;font-size:13px">${hl.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "");
+    }
+    const clusters = Array.isArray(p.clusters) ? p.clusters : [];
+    return `${badge}` + (clusters.length ? clusters.map((c) => `
+      <div class="w-card" style="margin-bottom:8px">
+        <b>${esc(c.label || "")}</b> <span class="muted small">· ${Number(c.comment_count) || 0} · ${esc(c.sentiment || "")}</span>
+        <div class="small" style="margin-top:3px">${esc(c.summary || "")}</div>
+      </div>`).join("") : '<p class="muted small">No comment themes found yet.</p>');
+  }
+
+  function renderPremiumGateHtml(msg) {
+    return `<div class="v31-prem-gate">
+      <b>${esc(msg || "Loka Premium required")}</b>
+      <span class="muted small">On-demand AI analysis runs once per video for Loka Premium members and is cached free for everyone afterwards.</span>
+      <button type="button" class="btn sm primary" data-v31-prem>Upgrade to Loka Premium</button>
+    </div>`;
+  }
+
+  if (App.actions && typeof App.p1Sheet === "function") {
+    App.actions["v13-ask"] = (el) => {
+      const videoId = el && el.dataset && el.dataset.id;
+      if (!videoId) return;
+      let activeFeature = "summary";
+      const sheet = App.p1Sheet({
+        title: "On-Demand Video AI",
+        cls: "v13-ask-sheet",
+        info: "Cached results load free with 0 AI calls. Generating new AI insights requires Loka Premium.",
+        html: `<div class="v13-ask-wrap">
+          <div class="v31-ai-tabs">
+            <button type="button" class="v31-ai-tab on" data-v31-feat="summary">Summary</button>
+            <button type="button" class="v31-ai-tab" data-v31-feat="chapters_rag">Chapters</button>
+            <button type="button" class="v31-ai-tab" data-v31-feat="comment_clusters">Comment Topics</button>
+          </div>
+          <div class="v13-ask-body"></div>
+          <form class="v13-askbar" data-v31-qform>
+            <input class="v13-ask-inp" name="q" maxlength="500" placeholder="Optional chapter focus..." autocomplete="off">
+            <button type="submit" class="v13-send" aria-label="Run AI">Go</button>
+          </form>
+        </div>`,
+      });
+      const body = $(".v13-ask-body", sheet.el);
+      const qForm = $("[data-v31-qform]", sheet.el);
+
+      const loadFeature = async (feat, question) => {
+        activeFeature = feat;
+        sheet.el.querySelectorAll("[data-v31-feat]").forEach((b) => b.classList.toggle("on", b.dataset.v31Feat === feat));
+        body.innerHTML = '<div class="spinner"></div>';
+        try {
+          const res = await requestAiOnDemand(videoId, feat, question);
+          body.innerHTML = renderAiPayload(feat, res);
+        } catch (err) {
+          if (err && err.status === 403 && /premium/i.test(err.message || "")) {
+            body.innerHTML = renderPremiumGateHtml(err.message);
+          } else {
+            body.innerHTML = `<p class="muted small">${esc(App.errText ? App.errText(err) : (err.message || "AI request failed"))}</p>`;
+          }
+        }
+      };
+
+      sheet.el.addEventListener("click", (ev) => {
+        const ft = ev.target.closest("[data-v31-feat]");
+        if (ft) { loadFeature(ft.dataset.v31Feat); return; }
+        const sk = ev.target.closest("[data-v31-seek]");
+        if (sk) {
+          const v = $("#w-stage video") || $(".vplayer video");
+          if (v) { v.currentTime = Number(sk.dataset.v31Seek) || 0; v.play().catch(() => {}); }
+          return;
+        }
+        if (ev.target.closest("[data-v31-prem]")) {
+          if (App.openPremium) App.openPremium(() => loadFeature(activeFeature));
+          else toast("Open Loka Premium in Settings or Locker");
+        }
+      });
+
+      if (qForm) {
+        qForm.addEventListener("submit", (ev) => {
+          ev.preventDefault();
+          const q = (qForm.elements.q.value || "").trim();
+          qForm.elements.q.value = "";
+          loadFeature(q ? "chapters_rag" : activeFeature, q);
+        });
+      }
+
+      loadFeature("summary");
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // 5. Shared WhatsApp-Style Sticker Packs (/api/stickers/* + Chat Picker)
+  // -------------------------------------------------------------------
+  let myPacksCache = null;
+  let activePackId = "builtin";
+
+  const stickerApi = {
+    explore: (q = "", limit = 30) => api.get(`/stickers/explore?q=${encodeURIComponent(q)}&limit=${limit}`),
+    mine: async (force = false) => {
+      if (!force && myPacksCache) return myPacksCache;
+      const res = await api.get("/stickers/mine");
+      myPacksCache = (res && res.packs) || [];
+      return myPacksCache;
+    },
+    create: async (payload) => {
+      const res = await api.post("/stickers/create", payload);
+      myPacksCache = null;
+      return res;
+    },
+    install: async (packId, uninstall = false) => {
+      const res = await api.post(`/stickers/install/${encodeURIComponent(packId)}`, { uninstall: !!uninstall });
+      myPacksCache = null;
+      return res;
+    },
+    openExplorer,
+    openCreator,
+  };
+
+  function sendPackSticker(imageUrl, tag) {
+    if (App.actions && typeof App.actions["pk-gif"] === "function") {
+      App.actions["pk-gif"]({ dataset: { u: imageUrl, t: tag || "Sticker" } });
+      return;
+    }
+    const comp = $("#composer");
+    const chatId = comp && comp.dataset && comp.dataset.id;
+    if (chatId && typeof App.sendToChat === "function") {
+      const p = $("#picker");
+      if (p) p.hidden = true;
+      App.sendToChat(chatId, { k: "gif", u: imageUrl, t: tag || "Sticker" });
+    }
+  }
+
+  function renderPackGrid(grid, pack) {
+    if (!grid || !pack) return;
+    grid.className = "pk-grid v31-stk-grid";
+    const stks = pack.stickers || [];
+    grid.innerHTML = stks.map((s) => `
+      <button type="button" class="v31-stk-cell" data-v31-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || pack.title)}" title="${esc(s.emoji_tag || pack.title)}">
+        <img src="${esc(s.image_url)}" alt="${esc(s.emoji_tag || "Sticker")}" loading="lazy">
+        ${s.emoji_tag ? `<span>${esc(s.emoji_tag)}</span>` : ""}
+      </button>`).join("") || '<p class="muted small" style="grid-column:1/-1">This pack has no stickers yet.</p>';
+  }
+
+  function openExplorer(onChanged) {
+    if (typeof App.modal !== "function") return;
+    const m = App.modal(`
+      <h3>Explore Sticker Packs</h3>
+      <p class="muted small">Install sticker packs created by the LokaChat community and use them in any chat.</p>
+      <input type="search" id="v31-exp-q" placeholder="Search sticker packs..." autocomplete="off" style="width:100%;margin:8px 0 12px">
+      <div id="v31-exp-list"><div class="spinner"></div></div>`, { cls: "wide", noFocus: true });
+
+    const listEl = $("#v31-exp-list", m.el);
+    const qEl = $("#v31-exp-q", m.el);
+
+    const load = async (q = "") => {
+      listEl.innerHTML = '<div class="spinner"></div>';
+      try {
+        const res = await stickerApi.explore(q, 40);
+        const packs = (res && res.packs) || [];
+        if (!packs.length) {
+          listEl.innerHTML = '<p class="muted small">No public sticker packs yet. Create the first one!</p>';
+          return;
+        }
+        listEl.innerHTML = packs.map((p) => `
+          <div class="v31-pack-card" data-pid="${esc(p.id)}">
+            <div class="v31-pack-head">
+              <img class="v31-pack-cover" src="${esc(p.cover_url)}" alt="">
+              <div class="grow">
+                <b>${esc(p.title)}</b>
+                <div class="muted small">@${esc((p.creator && p.creator.username) || "user")} · ${p.stickers.length} stickers · ${p.install_count} installs</div>
+              </div>
+              <button type="button" class="btn sm ${p.installed ? "" : "primary"}" data-v31-inst="${esc(p.id)}" data-uninst="${p.installed ? "1" : "0"}">${p.installed ? "Installed" : "Add"}</button>
+            </div>
+            <div class="v31-pack-strip">${p.stickers.slice(0, 8).map((s) => `<img src="${esc(s.image_url)}" alt="" loading="lazy">`).join("")}</div>
+          </div>`).join("");
+      } catch (e) {
+        listEl.innerHTML = `<p class="muted small">${esc(e.message || "Couldn't load sticker packs")}</p>`;
+      }
+    };
+
+    m.el.addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-v31-inst]");
+      if (!btn) return;
+      const pid = btn.dataset.v31Inst;
+      const uninstall = btn.dataset.uninst === "1";
+      btn.disabled = true;
+      try {
+        const res = await stickerApi.install(pid, uninstall);
+        btn.dataset.uninst = res.installed ? "1" : "0";
+        btn.textContent = res.installed ? "Installed" : "Add";
+        btn.classList.toggle("primary", !res.installed);
+        toast(res.installed ? "Sticker pack added to your tray" : "Sticker pack removed");
+        if (typeof onChanged === "function") onChanged(res.pack);
+      } catch (e) {
+        fail(e, "Couldn't update sticker pack");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    if (qEl) {
+      let t = 0;
+      qEl.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => load(qEl.value), 250); });
+    }
+    load("");
+  }
+
+  function openCreator(onCreated) {
+    if (typeof App.modal !== "function") return;
+    const drafts = [];
+    const m = App.modal(`
+      <h3>Create Sticker Pack</h3>
+      <p class="muted small">Upload transparent PNG, WebP, or GIF stickers (stored on Cloudflare R2) to share with anyone.</p>
+      <form id="v31-stk-form">
+        <div class="field"><label>Pack Title</label><input name="title" maxlength="60" placeholder="e.g. Cozy Cats" required></div>
+        <div class="field">
+          <label><input type="checkbox" name="is_public" checked> Public pack (anyone can explore &amp; add)</label>
+        </div>
+        <div class="field">
+          <label>Stickers (PNG / WebP / GIF, up to 30)</label>
+          <input type="file" id="v31-stk-files" accept="image/png,image/webp,image/gif" multiple>
+        </div>
+        <div class="v31-stk-drafts" id="v31-stk-drafts"></div>
+        <div id="v31-stk-prog" class="muted small" hidden></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn primary">Upload &amp; Create Pack</button>
+        </div>
+      </form>`, { cls: "wide", noFocus: true });
+
+    const filesEl = $("#v31-stk-files", m.el);
+    const draftsEl = $("#v31-stk-drafts", m.el);
+    const progEl = $("#v31-stk-prog", m.el);
+    const formEl = $("#v31-stk-form", m.el);
+
+    const paintDrafts = () => {
+      draftsEl.innerHTML = drafts.map((d, idx) => `
+        <div class="v31-stk-draft">
+          <img src="${esc(d.preview)}" alt="">
+          <input type="text" data-draft-tag="${idx}" maxlength="8" placeholder="Emoji 😀" value="${esc(d.emoji)}">
+        </div>`).join("");
+    };
+
+    filesEl.addEventListener("change", () => {
+      drafts.forEach((d) => URL.revokeObjectURL(d.preview));
+      drafts.length = 0;
+      const list = Array.from(filesEl.files || []).slice(0, 30);
+      for (const f of list) {
+        drafts.push({ file: f, preview: URL.createObjectURL(f), emoji: "" });
+      }
+      paintDrafts();
+    });
+
+    draftsEl.addEventListener("input", (ev) => {
+      const inp = ev.target.closest("[data-draft-tag]");
+      if (!inp) return;
+      const idx = Number(inp.dataset.draftTag);
+      if (drafts[idx]) drafts[idx].emoji = inp.value;
+    });
+
+    formEl.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const title = (formEl.elements.title.value || "").trim();
+      if (!title) return toast("Enter a pack title", "err");
+      if (!drafts.length) return toast("Select at least 1 PNG, WebP, or GIF sticker", "err");
+
+      const submitBtn = formEl.querySelector("button[type=submit]");
+      submitBtn.disabled = true;
+      progEl.hidden = false;
+      try {
+        const uploadedStickers = [];
+        for (let i = 0; i < drafts.length; i++) {
+          const d = drafts[i];
+          const res = await upload(d.file, "sticker", (pct) => {
+            progEl.textContent = `Uploading sticker ${i + 1}/${drafts.length} (${pct}%)...`;
+          });
+          uploadedStickers.push({
+            image_url: res.public_url,
+            emoji_tag: (d.emoji || "").trim(),
+            sort_order: i,
+          });
+        }
+        progEl.textContent = "Publishing sticker pack...";
+        const created = await stickerApi.create({
+          title,
+          cover_url: uploadedStickers[0].image_url,
+          is_public: !!formEl.elements.is_public.checked,
+          stickers: uploadedStickers,
+        });
+        toast("Sticker pack created!");
+        drafts.forEach((d) => URL.revokeObjectURL(d.preview));
+        m.close();
+        if (typeof onCreated === "function" && created && created.pack) onCreated(created.pack);
+      } catch (e) {
+        fail(e, "Failed to create sticker pack");
+        submitBtn.disabled = false;
+        progEl.hidden = true;
+      }
+    });
+  }
+
+  async function enhanceStickerPicker() {
+    const p = $("#picker");
+    if (!p || p.hidden || p.dataset.tab !== "sticker") return;
+    const grid = $("#pk-grid", p);
+    if (!grid) return;
+
+    let bar = $(".v31-stk-bar", p);
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = "v31-stk-bar";
+      grid.parentNode.insertBefore(bar, grid);
+    }
+
+    if (bar.dataset.loading === "1") return;
+    bar.dataset.loading = "1";
+    let packs = [];
+    try {
+      packs = await stickerApi.mine();
+    } catch (e) {
+      packs = [];
+    } finally {
+      bar.dataset.loading = "0";
+    }
+    if (!p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
+
+    bar.innerHTML = `
+      <button type="button" class="v31-stk-tab ${activePackId === "builtin" ? "on" : ""}" data-v31-pack="builtin">Loka</button>
+      ${packs.map((pk) => `
+        <button type="button" class="v31-stk-tab ${activePackId === pk.id ? "on" : ""}" data-v31-pack="${esc(pk.id)}" title="${esc(pk.title)}">
+          ${pk.cover_url ? `<img src="${esc(pk.cover_url)}" alt="">` : ""}
+          <span>${esc(pk.title)}</span>
+        </button>`).join("")}
+      <button type="button" class="v31-stk-tab" data-v31-explore>Explore</button>
+      <button type="button" class="v31-stk-tab" data-v31-create>+ Pack</button>
+    `;
+
+    const sel = packs.find((pk) => pk.id === activePackId);
+    if (sel) {
+      renderPackGrid(grid, sel);
+    }
+
+    if (!p.dataset.v31Bound) {
+      p.dataset.v31Bound = "1";
+      p.addEventListener("click", (ev) => {
+        const packBtn = ev.target.closest("[data-v31-pack]");
+        if (packBtn) {
+          activePackId = packBtn.dataset.v31Pack;
+          if (activePackId === "builtin") {
+            if (App.actions && App.actions["pk-tab"]) App.actions["pk-tab"]({ dataset: { tab: "sticker" } });
+          } else {
+            enhanceStickerPicker();
+          }
+          return;
+        }
+        if (ev.target.closest("[data-v31-explore]")) {
+          openExplorer((pack) => {
+            if (pack && pack.installed) activePackId = pack.id;
+            enhanceStickerPicker();
+          });
+          return;
+        }
+        if (ev.target.closest("[data-v31-create]")) {
+          openCreator((pack) => {
+            if (pack && pack.id) activePackId = pack.id;
+            enhanceStickerPicker();
+          });
+          return;
+        }
+        const stkBtn = ev.target.closest("[data-v31-send-stk]");
+        if (stkBtn) {
+          sendPackSticker(stkBtn.dataset.u, stkBtn.dataset.t);
+        }
+      });
+    }
+  }
+
+  // Hook into picker open & tab switch + LokaBus DOM changes
+  if (App.actions) {
+    ["pick-toggle", "pk-tab"].forEach((act) => {
+      const orig = App.actions[act];
+      if (typeof orig === "function") {
+        App.actions[act] = function () {
+          const out = orig.apply(this, arguments);
+          queueMicrotask(() => enhanceStickerPicker());
+          return out;
+        };
+      }
+    });
+  }
+  if (window.LokaBus && typeof window.LokaBus.onDom === "function") {
+    window.LokaBus.onDom(() => {
+      const p = $("#picker");
+      if (p && !p.hidden && p.dataset.tab === "sticker" && !$(".v31-stk-bar", p)) {
+        enhanceStickerPicker();
+      }
+    });
+  }
+
+  if (typeof App.resetChat === "function") {
+    const origResetChat = App.resetChat;
+    App.resetChat = function () {
+      myPacksCache = null;
+      activePackId = "builtin";
+      return origResetChat.apply(this, arguments);
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // 6. Export window.LokaUploader
+  // -------------------------------------------------------------------
+  window.LokaUploader = {
+    upload,
+    compressVideo,
+    probeVideo,
+    requestAiOnDemand,
+    stickers: stickerApi,
+    limits: {
+      R2_MAX_BYTES,
+      B2_MAX_BYTES,
+      REEL_MAX_SEC,
+    },
+    _setAllowIngest: (v) => { allowManualIngest = !!v; },
+  };
+})();

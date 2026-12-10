@@ -1301,3 +1301,69 @@ body.v13-clear .reel .reel-side * {
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* ---------- v32: golden-ratio palette (62 canvas : 24 cards/metadata : 9 cyan-blue : 5 violet-pink) ---------- */
+:root {
+  --bg-base: #0B0D12; --bg-sidebar: #0F1115; --bg-card: #161922; --bg-elevated: #1C1F2A;
+  --text-muted: #C8B8D0;
+  --loka-grad-aurora: linear-gradient(135deg, #00F0FF 0%, #2E6BFF 100%);
+  --brand-gradient: var(--loka-grad-aurora);
+  --loka-focal: linear-gradient(135deg, #A833FF 0%, #F84878 100%);
+}
+body { background-color: #0B0D12; }
+.badge, .rail-item .badge, .unread { background: var(--loka-focal) !important; color: #FFFFFF !important; }
+.v25-ring { background: linear-gradient(#000, #000) padding-box, var(--loka-focal) border-box; }
+#composer.has-text .ci.send { color: #00F0FF; }
+
+/* chat, attachment sheet and drawers: no blue washes or blue option icons */
+.modal.sheet11.loka-att-modal, .drawer.info, .drawer.info.loka-info-drawer { background: #0F1115 !important; }
+.loka-att-item, .drawer.info { color: #FFFFFF; }
+.loka-att-orb, .loka-att-cam-tile { background: #171920 !important; border-color: rgba(255,255,255,0.08) !important; color: #FFFFFF !important; }
+.loka-att-cam-ov svg, .loka-ch-privacy svg, .loka-ro-bell svg, .loka-lock-card svg, #composer .ci:hover, .msgs .bubble .who, .loka-set-ico { color: #FFFFFF !important; }
+.loka-rc-ic { background: #262932 !important; color: #FFFFFF !important; }
+.loka-ch-privacy { border-color: rgba(255,255,255,0.07) !important; }
+.loka-date-pill span { color: #9CA3AF; }
+.drawer.info svg, .v25-opts-sheet svg, .conv .conv-head svg { color: #FFFFFF !important; }
+.drawer.info .loka-set-chev, .drawer.info .loka-set-chev svg, .drawer.info small, .drawer.info .muted { color: #9CA3AF !important; }
+
+/* chat options slide: grouped cards, 50px rows, hairlines */
+.v25-opts-sheet { display: flex !important; flex-direction: column; gap: 12px !important; }
+.v25-opts-sheet .v25-grp { background: #171920; border-radius: 16px; overflow: hidden; flex: none; }
+.v25-opts-sheet .v25-grp .v25-opt-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; margin: 0 !important; padding: 6px 14px !important;
+  border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; color: #FFFFFF; text-align: left;
+}
+.v25-opts-sheet .v25-grp .v25-opt-row + .v25-opt-row { border-top: 1px solid rgba(255,255,255,0.07) !important; }
+.v25-opts-sheet .v25-opt-row > svg { width: 22px; height: 22px; flex: none; }
+.v25-opts-sheet .v25-opt-row .grow { flex: 1; min-width: 0; }
+.v25-opts-sheet .v25-opt-row b { display: block; font-size: 15px; font-weight: 500; }
+.v25-opts-sheet .v25-opt-row small { display: block; font-size: 12px; color: #9CA3AF; }
+.v25-opts-sheet .v25-opt-row:not(.danger-t) > .grow ~ svg { color: #9CA3AF !important; }
+.conv-head .loka-dm-call[hidden] { display: none !important; }
+.wordmark .w2 { background: var(--loka-grad-aurora); -webkit-background-clip: text; background-clip: text; }
+
+/* ---------- v31.2: note cloud above avatar, lyric lift, expanding note reply ---------- */
+#v23-tray { align-items: stretch !important; padding-top: 8px !important; }
+#v23-tray .v23-item { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: flex-end; position: relative; }
+#v23-tray .v23-item > .v23-bub {
+  order: 1; position: relative !important; inset: auto !important; transform: none !important;
+  z-index: 3; flex: none; max-width: 100%; margin: 0 0 -8px !important;
+}
+#v23-tray .v23-item > .v23-ring { order: 2; position: relative; z-index: 1; flex: none; margin-top: 0 !important; }
+#v23-tray .v23-item > .nm { order: 3; flex: none; }
+
+.v23-viewer .v23-lyrics { margin-bottom: 18px !important; }
+.v23-viewer .v23-lyrics .v26a-l { opacity: 0; transform: translateY(2px) !important; transition: opacity 220ms ease, transform 220ms ease !important; animation: none !important; }
+.v23-viewer .v23-lyrics .v26a-l.on { opacity: 1; transform: translateY(-6px) !important; }
+.v23-viewer .v23-lyrics .v26a-l.out { opacity: 0; transform: translateY(-14px) !important; }
+
+.v25-nreply .v255-pill { height: auto !important; min-height: 38px; min-width: 0; transition: min-height 160ms ease; }
+.v25-nreply .v255-pill input { flex: 1; min-width: 0; }
+.v25-nreply .v312-send { display: none; }
+.v25-nreply.typing .v255-pill { flex: 1 !important; min-height: 46px; }
+.v25-nreply.typing .v255-q,
+.v25-nreply.typing .v254-heart { display: none !important; }
+.v25-nreply.typing .v312-send {
+  display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--loka-grad-aurora); color: #FFFFFF; cursor: pointer;
+}

@@ -277,9 +277,17 @@ def dm_denied(sender: dict, target: dict) -> Optional[str]:
 
 
 def valid_path(path: Optional[str], user: dict) -> Optional[str]:
-    """Storage paths must live inside the caller's own folder: <user_id>/..."""
+    """Storage paths must live inside the caller's own folder: <user_id>/..., or an allowed R2/B2 public URL."""
     if path is None:
         return None
+    if path.startswith(("https://", "http://")):
+        if ".." in path:
+            raise HTTPException(400, "Invalid media path")
+        for env_key in ("R2_PUBLIC_URL", "B2_PUBLIC_URL"):
+            base_url = os.getenv(env_key, "").strip().rstrip("/")
+            if base_url and path.startswith(base_url + "/") and f"/{user['id']}/" in path:
+                return path
+        raise HTTPException(400, "Invalid media path")
     if not path.startswith(f"{user['id']}/") or ".." in path or "//" in path or path.endswith("/"):
         raise HTTPException(400, "Invalid media path")
     return path
@@ -1622,6 +1630,13 @@ try:  # v27: Loka Orbs wallet, shop + cosmetics, gifts, quests, Razorpay top-ups
     app.include_router(v27_orbs_engine.build_router(_helpers))
 except Exception:
     log.exception("v27 orbs endpoints disabled")
+
+try:  # v31: Hybrid R2/B2 presigned upload, on-demand AI cache guardrails, shared sticker packs.
+    import v31_media_engine  # noqa: E402
+
+    app.include_router(v31_media_engine.build_router(_helpers))
+except Exception:
+    log.exception("v31 media/ai/sticker endpoints disabled")
 
 
 _raw_cosmetics_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "raw_cosmetics")

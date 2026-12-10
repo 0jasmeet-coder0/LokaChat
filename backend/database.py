@@ -51,14 +51,16 @@ def first(query) -> Optional[dict]:
 
 
 def public_url(path: Optional[str]) -> Optional[str]:
-    """Public CDN URL of an object in the (public) media bucket."""
+    """Public CDN URL of an object in the (public) media bucket, or pass-through for R2/B2 http(s) URLs."""
     if not path:
         return None
+    if path.startswith(("https://", "http://")):
+        return path
     return f"{settings.SUPABASE_URL}/storage/v1/object/public/{settings.STORAGE_BUCKET}/{path}"
 
 
 def remove_files(paths: list) -> None:
-    paths = [p for p in paths if p]
+    paths = [p for p in paths if p and not str(p).startswith(("https://", "http://"))]
     if not paths:
         return
     try:
