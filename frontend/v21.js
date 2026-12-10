@@ -63,7 +63,7 @@
   const tucked = (t) => t.closest && t.closest(".vplayer.mini.p1-tuck-l, .vplayer.mini.p1-tuck-r");
   window.addEventListener("pointerdown", (e) => {
     const root = tucked(e.target);
-    tuck = root && !e.target.closest(".mini-x") ? { root, x: e.clientX, y: e.clientY } : null;
+    tuck = root && root.dataset.v31Mini !== "1" && !e.target.closest(".mini-x") ? { root, x: e.clientX, y: e.clientY } : null;
   }, true);
   window.addEventListener("pointerup", (e) => {
     if (!tuck) return;

@@ -24,6 +24,7 @@ DEFAULT_CONV_SETTINGS = {
     "disappearing_sec": 0,
     "restricted_chat": False,
     "avatar_decor_id": "",  # the group/channel's own decor, never a member's
+    "banner_id": "",        # the group/channel's own nameplate
 }
 
 DEFAULT_USER_SETTINGS = {
@@ -56,6 +57,7 @@ class ChannelSettingsIn(BaseModel):
     chat_lock: Optional[bool] = None
     restricted_local: Optional[bool] = None
     avatar_decor_id: Optional[str] = Field(default=None, max_length=80)
+    banner_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class MemberRoleIn(BaseModel):
@@ -106,8 +108,14 @@ def build_router(h):
     def merged_settings(conv: dict, mem: dict, uid: str) -> dict:
         cid = conv["id"]
         cs = {**DEFAULT_CONV_SETTINGS, **_MEM_CONV_SETTINGS.get(cid, {}), **_dict(conv.get("settings"))}
+        for col in ("avatar_decor_id", "banner_id"):
+            if conv.get(col) and not cs.get(col):
+                cs[col] = conv.get(col) or ""
         us = {**DEFAULT_USER_SETTINGS, **_MEM_USER_SETTINGS.get((cid, uid), {}), **_dict(mem.get("settings"))}
         return {**cs, **us}
+
+    def conv_cos_value(conv: dict, ms: dict, col: str) -> Optional[str]:
+        return conv.get(col) or ms.get(col) or None
 
     @r.get("/v25/channels/meta")
     def meta(user: dict = me):
@@ -139,19 +147,25 @@ def build_router(h):
                              .gt("expires_at", h.iso(h.now())).order("created_at").limit(300))
         except Exception:
             log.exception("channel_stories unavailable")
-        return {"cleared": cleared, "items": [{
-            "id": c["id"],
-            "type": c["type"],
-            "title": c.get("title") or "",
-            "description": c.get("description") or "",
-            "created_at": c.get("created_at"),
-            "member_count": counts.get(c["id"], 1),
-            "avatar_url": public_url(c.get("avatar_path")),
-            "can_manage": is_manager(c, mem_by_cid[c["id"]].get("role"), user["id"]),
-            "settings": merged_settings(c, mem_by_cid[c["id"]], user["id"]),
-            "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
-                        for s in stories if s["conversation_id"] == c["id"]],
-        } for c in convs]}
+        out_items = []
+        for c in convs:
+            ms = merged_settings(c, mem_by_cid[c["id"]], user["id"])
+            out_items.append({
+                "id": c["id"],
+                "type": c["type"],
+                "title": c.get("title") or "",
+                "description": c.get("description") or "",
+                "created_at": c.get("created_at"),
+                "member_count": counts.get(c["id"], 1),
+                "avatar_url": public_url(c.get("avatar_path")),
+                "avatar_decor_id": conv_cos_value(c, ms, "avatar_decor_id"),
+                "banner_id": conv_cos_value(c, ms, "banner_id"),
+                "can_manage": is_manager(c, mem_by_cid[c["id"]].get("role"), user["id"]),
+                "settings": ms,
+                "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
+                            for s in stories if s["conversation_id"] == c["id"]],
+            })
+        return {"cleared": cleared, "items": out_items}
 
     def save_settings_impl(conversation_id: str, body: ChannelSettingsIn, user: dict):
         conv = conv_or_404(conversation_id)
@@ -172,7 +186,7 @@ def build_router(h):
                 raise HTTPException(403, "Only admins can edit the description")
             conv_patch["description"] = body.description.strip()
 
-        conv_keys = ("public_channel", "profile_privacy", "group_reactions", "disappearing_sec", "restricted_chat", "avatar_decor_id")
+        conv_keys = ("public_channel", "profile_privacy", "group_reactions", "disappearing_sec", "restricted_chat", "avatar_decor_id", "banner_id")
         conv_settings_delta = {}
         for k in conv_keys:
             val = getattr(body, k)
@@ -199,6 +213,12 @@ def build_router(h):
                     log.warning("conversations.settings column unavailable (%s); kept in memory", exc)
                 else:
                     raise
+            for col in ("avatar_decor_id", "banner_id"):
+                if col in conv_settings_delta:
+                    try:
+                        h.table("conversations").update({col: conv_settings_delta[col] or None}).eq("id", cid).execute()
+                    except Exception:
+                        pass
 
         user_keys = ("muted", "media_visibility", "chat_lock", "restricted_local")
         user_settings_delta = {k: getattr(body, k) for k in user_keys if getattr(body, k) is not None}
@@ -213,13 +233,16 @@ def build_router(h):
 
         fresh_conv = h.first(h.table("conversations").select("*").eq("id", cid)) or conv
         fresh_mem = h.first(h.table("conversation_members").select("*").eq("conversation_id", cid).eq("user_id", user["id"])) or mem
+        ms = merged_settings(fresh_conv, fresh_mem, user["id"])
         return {
             "ok": True,
             "id": cid,
             "title": fresh_conv.get("title") or "",
             "description": fresh_conv.get("description") or "",
+            "avatar_decor_id": conv_cos_value(fresh_conv, ms, "avatar_decor_id"),
+            "banner_id": conv_cos_value(fresh_conv, ms, "banner_id"),
             "can_manage": can_mgr,
-            "settings": merged_settings(fresh_conv, fresh_mem, user["id"]),
+            "settings": ms,
         }
 
     @r.patch("/v25/channels/{conversation_id}/settings")

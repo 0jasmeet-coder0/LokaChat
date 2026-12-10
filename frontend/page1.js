@@ -234,8 +234,11 @@
     const follow = $('[data-action="follow"]', meta);
     if (follow) {
       follow.classList.remove("btn"); follow.classList.add("pill-follow", "p1-follow");
+      follow.dataset.labels = "Subscribe|Subscribed";
+      follow.textContent = follow.dataset.following === "1" ? "Subscribed" : "Subscribe";
     }
-    // row order: Like, Dislike, Share, Save, ••• (the rest sits behind •••)
+    const isMe = !!(p.author && (p.author.is_me || (S.user && p.author.id === S.user.id)));
+    const isVidPost = p.type === "video" || p.type === "clip" || p.type === "live" || /\.(mp4|webm|mov|m4v|m3u8)(\?|$)/i.test(p.media_url || "");
     const download = $('[data-action="download-post"]', acts), del = $('[data-action="delete-post"]', acts);
     const save = $('[data-action*="save"]', acts);
     if (download) download.remove();
@@ -243,31 +246,43 @@
     more.type = "button"; more.className = "chip-btn"; more.innerHTML = icon("more"); more.setAttribute("aria-label", "More");
     const tray = document.createElement("div"); tray.className = "p1-tray"; tray.hidden = true;
     if (del) tray.appendChild(del);          // stays hidden; clicked from the sheet so delegation still sees it
-    // v14: ••• slides up a monochrome sheet
-    const svg = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round">${d}</svg>`;
-    // v15: row is Like, Dislike (viewer), Share, Promote (owner), ••• - Save lives in the sheet
     if (save) tray.appendChild(save);
-    if (p.author.is_me || p.author.id === S.user.id) {
-      const dislike = $('[data-action="dislike"]', acts); if (dislike) dislike.remove();
-      acts.insertAdjacentHTML("beforeend", `<button type="button" class="chip-btn" data-action="v15-promote" aria-label="Promote">${svg('<path d="M3 10v4h4l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6M7 14l1 6h3"/>')}</button>`);
+    const svg = (d) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${d}</svg>`;
+    const shareBtn = $('[data-action="share"]', acts);
+    if (shareBtn) {
+      shareBtn.setAttribute("aria-label", "Share");
+      shareBtn.innerHTML = svg('<path d="M13 5l8 7-8 7v-4c-5 0-8 1-10 4 0-6 4-10 10-10V5z"/>');
     }
+    // 5-icon YouTube row: Like, Dislike, Share, AI Sparkle (✦), ••• (Download/Save/Promote/Report/Delete inside •••)
     more.addEventListener("click", (ev) => {
       ev.stopPropagation();
-      const rows = [
-        [svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'), "Download", () => App.actions["download-post"]({ dataset: { id: p.id } })],
-        [svg('<path d="M6 3h12v18l-6-4-6 4z"/>'), "Save", () => { if (save) save.click(); }],
-        [svg('<path d="M5 21V4h12l-2 4 2 4H5"/>'), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: "this video" } })],
-      ];
+      const rows = [];
+      if (isVidPost && p.allow_download !== false) {
+        rows.push([svg('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'), "Download", () => App.actions["download-post"]({ dataset: { id: p.id } })]);
+      }
+      if (save) rows.push([svg('<path d="M6 3h12v18l-6-4-6 4z"/>'), "Save", () => save.click()]);
+      if (isMe && App.actions["v15-promote"]) {
+        rows.push([svg('<path d="M3 10v4h4l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6M7 14l1 6h3"/>'), "Promote", () => App.actions["v15-promote"]()]);
+      }
+      rows.push([svg('<path d="M5 21V4h12l-2 4 2 4H5"/>'), "Report", () => App.actions.report({ dataset: { type: "post", id: p.id, label: "this video" } })]);
       if (del) rows.push([icon("trash"), "Delete", () => del.click()]);
       sheet("", rows);
     });
     const like = $('[data-action="like"] .ic use', acts);
     if (like) like.setAttribute("href", "#i-thumbup");
-    // one row: avatar + Follow on the left, plain icons on the right
+    if (!$(".v13-spark, .v21-spark", acts)) {
+      const spark = document.createElement("button");
+      spark.type = "button"; spark.className = "chip-btn v21-spark";
+      spark.dataset.action = "v13-ask"; spark.dataset.id = p.id;
+      spark.setAttribute("aria-label", "Ask AI");
+      spark.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c.9 5.6 4.4 9.1 10 10-5.6.9-9.1 4.4-10 10-.9-5.6-4.4-9.1-10-10 5.6-.9 9.1-4.4 10-10z"/></svg>';
+      acts.appendChild(spark);
+    }
+    // one row: avatar + Subscribe on the left, bare borderless icons on the right
     acts.appendChild(more); acts.classList.add("p1-actrow"); meta.appendChild(acts); meta.classList.add("p1-creator"); meta.after(tray);
     meta.insertAdjacentHTML("beforebegin", `<div class="p1-sub"><span class="p1-handle" data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</span><span><span data-likes="${esc(p.id)}">${App.num(p.likes)}</span> likes</span><span>${App.num(p.views)} views</span><span>${App.timeAgo(p.created_at)}</span><button type="button" data-action="p1-desc" data-id="${esc(p.id)}">...more</button></div>`);
     if (old) old.remove();
-    comments.className = "w-card p1-cprev";
+    comments.className = "p1-cprev";
     comments.dataset.cprev = p.id;
     comments.innerHTML = `<button type="button" class="p1-card0" data-action="comments" data-id="${esc(p.id)}"><span><b>Comments</b> <span class="muted p1-cprev-n">${App.num(p.comments)}</span></span><span class="p1-cprev-b muted">Loading...</span></button>`;
     App.swr(commentsKey(p.id), async () => (await api.get(`/posts/${p.id}/comments`)).comments, () => App.paintCommentPreview(p.id), { fresh: 8000 })
@@ -411,64 +426,68 @@
     miniplayer(root, v);
   };
 
-  // ============================================================ miniplayer: progress line, edge tuck, pinch resize
+  // ============================================================ miniplayer: progress line + pinch resize (drag/tuck owned by watch.js when v31Mini)
   function miniplayer(root, v) {
     const ctl = $(".mini-ctl", root);
     ctl.insertAdjacentHTML("beforeend", '<i class="p1-prog"><b></b></i><span class="p1-arrow" role="button" aria-label="Show player"><svg class="ic"><use href="#i-chevron-down"/></svg></span>');
     v.addEventListener("timeupdate", () => { $(".p1-prog b", ctl).style.width = (v.duration ? (v.currentTime / v.duration) * 100 : 0) + "%"; });
 
     const tucked = () => root.classList.contains("p1-tuck-l") || root.classList.contains("p1-tuck-r");
-    const reset = () => { root.classList.remove("p1-tuck-l", "p1-tuck-r"); };
-    const clearPos = () => { root.style.left = root.style.right = root.style.top = root.style.bottom = ""; };
-    function tuck(side) {
-      const top = Math.max(8, Math.min(root.getBoundingClientRect().top, window.innerHeight - 120 - App.navClear()));
-      swallow = Date.now();                       // ignore the click that follows a flick
-      v.pause();                                  // nothing plays while it's tucked away
-      reset(); clearPos(); root.style.top = top + "px"; root.style.bottom = "auto";
-      root.classList.add("p1-tuck-" + side);
-    }
-    function untuck() {
-      const left = root.classList.contains("p1-tuck-l"), top = parseFloat(root.style.top) || 80;
-      // v13: measure with transitions off, otherwise the width is still the 46px tab and it lands half off screen
-      root.style.transition = "none";
-      reset(); clearPos();
-      void root.offsetWidth;
-      const w = root.offsetWidth || 220, h = root.offsetHeight || 124;
-      const x = left ? 12 : window.innerWidth - w - 12;
-      root.style.left = Math.max(12, Math.min(x, window.innerWidth - w - 12)) + "px";
-      root.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 10 - App.navClear())) + "px";
-      root.style.right = root.style.bottom = "auto";
-      void root.offsetWidth;
-      root.style.transition = "";
-      v.play().catch(() => {});
-    }
+    let pinch = null, swallow = 0;
 
-    root.p1Tuck = tuck;                           // flick left / right (watch.js)
-    // drag past an edge -> tuck (the player's own handler clamps on screen; we read where the finger meant to go)
-    let start = null, pinch = null, swallow = 0;
-    ctl.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button") || tucked() || pinch) return;
-      const r = root.getBoundingClientRect(); start = { id: e.pointerId, x: e.clientX, left: r.left, w: r.width };
-    });
-    ctl.addEventListener("pointerup", (e) => {
-      if (!start || e.pointerId !== start.id) return;
-      const left = start.left + (e.clientX - start.x), w = start.w; start = null;
-      if (!root.classList.contains("mini")) return;
-      if (left < -w * 0.2) tuck("l");
-      else if (left + w > window.innerWidth + w * 0.2) tuck("r");
-    });
-    root.addEventListener("click", (e) => {
-      if (!root.classList.contains("mini")) return;
-      if (Date.now() - swallow < 400) { e.stopPropagation(); return; }
-      if (tucked() && !e.target.closest('[data-p="mini-close"]')) { e.stopPropagation(); untuck(); }
-      else if (e.target.closest('[data-p="mini-close"]')) reset();
-    }, true);
+    // v31.7: watch.js owns drag, corner snap, tuck, and untuck via translate3d
+    if (root.dataset.v31Mini === "1") {
+      root.p1Tuck = (side) => { if (root._miniTuck) root._miniTuck(side); };
+    } else {
+      const reset = () => { root.classList.remove("p1-tuck-l", "p1-tuck-r"); };
+      const clearPos = () => { root.style.left = root.style.right = root.style.top = root.style.bottom = ""; };
+      function tuck(side) {
+        const top = Math.max(8, Math.min(root.getBoundingClientRect().top, window.innerHeight - 120 - App.navClear()));
+        swallow = Date.now();
+        v.pause();
+        reset(); clearPos(); root.style.top = top + "px"; root.style.bottom = "auto";
+        root.classList.add("p1-tuck-" + side);
+      }
+      function untuck() {
+        const left = root.classList.contains("p1-tuck-l"), top = parseFloat(root.style.top) || 80;
+        root.style.transition = "none";
+        reset(); clearPos();
+        void root.offsetWidth;
+        const w = root.offsetWidth || 220, h = root.offsetHeight || 124;
+        const x = left ? 12 : window.innerWidth - w - 12;
+        root.style.left = Math.max(12, Math.min(x, window.innerWidth - w - 12)) + "px";
+        root.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 10 - App.navClear())) + "px";
+        root.style.right = root.style.bottom = "auto";
+        void root.offsetWidth;
+        root.style.transition = "";
+        v.play().catch(() => {});
+      }
+      root.p1Tuck = tuck;
+      let start = null;
+      ctl.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button") || tucked() || pinch) return;
+        const r = root.getBoundingClientRect(); start = { id: e.pointerId, x: e.clientX, left: r.left, w: r.width };
+      });
+      ctl.addEventListener("pointerup", (e) => {
+        if (!start || e.pointerId !== start.id) return;
+        const left = start.left + (e.clientX - start.x), w = start.w; start = null;
+        if (!root.classList.contains("mini")) return;
+        if (left < -w * 0.2) tuck("l");
+        else if (left + w > window.innerWidth + w * 0.2) tuck("r");
+      });
+      root.addEventListener("click", (e) => {
+        if (!root.classList.contains("mini")) return;
+        if (Date.now() - swallow < 400) { e.stopPropagation(); return; }
+        if (tucked() && !e.target.closest('[data-p="mini-close"]')) { e.stopPropagation(); untuck(); }
+        else if (e.target.closest('[data-p="mini-close"]')) reset();
+      }, true);
+    }
 
     // two-finger pinch: 180px .. 88% of the screen width
     const spread = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
     ctl.addEventListener("touchstart", (e) => {
       if (e.touches.length !== 2 || tucked() || !root.classList.contains("mini")) return;
-      e.preventDefault(); start = null;
+      e.preventDefault();
       pinch = { d: spread(e.touches) || 1, w: root.offsetWidth };
       root.classList.add("dragging");
     }, { passive: false });
@@ -479,18 +498,27 @@
       const min = tall ? 130 : 180, max = window.innerWidth * (tall ? 0.6 : 0.88);
       root.style.width = Math.max(min, Math.min(max, pinch.w * (spread(e.touches) / pinch.d))) + "px";
       const r = root.getBoundingClientRect();
-      root.style.left = Math.max(4, Math.min(r.left, window.innerWidth - r.width - 4)) + "px";
-      root.style.top = Math.max(4, Math.min(r.top, window.innerHeight - r.height - 4 - App.navClear())) + "px";
-      root.style.right = root.style.bottom = "auto";
+      const x = Math.max(4, Math.min(r.left, window.innerWidth - r.width - 4));
+      const y = Math.max(4, Math.min(r.top, window.innerHeight - r.height - 4 - App.navClear()));
+      if (root._miniPlace) root._miniPlace(x, y);
+      else { root.style.left = x + "px"; root.style.top = y + "px"; root.style.right = root.style.bottom = "auto"; }
     }, { passive: false });
-    const endPinch = (e) => { if (pinch && e.touches.length < 2) { pinch = null; swallow = Date.now(); root.classList.remove("dragging"); } };
+    const endPinch = (e) => {
+      if (pinch && e.touches.length < 2) {
+        pinch = null; swallow = Date.now(); root.classList.remove("dragging");
+        if (root._miniRest) root._miniRest();
+      }
+    };
     ctl.addEventListener("touchend", endPinch);
     ctl.addEventListener("touchcancel", endPinch);
-    // stop the one-finger drag from moving the player while two fingers are down
     root.addEventListener("pointermove", (e) => { if (pinch) e.stopPropagation(); }, true);
 
-    // leaving miniplayer mode forgets the custom size and tuck
-    new MutationObserver(() => { if (!root.classList.contains("mini")) { if (tucked()) reset(); if (root.style.width) root.style.width = ""; } })
-      .observe(root, { attributes: true, attributeFilter: ["class"] });
+    // leaving miniplayer mode forgets custom size and tuck
+    new MutationObserver(() => {
+      if (!root.classList.contains("mini")) {
+        if (tucked()) root.classList.remove("p1-tuck-l", "p1-tuck-r");
+        if (root.style.width) root.style.width = "";
+      }
+    }).observe(root, { attributes: true, attributeFilter: ["class"] });
   }
 })();

@@ -1518,15 +1518,24 @@
       if ($("[data-v27-locker-row]", pane)) return;
       const anchor = $('[data-action="grp-customize"]', pane);
       if (!anchor) return;
+      const drawer = pane.closest(".drawer.info");
+      const cid = (drawer && drawer.dataset && drawer.dataset.chatId) || (S.activeChat && S.activeChat.id) || "";
+      const cAvIt = cid ? liveItem(chatCosId(cid, false)) : null;
+      const cNpIt = cid ? liveItem(chatCosId(cid, true)) : null;
+      const cAvLbl = esc(cid ? (cAvIt ? cAvIt.name : "None") : equippedLabelFor("avatar_decor"));
+      const cNpLbl = esc(cid ? (cNpIt ? cNpIt.name : "None") : equippedLabelFor("nameplate"));
+      const cidAttr = cid ? ` data-chat-id="${esc(cid)}"` : "";
+      const lblAvAttr = cid ? ` data-v27-chat-label="avatar_decor" data-chat-id="${esc(cid)}"` : ' data-v27-eq-label="avatar_decor"';
+      const lblNpAttr = cid ? ` data-v27-chat-label="nameplate" data-chat-id="${esc(cid)}"` : ' data-v27-eq-label="nameplate"';
       anchor.insertAdjacentHTML("afterend", `
-        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
+        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor"${cidAttr}>
           <span class="loka-set-ico">${I.avatarFrame(18)}</span>
-          <span class="grow"><b>Avatar Decor</b><small data-v27-eq-label="avatar_decor">${avLabel}</small></span>
+          <span class="grow"><b>Avatar Decor</b><small${lblAvAttr}>${cAvLbl}</small></span>
           <span class="loka-set-chev">${I.chevRight(16)}</span>
         </button>
-        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
+        <button type="button" class="loka-set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate"${cidAttr}>
           <span class="loka-set-ico">${I.nameplate(18)}</span>
-          <span class="grow"><b>Nameplate</b><small data-v27-eq-label="nameplate">${npLabel}</small></span>
+          <span class="grow"><b>Nameplate</b><small${lblNpAttr}>${cNpLbl}</small></span>
           <span class="loka-set-chev">${I.chevRight(16)}</span>
         </button>`);
     });
@@ -1560,7 +1569,11 @@
   // Tapping a tile only previews; the bottom pill commits.
   async function openLockerSheet(kind = "avatar_decor", chatId = "") {
     if (lockerOpening || !S.user) return;
-    const target = chatId ? (S.chats || []).find((c) => c.id === chatId) : null;
+    const target = chatId
+      ? ((S.chats || []).find((c) => c.id === chatId)
+        || (S.activeChat && S.activeChat.id === chatId ? S.activeChat : null)
+        || (App.channelMeta && App.channelMeta.get ? App.channelMeta.get(chatId) : null))
+      : null;
     if (chatId && !target) return;
     hydrateCache();
     const hasLocalCatalog = !!(ST.catalog && Array.isArray(ST.catalog.items) && ST.catalog.items.length);
@@ -1705,22 +1718,28 @@
         if (picked && !isItemUnlocked(picked)) { openPremiumSheet(() => { if (body.isConnected) render(); }); return; }
         busy = true; renderCta();
         if (target) {
+          const slot = slotOf();
           try {
-            if (isNp()) {
-              const r = await api.post(`/v27/chats/${encodeURIComponent(target.id)}/nameplate`, { item_id: nextId });
-              target.banner_id = r.banner_id;
-              ST.chatNp.set(target.id, { id: r.banner_id, at: Date.now() });
-              writeChatCos(target.id, { banner_id: r.banner_id || null });
-              ensureChatCosEntry(target.id);
-            } else {
-              await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
-              target.avatar_decor_id = nextId || null;
-              writeChatCos(target.id, { avatar_decor_id: nextId || null });
-              ensureChatCosEntry(target.id);
-            }
-            after(); toast(nextId ? "Equipped" : "Removed");
-          } catch (err) { fail(err); }
-          finally { busy = false; if (body.isConnected) { renderFoot(); renderCta(); } }
+            const r = await api.post("/v27/shop/equip", { item_id: nextId, slot, chat_id: target.id });
+            const patch = isNp()
+              ? { banner_id: (r && "banner_id" in r ? r.banner_id : nextId) || null }
+              : { avatar_decor_id: (r && "avatar_decor_id" in r ? r.avatar_decor_id : nextId) || null };
+            const chatInList = (S.chats || []).find((c) => c.id === target.id);
+            [target, chatInList, S.activeChat && S.activeChat.id === target.id ? S.activeChat : null].forEach((obj) => {
+              if (!obj) return;
+              if (patch.banner_id !== undefined) obj.banner_id = patch.banner_id;
+              if (patch.avatar_decor_id !== undefined) obj.avatar_decor_id = patch.avatar_decor_id;
+            });
+            if (isNp()) ST.chatNp.set(target.id, { id: patch.banner_id, at: Date.now() });
+            writeChatCos(target.id, patch);
+            if (App.channelMeta && App.channelMeta.setCosmetics) App.channelMeta.setCosmetics(target.id, patch);
+            ensureChatCosEntry(target.id);
+            after();
+            toast(nextId ? "Equipped" : "Removed");
+          } catch (err) {
+            if (err && err.status === 403 && picked) openLockedPreview(picked, () => { if (body.isConnected) render(); });
+            else fail(err);
+          } finally { busy = false; if (body.isConnected) { renderFoot(); renderCta(); } }
           return;
         }
         const eqKey = eqKeyOf(), slot = slotOf();
@@ -1948,11 +1967,20 @@
           if ((nextId || "") === equippedId()) return;
           busy = true;
           try {
-            if (isNp) {
-              const r = await api.post(`/v27/chats/${encodeURIComponent(target.id)}/nameplate`, { item_id: nextId });
-              target.banner_id = r.banner_id;
-              ST.chatNp.set(target.id, { id: r.banner_id, at: Date.now() });
-            } else await App.channelMeta.updateSettings(target.id, { avatar_decor_id: nextId || "" });
+            const r = await api.post("/v27/shop/equip", { item_id: nextId, slot, chat_id: target.id });
+            const patch = isNp
+              ? { banner_id: (r && "banner_id" in r ? r.banner_id : nextId) || null }
+              : { avatar_decor_id: (r && "avatar_decor_id" in r ? r.avatar_decor_id : nextId) || null };
+            const chatInList = (S.chats || []).find((c) => c.id === target.id);
+            [target, chatInList, S.activeChat && S.activeChat.id === target.id ? S.activeChat : null].forEach((obj) => {
+              if (!obj) return;
+              if (patch.banner_id !== undefined) obj.banner_id = patch.banner_id;
+              if (patch.avatar_decor_id !== undefined) obj.avatar_decor_id = patch.avatar_decor_id;
+            });
+            if (isNp) ST.chatNp.set(target.id, { id: patch.banner_id, at: Date.now() });
+            writeChatCos(target.id, patch);
+            if (App.channelMeta && App.channelMeta.setCosmetics) App.channelMeta.setCosmetics(target.id, patch);
+            ensureChatCosEntry(target.id);
             applyCosmetics();
             syncLockerMenuSubtitles();
             render();

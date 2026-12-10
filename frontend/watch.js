@@ -445,7 +445,12 @@
     root._v29QualityLabel = () => (quality === "Auto" && effectiveP ? "Auto (" + effectiveP + "p)" : qName(quality));
     setQuality(quality, false);
     const cc = App.attachCC(root, v);
-    const undock = () => { docked = false; root.classList.remove("mini"); root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = ""; box.style.minHeight = ""; };
+    const undock = () => {
+      docked = false; tuckedSide = "";
+      root.classList.remove("mini", "p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
+      root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+      box.style.minHeight = "";
+    };
     // v8: swipe-down collapses the stage into the floating miniplayer, swipe-up goes fullscreen
     const dockTo = (want) => {
       if (floated || fsMode) return;
@@ -455,8 +460,9 @@
       const from = root.getBoundingClientRect();
       root.style.transform = "";
       if (on) box.style.minHeight = box.getBoundingClientRect().height + "px";
-      docked = on; root.classList.toggle("mini", on);
-      root.classList.remove("dragging", "dragged");
+      docked = on; tuckedSide = ""; mpos = { left: false, top: false };
+      root.classList.toggle("mini", on);
+      root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
       root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       if (!on) box.style.minHeight = "";
       else { rest(); flip(from); follow(); }
@@ -579,13 +585,13 @@
     window.addEventListener("orientationchange", onResizeRot);
     /** Flick down on the miniplayer: slide it off screen and stop the video. */
     const closeDown = () => {
+      tuckedSide = "";
       const done = () => {
         if (floated) { App.closeFloat(); return; }
         dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock();
-        root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       };
       if (!root.animate) { done(); return; }
-      const a = root.animate([{ transform: root.style.transform || "none", opacity: 1 }, { transform: `translateY(${window.innerHeight - root.getBoundingClientRect().top + 20}px) ${root.style.transform}`, opacity: 0 }],
+      const a = root.animate([{ transform: root.style.transform || "none", opacity: 1 }, { transform: `${root.style.transform} translateY(${Math.max(120, window.innerHeight - root.getBoundingClientRect().top + 20)}px)`, opacity: 0 }],
         { duration: SPRING_MS, easing: EASE, fill: "forwards" });
       a.onfinish = () => { done(); a.cancel(); };
     };
@@ -727,42 +733,114 @@
         else if (!fsMode && dy > 60) { root.style.transform = ""; if (opts.onDown) opts.onDown(); else dockTo(true); }
         else snapBack();
       });
-    // ---- miniplayer: drag to any corner (pointer events cover mouse + touch), tap to maximize ----
+    // ---- miniplayer: 60fps 2D drag to any corner, explicit edge-tuck at dragged Y, lockstep bottomnav sync ----
     const ctl = $(".mini-ctl", root);
-    let pdrag = null;
-    const clampXY = (x, y) => {
-      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 8;
-      return { x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)), y: Math.min(Math.max(pad, y), Math.max(pad, window.innerHeight - h - pad - App.navClear())) };
+    root.dataset.v31Mini = "1";
+    let pdrag = null, curX = 0, curY = 0, tuckedSide = "", tuckY = 0;
+    const topClear = () => {
+      const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
+      return br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : 8;
     };
-    // v31.6: the mini player is pinned at 0,0 and moved only by translate3d, always clamped on screen
+    const targetNavClear = () => {
+      const n = document.getElementById("bottomnav");
+      if (!n || getComputedStyle(n).display === "none") return 0;
+      if (document.body.classList.contains("chrome-hidden")) return 0;
+      return n.offsetHeight || App.navClear() || 58;
+    };
+    const clampXY = (x, y) => {
+      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
+      const minY = Math.max(pad, topClear());
+      return {
+        x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)),
+        y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - h - pad - targetNavClear())),
+        minY,
+      };
+    };
+    // v31.7: pinned at (0,0) and moved exclusively via translate3d
     const place = (x, y) => {
-      [["left", "0px"], ["top", "0px"], ["right", "auto"], ["bottom", "auto"]].forEach(([k, val]) => root.style.setProperty(k, val, "important"));
-      root.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      curX = Math.round(x);
+      curY = Math.round(y);
+      root.style.setProperty("left", "0px", "important");
+      root.style.setProperty("top", "0px", "important");
+      root.style.setProperty("right", "auto", "important");
+      root.style.setProperty("bottom", "auto", "important");
+      root.style.transform = `translate3d(${curX}px, ${curY}px, 0)`;
     };
     var mpos = { left: false, top: false }, followRaf = 0, followT = 0;
+    function tuck(side, atY) {
+      const hTuck = 96;
+      const maxY = Math.max(12, window.innerHeight - hTuck - 12 - targetNavClear());
+      const baseY = typeof atY === "number" ? atY : curY;
+      tuckY = Math.round(Math.max(12, Math.min(baseY, maxY)));
+      tuckedSide = side === "l" ? "l" : "r";
+      releasedFromDrag = Date.now();
+      try { v.pause(); } catch (er) { /* ignore */ }
+      root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging");
+      root.classList.add("p1-tuck-" + tuckedSide);
+      place(tuckedSide === "l" ? 0 : Math.max(0, window.innerWidth - 46), tuckY);
+    }
+    function untuck() {
+      const fromLeft = tuckedSide === "l" || root.classList.contains("p1-tuck-l");
+      const savedY = tuckY || curY;
+      tuckedSide = "";
+      releasedFromDrag = Date.now();
+      const prevTrans = root.style.transition;
+      root.style.transition = "none";
+      root.classList.remove("p1-tuck-l", "p1-tuck-r");
+      void root.offsetWidth;
+      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
+      const destY = Math.round(Math.max(8, Math.min(savedY, window.innerHeight - h - pad - targetNavClear())));
+      const startX = fromLeft ? 0 : Math.max(pad, window.innerWidth - 46);
+      const destX = fromLeft ? pad : Math.max(pad, window.innerWidth - w - pad);
+      place(startX, destY);
+      void root.offsetWidth;
+      root.style.transition = prevTrans;
+      mpos.left = fromLeft;
+      mpos.top = destY + h / 2 < window.innerHeight / 2;
+      requestAnimationFrame(() => place(destX, destY));
+      v.play().catch(() => {});
+    }
+    root._miniPlace = place;
+    root._miniTuck = tuck;
+    root._miniUntuck = untuck;
     function rest() {
       if (!root.classList.contains("mini") || pdrag) return;
-      root.classList.remove("p1-tuck-l", "p1-tuck-r");
-      const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
-      const topY = br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : 8;
-      const p2 = clampXY(mpos.left ? 8 : window.innerWidth, mpos.top ? topY : window.innerHeight);
+      if (tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) {
+        const side = tuckedSide || (root.classList.contains("p1-tuck-l") ? "l" : "r");
+        tuckedSide = side;
+        const maxY = Math.max(12, window.innerHeight - 96 - 12 - targetNavClear());
+        tuckY = Math.round(Math.max(12, Math.min(tuckY || curY || 140, maxY)));
+        place(side === "l" ? 0 : Math.max(0, window.innerWidth - 46), tuckY);
+        return;
+      }
+      const p2 = clampXY(mpos.left ? 10 : window.innerWidth, mpos.top ? topClear() : window.innerHeight);
       place(p2.x, p2.y);
     }
-    // re-rest while the tab bar slides away or back, and once more after it settles
+    root._miniRest = rest;
     function follow() {
-      if (!root.classList.contains("mini")) return;
+      if (!root.classList.contains("mini") || pdrag) return;
       if (!followRaf) followRaf = requestAnimationFrame(() => { followRaf = 0; rest(); });
-      clearTimeout(followT); followT = setTimeout(rest, 360);
+      clearTimeout(followT); followT = setTimeout(rest, 280);
     }
-    const FOLLOW_ON = ["scroll", "resize", "hashchange", "popstate", "transitionend"];
-    FOLLOW_ON.forEach((n) => window.addEventListener(n, follow, { capture: true, passive: true }));
+    const FOLLOW_ON = ["resize", "hashchange", "popstate"];
+    FOLLOW_ON.forEach((n) => window.addEventListener(n, follow, { passive: true }));
+    const bodyObs = new MutationObserver(() => follow());
+    bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class", "data-route"] });
+    root.addEventListener("click", (e) => {
+      if (!root.classList.contains("mini")) return;
+      if ((tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) && !e.target.closest('[data-p="mini-close"]')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        untuck();
+      }
+    }, true);
     ctl.addEventListener("pointerdown", (e) => {
       if (!root.classList.contains("mini")) return;
       if (e.button && e.button !== 0) return;
       if (e.target.closest("button")) return;                 // let the play / close buttons work
-      if (root.matches(".p1-tuck-l, .p1-tuck-r")) return;     // a tucked tab is only tapped
+      if (tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) return;     // tucked tab is tapped to untuck
       const r = root.getBoundingClientRect();
-      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, maxX: Math.max(8, window.innerWidth - r.width - 8), maxY: Math.max(8, window.innerHeight - r.height - 8 - App.navClear()), moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
+      pdrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, w: r.width || 220, h: r.height || 124, rawX: r.left, maxY: Math.max(8, window.innerHeight - (r.height || 124) - 10 - targetNavClear()), moved: false, trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
     });
     ctl.addEventListener("pointermove", (e) => {
       if (!pdrag || e.pointerId !== pdrag.id) return;
@@ -771,27 +849,41 @@
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
-      place(Math.min(Math.max(8, pdrag.ox + dx), pdrag.maxX), Math.min(Math.max(8, pdrag.oy + dy), pdrag.maxY));
+      // allow sliding past left/right edges so intentional edge-tuck feels natural
+      const minDragX = -pdrag.w * 0.45, maxDragX = window.innerWidth - pdrag.w * 0.55;
+      pdrag.rawX = Math.min(Math.max(minDragX, pdrag.ox + dx), maxDragX);
+      place(pdrag.rawX, Math.min(Math.max(8, pdrag.oy + dy), pdrag.maxY));
     });
     const endDrag = (e) => {
       if (!pdrag || (e && e.pointerId !== pdrag.id)) return;
-      const moved = pdrag.moved, trail = pdrag.trail, startY = pdrag.oy; pdrag = null;
+      const moved = pdrag.moved, trail = pdrag.trail, startY = pdrag.oy, startX = pdrag.ox, w = pdrag.w, h = pdrag.h, rawX = pdrag.rawX;
+      pdrag = null;
       root.classList.remove("dragging");
       if (!moved) return;                                     // a tap -> the click handler maximizes
       releasedFromDrag = Date.now();                          // suppress the click that follows the drag
-      // two vertical resting places: top corner and bottom corner (above the tab bar)
-      const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
       const box2 = root.getBoundingClientRect();
       const startedTop = startY + h / 2 < window.innerHeight / 2;
+      const startedLeft = startX + w / 2 < window.innerWidth / 2;
       let toTop = box2.top + h / 2 < window.innerHeight / 2;
-      // flick: speed over the last 120 ms, in px per ms
+      let vx = 0, vy = 0;
       const from = e && e.type === "pointerup" && trail.find((s) => e.timeStamp - s.t <= 120);
       if (from) {
-        const dt = Math.max(16, e.timeStamp - from.t), vx = (e.clientX - from.x) / dt, vy = (e.clientY - from.y) / dt;
-        if (Math.abs(vy) > 0.4 && Math.abs(vy) > Math.abs(vx)) {
-          if (vy > 0 && !startedTop) { closeDown(); return; }   // second downward flick closes
-          toTop = vy < 0;
-        }
+        const dt = Math.max(16, e.timeStamp - from.t);
+        vx = (e.clientX - from.x) / dt;
+        vy = (e.clientY - from.y) / dt;
+      }
+      // tuck only when explicitly dragged past the left/right edge or strongly flicked off an edge
+      if (rawX < -w * 0.22 || (vx < -0.55 && Math.abs(vx) > Math.abs(vy) && startedLeft)) {
+        tuck("l", box2.top);
+        return;
+      }
+      if (rawX + w > window.innerWidth + w * 0.22 || (vx > 0.55 && Math.abs(vx) > Math.abs(vy) && !startedLeft)) {
+        tuck("r", box2.top);
+        return;
+      }
+      if (Math.abs(vy) > 0.4 && Math.abs(vy) > Math.abs(vx)) {
+        if (vy > 0 && !startedTop) { closeDown(); return; }   // downward flick from bottom closes
+        toTop = vy < 0;
       }
       mpos.left = box2.left + w / 2 < window.innerWidth / 2;
       mpos.top = toTop;
@@ -839,9 +931,10 @@
         window.scrollTo(0, 0);
         const shell = document.getElementById("app"); if (shell) shell.scrollTop = 0;
         floated = docked = true;
+        tuckedSide = ""; mpos = { left: false, top: false };
         const from = root.getBoundingClientRect();
         root.style.transform = "";
-        root.classList.remove("dragging", "dragged");
+        root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
         root.classList.add("mini", "v9-float");
         if (box.classList.contains("tall")) root.classList.add("v9-tall");
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
@@ -852,7 +945,8 @@
       },
       unfloat(host) {
         floated = docked = dismissed = false;
-        root.classList.remove("mini", "v9-float", "v9-tall", "dragging", "dragged");
+        tuckedSide = "";
+        root.classList.remove("mini", "p1-tuck-l", "p1-tuck-r", "v9-float", "v9-tall", "dragging", "dragged");
         root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         host.appendChild(root);
         box = host;
@@ -895,7 +989,8 @@
         scaler.destroy();
         cc.destroy();
         document.removeEventListener("keydown", key);
-        FOLLOW_ON.forEach((n) => window.removeEventListener(n, follow, { capture: true }));
+        FOLLOW_ON.forEach((n) => window.removeEventListener(n, follow));
+        bodyObs.disconnect();
         cancelAnimationFrame(followRaf); clearTimeout(followT);
         clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick);
         if (adNode) { adNode.remove(); adNode = null; }
@@ -987,18 +1082,6 @@
     if (App.layoutWatch1) App.layoutWatch1(pane, p);          // page1.js: preview box + description sheet
     else App.mountComments($("#w-comments", pane), p.id);
     if (vid && player) {
-      if (p.allow_download !== false) {
-        const acts = $(".w-actions", pane);
-        if (acts && !$('[data-action="download-post"]', acts)) {
-          const moreBtn = $('button[aria-label="More"]', acts);
-          const dlBtn = document.createElement("button");
-          dlBtn.type = "button"; dlBtn.className = "chip-btn";
-          dlBtn.dataset.action = "download-post"; dlBtn.dataset.id = p.id;
-          dlBtn.innerHTML = `${icon("download")}<span class="n">Download</span>`;
-          if (moreBtn) acts.insertBefore(dlBtn, moreBtn);
-          else acts.appendChild(dlBtn);
-        }
-      }
       attachAmbient(stage, player, p);
       player.bindDetailsSwipe($(".w-main", pane));
     }

@@ -1420,9 +1420,13 @@ def list_chats(user: dict = Depends(current_user)):
         is_request = bool(c["type"] == "direct" and last and c.get("creator_id") != user["id"]
                           and not any(x["user_id"] in followed for x in cm)
                           and not first(table("messages").select("id").eq("conversation_id", c["id"]).eq("sender_id", user["id"])))
+        c_set = c.get("settings") if isinstance(c.get("settings"), dict) else {}
         out.append({
             "is_request": is_request, "last_reaction": last_rx.get(c["id"]),
             "id": c["id"], "type": c["type"], "title": c.get("title") or "", "description": c.get("description") or "",
+            "creator_id": c.get("creator_id"),
+            "avatar_decor_id": c.get("avatar_decor_id") or c_set.get("avatar_decor_id") or None,
+            "banner_id": c.get("banner_id") or c_set.get("banner_id") or None,
             "created_at": c["created_at"], "last_message_at": c.get("last_message_at") or c["created_at"],
             "pinned_message_id": c.get("pinned_message_id"), "key_epoch": c.get("key_epoch") or 0,
             "needs_rotation": bool(c.get("needs_rotation")), "my_role": m["role"], "wrapped_key": m.get("wrapped_key"),

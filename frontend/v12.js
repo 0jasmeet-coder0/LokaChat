@@ -137,6 +137,7 @@
   function settleMini() {
     if (!isMobile()) return;
     $$(".vplayer.mini").forEach((r) => {
+      if (r.dataset.v31Mini === "1") return;
       if (r.style.bottom !== "auto" || !r.style.top || r.classList.contains("dragging") || r.matches(".p1-tuck-l, .p1-tuck-r")) return;
       const rect = r.getBoundingClientRect();
       if (rect.top + rect.height / 2 < window.innerHeight / 2) return;       // parked at the top corner

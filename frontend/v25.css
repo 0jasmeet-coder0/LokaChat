@@ -36,7 +36,7 @@ body[data-route] [data-pane="messages"] .chat-search { margin-top: 14px !importa
 
 /* v25.3 #2: bottom sheets close by swipe or backdrop only - no X (cross) close buttons */
 #modal-root .modal.sheet11 > .x, #modal-root .modal.v25-sheet > .x { display: none !important; }
-.p1-bs-h [data-bs="close"] { display: none !important; }
+.p1-bs:not(.p1-comments) .p1-bs-h [data-bs="close"] { display: none !important; }
 
 /* v25.4 #2: the channel FAB only ever shows on the Messages list, Channels sub-tab */
 body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: none !important; }

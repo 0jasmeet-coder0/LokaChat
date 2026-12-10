@@ -214,6 +214,7 @@ class ChatNameplateBody(BaseModel):
 class EquipBody(BaseModel):
     item_id: Optional[str] = Field(default=None, max_length=64)       # null + slot = unequip
     slot: Optional[Literal["avatar_decor", "note_decor", "banner", "bundle"]] = None
+    chat_id: Optional[str] = Field(default=None, max_length=64)        # optional group / channel id
 
 
 class CosmeticsBatchBody(BaseModel):
@@ -384,9 +385,63 @@ def build_router(h) -> APIRouter:
                     raise
         return ex(apply_filter(T("users").select(cols_base)))
 
+    def _conv_cos(conv: dict, col: str) -> Optional[str]:
+        val = conv.get(col)
+        if not val and isinstance(conv.get("settings"), dict):
+            val = conv["settings"].get(col)
+        return val or None
+
+    def _save_conv_cosmetics(conv: dict, patch: dict) -> tuple[Optional[str], Optional[str]]:
+        """Persist avatar_decor_id / banner_id safely across conversations columns and settings JSONB."""
+        cid = conv["id"]
+        cur_settings = dict(conv.get("settings")) if isinstance(conv.get("settings"), dict) else {}
+        for col, val in patch.items():
+            cur_settings[col] = val or ""
+        try:
+            ex(T("conversations").update({"settings": cur_settings}).eq("id", cid))
+        except Exception:
+            pass
+        for col, val in patch.items():
+            try:
+                ex(T("conversations").update({col: val}).eq("id", cid))
+            except Exception:
+                pass
+        av = patch["avatar_decor_id"] if "avatar_decor_id" in patch else _conv_cos(conv, "avatar_decor_id")
+        bn = patch["banner_id"] if "banner_id" in patch else _conv_cos(conv, "banner_id")
+        return (av or None, bn or None)
+
     @router.post("/shop/equip")
     def shop_equip(body: EquipBody, user: dict = Depends(cur)):
         uid = user["id"]
+        if body.chat_id:
+            ids = valid_uuids([body.chat_id])
+            found = my_chats(uid, ids) if ids else []
+            if not found:
+                raise HTTPException(404, "Conversation not found")
+            conv, can_manage = found[0]
+            if not can_manage:
+                raise HTTPException(403, "Only admins can do that")
+            if body.item_id is None:
+                if not body.slot:
+                    raise HTTPException(422, "slot is required to unequip")
+                if body.slot == "bundle":
+                    patch = {"avatar_decor_id": None, "banner_id": None}
+                elif body.slot in ("avatar_decor", "banner"):
+                    patch = {SLOT_COLUMN[body.slot]: None}
+                else:
+                    raise HTTPException(422, "Channels and groups only support avatar_decor or banner")
+                av, bn = _save_conv_cosmetics(conv, patch)
+                return {"ok": True, "chat_id": conv["id"], "avatar_decor_id": av, "banner_id": bn}
+            item = ITEMS.get(body.item_id)
+            if not item or item["kind"] not in ("avatar_decor", "banner"):
+                raise HTTPException(404, "Unknown cosmetic for conversation")
+            if body.slot and body.slot != item["kind"]:
+                raise HTTPException(422, "Item does not fit that slot")
+            if not item.get("free") and not _premium_active(get_row(uid)):
+                raise HTTPException(403, "Unlock with Loka Premium")
+            av, bn = _save_conv_cosmetics(conv, {SLOT_COLUMN[item["kind"]]: item["id"]})
+            return {"ok": True, "chat_id": conv["id"], "avatar_decor_id": av, "banner_id": bn}
+
         if body.item_id is None:
             if not body.slot:
                 raise HTTPException(422, "slot is required to unequip")
@@ -517,7 +572,8 @@ def build_router(h) -> APIRouter:
 
     @router.get("/chats/manageable")
     def manageable_chats(user: dict = Depends(cur)):
-        return {"chats": [{"id": c["id"], "type": c["type"], "title": c.get("title") or "", "banner_id": c.get("banner_id")}
+        return {"chats": [{"id": c["id"], "type": c["type"], "title": c.get("title") or "",
+                           "banner_id": _conv_cos(c, "banner_id"), "avatar_decor_id": _conv_cos(c, "avatar_decor_id")}
                           for c, can in my_chats(user["id"]) if can]}
 
     @router.post("/chats/nameplates")
@@ -525,7 +581,7 @@ def build_router(h) -> APIRouter:
         ids = valid_uuids(body.get("conversation_ids") or [])
         if not ids:
             return {"chats": {}}
-        return {"chats": {c["id"]: c.get("banner_id") for c, _ in my_chats(user["id"], ids)}}
+        return {"chats": {c["id"]: _conv_cos(c, "banner_id") for c, _ in my_chats(user["id"], ids)}}
 
     @router.post("/chats/{conversation_id}/nameplate")
     def set_chat_nameplate(conversation_id: str, body: ChatNameplateBody, user: dict = Depends(cur)):
@@ -534,7 +590,8 @@ def build_router(h) -> APIRouter:
         found = my_chats(uid, ids) if ids else []
         if not found:
             raise HTTPException(404, "Conversation not found")
-        if not found[0][1]:
+        conv, can_manage = found[0]
+        if not can_manage:
             raise HTTPException(403, "Only admins can do that")
         if body.item_id is not None:
             item = ITEMS.get(body.item_id)
@@ -542,8 +599,8 @@ def build_router(h) -> APIRouter:
                 raise HTTPException(422, "That item is not a nameplate")
             if not item.get("free") and not _premium_active(get_row(uid)):
                 raise HTTPException(403, "Unlock with Loka Premium")
-        ex(T("conversations").update({"banner_id": body.item_id}).eq("id", ids[0]))
-        return {"ok": True, "banner_id": body.item_id}
+        _, bn = _save_conv_cosmetics(conv, {"banner_id": body.item_id})
+        return {"ok": True, "banner_id": bn}
 
     @router.post("/wallet/transfer")
     def wallet_transfer(body: TransferBody, user: dict = Depends(cur)):
