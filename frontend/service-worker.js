@@ -1,13 +1,13 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v33-admin-presence-r2-motion";
+const VERSION = "lokachat-v33-admin-presence";
 const SHELL = [
   "./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css",
   "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v21.css", "v21.js",
   "v22.css", "v22.js", "v23.css", "v23.js", "v24.css", "v24.js", "v25.css", "v25.js",
   "v26_live.css", "v26_live.js", "v27_orbs.css", "v27_orbs.js", "v30_camera.css", "v30_camera.js", "v31_uploader.js",
-  "v28_clean.css", "v28_core_perf.js", "v32.css", "v32.js", "admin.css", "admin.js",
+  "v28_clean.css", "v28_core_perf.js", "admin.css", "admin.js",
   "v9.js", "v10.js", "v11.js", "page1.js", "v12.js", "v13.js",
   "config.js", "crypto.js", "api.js", "core.js", "views.js", "watch.js", "chat.js", "you.js", "v6.js", "auth.js", "app.js",
   "manifest.json", "assets/logo-mark.png", "assets/icon-192.png", "assets/icon-512.png"
