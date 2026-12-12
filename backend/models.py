@@ -141,6 +141,7 @@ class ProfileUpdate(BaseModel):
     account_privacy: Optional[Literal["public", "private"]] = None
     who_can_message: Optional[Literal["everyone", "followers", "nobody"]] = None
     who_can_comment: Optional[Literal["everyone", "followers", "nobody"]] = None
+    presence_mode: Optional[Literal["online", "dnd", "offline"]] = None
     # v12: hybrid profile + AI controls
     # v20: profile_type changes only through POST /account/switch-tier
     ai_summaries_allowed: Optional[bool] = None

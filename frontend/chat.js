@@ -111,8 +111,44 @@
     return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   };
   const titleOf = (chat) => pref("nick", chat.id) || (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
+  const presenceLabels = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
+  function presenceAvatar(user, size) {
+    const status = ["online", "dnd", "offline"].includes(user.presence_status) ? user.presence_status : "offline";
+    const label = presenceLabels[status];
+    return `<span class="presence-avatar" data-presence-user="${esc(user.id || "")}">${avatar(user, size || "m")}<span class="presence-dot ${status}" data-status="${status}" role="img" aria-label="${label}" title="${label}"></span></span>`;
+  }
+  function paintPresenceBadges() {
+    $$(".presence-avatar[data-presence-user]").forEach((host) => {
+      const member = S.chats.flatMap((chat) => chat.members || []).find((item) => item.id === host.dataset.presenceUser);
+      if (!member) return;
+      const status = ["online", "dnd", "offline"].includes(member.presence_status) ? member.presence_status : "offline";
+      const dot = host.querySelector(".presence-dot"); if (!dot) return;
+      dot.className = `presence-dot ${status}`; dot.dataset.status = status;
+      dot.setAttribute("aria-label", presenceLabels[status]); dot.title = presenceLabels[status];
+    });
+  }
+  let chatPresenceTimer = null;
+  async function refreshChatPresence() {
+    const ids = [...new Set(S.chats.flatMap((chat) => (chat.members || []).map((member) => member.id).filter((id) => id && id !== S.user.id)))].slice(0, 100);
+    if (!ids.length) return;
+    try {
+      const result = await api.get("/users/presence?user_ids=" + encodeURIComponent(ids.join(",")));
+      for (const chat of S.chats) for (const member of chat.members || []) {
+        const value = result.presence && result.presence[member.id];
+        if (value) Object.assign(member, value);
+      }
+      paintPresenceBadges();
+    } catch (e) { /* Presence is supplementary; keep the last known state. */ }
+  }
+  App.refreshChatPresence = refreshChatPresence;
+  function startChatPresence() {
+    if (chatPresenceTimer) clearInterval(chatPresenceTimer);
+    refreshChatPresence();
+    chatPresenceTimer = setInterval(() => { if (document.visibilityState === "visible" && S.route === "messages") refreshChatPresence(); }, 45000);
+  }
+  function stopChatPresence() { if (chatPresenceTimer) clearInterval(chatPresenceTimer); chatPresenceTimer = null; }
   const avatarOf = (chat, size) => {
-    if (chat.type === "direct") return avatar(other(chat), size || "m");
+    if (chat.type === "direct") return presenceAvatar(other(chat), size || "m");
     const url = (getChMeta(chat.id) && getChMeta(chat.id).avatar_url) || chat.avatar_url;
     return `<span class="avatar av-${size || "m"}">${url ? `<img class="v25-pic" src="${esc(url)}" alt="">` : icon(chat.type === "channel" ? "hash" : "users")}</span>`;
   };
@@ -443,9 +479,10 @@
       } else { openId = null; paintEmptyConv(); }
       await loadChats();
       if (ctx.stale()) return;
+      startChatPresence();
       if (id) { const c = find(id); if (!c) { App.go("/messages"); return; } if (openId !== id || !$("#msgs")) openConv(c, ctx); }
     },
-    hide() { setInChat(false); },   // v7: leaving Messages restores the bottom nav + top bar
+    hide() { stopChatPresence(); setInChat(false); },   // v7: leaving Messages restores the bottom nav + top bar
   };
   function paintEmptyConv() {
     const c = $("#conv"); if (!c) return;

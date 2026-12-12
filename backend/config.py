@@ -23,6 +23,9 @@ class Settings:
     SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")     # legacy JWT secret
     STORAGE_BUCKET = os.getenv("STORAGE_BUCKET", "media")
 
+    # Only explicitly allowlisted account IDs can access admin endpoints.
+    ADMIN_USER_IDS = frozenset(x.strip().lower() for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip())
+
     # --- Sessions / OTP ---
     SESSION_TTL_HOURS = int(os.getenv("SESSION_TTL_HOURS", "168"))  # 7 days
     OTP_TTL_MINUTES = int(os.getenv("OTP_TTL_MINUTES", "10"))

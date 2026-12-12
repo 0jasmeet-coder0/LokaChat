@@ -153,6 +153,8 @@ def me_shape(u: dict) -> dict:
         "following": safe_count("follows", "follower_id", uid),
         "posts": safe_count("posts", "author_id", uid),
         "created_at": u.get("created_at"),
+        "presence_mode": u.get("presence_mode") or "online",
+        "is_admin": str(uid).lower() in settings.ADMIN_USER_IDS,
     })
     return d
 
@@ -183,6 +185,34 @@ def current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)
     if not user or not user.get("is_verified"):
         raise HTTPException(401, "Account not found")
     return user
+
+
+def admin_user(user: dict = Depends(current_user)) -> dict:
+    if str(user.get("id", "")).lower() not in settings.ADMIN_USER_IDS:
+        raise HTTPException(403, "Admin access required")
+    return user
+
+
+def presence_view(target: dict, viewer: dict) -> dict:
+    """Apply the target's sharing mode; admins can see real online/offline activity."""
+    stamp = target.get("last_seen_at")
+    online = False
+    if stamp:
+        try:
+            seen = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            online = (now() - seen).total_seconds() <= 120
+        except (TypeError, ValueError):
+            pass
+    if str(viewer.get("id", "")).lower() in settings.ADMIN_USER_IDS:
+        return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
+    mode = target.get("presence_mode") or "online"
+    if mode == "dnd":
+        return {"presence_status": "dnd", "presence_last_seen": None}
+    if mode == "offline":
+        return {"presence_status": "offline", "presence_last_seen": None}
+    return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
 
 
 def session_for(user: dict) -> dict:
@@ -413,6 +443,84 @@ def e2ee_wrap_secret(user_id: str) -> str:
 @app.get("/auth/me")
 def me(user: dict = Depends(current_user)):
     return {**me_shape(user), "e2ee_wrap_secret": e2ee_wrap_secret(user["id"])}
+
+
+@app.post("/users/presence")
+def update_presence(user: dict = Depends(current_user)):
+    """Record a visible-session heartbeat, throttled to limit database writes."""
+    previous = user.get("last_seen_at")
+    if previous:
+        try:
+            seen = datetime.fromisoformat(str(previous).replace("Z", "+00:00"))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            if (now() - seen).total_seconds() < 45:
+                return {"ok": True, "last_seen_at": previous}
+        except (TypeError, ValueError):
+            pass
+    stamp = iso(now())
+    table("users").update({"last_seen_at": stamp}).eq("id", user["id"]).execute()
+    return {"ok": True, "last_seen_at": stamp}
+
+
+@app.get("/users/presence")
+def chat_presence(user_ids: str = Query("", max_length=5000), user: dict = Depends(current_user)):
+    """Only users sharing a conversation with the caller can be looked up."""
+    try:
+        requested = list(dict.fromkeys(check_uuid(value.strip()) for value in user_ids.split(",") if value.strip()))
+    except ValueError:
+        raise HTTPException(422, "Invalid user ID")
+    if len(requested) > 100:
+        raise HTTPException(422, "At most 100 user IDs may be requested")
+    if not requested:
+        return {"presence": {}}
+    mine = rows(table("conversation_members").select("conversation_id").eq("user_id", user["id"]))
+    conversation_ids = [row["conversation_id"] for row in mine]
+    if not conversation_ids:
+        return {"presence": {}}
+    eligible = {row["user_id"] for row in rows(table("conversation_members").select("user_id").in_("conversation_id", conversation_ids))}
+    allowed = [uid for uid in requested if uid in eligible and uid != user["id"]]
+    if not allowed:
+        return {"presence": {}}
+    people = rows(table("users").select("id,presence_mode,last_seen_at").in_("id", allowed))
+    return {"presence": {person["id"]: presence_view(person, user) for person in people}}
+
+
+@app.get("/admin/users")
+def admin_users(
+    q: str = Query("", max_length=40),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    _admin: dict = Depends(admin_user),
+):
+    """Admin-only account listing; private contact and credential fields are omitted."""
+    cutoff = iso(now() - timedelta(minutes=2))
+    total_query = table("users").select("id", count="exact", head=True).execute()
+    verified_query = table("users").select("id", count="exact", head=True).eq("is_verified", True).execute()
+    online_query = table("users").select("id", count="exact", head=True).gte("last_seen_at", cutoff).execute()
+    query = table("users").select("id,username,display_name,is_verified,created_at,last_seen_at", count="exact")
+    cleaned = re.sub(r"[%_,]", "", q.strip())
+    if cleaned:
+        query = query.ilike("username", f"%{cleaned}%")
+    result = query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
+    users = []
+    for row in result.data or []:
+        stamp, online = row.get("last_seen_at"), False
+        if stamp:
+            try:
+                seen = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+                if seen.tzinfo is None:
+                    seen = seen.replace(tzinfo=timezone.utc)
+                online = (now() - seen).total_seconds() <= 120
+            except (TypeError, ValueError):
+                pass
+        users.append({"id": row.get("id"), "username": row.get("username") or "",
+                      "display_name": row.get("display_name") or row.get("username") or "",
+                      "is_verified": bool(row.get("is_verified")), "created_at": row.get("created_at"),
+                      "last_seen_at": stamp, "is_online": online})
+    return {"summary": {"registered": total_query.count or 0, "verified": verified_query.count or 0,
+                         "online": online_query.count or 0},
+            "users": users, "total": result.count or 0, "offset": offset, "limit": limit}
 
 
 class SyncIn(BaseModel):
@@ -1431,7 +1539,7 @@ def list_chats(user: dict = Depends(current_user)):
             "pinned_message_id": c.get("pinned_message_id"), "key_epoch": c.get("key_epoch") or 0,
             "needs_rotation": bool(c.get("needs_rotation")), "my_role": m["role"], "wrapped_key": m.get("wrapped_key"),
             "wrapped_by": pub(people.get(m.get("wrapped_by")), key=True), "member_count": len(cm),
-            "members": [{**pub(people[x["user_id"]], key=True), "role": x["role"]} for x in shown if x["user_id"] in people],
+            "members": [{**pub(people[x["user_id"]], key=True), **presence_view(people[x["user_id"]], user), "role": x["role"]} for x in shown if x["user_id"] in people],
             "last_message": shape_message(last) if last else None,
         })
     out.sort(key=lambda c: c["last_message_at"], reverse=True)

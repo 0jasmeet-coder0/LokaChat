@@ -499,8 +499,15 @@
       if (f) {
         const ext = blob === f ? extOf(f) : "jpg";
         step(20, "Uploading...");
-        mediaPath = `${base}/media.${ext}`;
-        await api.upload(mediaPath, blob, mime); uploaded.push(mediaPath);
+        if (st.info && st.info.isVideo && ["video", "clip"].includes(kind) && window.LokaUploader && typeof window.LokaUploader.upload === "function") {
+          const asset = await window.LokaUploader.upload(blob, kind === "clip" ? "reel" : "long_video", (percent, info) => {
+            step(Math.max(20, Math.round(20 + percent * 0.35)), info && info.message || "Uploading...");
+          });
+          mediaPath = asset.public_url;
+        } else {
+          mediaPath = `${base}/media.${ext}`;
+          await api.upload(mediaPath, blob, mime); uploaded.push(mediaPath);
+        }
         if (st.info.isVideo && kind !== "story") {
           const pb = await grabPoster(st.url, st.coverT || Math.min(1, (duration || 2) * 0.1));
           if (pb) { posterPath = `${base}/poster.jpg`; await api.upload(posterPath, new File([pb], "poster.jpg", { type: "image/jpeg" })); uploaded.push(posterPath); }
@@ -519,10 +526,14 @@
       post = await api.post("/posts/create", body);
       if (st.story && f && ["video", "clip", "photo"].includes(kind)) {
         step(80, "Adding to your story...");
-        const sPath = `${S.user.id}/${crypto.randomUUID()}/story.${blob === f ? extOf(f) : "jpg"}`;
-        await api.upload(sPath, blob, mime);
+        let sPath = mediaPath;
+        const cloudMedia = typeof mediaPath === "string" && /^https?:\/\//i.test(mediaPath);
+        if (!cloudMedia) {
+          sPath = `${S.user.id}/${crypto.randomUUID()}/story.${blob === f ? extOf(f) : "jpg"}`;
+          await api.upload(sPath, blob, mime);
+        }
         try { storyPost = await api.post("/posts/create", { type: "story", title: "", caption: title, visibility: "followers", media_path: sPath, mime, music, duration: body.duration, size: body.size }); }
-        catch (e) { api.removeFiles([sPath]); toast("Posted, but the story copy failed: " + App.errText(e), "err"); }
+        catch (e) { if (!cloudMedia) api.removeFiles([sPath]); toast("Posted, but the story copy failed: " + App.errText(e), "err"); }
       }
     } catch (e) { api.removeFiles(uploaded); btn.textContent = "Publish"; prog.hidden = true; throw e; }
     step(100, "Done");

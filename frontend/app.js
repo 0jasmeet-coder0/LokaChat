@@ -105,6 +105,7 @@
 
   async function enterApp(user, opts) {
     S.user = user;
+    if (App.presence) App.presence.start();
     if (App.accounts) App.accounts.sync(user);   // v7: remember this account for the switcher
     // v13: during boot the app renders underneath the splash so it is ready when the splash fades
     if (opts && opts.behindSplash) { $("#setup").hidden = true; $("#auth").hidden = true; $("#app").hidden = false; }
@@ -139,6 +140,7 @@
 
   /** Tear the signed-in session down (state, caches, realtime, DOM) without touching the saved-accounts list. */
   function resetSession() {
+    if (App.presence) App.presence.stop();
     api.unsubscribe();
     api.setToken(null);
     App.stopNotifPolling();
