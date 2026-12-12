@@ -357,13 +357,13 @@ def build_router(h) -> APIRouter:
                     raise HTTPException(422, "Stickers must be PNG, WebP, GIF, or JPEG images")
             target_cfg = _r2_config()
         else:
-            # Long videos prefer Cloudflare R2; Backblaze B2 remains the fallback.
+            # long_video -> Backblaze B2
             max_bytes = B2_MAX_BYTES
             if not ct.startswith("video/"):
                 raise HTTPException(422, "Long videos must use a video/* content_type")
             if size > B2_MAX_BYTES:
                 raise HTTPException(413, f"Long videos must be <= 250 MB ({B2_MAX_BYTES} bytes)")
-            target_cfg = _r2_config() or _b2_config()
+            target_cfg = _b2_config()
 
         ext = _ext_from(body.filename, ct)
         object_key = _build_object_key(body.media_type, user["id"], ext)
@@ -770,5 +770,3 @@ def build_router(h) -> APIRouter:
         }
 
     return r
-
-
