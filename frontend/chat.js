@@ -112,6 +112,12 @@
   };
   const titleOf = (chat) => pref("nick", chat.id) || (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
   const presenceLabels = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
+  function presenceText(user) {
+    if (user.presence_status === "online") return "Active now";
+    if (user.presence_status === "dnd") return "Do Not Disturb";
+    return user.presence_last_seen ? `Last seen ${App.timeAgo(user.presence_last_seen)}` : "Offline";
+  }
+  const directSubText = (user) => `${user.username ? "@" + user.username + " · " : ""}${presenceText(user)}`;
   function presenceAvatar(user, size) {
     const status = ["online", "dnd", "offline"].includes(user.presence_status) ? user.presence_status : "offline";
     const label = presenceLabels[status];
@@ -126,6 +132,11 @@
       dot.className = `presence-dot ${status}`; dot.dataset.status = status;
       dot.setAttribute("aria-label", presenceLabels[status]); dot.title = presenceLabels[status];
     });
+    const open = find(openId);
+    if (open && open.type === "direct") {
+      const sub = $(".conv-head .loka-ch-sub"), member = other(open);
+      if (sub) { sub.textContent = directSubText(member); sub.dataset.presenceStatus = member.presence_status || "offline"; }
+    }
   }
   let chatPresenceTimer = null;
   async function refreshChatPresence() {
@@ -1650,7 +1661,7 @@
       : `<span class="loka-head-pfp" data-action="chat-info-tap" data-id="${esc(chat.id)}">${avatarOf(chat, "m")}</span>`;
 
     const headSub = chat.type === "direct"
-      ? "@" + esc(o.username || "")
+      ? esc(directSubText(o))
       : isGrp
         ? esc(memberCountOf(chat) + " members")
         : esc(followerLabel(memberCountOf(chat)));
@@ -1674,7 +1685,7 @@
         ${headAvatar}
         <div class="grow ${chat.type === "direct" ? "" : "loka-head-meta"}" ${chat.type === "direct" ? `data-action="open-profile" data-user="${esc(o.username || "")}"` : `data-action="chat-info-tap" data-id="${esc(chat.id)}"`}>
           <b class="ellipsis" style="display:block">${esc(titleOf(chat))}</b>
-          <span class="muted small loka-ch-sub">${headSub}</span>
+          <span class="muted small loka-ch-sub" ${chat.type === "direct" ? `data-presence-status="${esc(o.presence_status || "offline")}"` : ""}>${headSub}</span>
         </div>
         ${headRight}
       </div>

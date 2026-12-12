@@ -9,8 +9,9 @@
 .admin-user-meta{text-align:right;color:var(--text-muted);font-size:12px}.admin-badges{display:flex;justify-content:flex-end;align-items:center;gap:7px;margin-bottom:5px}
 .admin-pill{border-radius:999px;padding:3px 8px;background:var(--bg-elevated);font-size:11px;color:var(--text-muted)}.admin-pill.online{color:#6ee7a8}.admin-pill.verified{color:#7dd3fc}
 .admin-pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:18px}.admin-denied{max-width:520px;margin:10vh auto;text-align:center}
-.presence-avatar{position:relative;display:inline-flex;flex:none;line-height:0;vertical-align:middle}
-.presence-dot{position:absolute;right:-1px;bottom:-1px;width:16px;height:16px;border:2px solid var(--bg-base,#000);border-radius:50%;box-sizing:border-box;z-index:2}
+.presence-avatar{position:relative;isolation:isolate;z-index:5;display:inline-flex;flex:none;line-height:0;vertical-align:middle;overflow:visible}
+.presence-avatar>.avatar,.presence-avatar>.ring{position:relative;z-index:1}
+.presence-dot{position:absolute;right:-1px;bottom:-1px;width:17px;height:17px;border:2px solid var(--bg-base,#000);border-radius:50%;box-sizing:border-box;z-index:2147483000}
 .presence-dot.online{background:#31b96e}.presence-dot.dnd{background:#e34450}
 .presence-dot.dnd:after{content:"";position:absolute;left:2px;right:2px;top:5px;height:3px;border-radius:3px;background:#171717}
 .presence-dot.offline{border:0;background:transparent}.presence-dot.offline:before{content:"";position:absolute;inset:0;border-radius:50%;background:#ffc247}
@@ -20,5 +21,11 @@
 .presence-option.on{border-color:var(--accent-blue,#38BDF8);background:color-mix(in srgb,var(--accent-blue,#38BDF8) 9%,transparent)}
 .presence-option .presence-dot{position:relative;right:auto;bottom:auto;flex:none}.presence-option b,.presence-option small{display:block}.presence-option small{color:var(--text-muted);margin-top:3px}
 .presence-admin-note{display:block;color:var(--text-muted);padding:12px 14px 0}
+/* Edge-to-edge layout is limited to Chats and You; Search keeps its existing width. */
+body[data-route="messages"] #main,body[data-route="you"] #main{min-width:0}
+body[data-route="messages"] #view,body[data-route="you"] #view{width:100%;max-width:none;box-sizing:border-box}
+body[data-route="messages"] .chat-wrap,body[data-route="you"] .profile-page,body[data-route="you"] .page.narrow,body[data-route="you"] #v18-you{width:100%;max-width:none;margin-inline:0;box-sizing:border-box}
+.loka-ch-sub[data-presence-status="online"]{color:#65d994!important}.loka-ch-sub[data-presence-status="dnd"]{color:#ef6b75!important}
+@media(max-width:767px){body[data-route="messages"] #view,body[data-route="you"] #view{padding-inline:0!important}body[data-route="messages"] .chat-wrap{border-inline:0;border-radius:0}}
 @media(max-width:767px){.admin-page{padding:18px 14px calc(100px + env(safe-area-inset-bottom))}.admin-stats{gap:8px}.admin-stat{padding:13px 10px;border-radius:13px}.admin-stat b{font-size:22px}.admin-stat span{font-size:11px}.admin-user{padding:12px}.admin-user-meta{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.admin-page *{scroll-behavior:auto!important}}
