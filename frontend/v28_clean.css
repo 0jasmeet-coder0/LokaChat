@@ -762,12 +762,12 @@ body.v13-clear .reel .reel-side * {
   background: #171B26;
   border: 1px solid rgba(255, 255, 255, 0.06);
   color: #F4F7FC;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  box-shadow: none !important;
 }
 .msgs .mrow.mine .bubble:not(.media) {
   background: var(--c-bubble, linear-gradient(135deg, #2E6BFF 0%, #6A3BFF 58%, #A833FF 100%));
   color: var(--c-bubble-fg, #FFFFFF);
-  box-shadow: 0 4px 16px rgba(46, 107, 255, 0.24);
+  box-shadow: none !important;
 }
 .conv[data-theme="mono"] .msgs .mrow.mine .bubble:not(.media) { color: #0B0E17; }
 .msgs .bubble .who { color: #00F0FF; margin-bottom: 2px; }
@@ -819,7 +819,7 @@ body.v13-clear .reel .reel-side * {
   background: #171B26 !important;
   border: 1px solid rgba(255, 255, 255, 0.07);
   color: #F4F7FC !important;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+  box-shadow: none !important;
 }
 .bubble.loka-ch-card.media { padding: 6px 6px 8px; }
 .bubble.loka-ch-card .gif,
@@ -1746,7 +1746,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 .vplayer.mini .v31-fit-btn { display: none !important; }
 
 /* ---------- v31.7: true edge-to-edge watch stage, flush bottom red scrubber, lockstep miniplayer ---------- */
-html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: clip !important; }
+html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: hidden !important; }
 body[data-route="watch"] { overscroll-behavior-y: none; }
 html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
 
@@ -1864,3 +1864,51 @@ html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
 .vplayer.v31-fs-9x16 .vp-row > .v31-fit-btn { display: none !important; }
 
 body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bottomnav { transform: none !important; translate: none !important; }
+
+
+/* =====================================================================
+   v32 - scrollbars, flat bubbles, presence badges, late spinner
+   ===================================================================== */
+/* 1. no double horizontal scrollbars, no visible scrollbars anywhere. */
+html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
+* { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+*::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* 3. flat bubbles: no glow, no shadow, solid surfaces */
+.msgs .mrow .bubble, .msgs .mrow .bubble::before, .msgs .mrow .bubble::after,
+.conv .bubble, .conv .bubble::before, .conv .bubble::after,
+.bubble.loka-ch-card, .v31-callb {
+  box-shadow: none !important; filter: none !important; text-shadow: none !important;
+}
+.msgs .mrow:not(.mine) .bubble:not(.media) { background: #1C1E24 !important; }
+.conv:not([data-theme]), .conv[data-theme="aurora"] { --c-bubble: #2563EB; }
+.msgs .mrow.mine .bubble:not(.media) { background-image: none; }
+
+/* 5. presence badge: 12px, bottom-right of the picture */
+.presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
+.presence-dot {
+  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%;
+  box-sizing: border-box; box-shadow: 0 0 0 2px #0F0F0F !important; z-index: 2; pointer-events: none;
+}
+.presence-dot.online { background: #22C55E; }
+.presence-dot.dnd { background: #EF4444; }
+.presence-dot.dnd::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; margin: -1px 0 0 -3px;
+  background: #fff; border-radius: 1px;
+}
+.presence-dot.offline { background: #0F0F0F; }
+.presence-dot.offline::after {
+  content: ""; position: absolute; inset: 1px; background: #9CA3AF;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.v32-pres-host > .presence-dot { right: 0; bottom: 0; }
+.v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
+[aria-checked="true"] .v32-dnd-pill { color: #EF4444; }
+
+/* 2. never flash a spinner for a chat that paints from cache within ~0.4s */
+#msgs > .spinner:only-child { opacity: 0; animation: v32SpinLate 0s linear .45s forwards; }
+@keyframes v32SpinLate { to { opacity: 1; } }
+
+/* v32: call history bubbles keep the sided chat-bubble look */
+.mrow.v31-call-row[data-callcard] { align-self: auto; }

@@ -234,8 +234,8 @@
     const follow = $('[data-action="follow"]', meta);
     if (follow) {
       follow.classList.remove("btn"); follow.classList.add("pill-follow", "p1-follow");
-      follow.dataset.labels = "Subscribe|Subscribed";
-      follow.textContent = follow.dataset.following === "1" ? "Subscribed" : "Subscribe";
+      follow.dataset.labels = "Follow|Following";
+      follow.textContent = follow.dataset.following === "1" ? "Following" : "Follow";
     }
     const isMe = !!(p.author && (p.author.is_me || (S.user && p.author.id === S.user.id)));
     const isVidPost = p.type === "video" || p.type === "clip" || p.type === "live" || /\.(mp4|webm|mov|m4v|m3u8)(\?|$)/i.test(p.media_url || "");

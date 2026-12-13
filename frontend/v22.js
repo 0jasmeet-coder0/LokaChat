@@ -259,11 +259,11 @@
   }
 
   // v25.7: inline chat cards for Missed Audio/Video Calls & Call Duration
-  function logCallCard(chatId, video, durSec, missed) {
+  function logCallCard(chatId, video, durSec, missed, mine) {
     if (!chatId) return;
     const key = "loka_callcards:" + chatId;
     const list = read(key, []);
-    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, ts: new Date().toISOString() });
+    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, mine: !!mine, ts: new Date().toISOString() });
     write(key, list.slice(-20));
     paintCallCards();
   }
@@ -273,11 +273,17 @@
     const cid = info.dataset.id, list = read("loka_callcards:" + cid, []);
     list.forEach((c) => {
       if ($(`[data-callcard="${c.id}"]`, msgs)) return;
+      // v32: a normal chat bubble on the caller's side (right) or the receiver's side (left)
       const d = document.createElement("div");
-      d.className = "v257-callcard" + (c.missed ? " miss" : "");
-      d.dataset.callcard = c.id;
-      const lbl = c.missed ? (c.video ? "Missed video call" : "Missed audio call") : `${c.video ? "Video call" : "Audio call"} · ${App.dur(c.dur)}`;
-      d.innerHTML = `${SVG(c.video ? CAM : PHONE)}<div><b>${esc(lbl)}</b><small>${App.clock ? App.clock(c.ts) : ""}</small></div>`;
+      d.className = "mrow v31-call-row" + (c.mine ? " mine" : "");
+      d.dataset.callcard = c.id; d.dataset.v31Call = "row";
+      const noun = c.video ? "Video call" : "Audio call";
+      const title = c.mine ? noun : c.missed ? (c.video ? "Missed video call" : "Missed call") : noun;
+      const sub = c.mine ? (c.missed ? "No answer" : (c.dur ? App.dur(c.dur) : "Tap to call back")) : "Tap to call back";
+      let when = ""; try { when = new Date(c.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { /* no time */ }
+      d.innerHTML = `<button type="button" class="v31-callb${c.missed && !c.mine ? " missed" : ""}" data-v31-callback="${c.video ? "video" : "voice"}" aria-label="${esc(title)}. Call back">`
+        + `<span class="v31-call-ic">${SVG(c.video ? CAM : PHONE)}</span><span class="v31-call-tx"><b>${esc(title)}</b><small>${esc(sub)}</small></span>`
+        + `${when ? `<time class="v31-call-ts">${esc(when)}</time>` : ""}</button>`;
       msgs.appendChild(d);
     });
   }
@@ -476,8 +482,8 @@
     const c = call; if (!c) return;
     call = null; ended.add(c.id); stopRingtone();
     clearInterval(c.ring); clearInterval(c.timer); clearTimeout(c.timeout);
-    if (c.connectedAt) logCallCard(c.chatId, !!(c.video || c.camTrack || c.peerCam), Math.round((Date.now() - c.connectedAt) / 1000), false);
-    else logCallCard(c.chatId, !!c.video, 0, true);
+    if (c.connectedAt) logCallCard(c.chatId, !!(c.video || c.camTrack || c.peerCam), Math.round((Date.now() - c.connectedAt) / 1000), false, !!c.out);
+    else logCallCard(c.chatId, !!c.video, 0, true, !!c.out);
     if (tell && S.user) send(c.chatId, "call:hangup", { id: c.id });
     if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
     if (c.camTrack) c.camTrack.stop();

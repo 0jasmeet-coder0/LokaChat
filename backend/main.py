@@ -154,6 +154,7 @@ def me_shape(u: dict) -> dict:
         "posts": safe_count("posts", "author_id", uid),
         "created_at": u.get("created_at"),
         "presence_mode": u.get("presence_mode") or "online",
+        "presence_status": "dnd" if (u.get("presence_mode") or "online") == "dnd" else ("offline" if (u.get("presence_mode") or "online") == "offline" else "online"),
         "is_admin": str(uid).lower() in settings.ADMIN_USER_IDS,
     })
     return d
@@ -205,11 +206,11 @@ def presence_view(target: dict, viewer: dict) -> dict:
             online = (now() - seen).total_seconds() <= 120
         except (TypeError, ValueError):
             pass
-    if str(viewer.get("id", "")).lower() in settings.ADMIN_USER_IDS:
-        return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
     mode = target.get("presence_mode") or "online"
     if mode == "dnd":
         return {"presence_status": "dnd", "presence_last_seen": None}
+    if str(viewer.get("id", "")).lower() in settings.ADMIN_USER_IDS:
+        return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
     if mode == "offline":
         return {"presence_status": "offline", "presence_last_seen": None}
     return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
@@ -445,9 +446,20 @@ def me(user: dict = Depends(current_user)):
     return {**me_shape(user), "e2ee_wrap_secret": e2ee_wrap_secret(user["id"])}
 
 
+class PresenceModeIn(BaseModel):
+    presence_mode: Optional[Literal["online", "dnd", "offline"]] = None
+
+
 @app.post("/users/presence")
-def update_presence(user: dict = Depends(current_user)):
-    """Record a visible-session heartbeat, throttled to limit database writes."""
+def update_presence(body: Optional[PresenceModeIn] = None, user: dict = Depends(current_user)):
+    """Record a visible-session heartbeat, or update presence_mode when provided."""
+    if body is not None and body.presence_mode is not None:
+        table("users").update({"presence_mode": body.presence_mode}).eq("id", user["id"]).execute()
+        return {
+            "ok": True,
+            "presence_mode": body.presence_mode,
+            "presence_status": "dnd" if body.presence_mode == "dnd" else ("offline" if body.presence_mode == "offline" else "online"),
+        }
     previous = user.get("last_seen_at")
     if previous:
         try:
@@ -461,6 +473,20 @@ def update_presence(user: dict = Depends(current_user)):
     stamp = iso(now())
     table("users").update({"last_seen_at": stamp}).eq("id", user["id"]).execute()
     return {"ok": True, "last_seen_at": stamp}
+
+
+@app.patch("/users/presence")
+@app.put("/users/presence")
+def set_presence_mode(body: PresenceModeIn, user: dict = Depends(current_user)):
+    """Set the caller's presence mode ('online', 'dnd', or 'offline')."""
+    if body.presence_mode is None:
+        raise HTTPException(422, "presence_mode is required")
+    table("users").update({"presence_mode": body.presence_mode}).eq("id", user["id"]).execute()
+    return {
+        "ok": True,
+        "presence_mode": body.presence_mode,
+        "presence_status": "dnd" if body.presence_mode == "dnd" else ("offline" if body.presence_mode == "offline" else "online"),
+    }
 
 
 @app.get("/users/presence")
@@ -1062,7 +1088,7 @@ def user_profile(username: str, user: dict = Depends(current_user)):
     private = target.get("account_privacy") == "private"
     locked = tid != uid and (i_blocked or (private and not is_following))
     requested = bool(locked and not i_blocked and first(table("follow_requests").select("*").eq("requester_id", uid).eq("target_id", tid)))
-    return {**pub(target),
+    return {**pub(target), **presence_view(target, user),
             "followers": count(rows(table("follows").select("follower_id").eq("following_id", tid))),
             "following": count(rows(table("follows").select("following_id").eq("follower_id", tid))),
             "is_following": is_following, "is_me": tid == uid,

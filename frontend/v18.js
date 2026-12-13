@@ -508,7 +508,6 @@
       + `<div class="v18-two">${App.followBtn(u, "v18-pill")}${u.can_message ? `<button type="button" class="v18-pill" data-action="dm" data-user="${esc(u.username)}">Message</button>` : ""}</div>
       <div class="v29-tabs">${chips("v18-ot", TABS, other.tab)}</div>
       ${u.locked ? '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>' : tabBody(other.tab, other.posts, false)}`;
-    $$(".v18-two button", box).forEach((b) => { if (b.textContent.trim() === "Follow") b.textContent = "Subscribe"; });
   }
   App.routes.u = {
     fresh: true,

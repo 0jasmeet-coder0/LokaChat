@@ -649,6 +649,7 @@
   const P_BLOCK = svg('<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>');
   const P_FLAG = svg('<path d="M5 21V4h12l-2 4 2 4H5"/>');
   const P_EYE = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>');
+  const P_PALETTE = svg('<path d="M12 3a9 9 0 1 0 0 18c2.6 0 1.4-3.4 3.4-4.6 1.6-1 5.6.4 5.6-4.4a9 9 0 0 0-9-9z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>');
   const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const isChatMuted = (id) => {
     try {
@@ -687,7 +688,10 @@
         ${P_BELL}<span class="grow"><b>Mute notifications</b><small>${muted ? "Muted" : "On"}</small></span><span class="v25-sw"></span>
       </button></div>
       ${cosGroup}
-      <div class="v25-grp"><button type="button" class="v25-opt-row" ${disAction}>
+      <div class="v25-grp">${isDm ? `<button type="button" class="v25-opt-row" data-opt-theme="${esc(chat.id)}">
+        ${P_PALETTE}<span class="grow"><b>Wallpaper &amp; Chat Theme</b><small>Customize bubble colors &amp; backdrop</small></span>${P_CHEV}
+      </button>` : ""}
+      <button type="button" class="v25-opt-row" ${disAction}>
         ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
       </button>
       <button type="button" class="v25-opt-row" ${encAction}>
@@ -736,6 +740,14 @@
           });
         }
         toast(next ? (isDm ? "Muted on this device" : "Notifications muted") : (isDm ? "Unmuted" : "Notifications unmuted"));
+        return;
+      }
+      const themeBtn = e.target.closest("[data-opt-theme]");
+      if (themeBtn) {
+        const cid = themeBtn.dataset.optTheme;
+        m.close();
+        if (typeof App.openChatCustomize === "function") App.openChatCustomize(cid);
+        else if (App.actions["grp-customize"]) App.actions["grp-customize"]({ dataset: { id: cid } });
         return;
       }
       const disBtn = e.target.closest("[data-opt-disappear]");
@@ -1020,6 +1032,10 @@
     const me = await api.get("/auth/me"), C = window.LokaCrypto;
     if (!me.e2ee_wrap_secret || !S.user || S.user.id !== me.id) return;
     S.user.key_backup = me.key_backup;
+    if (me.presence_mode) {
+      S.user.presence_mode = me.presence_mode;
+      S.user.presence_status = me.presence_status || (me.presence_mode === "dnd" ? "dnd" : me.presence_mode === "offline" ? "offline" : "online");
+    }
     const sw = $("#v29-sync [role='switch']");
     if (sw) sw.setAttribute("aria-checked", String(me.key_backup !== "off"));
     if (me.key_backup === "off") return;   // v29: switched off in Settings, keys stay on this device
@@ -1075,6 +1091,140 @@
     await running;
     synced.add(S.user.id);
   }
+  const PRESENCE_LABELS = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
+  const normPresence = (v) => (v === "online" || v === "dnd" || v === "offline" ? v : "offline");
+  function presenceForUser(uid) {
+    if (!uid) return "offline";
+    if (S.user && S.user.id === uid) {
+      if (S.user.presence_mode === "dnd") return "dnd";
+      if (S.user.presence_mode === "offline") return "offline";
+      return "online";
+    }
+    for (const c of S.chats || []) {
+      const m = (c.members || []).find((x) => x && x.id === uid);
+      if (m && m.presence_status) return normPresence(m.presence_status);
+    }
+    return "offline";
+  }
+  function applyPresenceDot(dot, status) {
+    if (!dot) return;
+    const label = PRESENCE_LABELS[status];
+    if (dot.dataset.status !== status) {
+      dot.className = `presence-dot ${status}`;
+      dot.dataset.status = status;
+    }
+    if (dot.getAttribute("aria-label") !== label) dot.setAttribute("aria-label", label);
+    if (dot.title !== label) dot.title = label;
+  }
+  function ensurePresenceHost(av, uid) {
+    if (!av || !uid || !av.parentNode) return;
+    const status = presenceForUser(uid);
+    const existing = av.closest(".presence-avatar, .v32-pres-host");
+    if (existing) {
+      if (!existing.dataset.presenceUser) existing.dataset.presenceUser = uid;
+      const dot = $(".presence-dot", existing);
+      if (dot) { applyPresenceDot(dot, status); return; }
+      const freshDot = document.createElement("span");
+      applyPresenceDot(freshDot, status);
+      freshDot.setAttribute("role", "img");
+      existing.appendChild(freshDot);
+      return;
+    }
+    const host = document.createElement("span");
+    host.className = "presence-avatar v32-pres-host";
+    host.dataset.presenceUser = uid;
+    av.parentNode.insertBefore(host, av);
+    host.appendChild(av);
+    const dot = document.createElement("span");
+    dot.setAttribute("role", "img");
+    applyPresenceDot(dot, status);
+    host.appendChild(dot);
+  }
+  function paintPresenceBadges() {
+    const run = () => {
+      $$("#v17-list .v17-row[data-id], #chat-scroll .chat-item[data-id]").forEach((row) => {
+        const c = chatOf(row.dataset.id);
+        if (!c || c.type !== "direct") return;
+        const peer = otherOf(c);
+        if (!peer || !peer.id) return;
+        const av = $(".avatar", row);
+        if (av) ensurePresenceHost(av, peer.id);
+      });
+      const headAv = $(".conv-head .avatar");
+      const infoBtn = $('.conv-head [data-action="chat-info"]');
+      if (headAv && infoBtn && infoBtn.dataset.id) {
+        const openChat = chatOf(infoBtn.dataset.id);
+        if (openChat && openChat.type === "direct") {
+          const peer = otherOf(openChat);
+          if (peer && peer.id) ensurePresenceHost(headAv, peer.id);
+        }
+      }
+      const youAv = $("#v18-you .v18-me .avatar");
+      if (youAv && S.user && S.user.id) ensurePresenceHost(youAv, S.user.id);
+      $$(".presence-avatar[data-presence-user], .v32-pres-host[data-presence-user]").forEach((host) => {
+        const uid = host.dataset.presenceUser;
+        const dot = $(".presence-dot", host);
+        if (uid && dot) applyPresenceDot(dot, presenceForUser(uid));
+      });
+    };
+    if (Bus) Bus.mute(run); else run();
+  }
+
+  function paintDndRow() {
+    const page = $("#set-page");
+    if (!page || !S.user || $("#v32-dnd", page)) return;
+    const dndOn = S.user.presence_mode === "dnd";
+    const box = document.createElement("div");
+    box.id = "v32-dnd";
+    box.className = "s11-sec";
+    box.innerHTML = `<div class="set-sec">Status</div><div class="set-list"><button type="button" class="set-row" role="switch" aria-checked="${dndOn}" data-v32-dnd>
+      <span class="grow"><b>Do Not Disturb</b><small>${dndOn ? "ON · Online status hidden" : "OFF · Showing online status"}</small></span>
+      <span class="v32-dnd-pill">${dndOn ? "ON" : "OFF"}</span>
+      <span class="v25-sw"></span></button></div>`;
+    const btn = $("button", box);
+    const applyUi = (isDnd) => {
+      btn.setAttribute("aria-checked", String(isDnd));
+      const sm = $("small", btn);
+      if (sm) sm.textContent = isDnd ? "ON · Online status hidden" : "OFF · Showing online status";
+      const pill = $(".v32-dnd-pill", btn);
+      if (pill) pill.textContent = isDnd ? "ON" : "OFF";
+      S.user.presence_mode = isDnd ? "dnd" : "online";
+      S.user.presence_status = isDnd ? "dnd" : "online";
+      for (const chat of S.chats || []) {
+        for (const m of chat.members || []) {
+          if (m && m.id === S.user.id) {
+            m.presence_status = S.user.presence_status;
+            if (isDnd) m.presence_last_seen = null;
+          }
+        }
+      }
+      paintPresenceBadges();
+    };
+    btn.addEventListener("click", async () => {
+      const next = btn.getAttribute("aria-checked") !== "true";
+      const prevMode = S.user.presence_mode || "online";
+      btn.disabled = true;
+      applyUi(next);
+      try {
+        const res = await api.patch("/users/presence", { presence_mode: next ? "dnd" : "online" });
+        if (res && res.presence_mode) S.user.presence_mode = res.presence_mode;
+        toast(next ? "Do Not Disturb is ON" : "Do Not Disturb is OFF");
+      } catch (e) {
+        applyUi(prevMode === "dnd");
+        fail(e, "Couldn't update Do Not Disturb");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+    const syncSec = $("#v29-sync", page);
+    const out = $('[data-action="logout"]', page);
+    const outSec = out && out.closest(".s11-sec");
+    if (syncSec) syncSec.before(box);
+    else if (outSec) outSec.before(box);
+    else if (out) out.before(box);
+    else page.append(box);
+  }
+
   function paintSyncRow() {
     const page = $("#set-page");
     if (!page || !S.user || $("#v29-sync", page)) return;
@@ -1101,7 +1251,8 @@
   App.onRouted = function (name) {
     if (routed) routed.apply(this, arguments);
     setTimeout(autoSync, 100);
-    if (name === "settings") paintSyncRow();
+    if (name === "settings") { paintDndRow(); paintSyncRow(); }
+    if (name === "messages" || name === "you") paintPresenceBadges();
     if (name === "messages") loadMeta();
     if (name === "home") setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
     if (name === "reels") setTimeout(fitReelBox, 60);
@@ -1200,8 +1351,9 @@
       }
       const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
+      if (r === "messages" || r === "you") paintPresenceBadges();
       if (r === "messages") tidyChat();
-      if (r === "settings") paintSyncRow();
+      if (r === "settings") { paintDndRow(); paintSyncRow(); }
       if (r === "messages") loadMeta();
       else if (r === "home") $$(".p1-media").forEach(dressVideo);
       else if (r === "reels") fitReelBox();
@@ -1209,7 +1361,7 @@
   });
 
   // v25.4 #2: re-evaluate FAB visibility on route changes and bottom-nav taps (immediate, no observer delay).
-  onRoute(() => paint());
+  onRoute(() => { paint(); paintPresenceBadges(); });
   document.addEventListener("click", (e) => {
     if (e.target.closest(".v25-opt-sheet, .v25-opts-sheet, [data-opt-mute], [role='switch']")) return;
     if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);

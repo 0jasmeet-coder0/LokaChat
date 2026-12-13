@@ -344,3 +344,38 @@ button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn,
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+
+
+/* v32: kill double horizontal scrollbars & hide all scrollbars globally */
+html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
+* { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+*::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* v32: flat bubbles with zero glow/shadow */
+.msgs .mrow .bubble, .msgs .mrow .bubble::before, .msgs .mrow .bubble::after,
+.conv .bubble, .conv .bubble::before, .conv .bubble::after,
+.bubble.loka-ch-card, .v31-callb {
+  box-shadow: none !important; filter: none !important; text-shadow: none !important;
+}
+
+/* v32: live 12px presence badges with #0F0F0F cutout ring + Settings DND pill */
+.presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
+.presence-dot {
+  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%;
+  box-sizing: border-box; box-shadow: 0 0 0 2px #0F0F0F !important; z-index: 2; pointer-events: none;
+}
+.v32-pres-host > .presence-dot { right: 0; bottom: 0; }
+.presence-dot.online { background: #22C55E; }
+.presence-dot.dnd { background: #EF4444; }
+.presence-dot.dnd::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; margin: -1px 0 0 -3px;
+  background: #fff; border-radius: 1px;
+}
+.presence-dot.offline { background: #0F0F0F; }
+.presence-dot.offline::after {
+  content: ""; position: absolute; inset: 1px; background: #9CA3AF;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
+[aria-checked="true"] .v32-dnd-pill { color: #EF4444; }

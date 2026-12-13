@@ -148,7 +148,7 @@
     const chMeta = App.channelMeta && App.channelMeta.get(c.id);
     const avUrl = c.avatar_url || (chMeta && chMeta.avatar_url);
     const avHtml = c.type === "direct"
-      ? avatar(peerOf(c), "m")
+      ? (App.presenceAvatar ? App.presenceAvatar(peerOf(c), "m") : avatar(peerOf(c), "m"))
       : `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon(c.type === "channel" ? "hash" : "users")}</span>`;
     return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
       <div class="grow"><b>${esc(name)}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
@@ -223,6 +223,7 @@
   msgs.show = function (ctx) {
     api.get("/follow-requests").then((r) => { followReqs = r.requests; sync(); }).catch(() => {});
     loadSugg().then(sync).catch(() => {});
+    sync();   // v32: paint the list from what is already cached before anything is fetched
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();
     return r;
@@ -253,7 +254,7 @@
     };
   }
   const reset0 = App.resetChat;
-  App.resetChat = function () { sugg = null; followReqs = []; view = "main"; allSugg = false; savedOpen = ""; return reset0 ? reset0.apply(this, arguments) : undefined; };
+  App.resetChat = function () { try { if (S.user) localStorage.removeItem("loka_chat_prev:" + S.user.id); } catch (e) { /* ignore */ } sugg = null; followReqs = []; view = "main"; allSugg = false; savedOpen = ""; return reset0 ? reset0.apply(this, arguments) : undefined; };
 
   // ============================================================ 3.2 note reply sheet
   const noteView = App.actions["note-view"];

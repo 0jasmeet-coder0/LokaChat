@@ -158,6 +158,7 @@
     chatPresenceTimer = setInterval(() => { if (document.visibilityState === "visible" && S.route === "messages") refreshChatPresence(); }, 45000);
   }
   function stopChatPresence() { if (chatPresenceTimer) clearInterval(chatPresenceTimer); chatPresenceTimer = null; }
+  App.presenceAvatar = presenceAvatar;
   const avatarOf = (chat, size) => {
     if (chat.type === "direct") return presenceAvatar(other(chat), size || "m");
     const url = (getChMeta(chat.id) && getChMeta(chat.id).avatar_url) || chat.avatar_url;
@@ -380,11 +381,16 @@
   // innerHTML only when the markup really changed, so repeat paints don't flash
   const setHtml = (box, html) => {
     if (box._html === html && box._first && box._first === box.firstElementChild) return false;
-    box.innerHTML = html; box._html = html; box._first = box.firstElementChild;
+    // v32: parse off-DOM, then swap in ONE DocumentFragment (a single reflow, no half-built list)
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    box.replaceChildren(tpl.content);
+    box._html = html; box._first = box.firstElementChild;
     return true;
   };
   App.applyCutoff = (cid) => {
     const l = msgStore.get(cid); if (l) msgStore.set(cid, mineOnly(cid, l));
+    dropMsgCache(cid);
     const c = find(cid); if (!c) return;
     if (c.last_message && !mineOnly(cid, [c.last_message]).length) { c.last_message = null; previews.set(cid, "No messages yet"); }
     paintList(); if (openId === cid && $("#msgs")) paintMessages(c, msgStore.get(cid) || []);
@@ -392,11 +398,29 @@
   async function computePreviews(chats) {
     await Promise.all(chats.map(async (c) => { if (c.last_message && mineOnly(c.id, [c.last_message]).length) previews.set(c.id, previewMsg(c, await decode(c, c.last_message))); else previews.set(c.id, "No messages yet"); }));
   }
+  // v32: last decoded previews are kept per account so the list can paint at 0ms, before any decrypting
+  const prevKey = () => "loka_chat_prev:" + (S.user ? S.user.id : "");
+  function seedPreviews() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(prevKey()) || "{}");
+      for (const id in saved) if (!previews.has(id)) previews.set(id, saved[id]);
+    } catch (e) { /* ignore */ }
+  }
+  function savePreviews(chats) {
+    try {
+      const out = {};
+      chats.slice(0, 60).forEach((c) => { if (previews.has(c.id)) out[c.id] = previews.get(c.id); });
+      localStorage.setItem(prevKey(), JSON.stringify(out));
+    } catch (e) { /* storage full: skip */ }
+  }
   async function loadChats(force) {
     const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: 15000 });
     S.chats = chats;
+    seedPreviews();
+    paintList(); App.updateBadge();          // instant: cached list + last known previews
     await computePreviews(chats);
-    paintList(); App.updateBadge();
+    savePreviews(chats);
+    paintList(); App.updateBadge();          // then the freshly decoded previews
     return chats;
   }
   App.loadChats = loadChats;
@@ -407,19 +431,91 @@
   const noOlder = new Set(); // conversations whose first message is loaded
   let olderBusy = false;
 
-  async function loadMessages(chat, force) {
-    const key = "msgs:" + chat.id;
-    const messages = await App.swr(key, async () => (await api.get(`/chats/${chat.id}/messages?limit=${PAGE}`)).messages, () => {}, { force, fresh: 6000 });
-    const list = await Promise.all(mineOnly(chat.id, messages).map((m) => decode(chat, m)));
-    const prev = mineOnly(chat.id, msgStore.get(chat.id));
+  // v32: per-chat decoded message cache in localStorage for instant 0ms open
+  const msgCacheKey = (cid) => "loka_msgs_cache:" + ((S.user && S.user.id) || "") + ":" + cid;
+  function readMsgCache(cid) {
+    if (!S.user || !cid) return null;
+    try {
+      const raw = localStorage.getItem(msgCacheKey(cid));
+      if (!raw) return null;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return null;
+      return mineOnly(cid, arr).filter((m) => m && m.id && !isMsgExpired(m));
+    } catch (e) { return null; }
+  }
+  function writeMsgCache(cid, list) {
+    if (!S.user || !cid || !Array.isArray(list)) return;
+    try {
+      const clean = mineOnly(cid, list)
+        .filter((m) => m && m.id && !m.pending && !m.failedSend && !isMsgExpired(m))
+        .slice(-PAGE)
+        .map((m) => {
+          const pl = m.payload ? { ...m.payload } : { k: "text", t: "" };
+          delete pl._file;
+          return {
+            id: m.id,
+            conversation_id: m.conversation_id || cid,
+            sender_id: m.sender_id,
+            created_at: m.created_at,
+            edited_at: m.edited_at || null,
+            encrypted: !!m.encrypted,
+            key_epoch: m.key_epoch || 0,
+            payload: pl,
+            reactions: Array.isArray(m.reactions) ? m.reactions : [],
+            failed: !!m.failed,
+            locked: !!m.locked,
+          };
+        });
+      localStorage.setItem(msgCacheKey(cid), JSON.stringify(clean));
+    } catch (e) { /* storage full: ignore */ }
+  }
+  function dropMsgCache(cid) {
+    if (!S.user) return;
+    try {
+      if (cid) { localStorage.removeItem(msgCacheKey(cid)); return; }
+      const prefix = "loka_msgs_cache:" + S.user.id + ":";
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(prefix)) localStorage.removeItem(k);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  async function mergeDeltaMessages(chat, messages) {
+    const prev = mineOnly(chat.id, msgStore.get(chat.id) || readMsgCache(chat.id) || []);
+    const prevById = new Map(prev.map((x) => [x.id, x]));
+    const list = await Promise.all(mineOnly(chat.id, messages).map((m) => {
+      const hit = prevById.get(m.id);
+      if (hit && !hit.failed && !hit.locked && hit.payload && (hit.edited_at || null) === (m.edited_at || null)) {
+        return { ...hit, reactions: m.reactions || [], key_epoch: m.key_epoch || hit.key_epoch || 0 };
+      }
+      return decode(chat, m);
+    }));
     const ids = new Set(list.map((x) => x.id));
     // keep already loaded older pages (only when they connect to the newest page, so there is no hole)
     const older = list.length >= PAGE && prev.some((x) => ids.has(x.id))
       ? prev.filter((x) => !x.pending && !x.failedSend && !ids.has(x.id) && Date.parse(x.created_at) < Date.parse(list[0].created_at)) : [];
     // keep optimistic messages that aren't confirmed yet
     const pending = prev.filter((m) => (m.pending || m.failedSend) && !ids.has(m.id));
-    msgStore.set(chat.id, older.concat(list, pending));
-    return msgStore.get(chat.id);
+    const merged = older.concat(list, pending);
+    msgStore.set(chat.id, merged);
+    writeMsgCache(chat.id, merged);
+    return merged;
+  }
+
+  async function loadMessages(chat, force) {
+    const key = "msgs:" + chat.id;
+    const messages = await App.swr(
+      key,
+      async () => (await api.get(`/chats/${chat.id}/messages?limit=${PAGE}`)).messages,
+      async (fresh) => {
+        if (!Array.isArray(fresh)) return;
+        const merged = await mergeDeltaMessages(chat, fresh);
+        if (openId === chat.id) paintMessages(chat, merged);
+      },
+      { force, fresh: 6000 }
+    );
+    return mergeDeltaMessages(chat, messages);
   }
   async function mergeOlder(chat, raw) {
     const decoded = await Promise.all(mineOnly(chat.id, raw).map((m) => decode(chat, m)));
@@ -476,8 +572,11 @@
       setInChat(!!id);
       if (S.chats.length || App.cacheGet("chats")) {
         S.chats = App.cacheGet("chats") || S.chats;
-        if (!previews.size) { await computePreviews(S.chats); if (ctx.stale()) return; }   // paint once, with previews
+        seedPreviews();
         paintList();
+        if (S.chats.some((c) => !previews.has(c.id))) {
+          computePreviews(S.chats).then(() => { if (!ctx.stale()) { savePreviews(S.chats); paintList(); } }).catch(() => {});
+        }
       }
       paintNotes();
       App.loadNotes().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
@@ -1702,11 +1801,15 @@
       return;
     }
 
-    const cached = msgStore.get(chat.id);
+    let cached = msgStore.get(chat.id);
+    if (!cached) {
+      const lsCached = readMsgCache(chat.id);
+      if (lsCached) { cached = lsCached; msgStore.set(chat.id, cached); }
+    }
     if (cached) paintMessages(chat, cached); else $("#msgs").innerHTML = '<div class="spinner"></div>';
     wireSwipe(chat); wireCtx(chat); wireWindow(chat);
     if (!isCh && canPost(chat)) sessionKey(chat).catch(() => {});   // warm the key before the first send
-    loadMessages(chat).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
+    loadMessages(chat, !!cached).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
       .catch((e) => { if (openId === chat.id && !cached) $("#msgs").innerHTML = `<div class="conv-empty"><div>${esc(App.errText(e))}<br><button class="btn" data-action="reload-view">Try again</button></div></div>`; });
     if (App.isDesktop()) { const inp = $(".composer textarea[name=text], .composer input[name=text]"); if (inp) inp.focus(); }
   }
@@ -2063,6 +2166,7 @@
       Object.assign(tmp, { id: sent.id, created_at: sent.created_at, pending: false, failedSend: false, failed: false, locked: false, key_epoch: body.key_epoch || 0, __oldId: oldId });
       repaintMsg(chat, tmp); delete tmp.__oldId;
       if (chat.type !== "channel") rememberOwn(sent.id, body.iv, tmp.payload);
+      writeMsgCache(chat.id, msgStore.get(chat.id) || []);
       const note = openId === chat.id && $("#msgs .e2e-banner span"); if (note) note.textContent = bannerText(msgStore.get(chat.id) || []);
       chat.last_message = sent; chat.last_message_at = sent.created_at;
     } catch (e) {
@@ -2896,7 +3000,7 @@
       previews.set(chat.id, previewMsg(chat, m));
       S.chats.sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
       const viewing = S.route === "messages" && openId === chat.id;
-      if (msgStore.has(chat.id) || viewing) appendMessage(chat, m);
+      if (msgStore.has(chat.id) || viewing) { appendMessage(chat, m); writeMsgCache(chat.id, msgStore.get(chat.id) || []); }
       App.cacheDrop("msgs:" + chat.id);
       if (!viewing && !mine && !getChSettings(chat.id).muted && !pref("mute", chat.id)) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
       paintList();
@@ -2907,6 +3011,7 @@
       if (!m || m.pending) return;
       const d = await decode(chat, { id: raw.id, key_epoch: raw.key_epoch || 0, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
       m.payload = d.payload; m.failed = d.failed; m.edited_at = raw.edited_at || new Date().toISOString();
+      writeMsgCache(chat.id, list);
       App.cacheDrop("msgs:" + chat.id);
       if (openId === chat.id) repaintMsg(chat, m);
       if (list[list.length - 1] === m) { previews.set(chat.id, previewMsg(chat, m)); paintList(); }
@@ -2916,7 +3021,7 @@
       if (!old || !old.id) return;
       const cid = old.conversation_id || Array.from(msgStore.keys()).find((k) => (msgStore.get(k) || []).some((x) => x.id === old.id)); if (!cid) return;
       const list = msgStore.get(cid), i = list ? list.findIndex((x) => x.id === old.id) : -1; if (i < 0) return;
-      list.splice(i, 1); App.cacheDrop("msgs:" + cid, "chats");
+      list.splice(i, 1); writeMsgCache(cid, list); App.cacheDrop("msgs:" + cid, "chats");
       const row = $(`.mrow[data-mid="${old.id}"]`); if (row && openId === cid) row.remove();
       const chat = find(cid); if (chat) { if (chat.pinned_message_id === old.id) { chat.pinned_message_id = null; updatePinBar(chat); } if (list.length) previews.set(cid, previewMsg(chat, list[list.length - 1])); paintList(); }
     },
@@ -2945,7 +3050,7 @@
     if (!chat || !(await App.confirm(chat.type === "channel" ? "Unfollow channel?" : chat.type === "group" ? "Exit group?" : "Leave this conversation?", chat.type === "channel" ? "You will stop receiving broadcasts." : "You will lose access to its messages.", chat.type === "channel" ? "Unfollow" : "Exit", true))) return;
     await App.busy(el, async () => {
       await api.del("/chats/" + chat.id);
-      S.chats = S.chats.filter((c) => c.id !== chat.id); App.cacheDrop("chats"); msgStore.delete(chat.id); App.e2ee.dropChat(chat.id);
+      S.chats = S.chats.filter((c) => c.id !== chat.id); App.cacheDrop("chats"); msgStore.delete(chat.id); dropMsgCache(chat.id); App.e2ee.dropChat(chat.id);
       if (App.channelMeta) await App.channelMeta.refresh().catch(() => {});
       App.closeDrawers(); toast(chat.type === "channel" ? "Unfollowed channel" : "Left conversation"); App.go("/messages");
     });
@@ -3034,9 +3139,9 @@
   document.addEventListener("click", (e) => { const pop = $("#pill-pop"); if (pop && pop.classList.contains("open") && !e.target.closest("#msg-pill-wrap")) pop.classList.remove("open"); }, true);
 
   /** Called on logout: forget keys and cached plaintext. */
-  App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); noOlder.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
+  App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); noOlder.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
-  App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); noOlder.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
+  App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); noOlder.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
   /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */
   App.realtimeResync = async () => {
     try { await loadChats(true); } catch (e) { /* ignore */ }
