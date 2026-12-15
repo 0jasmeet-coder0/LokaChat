@@ -1912,3 +1912,35 @@ html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overf
 
 /* v32: call history bubbles keep the sided chat-bubble look */
 .mrow.v31-call-row[data-callcard] { align-self: auto; }
+
+/* ---------- v32.0: smooth 220ms view & nav transitions ---------- */
+@keyframes v32ViewIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes v32ViewFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+#view > .pane:not([hidden]) {
+  animation: v32ViewIn 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+#view > .pane[data-pane="reels"]:not([hidden]),
+#view > .pane[data-pane="watch"]:not([hidden]) {
+  animation: v32ViewFade 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+#rail .rail-item,
+#bottomnav a {
+  transition: color 220ms cubic-bezier(0.32, 0.72, 0, 1), background-color 220ms cubic-bezier(0.32, 0.72, 0, 1), scale 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  #view > .pane:not([hidden]),
+  #view > .pane[data-pane="reels"]:not([hidden]),
+  #view > .pane[data-pane="watch"]:not([hidden]) { animation: none !important; }
+  #rail .rail-item, #bottomnav a { transition: none !important; }
+}
+body.v32-reduce #view > .pane:not([hidden]),
+body.v32-reduce #view > .pane[data-pane="reels"]:not([hidden]),
+body.v32-reduce #view > .pane[data-pane="watch"]:not([hidden]) { animation: none !important; }
+body.v32-reduce #rail .rail-item,
+body.v32-reduce #bottomnav a { transition: none !important; }

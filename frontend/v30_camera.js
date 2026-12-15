@@ -198,10 +198,26 @@
 
   // ============================================================ Camera Modal Singleton
   let activeCam = null;
+  // v32: five capture modes, Create text fonts, and Reel-only tool icons
+  const CAM_MODES = ["POST", "STORY", "INSTANTS", "REEL", "LIVE"];
+  const CREATE_FONTS = [
+    { name: "Modern", css: "system-ui, sans-serif", w: 800 },
+    { name: "Serif", css: "Georgia, 'Times New Roman', serif", w: 700 },
+    { name: "Mono", css: "ui-monospace, Menlo, Consolas, monospace", w: 700 },
+    { name: "Script", css: "'Brush Script MT', 'Segoe Script', cursive", w: 600 },
+    { name: "Round", css: "'Trebuchet MS', 'Arial Rounded MT Bold', sans-serif", w: 800 },
+  ];
+  const RICONS = {
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    green: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="10" r="2.5"/><path d="M7 18a5 5 0 0 1 10 0"/></svg>',
+    length: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>',
+    tele: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 11h16M4 16h10M18 15l3 3-3 3"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  };
 
   function loadSettings() {
-    try { return { grid: false, mirrorFront: true, timerSec: 0, ...JSON.parse(localStorage.getItem("loka_v30_cam_cfg") || "{}") }; }
-    catch (e) { return { grid: false, mirrorFront: true, timerSec: 0 }; }
+    try { return { grid: false, mirrorFront: true, timerSec: 0, alwaysFront: true, toolsSide: "left", reelLen: 15, lastFacing: "user", ...JSON.parse(localStorage.getItem("loka_v30_cam_cfg") || "{}") }; }
+    catch (e) { return { grid: false, mirrorFront: true, timerSec: 0, alwaysFront: true, toolsSide: "left", reelLen: 15, lastFacing: "user" }; }
   }
   function saveSettings(cfg) { try { localStorage.setItem("loka_v30_cam_cfg", JSON.stringify(cfg)); } catch (e) {} }
 
@@ -225,8 +241,8 @@
 
     App.closeMenus();
     const cfg = loadSettings();
-    let mode = ["POST", "STORY", "INSTANTS"].includes(String(initialMode).toUpperCase()) ? String(initialMode).toUpperCase() : "STORY";
-    let facingMode = "user";
+    let mode = CAM_MODES.includes(String(initialMode).toUpperCase()) ? String(initialMode).toUpperCase() : "STORY";
+    let facingMode = cfg.alwaysFront === false && cfg.lastFacing === "environment" ? "environment" : "user";
     let flashOn = false;
     let torchSupported = false;
     let railExpanded = false;
@@ -262,6 +278,8 @@
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-label", "Camera");
+    root.dataset.mode = mode;
+    if (cfg.toolsSide === "right") root.classList.add("cam-tools-right");
     root.innerHTML = `
       <div class="cam-stage-wrap">
         <video class="cam-video mirror" playsinline webkit-playsinline muted autoplay data-loka-media="free"></video>
@@ -281,8 +299,10 @@
         <div class="cam-rec-pill" hidden><i></i><span data-rec-sec>00:00</span></div>
 
         <div class="cam-create-layer" hidden>
-          <textarea class="cam-create-input" placeholder="Tap to type..." maxlength="180"></textarea>
+          <div class="cam-create-box" data-create-box><button type="button" class="cam-create-move" data-nolock data-create-move aria-label="Drag text to move it or to the bin"></button><textarea class="cam-create-input" placeholder="Tap to type..." maxlength="180"></textarea></div>
           <button type="button" class="cam-create-bg-pill" data-nolock data-create-bg>Change backdrop</button>
+          <button type="button" class="cam-create-bg-pill cam-create-font-pill" data-nolock data-create-font>Modern</button>
+          <div class="cam-trash" data-create-trash hidden>${RICONS.trash}</div>
         </div>
 
         <div class="cam-fallback-msg" hidden>
@@ -306,6 +326,10 @@
           <button type="button" class="cam-tool" data-nolock data-tool="effects"><span class="cam-tool-ic">${ICONS.wand}</span><span class="cam-tool-lbl">Effects</span></button>
           <button type="button" class="cam-tool cam-tool-extra" data-nolock data-tool="layout"><span class="cam-tool-ic">${ICONS.layout}</span><span class="cam-tool-lbl">Layout</span></button>
           <button type="button" class="cam-tool cam-tool-extra" data-nolock data-tool="handsfree"><span class="cam-tool-ic">${ICONS.handsFree}</span><span class="cam-tool-lbl">Hands-free</span></button>
+          <button type="button" class="cam-tool cam-tool-extra cam-tool-reel" data-nolock data-rtool="music"><span class="cam-tool-ic">${RICONS.music}</span><span class="cam-tool-lbl">Music</span></button>
+          <button type="button" class="cam-tool cam-tool-extra cam-tool-reel" data-nolock data-rtool="green"><span class="cam-tool-ic">${RICONS.green}</span><span class="cam-tool-lbl">Green Screen</span></button>
+          <button type="button" class="cam-tool cam-tool-extra cam-tool-reel" data-nolock data-rtool="length"><span class="cam-tool-ic">${RICONS.length}</span><span class="cam-tool-lbl">15s</span></button>
+          <button type="button" class="cam-tool cam-tool-extra cam-tool-reel" data-nolock data-rtool="tele"><span class="cam-tool-ic">${RICONS.tele}</span><span class="cam-tool-lbl">Teleprompter</span></button>
           <button type="button" class="cam-tool" data-nolock data-tool="expand"><span class="cam-tool-ic" data-exp-ic>${ICONS.chevDown}</span><span class="cam-tool-lbl" data-exp-lbl>Close</span></button>
         </div>
 
@@ -326,6 +350,8 @@
           <button type="button" class="cam-mode-btn ${mode === "POST" ? "on" : ""}" data-cam-mode="POST">POST</button>
           <button type="button" class="cam-mode-btn ${mode === "STORY" ? "on" : ""}" data-cam-mode="STORY">STORY</button>
           <button type="button" class="cam-mode-btn ${mode === "INSTANTS" ? "on" : ""}" data-cam-mode="INSTANTS">INSTANTS</button>
+          <button type="button" class="cam-mode-btn ${mode === "REEL" ? "on" : ""}" data-cam-mode="REEL">REEL</button>
+          <button type="button" class="cam-mode-btn ${mode === "LIVE" ? "on" : ""}" data-cam-mode="LIVE">LIVE</button>
         </div>
         <button type="button" class="cam-flip-btn" data-nolock data-cam-flip aria-label="Flip camera">${ICONS.flip}</button>
       </div>
@@ -424,7 +450,10 @@
     }
 
     function setMode(m) {
-      mode = ["POST", "STORY", "INSTANTS"].includes(m) ? m : "STORY";
+      mode = CAM_MODES.includes(m) ? m : "STORY";
+      root.dataset.mode = mode;
+      if (mode === "LIVE") toast("Live isn't available yet");
+      if (typeof syncReelUI === "function") syncReelUI();
       $$(".cam-mode-btn", root).forEach((b) => b.classList.toggle("on", b.dataset.camMode === mode));
     }
 
@@ -632,13 +661,15 @@
         const txt = (createInput.value || "").trim();
         if (txt) {
           ctx.fillStyle = "#fff";
-          ctx.font = `800 ${Math.round(out.width * 0.068)}px system-ui, sans-serif`;
+          const cf = CREATE_FONTS[createFontIdx % CREATE_FONTS.length];
+          ctx.font = `${cf.w} ${Math.round(out.width * 0.068)}px ${cf.css}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           const lines = txt.split(/\r?\n/);
           const lineH = Math.round(out.width * 0.085);
-          const startY = out.height / 2 - ((lines.length - 1) * (lineH / 2));
-          lines.forEach((line, i) => ctx.fillText(line, out.width / 2, startY + i * lineH, out.width - 80));
+          const rr = stageWrap.getBoundingClientRect(), kx = rr.width ? out.width / rr.width : 1;
+          const startY = out.height / 2 + oy * kx - ((lines.length - 1) * (lineH / 2));
+          lines.forEach((line, i) => ctx.fillText(line, out.width / 2 + ox * kx, startY + i * lineH, out.width - 80));
         }
       } else {
         const src = activeSource(performance.now() / 1000);
@@ -665,7 +696,7 @@
       reviewMedia.innerHTML = isVideo
         ? `<video src="${esc(url)}" autoplay loop playsinline webkit-playsinline controls data-loka-media="free"></video>`
         : `<img src="${esc(url)}" alt="Capture preview">`;
-      reviewSend.textContent = mode === "POST" ? "Share Post" : mode === "INSTANTS" ? "Send Instant" : "Share Story";
+      reviewSend.textContent = mode === "REEL" ? "Share Reel" : mode === "POST" ? "Share Post" : mode === "INSTANTS" ? "Send Instant" : "Share Story";
       reviewCap.placeholder = mode === "INSTANTS" ? "Add a quick note..." : "Add a caption...";
       reviewCap.value = "";
       reviewSend.disabled = false;
@@ -764,8 +795,8 @@
       recSec.textContent = "00:00";
       recTimer = setInterval(() => {
         const s = Math.floor((Date.now() - recStart) / 1000);
-        recSec.textContent = `00:${String(Math.min(59, s)).padStart(2, "0")}`;
-        if (s >= 15) stopRecording();
+        recSec.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+        if (s >= recLimit()) stopRecording();
       }, 250);
 
       const drawRecLoop = () => {
@@ -837,6 +868,8 @@
           <div class="cam-set-row"><span>Gridlines (3x3)</span><button type="button" class="${cfg.grid ? "on" : ""}" data-st="grid">${cfg.grid ? "On" : "Off"}</button></div>
           <div class="cam-set-row"><span>Mirror Front Camera</span><button type="button" class="${cfg.mirrorFront ? "on" : ""}" data-st="mirror">${cfg.mirrorFront ? "On" : "Off"}</button></div>
           <div class="cam-set-row"><span>Hands-free Timer</span><button type="button" class="${cfg.timerSec ? "on" : ""}" data-st="timer">${cfg.timerSec ? cfg.timerSec + "s" : "Off"}</button></div>
+          <div class="cam-set-row"><span>Always start on front camera</span><button type="button" class="${cfg.alwaysFront !== false ? "on" : ""}" data-st="front">${cfg.alwaysFront !== false ? "On" : "Off"}</button></div>
+          <div class="cam-set-row"><span>Camera tools</span><button type="button" class="on" data-st="tools">${cfg.toolsSide === "right" ? "Right side" : "Left side"}</button></div>
           <div class="cam-set-row"><span>Device Camera App</span><button type="button" class="on" data-st="native">Open</button></div>
         `;
       };
@@ -848,6 +881,8 @@
         if (k === "grid") { cfg.grid = !cfg.grid; gridLines.hidden = !cfg.grid; }
         else if (k === "mirror") { cfg.mirrorFront = !cfg.mirrorFront; applyLiveStageEffects(); }
         else if (k === "timer") { cfg.timerSec = cfg.timerSec === 0 ? 3 : cfg.timerSec === 3 ? 5 : 0; }
+        else if (k === "front") { cfg.alwaysFront = cfg.alwaysFront === false; }
+        else if (k === "tools") { cfg.toolsSide = cfg.toolsSide === "right" ? "left" : "right"; root.classList.toggle("cam-tools-right", cfg.toolsSide === "right"); }
         else if (k === "native") {
           settingsBack.hidden = true;
           nativeInput.setAttribute("capture", facingMode === "user" ? "user" : "environment");
@@ -876,12 +911,65 @@
       syncRailUI();
     });
 
+    // ---- v32: font switcher, drag-to-trash, Reel tools, teleprompter
+    let createFontIdx = 0, teleOn = false, ox = 0, oy = 0, drag = null;
+    const createBox = $("[data-create-box]", root), trashEl = $("[data-create-trash]", root), moveEl = $("[data-create-move]", root);
+    const fontBtn = $("[data-create-font]", root);
+    const tele = document.createElement("div");
+    tele.className = "cam-tele"; tele.hidden = true;
+    tele.innerHTML = '<textarea class="cam-tele-in" placeholder="Paste your script. It scrolls while you record." maxlength="3000"></textarea>';
+    stageWrap.appendChild(tele);
+    function recLimit() { return mode === "REEL" ? (cfg.reelLen || 15) : 15; }
+    function applyCreateFont() {
+      const f = CREATE_FONTS[createFontIdx % CREATE_FONTS.length];
+      createInput.style.fontFamily = f.css; createInput.style.fontWeight = String(f.w);
+      fontBtn.textContent = f.name;
+    }
+    function syncReelUI() {
+      root.dataset.mode = mode;
+      const len = $('[data-rtool="length"] .cam-tool-lbl', root); if (len) len.textContent = (cfg.reelLen || 15) + "s";
+      const tb = $('[data-rtool="tele"]', root); if (tb) tb.classList.toggle("on", teleOn);
+      tele.hidden = !(teleOn && mode === "REEL");
+    }
+    fontBtn.addEventListener("click", () => { createFontIdx = (createFontIdx + 1) % CREATE_FONTS.length; applyCreateFont(); });
+    moveEl.addEventListener("pointerdown", (e) => { drag = { x: e.clientX - ox, y: e.clientY - oy }; try { moveEl.setPointerCapture(e.pointerId); } catch (er) {} trashEl.hidden = false; e.preventDefault(); });
+    moveEl.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      ox = e.clientX - drag.x; oy = e.clientY - drag.y;
+      createBox.style.transform = `translate3d(${ox}px,${oy}px,0)`;
+      const t = trashEl.getBoundingClientRect();
+      trashEl.classList.toggle("hot", e.clientX > t.left - 24 && e.clientX < t.right + 24 && e.clientY > t.top - 24 && e.clientY < t.bottom + 24);
+    });
+    const endDrag = () => {
+      if (!drag) return;
+      const hot = trashEl.classList.contains("hot");
+      drag = null; trashEl.hidden = true; trashEl.classList.remove("hot");
+      if (hot) { createInput.value = ""; ox = 0; oy = 0; createBox.style.transform = ""; toast("Text removed"); }
+    };
+    moveEl.addEventListener("pointerup", endDrag); moveEl.addEventListener("pointercancel", endDrag);
+    railEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-rtool]"); if (!b) return;
+      const t = b.dataset.rtool;
+      if (t === "length") { const L = [15, 30, 60, 90]; cfg.reelLen = L[(L.indexOf(cfg.reelLen) + 1) % L.length]; saveSettings(cfg); toast("Reel length " + cfg.reelLen + "s"); }
+      else if (t === "tele") { teleOn = !teleOn; if (teleOn) setTimeout(() => { const ta = $(".cam-tele-in", tele); if (ta) ta.focus(); }, 40); }
+      else toast(t === "music" ? "Music for Reels isn't available yet" : "Green Screen isn't available yet");
+      syncReelUI();
+    });
+    const teleTick = () => {
+      if (destroyed) return;
+      if (teleOn && recording && mode === "REEL") { const ta = $(".cam-tele-in", tele); if (ta) ta.scrollTop += 0.6; }
+      requestAnimationFrame(teleTick);
+    };
+    requestAnimationFrame(teleTick);
+    applyCreateFont(); syncReelUI();
+
     $("[data-cam-undo]", root).addEventListener("click", () => {
       if (layoutShots.length) { layoutShots.pop(); syncRailUI(); }
     });
 
     $("[data-cam-flip]", root).addEventListener("click", () => {
       facingMode = facingMode === "user" ? "environment" : "user";
+      cfg.lastFacing = facingMode; saveSettings(cfg);
       if (facingMode === "user") flashOn = false;
       flashBtn.classList.toggle("on", flashOn);
       flashBtn.innerHTML = flashOn ? ICONS.flashOn : ICONS.flashOff;
@@ -999,10 +1087,11 @@
     });
     reviewSend.addEventListener("click", async () => {
       if (!captured || reviewSend.disabled) return;
+      if (mode === "REEL" && !captured.isVideo) { toast("Reels need a video. Hold the shutter to record.", "err"); return; }
       reviewSend.disabled = true;
       const cap = (reviewCap.value || "").trim();
-      const postType = mode === "POST" ? (captured.isVideo ? "video" : "photo") : "story";
-      const vis = mode === "POST" ? "public" : "followers";
+      const postType = mode === "REEL" ? "clip" : mode === "POST" ? (captured.isVideo ? "video" : "photo") : "story";
+      const vis = mode === "POST" || mode === "REEL" ? "public" : "followers";
       const mime = captured.mime || (captured.isVideo ? "video/webm" : "image/jpeg");
       const ext = captured.isVideo ? (mime.includes("mp4") ? "mp4" : "webm") : (mime.includes("png") ? "png" : "jpg");
       toast(mode === "INSTANTS" ? "Sending Instant..." : mode === "POST" ? "Sharing post..." : "Adding to your story...");
@@ -1011,15 +1100,15 @@
         await api.upload(path, captured.blob, mime);
         await api.post("/posts/create", {
           type: postType,
-          title: mode === "POST" ? (cap.slice(0, 80) || "New photo") : "",
+          title: mode === "POST" ? (cap.slice(0, 80) || "New photo") : mode === "REEL" ? (cap.slice(0, 80) || "New reel") : "",
           caption: cap,
           visibility: vis,
           media_path: path,
           mime,
         });
-        App.cacheDrop("stories", "mine:", "profile:", "feed:recommended", "feed:following");
+        App.cacheDrop("stories", "mine:", "profile:", "feed:recommended", "feed:following", "feed:clips");
         closeCamera();
-        toast(mode === "POST" ? "Shared to feed" : mode === "INSTANTS" ? "Instant shared" : "Added to your story");
+        toast(mode === "REEL" ? "Reel shared" : mode === "POST" ? "Shared to feed" : mode === "INSTANTS" ? "Instant shared" : "Added to your story");
         App.route();
       } catch (err) {
         reviewSend.disabled = false;
