@@ -1746,7 +1746,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 .vplayer.mini .v31-fit-btn { display: none !important; }
 
 /* ---------- v31.7: true edge-to-edge watch stage, flush bottom red scrubber, lockstep miniplayer ---------- */
-html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: hidden !important; }
+html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: clip !important; }
 body[data-route="watch"] { overscroll-behavior-y: none; }
 html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
 
@@ -1870,7 +1870,8 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
    v32 - scrollbars, flat bubbles, presence badges, late spinner
    ===================================================================== */
 /* 1. no double horizontal scrollbars, no visible scrollbars anywhere. */
-html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
+html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
+#v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
 * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
 *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 
@@ -1884,24 +1885,24 @@ html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overf
 .conv:not([data-theme]), .conv[data-theme="aurora"] { --c-bubble: #2563EB; }
 .msgs .mrow.mine .bubble:not(.media) { background-image: none; }
 
-/* 5. v32.3: crisp 13x13 Discord-style SVG presence badges with 2.5px #090C14 cutout ring */
+/* 5. v32.4: crisp 10x10 Discord-style SVG presence badges with 1.8px #000000 cutout ring & dull cool grey offline moon */
 .presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
 .presence-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
-  box-sizing: border-box; background: #090C14; box-shadow: 0 0 0 2.5px #090C14 !important;
+  position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border-radius: 50%;
+  box-sizing: border-box; background: #000000; box-shadow: 0 0 0 1.8px #000000 !important;
   display: inline-flex; align-items: center; justify-content: center; line-height: 0; overflow: hidden;
   z-index: 2; pointer-events: none;
 }
-.presence-dot svg { width: 13px; height: 13px; display: block; flex: none; }
+.presence-dot svg { width: 10px; height: 10px; display: block; flex: none; }
 .presence-dot.online { background: #23A55A; }
 .presence-dot.dnd { background: #F23F43; }
 .presence-dot.dnd:empty::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 2.4px; margin: -1.2px 0 0 -3.5px;
-  background: #090C14; border-radius: 2px;
+  content: ""; position: absolute; left: 50%; top: 50%; width: 5.5px; height: 2px; margin: -1px 0 0 -2.75px;
+  background: #000000; border-radius: 2px;
 }
-.presence-dot.offline { background: #090C14; }
+.presence-dot.offline { background: #000000; }
 .presence-dot.offline:empty::after {
-  content: ""; position: absolute; inset: 1px; background: #80848E;
+  content: ""; position: absolute; inset: 0.5px; background: #787C85;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
@@ -1954,7 +1955,7 @@ body.v32-reduce #bottomnav a { transition: none !important; }
    Colour & wallpaper only. Keep this block last. Tokens in style.css.
    ===================================================================== */
 :root {
-  --bg-oled: #090C14;
+  --bg-oled: #000000;
   --bg-cosmic: #0E1422;
   --surface-card: #151E30;
   --surface-slate: #1E2D45;
@@ -1981,7 +1982,7 @@ body.v32-reduce #bottomnav a { transition: none !important; }
   --text-main: var(--text-primary);
   --accent-blue: var(--brand-ice);
   --accent-deep: var(--brand-blue);
-  --v27-bg: #090C14;
+  --v27-bg: #000000;
   --v27-card: #151E30;
   --v27-elev: #1E2D45;
   --v27-txt: #F8FAFC;
@@ -2004,26 +2005,32 @@ body.v32-reduce #bottomnav a { transition: none !important; }
 #setup .wordmark,
 .wordmark.xl { font-size: 34px; }
 .wordmark .w-au {
-  background: linear-gradient(125deg, #6EE7B7 0%, #5EEAD4 12%, #BAE6FD 30%, #FFFFFF 64%, #93C5FD 100%);
+  background: linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 10px rgba(46, 230, 166, 0.16)) drop-shadow(0 0 12px rgba(14, 165, 233, 0.24));
 }
 /* the Lottie splash has the old name drawn as shapes: show the Aurora wordmark instead */
-#splash { background: #090C14 !important; }
+#splash { background: #000000 !important; }
 #splash .sp-lottie { opacity: 0 !important; }
 #splash.has-lottie > :not(.sp-lottie) { visibility: visible; }
 
-/* 61.8% Dominant Dark Canvas */
+/* Pure Black Canvas & Bars */
 html, body, .screen, #feed, #v18-you, #v18-user, #v18-channel, #v18-hist, #v18-lib, #set-page,
-.p1-bs.p1-comments, .p1-bs.p1-comments .cm-form, body[data-route="watch"], body .v32-page {
-  background-color: #090C14 !important;
+.p1-bs.p1-comments, .p1-bs.p1-comments .cm-form, body[data-route="watch"], body .v32-page, .sticky-tabs {
+  background-color: #000000 !important;
 }
 
-/* Midnight navy-obsidian headers, bottom nav, and main containers */
-#topbar, #rail, #bottomnav, .conv .conv-head, #composer.composer, .composer.loka-ch-readonly,
+#topbar, #bottomnav {
+  background: #000000 !important;
+  background-color: #000000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Midnight navy-obsidian secondary headers and containers */
+#rail, .conv .conv-head, #composer.composer, .composer.loka-ch-readonly,
 .loka-info-sticky-head, .loka-info-sticky-head.stuck, .loka-info-tabs, body .v32-head {
   background: #0E1422 !important;
 }
@@ -2090,10 +2097,38 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
   background: var(--loka-focal) !important;
   color: #FFFFFF !important;
 }
-.notif-btn .dot { border-color: #090C14; }
+.notif-btn .dot { border-color: #000000; }
 .ring:not(.seen), #story-bar .story-item .ring:not(.seen) { background: var(--aurora-ring) !important; }
-.ring > .avatar { border-color: #090C14; }
-.v25-ring { background: linear-gradient(#090C14, #090C14) padding-box, var(--aurora-ring) border-box !important; }
+.ring > .avatar { border-color: #000000; }
+.v25-ring { background: linear-gradient(#000000, #000000) padding-box, var(--aurora-ring) border-box !important; }
+
+/* v32.4: bigger Home Story ring with crisp 3px #000000 gap around circular PFP */
+#story-bar { gap: 14px !important; padding: 6px 4px 8px !important; }
+#story-bar .story-item { width: 88px !important; }
+#story-bar .story-item .avatar { width: 74px !important; height: 74px !important; }
+#story-bar .story-item .ring {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 3px !important;
+  border-radius: 50% !important;
+}
+#story-bar .story-item .ring:not(.seen) { background: var(--aurora-grad) !important; }
+#story-bar .story-item .ring.seen { background: var(--ring-seen, #2A2F3A) !important; }
+#story-bar .story-item .ring > .avatar {
+  width: 74px !important;
+  height: 74px !important;
+  padding: 3px !important;
+  background: #000000 !important;
+  border: 0 !important;
+  box-sizing: content-box !important;
+}
+#story-bar .story-item .ring > .avatar img { border-radius: 50% !important; }
+#story-bar .story-item .ring > .avatar:not(:has(img)) {
+  background: radial-gradient(circle, var(--surface-card, #151E30) calc(50% - 3px), #000000 calc(50% - 3px)) !important;
+}
+#story-bar .story-add .plus { right: 1px; bottom: 1px; border: 2px solid #000000; }
 
 /* flat bubbles (zero neon outer glow) */
 .conv:not([data-theme]), .conv[data-theme="aurora"] {
@@ -2137,18 +2172,31 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
 }
 
 /* =====================================================================
-   v32.3: full-screen Messages/Channels height down to #bottomnav & smooth scroll
+   v32.3 / v32.4: full-screen Messages/Channels height, mobile chat reveal,
+   Home scroll topbar lock, & 2-tab GIF/Photos PFP picker sheet
    ===================================================================== */
 [data-pane="messages"] :is(.chat-wrap, .chat-list) {
-  background: var(--bg-oled, #090C14) !important;
-  height: 100%;
-  min-height: 0;
+  background: #000000 !important;
 }
-[data-pane="messages"] .chat-list {
+[data-pane="messages"] .chat-wrap:not(.has-conv) .chat-list {
   display: flex !important;
   flex-direction: column !important;
+  height: 100%;
   min-height: 0 !important;
   overflow: hidden !important;
+}
+@media (min-width: 768px) {
+  [data-pane="messages"] .chat-wrap {
+    height: calc(100dvh - var(--top-h) - 40px);
+    min-height: 0;
+  }
+  [data-pane="messages"] .chat-list {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100%;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
 }
 #v17-list, #chat-scroll {
   flex: 1 1 0 !important;
@@ -2174,6 +2222,187 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
     border: 0 !important;
     border-radius: 0 !important;
   }
+  [data-pane="messages"] .chat-wrap.has-conv .chat-list,
+  body.in-chat .chat-wrap .chat-list {
+    display: none !important;
+  }
+  [data-pane="messages"] .chat-wrap:not(.has-conv) .conv {
+    display: none !important;
+  }
+  body.in-chat .chat-wrap.has-conv,
+  [data-pane="messages"] .chat-wrap.has-conv {
+    position: fixed !important;
+    inset: 0 0 auto 0 !important;
+    top: var(--vvt, 0px) !important;
+    height: var(--vvh, 100dvh) !important;
+    z-index: 45 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+  }
+  body.in-chat .chat-wrap.has-conv .conv,
+  [data-pane="messages"] .chat-wrap.has-conv .conv {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  body.in-chat #topbar,
+  body.in-chat #bottomnav {
+    display: none !important;
+  }
+}
+
+/* Home scroll: keep #topbar hidden mid-feed until scrollTop <= 10 and keep feed tabs pinned at top: 0 */
+.sticky-tabs {
+  background: #000000 !important;
+  z-index: 25 !important;
+}
+@media (max-width: 767px) {
+  body[data-route="home"].home-topbar-hidden #topbar {
+    transform: translateY(calc(-1 * var(--top-h) - 12px)) !important;
+    pointer-events: none;
+  }
+  body[data-route="home"].home-topbar-hidden .sticky-tabs {
+    top: 0 !important;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 4px) !important;
+  }
+  body[data-route="home"].home-topbar-hidden .sticky-tabs .dock-plus {
+    display: block;
+  }
+}
+
+/* 2-Tab Profile / Channel Picture Picker Bottom Sheet (GIFs | Photos) */
+.modal.sheet11.v18-pfp-sheet {
+  background: #0F1115 !important;
+  padding: 0 16px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+  display: flex;
+  flex-direction: column;
+  max-height: 82dvh;
+}
+.v18-pfp-sheet-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 12px;
+}
+.v18-pfp-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex: none;
+}
+.v18-pfp-tabs button {
+  padding: 12px 8px;
+  border: 0;
+  border-bottom: 2.5px solid transparent;
+  background: none;
+  color: #94A3B8;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v18-pfp-tabs button.on {
+  color: #FFFFFF;
+  border-bottom-color: #0EA5E9;
+}
+.v18-pfp-panel[hidden] { display: none !important; }
+.v18-pfp-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #1B1E26;
+  border-radius: 999px;
+  padding: 0 14px;
+  margin-bottom: 10px;
+}
+.v18-pfp-search .ic { width: 18px; height: 18px; color: #94A3B8; flex: none; }
+.v18-pfp-search input {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 10px 0 !important;
+  color: #FFFFFF;
+  font-size: 15px;
+  outline: none;
+}
+.v18-pfp-prem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #F8FAFC;
+  font-size: 13px;
+  font-weight: 600;
+}
+.v18-pfp-prem[hidden] { display: none !important; }
+.v18-pfp-prem-btn {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  background: var(--aurora-grad);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v18-pfp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+.v18-pfp-gif {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: #1B1E26;
+  cursor: pointer;
+}
+.v18-pfp-gif img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.v18-pfp-gif.loading { opacity: 0.5; pointer-events: none; }
+.v18-pfp-photos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0 6px;
+}
+.v18-pfp-act {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: #1B1E26;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v18-pfp-act.primary {
+  background: var(--aurora-grad);
+  border-color: transparent;
 }
 
 /* Call events: plain normal chat message bubbles */

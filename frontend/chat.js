@@ -114,8 +114,8 @@
   const presenceLabels = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
   const presenceSvgs = {
     online: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#23A55A"/></svg>',
-    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#090C14"/></svg>',
-    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#090C14"/><circle cx="8" cy="8" r="6.5" fill="#80848E"/><circle cx="10.6" cy="5.4" r="5.4" fill="#090C14"/></svg>',
+    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#000000"/></svg>',
+    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#000000"/><circle cx="8" cy="8" r="6.5" fill="#787C85"/><circle cx="10.6" cy="5.4" r="5.4" fill="#000000"/></svg>',
   };
   App.presenceSvg = (status) => presenceSvgs[status] || presenceSvgs.offline;
   function presenceText(user) {

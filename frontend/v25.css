@@ -360,7 +360,8 @@ button, a, [role="button"], [data-action], .btn, .chip-btn, .icon-btn, .tab-btn,
 
 
 /* v32: kill double horizontal scrollbars & hide all scrollbars globally */
-html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
+html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
+#v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
 * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
 *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 
@@ -371,27 +372,43 @@ html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overf
   box-shadow: none !important; filter: none !important; text-shadow: none !important;
 }
 
-/* v32.3: crisp 13x13 Discord-style SVG presence badges with 2.5px #090C14 cutout ring */
+/* v32.4: crisp 10x10 Discord-style SVG presence badges with 1.8px #000000 cutout ring & dull cool grey offline moon */
 .presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
 .presence-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
-  box-sizing: border-box; background: #090C14; box-shadow: 0 0 0 2.5px #090C14 !important;
+  position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border-radius: 50%;
+  box-sizing: border-box; background: #000000; box-shadow: 0 0 0 1.8px #000000 !important;
   display: inline-flex; align-items: center; justify-content: center; line-height: 0; overflow: hidden;
   z-index: 2; pointer-events: none;
 }
-.presence-dot svg { width: 13px; height: 13px; display: block; flex: none; }
+.presence-dot svg { width: 10px; height: 10px; display: block; flex: none; }
 .v32-pres-host > .presence-dot { right: 0; bottom: 0; }
 .presence-dot.online { background: #23A55A; }
 .presence-dot.dnd { background: #F23F43; }
 .presence-dot.dnd:empty::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 2.4px; margin: -1.2px 0 0 -3.5px;
-  background: #090C14; border-radius: 2px;
+  content: ""; position: absolute; left: 50%; top: 50%; width: 5.5px; height: 2px; margin: -1px 0 0 -2.75px;
+  background: #000000; border-radius: 2px;
 }
-.presence-dot.offline { background: #090C14; }
+.presence-dot.offline { background: #000000; }
 .presence-dot.offline:empty::after {
-  content: ""; position: absolute; inset: 1px; background: #80848E;
+  content: ""; position: absolute; inset: 0.5px; background: #787C85;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
 [aria-checked="true"] .v32-dnd-pill { color: #F23F43; }
+
+/* v32.4: bigger Home Story ring with crisp 3px #000000 gap around circular PFP */
+#story-bar { gap: 14px !important; padding: 6px 4px 8px !important; }
+#story-bar .story-item { width: 88px !important; }
+#story-bar .story-item .avatar { width: 74px !important; height: 74px !important; }
+#story-bar .story-item .ring {
+  display: inline-grid !important; place-items: center !important;
+  width: auto !important; height: auto !important; padding: 3px !important; border-radius: 50% !important;
+}
+#story-bar .story-item .ring:not(.seen) { background: var(--aurora-grad, linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%)) !important; }
+#story-bar .story-item .ring.seen { background: var(--ring-seen, #2A2F3A) !important; }
+#story-bar .story-item .ring > .avatar {
+  width: 74px !important; height: 74px !important; padding: 3px !important;
+  background: #000000 !important; border: 0 !important; box-sizing: content-box !important;
+}
+#story-bar .story-item .ring > .avatar img { border-radius: 50% !important; }

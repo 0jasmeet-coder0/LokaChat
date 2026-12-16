@@ -232,14 +232,17 @@
     document.body.appendChild(input);
     input.click();
   };
-  App.pickAvatar = () => pickFile("image/*", async (f) => {
-    try {
-      const up = await App.prepareAvatarUpload(f, "avatar"); if (!up) return;
-      await api.upload(up.path, up.file, up.contentType);
-      S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
-      toast("Profile picture updated"); App.route();
-    } catch (e) { fail(e, "Couldn't update your picture"); }
-  });
+  App.pickAvatar = () => {
+    if (App.openAvatarPicker) { App.openAvatarPicker({ prefix: "avatar" }); return; }
+    pickFile("image/*", async (f) => {
+      try {
+        const up = await App.prepareAvatarUpload(f, "avatar"); if (!up) return;
+        await api.upload(up.path, up.file, up.contentType);
+        S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
+        toast("Profile picture updated"); App.route();
+      } catch (e) { fail(e, "Couldn't update your picture"); }
+    });
+  };
 
   // ============================================================ 4. channels: FAB, pictures, group stories, persisted settings
   const DEFAULT_CH_SETTINGS = {
@@ -431,9 +434,9 @@
         throw e;
       }
     },
-    pickAvatar: (id, onDone) => pickFile("image/*", async (f) => {
-      try {
-        const up = await App.prepareAvatarUpload(f, "channel"); if (!up) return;
+    pickAvatar: (id, onDone) => {
+      const uploadChatPic = async (f) => {
+        const up = await App.prepareAvatarUpload(f, "channel"); if (!up) return false;
         await api.upload(up.path, up.file, up.contentType);
         const r = await api.put(`/v25/channels/${encodeURIComponent(id)}/avatar`, { path: up.path });
         const item = meta.get(id);
@@ -443,8 +446,11 @@
         toast("Picture updated");
         await loadMeta(true);
         if (onDone) onDone(r && r.avatar_url);
-      } catch (e) { fail(e, "Couldn't update the picture"); }
-    }),
+        return true;
+      };
+      if (App.openAvatarPicker) { App.openAvatarPicker({ prefix: "channel", onUpload: uploadChatPic }); return; }
+      pickFile("image/*", (f) => uploadChatPic(f).catch((e) => fail(e, "Couldn't update the picture")));
+    },
     addStory: (id) => pickFile("image/*,video/*", (f) => publish(id, f, true)),
   };
   const fab = document.createElement("button");
@@ -908,7 +914,17 @@
       if (ev.target === el) { closePfp(); return; }
       const b = ev.target.closest("[data-k]"); if (!b) return;
       const k = b.dataset.k;
-      if (k === "edit") { pickFile("image/*", (f) => setChatPicture(c.id, f, $(".v25-pfp-circle", el))); return; }
+      if (k === "edit") {
+        if (App.openAvatarPicker) {
+          App.openAvatarPicker({
+            prefix: "channel",
+            onUpload: async (f) => { await setChatPicture(c.id, f, $(".v25-pfp-circle", el)); return true; },
+          });
+          return;
+        }
+        pickFile("image/*", (f) => setChatPicture(c.id, f, $(".v25-pfp-circle", el)));
+        return;
+      }
       closePfp();
       if (k === "copy") { copy(); return; }
       if (k === "share") { if (navigator.share && !App.isDesktop()) navigator.share({ title: name || "Aurora", url }).catch(() => {}); else copy(); return; }
@@ -1098,8 +1114,8 @@
   const PRESENCE_LABELS = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
   const PRESENCE_SVGS = {
     online: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#23A55A"/></svg>',
-    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#090C14"/></svg>',
-    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#090C14"/><circle cx="8" cy="8" r="6.5" fill="#80848E"/><circle cx="10.6" cy="5.4" r="5.4" fill="#090C14"/></svg>',
+    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#000000"/></svg>',
+    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#000000"/><circle cx="8" cy="8" r="6.5" fill="#787C85"/><circle cx="10.6" cy="5.4" r="5.4" fill="#000000"/></svg>',
   };
   const normPresence = (v) => (v === "online" || v === "dnd" || v === "offline" ? v : "offline");
   function presenceForUser(uid) {
@@ -1258,6 +1274,52 @@
     else if (out) out.before(box);
     else page.append(box);
   }
+  // v32.4: Home page scroll behavior: hide #topbar on scroll down, keep hidden while scrolling up mid-feed,
+  // and only reveal #topbar when completely back at the top (scrollTop <= 10). Keep feed tabs pinned at top: 0.
+  let homeLastY = 0, homeAcc = 0, homeTopHidden = false;
+  const setHomeTopHidden = (on) => {
+    homeTopHidden = !!on;
+    document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
+  };
+  const getHomeScrollY = () => Math.max(
+    window.scrollY || 0,
+    document.documentElement ? document.documentElement.scrollTop || 0 : 0,
+    document.body ? document.body.scrollTop || 0 : 0,
+    ($("#view") && $("#view").scrollTop) || 0,
+    ($("#main") && $("#main").scrollTop) || 0
+  );
+  function syncHomeChrome() {
+    if (document.body.dataset.route !== "home" || !window.matchMedia("(max-width: 767px)").matches) {
+      homeLastY = 0; homeAcc = 0;
+      setHomeTopHidden(false);
+      return;
+    }
+    const y = getHomeScrollY();
+    if (y <= 10) {
+      homeLastY = y; homeAcc = 0;
+      setHomeTopHidden(false);
+      return;
+    }
+    const dy = y - homeLastY;
+    homeLastY = y;
+    if (dy > 0) {
+      homeAcc += dy;
+      if (homeAcc > 10 || y > 28) { setHomeTopHidden(true); homeAcc = 0; }
+    } else if (dy < 0) {
+      homeAcc = 0;
+      // Intentionally keep #topbar hidden while scrolling up mid-feed until scrollTop <= 10
+    }
+  }
+  App.syncHomeChrome = syncHomeChrome;
+  let homeScrollQueued = false;
+  const onHomeScroll = () => {
+    if (homeScrollQueued) return;
+    homeScrollQueued = true;
+    requestAnimationFrame(() => { homeScrollQueued = false; syncHomeChrome(); });
+  };
+  document.addEventListener("scroll", onHomeScroll, { capture: true, passive: true });
+  window.addEventListener("scroll", onHomeScroll, { passive: true });
+
   const routed = App.onRouted;
   App.onRouted = function (name) {
     if (routed) routed.apply(this, arguments);
@@ -1265,7 +1327,12 @@
     if (name === "settings") { paintDndRow(); paintSyncRow(); }
     if (name === "messages" || name === "you") paintPresenceBadges();
     if (name === "messages") loadMeta();
-    if (name === "home") setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
+    if (name === "home") {
+      requestAnimationFrame(syncHomeChrome);
+      setTimeout(() => $$(".p1-media").forEach(dressVideo), 150);
+    } else {
+      setHomeTopHidden(false);
+    }
     if (name === "reels") setTimeout(fitReelBox, 60);
   };
   setTimeout(autoSync, 800);
@@ -1375,8 +1442,16 @@
     } catch (e) { console.warn("v25 paint", e); }
   });
 
-  // v25.4 #2: re-evaluate FAB visibility on route changes and bottom-nav taps (immediate, no observer delay).
-  onRoute(() => { paint(); paintPresenceBadges(); });
+  // v25.4 #2: re-evaluate FAB visibility on route changes, tab switches, and bottom-nav taps (immediate, no observer delay).
+  onRoute(() => { paint(); paintPresenceBadges(); syncHomeChrome(); });
+  if (App.actions && App.actions["msg-tab"]) {
+    const msgTab0 = App.actions["msg-tab"];
+    App.actions["msg-tab"] = function () {
+      const r = msgTab0.apply(this, arguments);
+      requestAnimationFrame(paint);
+      return r;
+    };
+  }
   document.addEventListener("click", (e) => {
     if (e.target.closest(".v25-opt-sheet, .v25-opts-sheet, [data-opt-mute], [role='switch']")) return;
     if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);

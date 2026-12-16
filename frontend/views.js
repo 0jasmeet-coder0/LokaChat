@@ -532,9 +532,10 @@
       if (!App.cacheGet("feed:clips")) loadFeed("clips").catch(() => {});
       await loadFeed(S.homeTab);
       if (!ctx.stale()) App.paintFeed();
+      if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
     },
   };
-  App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(); loadFeed(S.homeTab).catch(fail); };
+  App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(); loadFeed(S.homeTab).catch(fail); if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome); };
 
   // ============================================================ Create
   const TYPES = [["video", "Video"], ["clip", "Reel"], ["photo", "Photo"], ["story", "Story"], ["community", "Community"]];

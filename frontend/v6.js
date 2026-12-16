@@ -682,9 +682,9 @@
         if (App.actions["v17-tab"]) App.actions["v17-tab"]({ dataset: { v17tab: k } });
         else App.actions["msg-tab"]({ dataset: { tab: k } });
       };
-      // Swipe right from Messages -> Channels; swipe left from Channels -> Messages (no Stories swipe)
-      if (dir < 0 && curTab === "chats") { setTab("channels"); slide("#chat-scroll", -1); }
-      else if (dir > 0 && curTab === "channels") { setTab("chats"); slide("#v17-list", 1); }
+      // Swipe LEFT (dir > 0) on Messages -> Channels; swipe RIGHT (dir < 0) on Channels -> Messages (no Stories swipe)
+      if (dir > 0 && curTab === "chats") { setTab("channels"); slide("#chat-scroll", 1); }
+      else if (dir < 0 && curTab === "channels") { setTab("chats"); slide("#v17-list", -1); }
       return;
     }
     if (route === "reels") { App.go(dir > 0 ? "/home" : "/search"); slide("#view", -dir); return; }   // v8: left -> Home, right -> Search
@@ -706,8 +706,9 @@
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (!sw) return;
-    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, dt = Date.now() - sw.t;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, dt = Date.now() - sw.t, sx = sw.x;
     sw = null;
+    if (S.route === "home" && sx < 36 && dx > 0) return;
     if (Math.abs(dx) > 70 && Math.abs(dy) < 45 && Math.abs(dx) > Math.abs(dy) * 2 && dt < 650) swipe(dx < 0 ? 1 : -1);
   }, { passive: true });
 

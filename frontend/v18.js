@@ -533,14 +533,157 @@
       <button type="button" data-action="block" data-user="${esc(u.username)}">Block</button></div>`, { cls: "sheet11", noFocus: true });
   };
 
-  // ---------- v29.3: edit channel ----------
+  // ---------- v29.3 / v32.4: profile & channel avatar picker (GIFs + Photos tabs) + edit channel ----------
   const line = (d) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const pfpIco = {
+    gallery: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  };
+  App.openAvatarPicker = function openAvatarPicker(opts) {
+    opts = opts || {};
+    const prefix = opts.prefix || "avatar";
+    const applyFile = opts.onUpload || (async (file) => {
+      const up = await App.prepareAvatarUpload(file, prefix);
+      if (!up) return false;
+      await api.upload(up.path, up.file, up.contentType);
+      S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
+      $$(".v29-pfp .avatar").forEach((av) => { av.outerHTML = avatar(S.user, "xl"); });
+      App.setRailAvatar(); saveYouCache(); paintChannel(); paintYou();
+      if (App.refreshCosmetics) App.refreshCosmetics();
+      toast("Profile picture updated");
+      return true;
+    });
+
+    const m = modal(`<div class="v18-pfp-sheet-wrap">
+      <div class="v18-pfp-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected="true" class="on" data-pfp-tab="gifs">GIFs</button>
+        <button type="button" role="tab" aria-selected="false" data-pfp-tab="photos">Photos</button>
+      </div>
+      <div class="v18-pfp-panel" data-pfp-panel="gifs">
+        <div class="v18-pfp-search">${icon("search")}<input type="search" data-pfp-q placeholder="Search GIFs" autocomplete="off"></div>
+        <div class="v18-pfp-prem" data-pfp-prem hidden>
+          <span>Animated GIF avatars require Aurora Premium</span>
+          <button type="button" class="v18-pfp-prem-btn" data-pfp-go-prem>Get Premium</button>
+        </div>
+        <div class="v18-pfp-grid" data-pfp-grid></div>
+      </div>
+      <div class="v18-pfp-panel" data-pfp-panel="photos" hidden>
+        <div class="v18-pfp-photos">
+          <button type="button" class="v18-pfp-act primary" data-pfp-browse>${pfpIco.gallery}<span>Browse from photos</span></button>
+          <button type="button" class="v18-pfp-act" data-pfp-cam>${pfpIco.camera}<span>Take a photo</span></button>
+          <input type="file" accept="image/*" data-pfp-file="gallery" hidden>
+          <input type="file" accept="image/*" capture="environment" data-pfp-file="camera" hidden>
+        </div>
+      </div>
+    </div>`, { cls: "sheet11 v18-pfp-sheet", noFocus: true });
+
+    const grid = $("[data-pfp-grid]", m.el);
+    const qInp = $("[data-pfp-q]", m.el);
+    const premBox = $("[data-pfp-prem]", m.el);
+    const galInp = $('[data-pfp-file="gallery"]', m.el);
+    const camInp = $('[data-pfp-file="camera"]', m.el);
+    let seq = 0, busyPick = false;
+
+    const setTab = (tab) => {
+      $$("[data-pfp-tab]", m.el).forEach((b) => {
+        const on = b.dataset.pfpTab === tab;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      $$("[data-pfp-panel]", m.el).forEach((p) => { p.hidden = p.dataset.pfpPanel !== tab; });
+    };
+
+    const loadGifs = async () => {
+      const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
+      const term = (qInp.value || "").trim();
+      const my = ++seq;
+      if (!key) {
+        grid.innerHTML = '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">GIF search is unavailable right now.</p>';
+        return;
+      }
+      grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      try {
+        const url = `https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
+        const { data } = await res.json();
+        if (my !== seq || !m.el.isConnected) return;
+        const list = (data || []).filter((g) => g && g.images && (g.images.fixed_height?.url || g.images.original?.url));
+        grid.innerHTML = list.length
+          ? list.map((g) => {
+            const full = (g.images.fixed_height && g.images.fixed_height.url) || (g.images.downsized_medium && g.images.downsized_medium.url) || g.images.original.url;
+            const thumbUrl = (g.images.fixed_height_small && g.images.fixed_height_small.url) || full;
+            return `<button type="button" class="v18-pfp-gif" data-gif-url="${esc(full)}" aria-label="${esc(g.title || "GIF")}"><img src="${esc(thumbUrl)}" alt="" loading="lazy"></button>`;
+          }).join("")
+          : '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">No GIFs found</p>';
+      } catch (err) {
+        if (my === seq) grid.innerHTML = `<p class="muted small center" style="grid-column:1/-1;padding:18px 0">${esc(App.errText(err))}</p>`;
+      }
+    };
+
+    const handlePhoto = async (file) => {
+      if (!file || busyPick) return;
+      busyPick = true;
+      try {
+        const ok = await applyFile(file);
+        if (ok !== false) m.close();
+      } catch (err) {
+        fail(err, "Couldn't update your picture");
+      } finally {
+        busyPick = false;
+      }
+    };
+
+    qInp.addEventListener("input", App.debounce(loadGifs, 280));
+    galInp.addEventListener("change", () => { const f = galInp.files && galInp.files[0]; galInp.value = ""; handlePhoto(f); });
+    camInp.addEventListener("change", () => { const f = camInp.files && camInp.files[0]; camInp.value = ""; handlePhoto(f); });
+
+    m.el.addEventListener("click", async (e) => {
+      const tabBtn = e.target.closest("[data-pfp-tab]");
+      if (tabBtn) { setTab(tabBtn.dataset.pfpTab); return; }
+      if (e.target.closest("[data-pfp-go-prem]")) {
+        App.closeAllModals();
+        App.closeDrawers();
+        if (App.openPremium) App.openPremium();
+        else App.go("/premium");
+        return;
+      }
+      if (e.target.closest("[data-pfp-browse]")) { galInp.click(); return; }
+      if (e.target.closest("[data-pfp-cam]")) { camInp.click(); return; }
+      const gifBtn = e.target.closest("[data-gif-url]");
+      if (!gifBtn || busyPick) return;
+      if (!App.isPremium()) {
+        if (premBox) premBox.hidden = false;
+        App.promptPremiumGif();
+        return;
+      }
+      busyPick = true;
+      gifBtn.classList.add("loading");
+      try {
+        const res = await fetch(gifBtn.dataset.gifUrl);
+        if (!res.ok) throw new Error("Couldn't download GIF (" + res.status + ")");
+        const blob = await res.blob();
+        const file = new File([blob], "avatar.gif", { type: "image/gif" });
+        const ok = await applyFile(file);
+        if (ok !== false) m.close();
+      } catch (err) {
+        fail(err, "Couldn't set GIF avatar");
+      } finally {
+        busyPick = false;
+        if (gifBtn.isConnected) gifBtn.classList.remove("loading");
+      }
+    });
+
+    loadGifs();
+    return m;
+  };
+
   const channelUrl = () => location.origin + location.pathname + "#/u/" + encodeURIComponent(S.user.username);
   function editChannel() {
     const u = S.user, key = "loka_channel_prefs:" + u.id, prefs = read(key, {});
     const sw = (k, label) => `<button type="button" class="set-row" role="switch" data-pref="${k}" aria-checked="${!!prefs[k]}"><span class="grow">${label}</span><span class="v25-sw"></span></button>`;
     const m = modal(`<h3>Edit channel</h3><form data-form="v29-edit">
-      <label class="v29-pfp">${avatar(u, "xl")}<i>${line('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}</i><input type="file" accept="image/*" hidden aria-label="Change photo"></label>
+      <button type="button" class="v29-pfp" data-v18-pfp-pick aria-label="Change photo">${avatar(u, "xl")}<i>${line('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}</i></button>
       <div class="field"><label>Name</label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}"></div>
       <div class="field"><label>Handle</label><input readonly value="@${esc(u.username)}"></div>
       <div class="field"><label>Channel URL</label><div class="v29-url"><input readonly value="${esc(channelUrl())}"><button type="button" data-copy aria-label="Copy channel URL">${line('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></div></div>
@@ -560,19 +703,7 @@
       <button class="btn primary block" type="submit">Save</button></form>`, { cls: "sheet11 v29-edit", noFocus: true });
     if (App.syncCosmeticLabels) App.syncCosmeticLabels();
     if (App.refreshCosmetics) App.refreshCosmetics();
-    $("input[type=file]", m.el).addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      e.target.value = "";
-      if (!f) return;
-      try {
-        const up = await App.prepareAvatarUpload(f, "avatar");
-        if (!up) return;
-        await api.upload(up.path, up.file, up.contentType);
-        S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
-        $(".v29-pfp .avatar", m.el).outerHTML = avatar(S.user, "xl");
-        App.setRailAvatar(); saveYouCache(); paintChannel(); paintYou();
-      } catch (er) { fail(er, "Couldn't update your picture"); }
-    });
+    $("[data-v18-pfp-pick]", m.el).addEventListener("click", () => App.openAvatarPicker({ prefix: "avatar" }));
     m.el.addEventListener("click", (e) => {
       const s = e.target.closest("[data-pref]");
       if (s) { prefs[s.dataset.pref] = !prefs[s.dataset.pref]; write(key, prefs); s.setAttribute("aria-checked", String(prefs[s.dataset.pref])); }
@@ -580,6 +711,7 @@
     });
   }
   App.actions["v29-edit"] = editChannel;
+  App.actions["edit-profile"] = editChannel;
   window.addEventListener("load", () => { App.actions["edit-profile"] = editChannel; });   // after later layers
   App.forms["v29-edit"] = async (form, data) => {
     S.user = { ...S.user, ...(await api.patch("/users/me", { display_name: data.display_name.trim(), bio: (data.bio || "").trim() })) };
