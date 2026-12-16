@@ -176,50 +176,401 @@
   if (modalRoot) new MutationObserver(() => $$(".modal", modalRoot).forEach(wire)).observe(modalRoot, { childList: true, subtree: true });
   new MutationObserver(() => $$(".vplayer .modal.sheet11").forEach(wire)).observe(document.body, { childList: true, subtree: true });
 
-  // ============================================================ 3. 1:1 circular cropper -> JPEG blob (null when cancelled)
-  App.cropImage = (file) => new Promise((resolve, reject) => {
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That image can't be opened")); };
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const N = 720, el = document.createElement("div");
+  // ============================================================ 3. 1:1 circular cropper (JPEG + animated GIF) -> Blob (null when cancelled)
+  function openCircleCropper({ natW, natH, size, mediaEl, draw, onSave }) {
+    return new Promise((resolve, reject) => {
+      const N = size || 720, el = document.createElement("div");
       el.className = "v25-full"; el.dataset.noswipe = "";
-      el.innerHTML = `<div class="v25-crop"><canvas width="${N}" height="${N}"></canvas></div><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+      el.innerHTML = `<div class="v25-crop"></div><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
         <div class="v25-cbar"><button type="button" class="v25-round" data-k="no" aria-label="Cancel">${svg('<path d="M6 6l12 12M18 6 6 18"/>')}</button><button type="button" class="v25-round" data-k="ok" aria-label="Use this picture">${svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>')}</button></div>`;
-      document.body.appendChild(el);
-      const cv = $("canvas", el), ctx = cv.getContext("2d"), zoom = $("input", el), base = N / Math.min(img.width, img.height);
-      let z = 1, x = 0, y = 0, pinch = 0;
-      const pts = new Map();
-      const draw = () => {
-        const w = img.width * base * z, h = img.height * base * z;
-        x = Math.max(-(w - N) / 2, Math.min((w - N) / 2, x)); y = Math.max(-(h - N) / 2, Math.min((h - N) / 2, y));
-        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, N, N);
-        ctx.drawImage(img, (N - w) / 2 + x, (N - h) / 2 + y, w, h);
-      };
-      const setZoom = (v) => { z = Math.max(1, Math.min(4, v)); zoom.value = z; draw(); };
       const box = $(".v25-crop", el);
-      box.addEventListener("pointerdown", (e) => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; });
+      box.appendChild(mediaEl);
+      document.body.appendChild(el);
+      const zoom = $("input", el), base = N / Math.min(natW, natH);
+      let z = 1, x = 0, y = 0, pinch = 0, busy = false;
+      const pts = new Map();
+      const clamp = () => {
+        const w = natW * base * z, h = natH * base * z;
+        x = Math.max(-(w - N) / 2, Math.min((w - N) / 2, x));
+        y = Math.max(-(h - N) / 2, Math.min((h - N) / 2, y));
+        return { w, h, dx: (N - w) / 2 + x, dy: (N - h) / 2 + y };
+      };
+      const repaint = () => draw(clamp(), z, x, y, N);
+      const setZoom = (v) => { z = Math.max(1, Math.min(4, v)); zoom.value = z; repaint(); };
+      box.addEventListener("pointerdown", (e) => { if (busy) return; box.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; });
       box.addEventListener("pointermove", (e) => {
+        if (busy) return;
         const p = pts.get(e.pointerId); if (!p) return;
-        const k = N / box.clientWidth, now = { x: e.clientX, y: e.clientY };
+        const k = N / Math.max(1, box.clientWidth), now = { x: e.clientX, y: e.clientY };
         pts.set(e.pointerId, now);
         if (pts.size === 2) {
           const [a, b] = Array.from(pts.values()), d = Math.hypot(a.x - b.x, a.y - b.y);
           if (pinch) setZoom(z * (d / pinch));
           pinch = d;
-        } else { x += (now.x - p.x) * k; y += (now.y - p.y) * k; draw(); }
+        } else { x += (now.x - p.x) * k; y += (now.y - p.y) * k; repaint(); }
       });
       const up = (e) => { pts.delete(e.pointerId); pinch = 0; };
       box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
-      box.addEventListener("wheel", (e) => { e.preventDefault(); setZoom(z - e.deltaY / 500); }, { passive: false });
-      zoom.addEventListener("input", () => setZoom(Number(zoom.value)));
-      el.addEventListener("click", (e) => {
+      box.addEventListener("wheel", (e) => { if (busy) return; e.preventDefault(); setZoom(z - e.deltaY / 500); }, { passive: false });
+      zoom.addEventListener("input", () => { if (!busy) setZoom(Number(zoom.value)); });
+      el.addEventListener("click", async (e) => {
         e.stopPropagation();
-        const b = e.target.closest("[data-k]"); if (!b) return;
+        const b = e.target.closest("[data-k]"); if (!b || busy) return;
         if (b.dataset.k === "no") { el.remove(); resolve(null); return; }
-        cv.toBlob((blob) => { el.remove(); if (blob) resolve(blob); else reject(new Error("Couldn't crop the image")); }, "image/jpeg", 0.9);
+        busy = true;
+        b.disabled = true;
+        b.innerHTML = '<span class="loka-ptr-spin" style="width:18px;height:18px;border-width:2px"></span>';
+        try {
+          const out = await onSave(clamp(), z, x, y, N);
+          el.remove();
+          resolve(out);
+        } catch (err) {
+          el.remove();
+          reject(err);
+        }
       });
-      draw();
+      repaint();
+    });
+  }
+
+  // ---- Pure-JS animated GIF crop & GIF89a encoder (with ImageDecoder fast path + binary parser fallback)
+  function lzwDecodeGif(minCodeSize, data) {
+    const clearCode = 1 << minCodeSize, eoiCode = clearCode + 1;
+    let codeSize = minCodeSize + 1, nextCode = eoiCode + 1, bitPos = 0;
+    const prefix = new Int32Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4096);
+    const out = [];
+    const reset = () => { codeSize = minCodeSize + 1; nextCode = eoiCode + 1; };
+    const readCode = () => {
+      let val = 0, read = 0;
+      while (read < codeSize) {
+        const byteIdx = bitPos >> 3;
+        if (byteIdx >= data.length) return eoiCode;
+        const bitOff = bitPos & 7, take = Math.min(codeSize - read, 8 - bitOff);
+        val |= ((data[byteIdx] >> bitOff) & ((1 << take) - 1)) << read;
+        bitPos += take; read += take;
+      }
+      return val;
+    };
+    let oldCode = -1, firstChar = 0;
+    while (true) {
+      const code = readCode();
+      if (code === eoiCode) break;
+      if (code === clearCode) { reset(); oldCode = -1; continue; }
+      let top = 0, cur = code;
+      if (cur >= nextCode) {
+        if (cur > nextCode || oldCode < 0) break;
+        stack[top++] = firstChar;
+        cur = oldCode;
+      }
+      while (cur >= clearCode) {
+        if (top >= 4096) break;
+        stack[top++] = suffix[cur];
+        cur = prefix[cur];
+      }
+      firstChar = cur & 255;
+      stack[top++] = firstChar;
+      for (let i = top - 1; i >= 0; i--) out.push(stack[i]);
+      if (oldCode >= 0 && nextCode < 4096) {
+        prefix[nextCode] = oldCode; suffix[nextCode] = firstChar; nextCode++;
+        if (nextCode >= (1 << codeSize) && codeSize < 12) codeSize++;
+      }
+      oldCode = code;
+    }
+    return new Uint8Array(out);
+  }
+
+  function decodeGifBinary(bytes) {
+    if (bytes.length < 13 || bytes[0] !== 0x47 || bytes[1] !== 0x49 || bytes[2] !== 0x46) throw new Error("Invalid GIF");
+    let p = 6;
+    const width = bytes[p] | (bytes[p + 1] << 8), height = bytes[p + 2] | (bytes[p + 3] << 8);
+    const packed = bytes[p + 4]; p += 7;
+    const readCT = (n) => { const ct = new Uint8Array(n * 3); ct.set(bytes.subarray(p, p + n * 3)); p += n * 3; return ct; };
+    const gct = (packed & 0x80) ? readCT(1 << ((packed & 7) + 1)) : null;
+    const skipSub = () => { while (p < bytes.length) { const len = bytes[p++]; if (!len) break; p += len; } };
+    const readSub = () => {
+      const parts = []; let total = 0;
+      while (p < bytes.length) { const len = bytes[p++]; if (!len) break; parts.push(bytes.subarray(p, p + len)); total += len; p += len; }
+      const buf = new Uint8Array(total); let o = 0;
+      parts.forEach((pt) => { buf.set(pt, o); o += pt.length; });
+      return buf;
+    };
+    const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const imgData = ctx.createImageData(width, height), prevBuf = new Uint8ClampedArray(width * height * 4);
+    let gce = { delay: 100, trans: -1, disposal: 0 };
+    const frames = [];
+    while (p < bytes.length) {
+      const b = bytes[p++];
+      if (b === 0x3b) break;
+      if (b === 0x21) {
+        const label = bytes[p++];
+        if (label === 0xf9 && bytes[p] === 4) {
+          const gp = bytes[p + 1], del = (bytes[p + 2] | (bytes[p + 3] << 8)) * 10;
+          gce = { delay: del > 10 ? del : 100, trans: (gp & 1) ? bytes[p + 4] : -1, disposal: (gp >> 2) & 7 };
+          p += 6;
+        } else {
+          if (label !== 0xf9) skipSub(); else p += (bytes[p] || 0) + 2;
+        }
+        continue;
+      }
+      if (b !== 0x2c) break;
+      const fx = bytes[p] | (bytes[p + 1] << 8), fy = bytes[p + 2] | (bytes[p + 3] << 8);
+      const fw = bytes[p + 4] | (bytes[p + 5] << 8), fh = bytes[p + 6] | (bytes[p + 7] << 8);
+      const fp = bytes[p + 8]; p += 9;
+      const ct = (fp & 0x80) ? readCT(1 << ((fp & 7) + 1)) : gct;
+      const minCS = bytes[p++], idx = lzwDecodeGif(minCS, readSub());
+      const interlace = !!(fp & 0x40);
+      if (gce.disposal === 3) prevBuf.set(imgData.data);
+      const rowOf = (r) => {
+        if (!interlace) return r;
+        const starts = [0, 4, 2, 1], steps = [8, 8, 4, 2];
+        let acc = 0;
+        for (let pass = 0; pass < 4; pass++) {
+          const cnt = Math.ceil(Math.max(0, fh - starts[pass]) / steps[pass]);
+          if (r < acc + cnt) return starts[pass] + (r - acc) * steps[pass];
+          acc += cnt;
+        }
+        return r;
+      };
+      let k = 0;
+      for (let ry = 0; ry < fh; ry++) {
+        const yy = fy + rowOf(ry);
+        for (let rx = 0; rx < fw; rx++, k++) {
+          const ci = idx[k];
+          if (ci === gce.trans || !ct) continue;
+          const xx = fx + rx;
+          if (xx < 0 || xx >= width || yy < 0 || yy >= height) continue;
+          const off = (yy * width + xx) * 4, coff = ci * 3;
+          imgData.data[off] = ct[coff]; imgData.data[off + 1] = ct[coff + 1]; imgData.data[off + 2] = ct[coff + 2]; imgData.data[off + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      const snap = document.createElement("canvas"); snap.width = width; snap.height = height;
+      snap.getContext("2d").drawImage(canvas, 0, 0);
+      frames.push({ src: snap, delay: gce.delay });
+      if (gce.disposal === 2) {
+        for (let ry = 0; ry < fh; ry++) {
+          const yy = fy + ry; if (yy >= height) continue;
+          for (let rx = 0; rx < fw; rx++) {
+            const xx = fx + rx; if (xx >= width) continue;
+            const off = (yy * width + xx) * 4;
+            imgData.data[off] = imgData.data[off + 1] = imgData.data[off + 2] = imgData.data[off + 3] = 0;
+          }
+        }
+      } else if (gce.disposal === 3) imgData.data.set(prevBuf);
+      gce = { delay: 100, trans: -1, disposal: 0 };
+    }
+    return frames;
+  }
+
+  function buildMedianCutPalette(samples) {
+    const hist = new Int32Array(32768);
+    for (let s = 0; s < samples.length; s++) {
+      const d = samples[s];
+      for (let i = 0; i < d.length; i += 8) {
+        if (d[i + 3] < 128) continue;
+        hist[((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3)]++;
+      }
+    }
+    const cols = [];
+    for (let k = 0; k < 32768; k++) if (hist[k]) cols.push({ r: (k >> 10) & 31, g: (k >> 5) & 31, b: k & 31, c: hist[k] });
+    const makeBox = (arr) => {
+      let r0 = 31, r1 = 0, g0 = 31, g1 = 0, b0 = 31, b1 = 0, tot = 0;
+      arr.forEach((x) => { if (x.r < r0) r0 = x.r; if (x.r > r1) r1 = x.r; if (x.g < g0) g0 = x.g; if (x.g > g1) g1 = x.g; if (x.b < b0) b0 = x.b; if (x.b > b1) b1 = x.b; tot += x.c; });
+      return { arr, r0, r1, g0, g1, b0, b1, tot, span: Math.max(r1 - r0, g1 - g0, b1 - b0) };
+    };
+    const boxes = cols.length ? [makeBox(cols)] : [];
+    while (boxes.length > 0 && boxes.length < 255) {
+      boxes.sort((a, b) => (b.arr.length > 1 ? b.span : -1) - (a.arr.length > 1 ? a.span : -1));
+      const bx = boxes[0];
+      if (!bx || bx.arr.length <= 1 || bx.span === 0) break;
+      const axis = (bx.r1 - bx.r0 >= bx.g1 - bx.g0 && bx.r1 - bx.r0 >= bx.b1 - bx.b0) ? "r" : (bx.g1 - bx.g0 >= bx.b1 - bx.b0 ? "g" : "b");
+      bx.arr.sort((a, b) => a[axis] - b[axis]);
+      let half = bx.tot / 2, acc = 0, mid = 1;
+      for (let i = 0; i < bx.arr.length - 1; i++) { acc += bx.arr[i].c; if (acc >= half) { mid = i + 1; break; } }
+      boxes.shift();
+      boxes.push(makeBox(bx.arr.slice(0, mid)), makeBox(bx.arr.slice(mid)));
+    }
+    const pal = new Uint8Array(256 * 3);
+    const nCol = Math.max(1, Math.min(255, boxes.length));
+    for (let i = 0; i < nCol; i++) {
+      let sr = 0, sg = 0, sb = 0, sc = 0;
+      boxes[i].arr.forEach((x) => { sr += ((x.r << 3) | (x.r >> 2)) * x.c; sg += ((x.g << 3) | (x.g >> 2)) * x.c; sb += ((x.b << 3) | (x.b >> 2)) * x.c; sc += x.c; });
+      if (sc) { pal[i * 3] = Math.round(sr / sc); pal[i * 3 + 1] = Math.round(sg / sc); pal[i * 3 + 2] = Math.round(sb / sc); }
+    }
+    const lut = new Uint8Array(32768);
+    lut.fill(255);
+    const mapPixel = (r, g, b) => {
+      const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+      if (lut[k] !== 255) return lut[k];
+      let best = 0, bestD = 1e9;
+      for (let i = 0; i < nCol; i++) {
+        const dr = r - pal[i * 3], dg = g - pal[i * 3 + 1], db = b - pal[i * 3 + 2];
+        const d = dr * dr + dg * dg + db * db;
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      lut[k] = best;
+      return best;
+    };
+    return { pal, mapPixel };
+  }
+
+  function lzwEncodeGif(indices) {
+    const out = [8], bits = [];
+    let curByte = 0, curBits = 0;
+    const sub = [];
+    const flushSub = () => { if (!sub.length) return; out.push(sub.length); sub.forEach((b) => out.push(b)); sub.length = 0; };
+    const writeBits = (code, size) => {
+      curByte |= code << curBits;
+      curBits += size;
+      while (curBits >= 8) {
+        sub.push(curByte & 255);
+        if (sub.length === 255) flushSub();
+        curByte >>>= 8;
+        curBits -= 8;
+      }
+    };
+    const clear = 256, eoi = 257;
+    let dict = new Int32Array(5003), keys = new Int32Array(5003);
+    const clearDict = () => { dict.fill(-1); };
+    clearDict();
+    let codeSize = 9, nextCode = 258, maxCode = 511;
+    writeBits(clear, codeSize);
+    let prefix = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+      const ch = indices[i], fcode = (ch << 12) + prefix;
+      let h = (ch << 4) ^ prefix;
+      if (dict[h] !== -1 && keys[h] !== fcode) {
+        const disp = h === 0 ? 1 : 5003 - h;
+        while (dict[h] !== -1 && keys[h] !== fcode) { h -= disp; if (h < 0) h += 5003; }
+      }
+      if (dict[h] !== -1) { prefix = dict[h]; continue; }
+      writeBits(prefix, codeSize);
+      if (nextCode < 4096) {
+        dict[h] = nextCode++; keys[h] = fcode;
+        if (nextCode > maxCode + 1 && codeSize < 12) { codeSize++; maxCode = (1 << codeSize) - 1; }
+      } else {
+        writeBits(clear, codeSize);
+        clearDict(); codeSize = 9; nextCode = 258; maxCode = 511;
+      }
+      prefix = ch;
+    }
+    writeBits(prefix, codeSize);
+    writeBits(eoi, codeSize);
+    if (curBits > 0) sub.push(curByte & 255);
+    flushSub();
+    out.push(0);
+    return out;
+  }
+
+  function encodeAnimatedGif(w, h, rgbaFrames) {
+    const { pal, mapPixel } = buildMedianCutPalette(rgbaFrames.map((f) => f.rgba));
+    const bytes = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, w & 255, (w >> 8) & 255, h & 255, (h >> 8) & 255, 0xf7, 0, 0];
+    for (let i = 0; i < pal.length; i++) bytes.push(pal[i]);
+    // NETSCAPE2.0 infinite loop extension
+    bytes.push(0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00);
+    const idx = new Uint8Array(w * h);
+    rgbaFrames.forEach((f) => {
+      const cs = Math.max(2, Math.round((f.delay || 100) / 10));
+      bytes.push(0x21, 0xf9, 0x04, 0x00, cs & 255, (cs >> 8) & 255, 0, 0);
+      bytes.push(0x2c, 0, 0, 0, 0, w & 255, (w >> 8) & 255, h & 255, (h >> 8) & 255, 0);
+      const d = f.rgba;
+      for (let i = 0, p = 0; i < idx.length; i++, p += 4) idx[i] = d[p + 3] < 64 ? 0 : mapPixel(d[p], d[p + 1], d[p + 2]);
+      const enc = lzwEncodeGif(idx);
+      for (let i = 0; i < enc.length; i++) bytes.push(enc[i]);
+    });
+    bytes.push(0x3b);
+    return new Blob([new Uint8Array(bytes)], { type: "image/gif" });
+  }
+
+  App.cropImage = (file) => new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That image can't be opened")); };
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const N = 720, cv = document.createElement("canvas");
+      cv.width = N; cv.height = N;
+      const ctx = cv.getContext("2d");
+      openCircleCropper({
+        natW: img.width, natH: img.height, size: N, mediaEl: cv,
+        draw: (r) => {
+          ctx.fillStyle = "#000"; ctx.fillRect(0, 0, N, N);
+          ctx.drawImage(img, r.dx, r.dy, r.w, r.h);
+        },
+        onSave: () => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't crop the image"))), "image/jpeg", 0.9)),
+      }).then(resolve, reject);
+    };
+    img.src = url;
+  });
+
+  App.cropGif = (file) => new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That GIF can't be opened")); };
+    img.onload = () => {
+      const N = 360;
+      const pv = document.createElement("img");
+      pv.src = url; pv.alt = ""; pv.draggable = false;
+      pv.style.cssText = "position:absolute;left:0;top:0;max-width:none;max-height:none;pointer-events:none;transform-origin:0 0;";
+      openCircleCropper({
+        natW: img.naturalWidth || 360, natH: img.naturalHeight || 360, size: N, mediaEl: pv,
+        draw: (r) => {
+          const scale = 100 / N;
+          pv.style.width = (r.w * scale) + "%";
+          pv.style.height = (r.h * scale) + "%";
+          pv.style.transform = `translate3d(${(r.dx / N) * 100}%, ${(r.dy / N) * 100}%, 0)`;
+        },
+        onSave: async (r, z, x, y) => {
+          const nw = img.naturalWidth || 360, nh = img.naturalHeight || 360;
+          if (nw === nh && z <= 1.01 && Math.abs(x) < 1 && Math.abs(y) < 1 && file.size <= 4 * 1024 * 1024) {
+            URL.revokeObjectURL(url);
+            return file;
+          }
+          const OUT = 224, ratio = OUT / N;
+          const cv = document.createElement("canvas"); cv.width = OUT; cv.height = OUT;
+          const ctx = cv.getContext("2d", { willReadFrequently: true });
+          const rawBuf = await file.arrayBuffer();
+          const rgbaFrames = [];
+          const pushFrame = (srcCanvas, delay) => {
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, OUT, OUT);
+            ctx.drawImage(srcCanvas, r.dx * ratio, r.dy * ratio, r.w * ratio, r.h * ratio);
+            rgbaFrames.push({ rgba: new Uint8ClampedArray(ctx.getImageData(0, 0, OUT, OUT).data), delay: delay || 90 });
+          };
+          let usedNative = false;
+          if (typeof ImageDecoder === "function") {
+            try {
+              if (await ImageDecoder.isTypeSupported("image/gif")) {
+                const dec = new ImageDecoder({ data: rawBuf.slice(0), type: "image/gif" });
+                await dec.tracks.ready;
+                const count = dec.tracks.selectedTrack ? dec.tracks.selectedTrack.frameCount : 1;
+                const step = count > 72 ? Math.ceil(count / 72) : 1;
+                for (let i = 0; i < count; i += step) {
+                  const res = await dec.decode({ frameIndex: i });
+                  const ms = Math.max(30, Math.round(((res.image.duration || 90000) / 1000) * step));
+                  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, OUT, OUT);
+                  ctx.drawImage(res.image, r.dx * ratio, r.dy * ratio, r.w * ratio, r.h * ratio);
+                  rgbaFrames.push({ rgba: new Uint8ClampedArray(ctx.getImageData(0, 0, OUT, OUT).data), delay: ms });
+                  try { res.image.close(); } catch (e) {}
+                  if (i % 6 === 5) await new Promise((t) => setTimeout(t, 0));
+                }
+                try { dec.close(); } catch (e) {}
+                usedNative = rgbaFrames.length > 0;
+              }
+            } catch (e) { rgbaFrames.length = 0; }
+          }
+          if (!usedNative) {
+            const parsed = decodeGifBinary(new Uint8Array(rawBuf));
+            const step = parsed.length > 72 ? Math.ceil(parsed.length / 72) : 1;
+            for (let i = 0; i < parsed.length; i += step) {
+              pushFrame(parsed[i].src, (parsed[i].delay || 90) * step);
+              if (i % 6 === 5) await new Promise((t) => setTimeout(t, 0));
+            }
+          }
+          URL.revokeObjectURL(url);
+          if (!rgbaFrames.length) return file;
+          const outBlob = encodeAnimatedGif(OUT, OUT, rgbaFrames);
+          return new File([outBlob], "avatar.gif", { type: "image/gif" });
+        },
+      }).then((res) => { if (!res) URL.revokeObjectURL(url); resolve(res); }, (err) => { URL.revokeObjectURL(url); reject(err); });
     };
     img.src = url;
   });
@@ -855,7 +1206,7 @@
   };
   async function setChatPicture(id, file, circle) {
     try {
-      const up = await App.prepareAvatarUpload(file, "channel"); if (!up) return;
+      const up = await App.prepareAvatarUpload(file, "channel"); if (!up) return false;
       await api.upload(up.path, up.file, up.contentType);
       const r = await api.put(`/v25/channels/${id}/avatar`, { path: up.path });
       if (circle && r && r.avatar_url) {
@@ -871,7 +1222,8 @@
         }
       }
       toast("Picture updated"); loadMeta(true);
-    } catch (e) { fail(e, "Couldn't update the picture"); }
+      return true;
+    } catch (e) { fail(e, "Couldn't update the picture"); return false; }
   }
   function openChatInfo(id) {
     const find = () => document.querySelector('.conv-head [data-action="chat-info"][data-id="' + CSS.escape(id) + '"]');
@@ -918,7 +1270,7 @@
         if (App.openAvatarPicker) {
           App.openAvatarPicker({
             prefix: "channel",
-            onUpload: async (f) => { await setChatPicture(c.id, f, $(".v25-pfp-circle", el)); return true; },
+            onUpload: (f) => setChatPicture(c.id, f, $(".v25-pfp-circle", el)),
           });
           return;
         }
@@ -1423,6 +1775,29 @@
     }
   }
 
+  // Smooth opacity fade-in for newly loaded feed cards, thumbnails & videos
+  function armMediaFade(root) {
+    const scope = root || document;
+    $$("#feed img, #feed video, #reels img, #reels video, .w-next img", scope).forEach((el) => {
+      if (el.dataset.fadeArmed) return;
+      el.dataset.fadeArmed = "1";
+      if (el.tagName === "IMG") {
+        if (el.complete && el.naturalWidth > 0) { el.dataset.fade = "ready"; return; }
+        el.dataset.fade = "pending";
+        const done = () => { el.dataset.fade = "ready"; };
+        el.addEventListener("load", done, { once: true });
+        el.addEventListener("error", done, { once: true });
+      } else if (el.tagName === "VIDEO") {
+        if (el.readyState >= 2 || el.getAttribute("poster")) { el.dataset.fade = "ready"; return; }
+        el.dataset.fade = "pending";
+        let doneFlag = false;
+        const done = () => { if (doneFlag) return; doneFlag = true; el.dataset.fade = "ready"; };
+        ["loadeddata", "canplay", "playing", "error"].forEach((ev) => el.addEventListener(ev, done, { once: true }));
+        setTimeout(done, 1200);
+      }
+    });
+  }
+
   // v28.7: runs on the shared LokaBus batch (observer paused during the callback) instead of a private body observer
   onDom((batch) => {
     try {
@@ -1437,13 +1812,13 @@
       if (r === "messages") tidyChat();
       if (r === "settings") { paintDndRow(); paintSyncRow(); }
       if (r === "messages") loadMeta();
-      else if (r === "home") $$(".p1-media").forEach(dressVideo);
-      else if (r === "reels") fitReelBox();
+      else if (r === "home") { $$(".p1-media").forEach(dressVideo); armMediaFade(document); }
+      else if (r === "reels") { fitReelBox(); armMediaFade(document); }
     } catch (e) { console.warn("v25 paint", e); }
   });
 
   // v25.4 #2: re-evaluate FAB visibility on route changes, tab switches, and bottom-nav taps (immediate, no observer delay).
-  onRoute(() => { paint(); paintPresenceBadges(); syncHomeChrome(); });
+  onRoute(() => { paint(); paintPresenceBadges(); syncHomeChrome(); armMediaFade(document); });
   if (App.actions && App.actions["msg-tab"]) {
     const msgTab0 = App.actions["msg-tab"];
     App.actions["msg-tab"] = function () {
@@ -1456,4 +1831,189 @@
     if (e.target.closest(".v25-opt-sheet, .v25-opts-sheet, [data-opt-mute], [role='switch']")) return;
     if (e.target.closest("#bottomnav, [data-action], .tabs button, [data-v17tab]")) requestAnimationFrame(paint);
   }, true);
+
+  // ============================================================ 10. Smooth Instagram-Style Pull-to-Refresh (zero overlap)
+  const PTR_SPRING = "transform 280ms cubic-bezier(0.32, 0.72, 0, 1)";
+  const ptrState = { route: "", active: false, busy: false, startX: 0, startY: 0, pullY: 0, cfg: null };
+
+  function ensurePtrSlot(parent, anchor, cls, pill) {
+    if (!parent) return null;
+    let slot = parent.querySelector("." + cls);
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.className = "loka-ptr-slot " + cls;
+      slot.setAttribute("aria-hidden", "true");
+      slot.innerHTML = pill ? '<div class="loka-ptr-pill"><span class="loka-ptr-spin"></span></div>' : '<span class="loka-ptr-spin"></span>';
+      if (anchor && anchor.parentNode === parent) anchor.after(slot);
+      else parent.prepend(slot);
+    }
+    return slot;
+  }
+
+  function getPtrConfig() {
+    if ($(".modal-back, .drawer-back, .story-view, .v25-pfp, .v23-viewer, .v26-videowrap:not(.minimized)")) return null;
+    const r = document.body.dataset.route;
+    if (r === "home") {
+      const page = $('[data-pane="home"] > .page'), tabs = $(".sticky-tabs", page), feed = $("#feed", page);
+      if (!page || !tabs || !feed) return null;
+      return {
+        route: "home",
+        maxPull: 92,
+        threshold: 54,
+        restPull: 52,
+        canStart: (target) => !target.closest("#story-bar, .sticky-tabs, .hscroll, input, textarea, select") && getHomeScrollY() <= 1,
+        targets: () => [$("#feed", page)],
+        slot: () => ensurePtrSlot(page, tabs, "loka-ptr-home", false),
+        layoutSlot: (slot, y) => {
+          slot.style.height = y > 0 ? y + "px" : "0px";
+          slot.style.marginBottom = y > 0 ? "-" + y + "px" : "0px";
+        },
+        refresh: () => (App.pullRefreshHome ? App.pullRefreshHome() : Promise.resolve()),
+      };
+    }
+    if (r === "messages" && !document.body.classList.contains("in-chat")) {
+      const listWrap = $('[data-pane="messages"] #chat-list'), search = $(".chat-search", listWrap);
+      if (!listWrap || !search) return null;
+      return {
+        route: "messages",
+        maxPull: 92,
+        threshold: 54,
+        restPull: 52,
+        canStart: (target) => {
+          if (!target.closest("#chat-list") || target.closest(".chat-head, .chat-search, .hscroll, input, textarea")) return false;
+          const v17 = $("#v17-list"), src = $("#chat-scroll");
+          const active = v17 && !v17.hidden ? v17 : src;
+          return !active || active.scrollTop <= 1;
+        },
+        targets: () => [$("#v23-tray", listWrap), $("#notes-row", listWrap), $(".v17-mh", listWrap), $("#v17-newch", listWrap), $("#v17-list", listWrap), $("#chat-scroll", listWrap)].filter(Boolean),
+        slot: () => ensurePtrSlot(listWrap, search, "loka-ptr-chats", false),
+        layoutSlot: (slot, y) => {
+          slot.style.height = y > 0 ? y + "px" : "0px";
+          slot.style.marginBottom = y > 0 ? "-" + y + "px" : "0px";
+        },
+        refresh: () => (App.pullRefreshChats ? App.pullRefreshChats() : Promise.resolve()),
+      };
+    }
+    if (r === "reels") {
+      const pane = $('[data-pane="reels"]'), wrap = $("#reels", pane), bar = $(".v15-top .v15-bar", pane);
+      if (!pane || !wrap) return null;
+      const barBottom = bar ? Math.ceil(bar.getBoundingClientRect().bottom) : 54;
+      const pillTop = Math.max(48, barBottom + 6);
+      const restPull = Math.max(88, pillTop + 42);
+      return {
+        route: "reels",
+        maxPull: Math.max(118, restPull + 24),
+        threshold: 62,
+        restPull,
+        canStart: (target) => !target.closest(".v15-top, .reel-side, .v21-scrub, .hscroll, input, textarea") && wrap.scrollTop <= 1,
+        targets: () => [$("#reels", pane)],
+        slot: () => ensurePtrSlot(pane, null, "loka-ptr-reels", true),
+        layoutSlot: (slot, y, spinning) => {
+          slot.style.top = pillTop + "px";
+          const pill = $(".loka-ptr-pill", slot);
+          if (pill) {
+            const p = Math.min(1, Math.max(0, y / restPull));
+            pill.style.opacity = spinning || y > 10 ? String(spinning ? 1 : Math.min(1, (y - 10) / 36)) : "0";
+            pill.style.transform = `scale(${spinning ? 1 : (0.78 + 0.22 * p).toFixed(3)})`;
+          }
+        },
+        refresh: () => (App.pullRefreshReels ? App.pullRefreshReels() : Promise.resolve()),
+      };
+    }
+    return null;
+  }
+
+  function applyPtrVisual(cfg, pullY, animate, spinning) {
+    if (!cfg) return;
+    const targets = cfg.targets();
+    targets.forEach((el) => {
+      el.style.transition = animate ? PTR_SPRING : "none";
+      el.style.transform = pullY > 0 ? `translate3d(0, ${pullY.toFixed(1)}px, 0)` : "";
+      el.style.willChange = pullY > 0 || animate ? "transform" : "";
+    });
+    const slot = cfg.slot();
+    if (!slot) return;
+    slot.classList.toggle("active", pullY > 6 || !!spinning);
+    slot.classList.toggle("spinning", !!spinning);
+    if (cfg.route !== "reels") {
+      slot.style.transition = animate ? "height 280ms cubic-bezier(0.32, 0.72, 0, 1), margin-bottom 280ms cubic-bezier(0.32, 0.72, 0, 1)" : "none";
+      slot.style.overflow = "hidden";
+    }
+    if (cfg.layoutSlot) cfg.layoutSlot(slot, pullY, !!spinning);
+    const spin = $(".loka-ptr-spin", slot);
+    if (spin && cfg.route !== "reels") {
+      const p = Math.min(1, pullY / cfg.threshold);
+      spin.style.opacity = spinning || pullY > 8 ? String(spinning ? 1 : Math.min(1, (pullY - 8) / 28)) : "0";
+      if (!spinning) spin.style.transform = `scale(${(0.65 + 0.35 * p).toFixed(3)}) rotate(${Math.round(p * 220)}deg)`;
+      else spin.style.transform = "";
+    }
+  }
+
+  function settlePtr(cfg) {
+    if (!cfg) return;
+    applyPtrVisual(cfg, 0, true, false);
+    setTimeout(() => {
+      if (ptrState.active || ptrState.busy) return;
+      cfg.targets().forEach((el) => { el.style.transition = ""; el.style.transform = ""; el.style.willChange = ""; });
+      const slot = cfg.slot();
+      if (slot) { slot.classList.remove("active", "spinning"); if (cfg.layoutSlot) cfg.layoutSlot(slot, 0, false); }
+    }, 300);
+  }
+
+  let ptrId = null;
+  document.addEventListener("touchstart", (e) => {
+    if (ptrState.busy || !e.touches || e.touches.length !== 1) return;
+    const cfg = getPtrConfig();
+    if (!cfg || !cfg.canStart(e.target)) return;
+    ptrId = e.touches[0].identifier;
+    ptrState.cfg = cfg;
+    ptrState.route = cfg.route;
+    ptrState.active = false;
+    ptrState.startX = e.touches[0].clientX;
+    ptrState.startY = e.touches[0].clientY;
+    ptrState.pullY = 0;
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (ptrState.busy || ptrId === null || !ptrState.cfg || !e.touches) return;
+    const t = Array.from(e.touches).find((x) => x.identifier === ptrId);
+    if (!t) return;
+    const dx = t.clientX - ptrState.startX;
+    const dy = t.clientY - ptrState.startY;
+    if (!ptrState.active) {
+      if (dy < -5 || Math.abs(dx) > Math.abs(dy) * 1.15) { ptrId = null; ptrState.cfg = null; return; }
+      if (dy < 8) return;
+      if (!ptrState.cfg.canStart(e.target)) { ptrId = null; ptrState.cfg = null; return; }
+      ptrState.active = true;
+    }
+    if (e.cancelable) e.preventDefault();
+    const raw = Math.max(0, dy - 8);
+    const max = ptrState.cfg.maxPull;
+    ptrState.pullY = max * (1 - Math.exp(-raw / (max * 1.55)));
+    applyPtrVisual(ptrState.cfg, ptrState.pullY, false, ptrState.pullY >= ptrState.cfg.threshold);
+  }, { passive: false });
+
+  async function finishPtrTouch() {
+    if (ptrId === null && !ptrState.active) return;
+    ptrId = null;
+    const cfg = ptrState.cfg, pulled = ptrState.pullY, wasActive = ptrState.active;
+    ptrState.active = false;
+    ptrState.pullY = 0;
+    ptrState.cfg = null;
+    if (!wasActive || !cfg) return;
+    if (pulled >= cfg.threshold) {
+      ptrState.busy = true;
+      applyPtrVisual(cfg, cfg.restPull, true, true);
+      try { await Promise.all([cfg.refresh(), new Promise((r) => setTimeout(r, 340))]); }
+      catch (e) { /* keep current feed if offline */ }
+      finally {
+        ptrState.busy = false;
+        settlePtr(cfg);
+      }
+    } else {
+      settlePtr(cfg);
+    }
+  }
+  document.addEventListener("touchend", finishPtrTouch, { passive: true });
+  document.addEventListener("touchcancel", finishPtrTouch, { passive: true });
 })();

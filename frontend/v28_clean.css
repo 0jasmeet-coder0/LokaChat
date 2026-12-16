@@ -2006,7 +2006,7 @@ body.v32-reduce #bottomnav a { transition: none !important; }
 }
 #topbar .wordmark,
 #topbar .wordmark .w-au {
-  font-size: 27px;
+  font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -2053,14 +2053,14 @@ body .v32-list, body .v32-acc, body .v32-chart, body .v32-empty, body .v32-tblw,
   border-color: rgba(148, 163, 184, 0.12) !important;
 }
 #composer.ig .pill-input, .modal.sheet11 .v25-opts-sheet .v25-grp,
-.drawer.info .loka-info-card, .drawer.info .loka-act-pill, body .v32-search {
+.drawer.info .loka-info-card, .drawer.info .loka-act-pill {
   background: #1E2D45 !important;
   border-color: rgba(148, 163, 184, 0.12) !important;
 }
 
 /* selected chips */
 .loka-act-pill.on, .loka-media-chips button.on, body .v32-chips button.on,
-#v18-hist .v18-chips button.on, #v18-you .v18-chips button.on, .lib-chips button.on {
+#v18-hist .v18-chips button.on, .lib-chips button.on {
   background: #1E2D45 !important;
   color: #F8FAFC !important;
   border-color: rgba(56, 189, 248, 0.35) !important;
@@ -2108,7 +2108,7 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
 .v25-ring { background: linear-gradient(#000000, #000000) padding-box, var(--aurora-ring) border-box !important; }
 
 /* v32.5: Home Stories Tray — 76px PFPs, 84px outer rings, 3px #000 gap, Suggested +👤 badge, muted watched rings */
-#story-bar { gap: 14px !important; padding: 6px 4px 10px !important; align-items: flex-start; }
+#story-bar { gap: 10px !important; padding: 6px 4px 10px !important; align-items: flex-start; }
 #story-bar .story-item { width: 88px !important; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 #story-bar .story-av-wrap {
   width: 84px;
@@ -2740,4 +2740,228 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
   color: rgba(255, 255, 255, 0.54);
   font-weight: 700;
   letter-spacing: 0.12em;
+}
+
+/* =====================================================================
+   v32.7: Pull-to-Refresh (zero overlap), In-Flow Chat Older Spinner,
+   Smooth Media Fade-In, Circular PFPs, Home Ad Slot, Neutral Search
+   & #/you Library Filter Chips
+   ===================================================================== */
+
+/* ---- Pull-to-Refresh & Older Chat Messages Spinner ---- */
+@keyframes lokaPtrSpin { to { transform: rotate(360deg); } }
+.loka-ptr-spin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: #FFFFFF;
+  box-sizing: border-box;
+  display: block;
+  flex: none;
+}
+.loka-ptr-slot.spinning .loka-ptr-spin,
+.loka-older-row .loka-ptr-spin {
+  animation: lokaPtrSpin 0.72s linear infinite !important;
+}
+.loka-ptr-home,
+.loka-ptr-chats {
+  width: 100%;
+  height: 0;
+  margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  flex: none;
+  position: relative;
+  z-index: 2;
+}
+[data-pane="messages"] .chat-head,
+[data-pane="messages"] .chat-search {
+  position: relative;
+  z-index: 5;
+  background-color: #000000;
+}
+.loka-ptr-reels {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(env(safe-area-inset-top, 0px) + 52px);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 26;
+}
+.loka-ptr-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.loka-older-row {
+  width: 100%;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* ---- Smooth Fade-In Loading & Playback ---- */
+@keyframes lokaFadeIn { from { opacity: 0; } to { opacity: 1; } }
+#feed .p1-card,
+#feed .p1-ad,
+#feed .p1-reel,
+#feed .p1-box,
+#feed .p1-shelf,
+#feed .vcard,
+#feed .community .card,
+#feed .x-feed > section,
+#feed .x-feed > .x-ad,
+#feed .x-feed .x-vbox {
+  animation: lokaFadeIn 180ms ease-out both;
+}
+img[data-fade="pending"],
+video[data-fade="pending"] {
+  opacity: 0;
+}
+img[data-fade="ready"],
+video[data-fade="ready"],
+#feed img,
+#feed video,
+#reels img,
+#reels video,
+.w-next img {
+  transition: opacity 180ms ease-out;
+}
+
+/* ---- Perfect 1:1 Circular PFPs Everywhere ---- */
+.avatar,
+.v23-av,
+.v18-pfp,
+.v29-pfp .avatar,
+.nt-item .av,
+.presence-avatar .avatar {
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+}
+.avatar > img:not(.v27-decor-img):not(.v27-av-svg),
+img.avatar,
+.v18-pfp > img,
+.v25-pfp-circle .avatar > img:not(.v27-decor-img):not(.v27-av-svg),
+.v29-pfp img:not(.v27-decor-img):not(.v27-av-svg),
+.v23-av img:not(.v27-decor-img):not(.v27-av-svg),
+.v23-me img:not(.v27-decor-img):not(.v27-av-svg),
+.nt-item .av img:not(.v27-decor-img):not(.v27-av-svg),
+.v17-me img:not(.v27-decor-img):not(.v27-av-svg),
+.presence-avatar .avatar > img:not(.v27-decor-img):not(.v27-av-svg) {
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  flex-shrink: 0 !important;
+}
+
+/* ---- Home Feed Ad Slot & Sponsored Card Flow ---- */
+#v28-ad-slot:empty,
+.v28-ad-slot:empty {
+  display: none !important;
+}
+#v28-ad-slot:not(:empty),
+.v28-ad-slot:not(:empty),
+.p1-feed > .p1-ad,
+.x-feed > .x-ad {
+  display: block !important;
+  opacity: 1;
+  visibility: visible;
+  margin: 0 0 14px;
+  background: #151E30;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* ---- Neutral Dark Search Bars (Chats, Settings, History) ---- */
+[data-pane="messages"] .chat-search,
+[data-pane="messages"] .chat-search:focus-within,
+.chat-search,
+.chat-search:focus-within,
+body .v32-search,
+body .v32-search:focus-within,
+#set-page input[type="search"],
+#set-page input[type="search"]:focus,
+#v18-hist .v29-hq,
+#v18-hist .v29-hq:focus,
+.v18-sq,
+.v18-sq:focus,
+.v27-shop-search,
+.v27-shop-search:focus {
+  background: #1C1E24 !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+.chat-search input,
+.chat-search input:focus,
+body .v32-search input,
+body .v32-search input:focus {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* ---- Neutral #/you Library Filter Chips & Aligned Recents v Chevron ---- */
+#v18-you .v18-chips button,
+#v18-you .v30-lib-chips button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  line-height: 1 !important;
+  background: #22242A !important;
+  color: #FFFFFF !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-weight: 600;
+}
+#v18-you .v18-chips button svg,
+#v18-you .v30-lib-chips button svg {
+  display: block !important;
+  transform: translateY(0.5px);
+  flex-shrink: 0;
+  color: currentColor;
+  stroke: currentColor;
+}
+#v18-you .v18-chips button.active,
+#v18-you .v18-chips button.on,
+#v18-you .v18-chips button[aria-selected="true"],
+#v18-you .v18-chips button:active,
+#v18-you .v30-lib-chips button.active,
+#v18-you .v30-lib-chips button.on,
+#v18-you .v30-lib-chips button[aria-selected="true"],
+#v18-you .v30-lib-chips button:active {
+  background: #FFFFFF !important;
+  color: #000000 !important;
+  font-weight: 700 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+#v18-you .v18-chips button.active svg,
+#v18-you .v18-chips button.on svg,
+#v18-you .v18-chips button[aria-selected="true"] svg,
+#v18-you .v18-chips button:active svg,
+#v18-you .v30-lib-chips button.active svg,
+#v18-you .v30-lib-chips button.on svg,
+#v18-you .v30-lib-chips button[aria-selected="true"] svg,
+#v18-you .v30-lib-chips button:active svg {
+  color: #000000 !important;
+  stroke: #000000 !important;
 }

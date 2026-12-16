@@ -1668,7 +1668,7 @@
       syncMute();
       const tp = await targetPost(target);
       if (ctx.stale()) return;
-      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale() && !$$("video").some((v) => !v.paused && v.currentTime > 0 && v.offsetParent)) paintReels(withTarget(d, tp)); }, { fresh: 30000 });
+      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale() && !$$("video").some((v) => !v.paused && v.currentTime > 0 && v.offsetParent)) paintReels(withTarget(d, tp)); }, { fresh: Infinity });
       if (ctx.stale()) return;
       const wrap = $("#reels");
       if (tp) { if (!$(`.reel[data-id="${CSS.escape(tp.id)}"]`, wrap)) { wrap.scrollTop = 0; paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; } }
@@ -1695,5 +1695,14 @@
     }
   };
   // make the clips feed prefetch with the rest
-  App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, {}).catch(() => {});
+  App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { fresh: Infinity }).catch(() => {});
+  App.pullRefreshReels = async () => {
+    const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { force: true, fresh: Infinity });
+    if (S.route === "reels") {
+      const wrap = $("#reels");
+      if (wrap) wrap.scrollTop = 0;
+      paintReels(posts || []);
+    }
+    return posts;
+  };
 })();

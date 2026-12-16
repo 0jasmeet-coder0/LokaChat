@@ -123,7 +123,7 @@
     if (user.presence_status === "dnd") return "Do Not Disturb";
     return user.presence_last_seen ? `Last seen ${App.timeAgo(user.presence_last_seen)}` : "Offline";
   }
-  const directSubText = (user) => `${user.username ? "@" + user.username + " · " : ""}${presenceText(user)}`;
+  const directSubText = (user) => (user && user.username ? "@" + user.username : "");
   function presenceAvatar(user, size) {
     const status = ["online", "dnd", "offline"].includes(user.presence_status) ? user.presence_status : "offline";
     const label = presenceLabels[status];
@@ -423,7 +423,7 @@
     } catch (e) { /* storage full: skip */ }
   }
   async function loadChats(force) {
-    const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: 15000 });
+    const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: Infinity });
     S.chats = chats;
     seedPreviews();
     paintList(); App.updateBadge();          // instant: cached list + last known previews
@@ -433,6 +433,12 @@
     return chats;
   }
   App.loadChats = loadChats;
+  App.pullRefreshChats = async () => {
+    await Promise.allSettled([
+      loadChats(true),
+      App.loadNotes ? App.loadNotes(true) : Promise.resolve(),
+    ]);
+  };
 
   // v13: windowed chat - newest PAGE messages on open, older pages on demand
   const PAGE = 25;
@@ -534,11 +540,19 @@
   async function loadOlder(chat) {
     if (olderBusy) return;
     olderBusy = true;
+    const box = $("#msgs");
+    let topSpin = null;
     try {
       const list = msgStore.get(chat.id) || [], n = shown.get(chat.id) || PAGE;
       if (n >= list.length) {
         const first = list.find((x) => !x.id.startsWith("tmp-"));
         if (!first || noOlder.has(chat.id) || list.length < PAGE) return;
+        if (openId === chat.id && box && !$(".loka-older-row", box)) {
+          topSpin = document.createElement("div");
+          topSpin.className = "loka-older-row";
+          topSpin.innerHTML = '<div class="loka-ptr-spin" aria-label="Loading older messages"></div>';
+          box.prepend(topSpin);
+        }
         const messages = (await api.get(`/chats/${chat.id}/messages?before=${encodeURIComponent(first.created_at)}&limit=${PAGE}`)).messages;
         if (messages.length < PAGE) noOlder.add(chat.id);
         await mergeOlder(chat, messages);
@@ -546,7 +560,10 @@
       const all = msgStore.get(chat.id) || [], next = Math.min(n + PAGE, all.length);
       if (next > n && openId === chat.id) { shown.set(chat.id, next); paintMessages(chat, all); }
     } catch (e) { fail(e, "Couldn't load older messages"); }
-    finally { olderBusy = false; }
+    finally {
+      if (topSpin && topSpin.parentNode) topSpin.remove();
+      olderBusy = false;
+    }
   }
   function wireWindow(chat) {
     const box = $("#msgs");

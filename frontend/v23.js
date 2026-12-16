@@ -209,18 +209,20 @@
   const mine = () => (S.user ? notes.find((n) => n.user.id === S.user.id) : null);
   const setNotes = (list) => { notes = list; try { App.cacheSet("notes", list); } catch (e) { /* cache optional */ } paintTray(); prefetchLyrics(list); };   // v26: lyrics are fetched before the note is ever opened
 
-  let loading = false;
-  App.loadNotes = async function () {
+  let loading = false, notesLoadedUser = "";
+  App.loadNotes = async function (force) {
     if (!S.user || loading) return notes;
+    const uid = String(S.user.id || "");
+    if (!force && notesLoadedUser === uid && App.cacheGet("notes")) return notes;
     loading = true;
     try {
       const keys = read(seenKey(), []).slice(-80).join(",");
       const r = await api.get("/notes/tray?seen=" + encodeURIComponent(keys));
+      notesLoadedUser = uid;
       setNotes(r.notes || []);
     } catch (e) { /* keep the last good tray */ } finally { loading = false; }
     return notes;
   };
-  setInterval(() => { if (S.user && !document.hidden && $("#v23-tray")) App.loadNotes(); }, 60000);
 
   /** v26: where the song clip starts, in seconds (start_ms from the scissors, or start_sec / clip_start when a note stores those). */
   function trimOf(t) { return Math.max(0, (Number(t && t.start_ms) || 0) / 1000 || Number(t && t.start_sec) || Number(t && t.clip_start) || 0); }

@@ -176,7 +176,7 @@
     <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
   const rows = (list) => (list.length ? `<div class="v18-lib-rows">${list.map((p) => row(p)).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
-  const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on active" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
   const backBar = (title, right) => `<div class="v18-bar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><b class="grow ellipsis">${esc(title)}</b>${right || ""}</div>`;
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
   App.actions["v18-go"] = (el) => App.go(el.dataset.to);
@@ -311,7 +311,7 @@
     const preview = (reelsSeen.length ? deckCard(reelsSeen) : "")
       + items.filter((i) => !isReel(i.post)).slice(0, 14).map((i) => wide(i.post)).join("");
     const histHtml = preview ? `<div class="v18-strip v29-prev hscroll" data-v24="1" data-noswipe>${preview}</div>` : '<p class="muted small v18-pad">Videos you watch show up here.</p>';
-    const chipsHtml = chips("v18-lib", [["recents", "Recents " + chev("m6 9 6 6 6-6")], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter, "v30-lib-chips");
+    const chipsHtml = chips("v18-lib", [["recents", `<span>Recents</span>${chev("m6 9 6 6 6-6")}`], ["downloaded", "Downloaded"], ["playlists", "Playlists"], ["music", "Music"]], libFilter, "v30-lib-chips");
     const postCount = App.num((mine.length ? mine.filter((p) => p.type !== "story").length : u.posts) || 0);
     const followersCount = App.num(u.followers || 0);
     const followingCount = App.num(u.following || 0);

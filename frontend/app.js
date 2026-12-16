@@ -124,7 +124,7 @@
       onReaction: (r) => App.chatRealtime.onReaction(r),
       onMessageEdit: (m) => App.chatRealtime.onEdit && App.chatRealtime.onEdit(m),
       onMessageDelete: (m) => App.chatRealtime.onDelete && App.chatRealtime.onDelete(m),
-      onPost: (p) => { if (p.author_id !== S.user.id) { App.cacheDrop("feed:recommended", "feed:clips"); } },
+      onPost: () => { /* keep active home/reels feed stable until user pulls to refresh */ },
       onStatus: (status) => {
         if (status === "SUBSCRIBED") {
           if (liveDropped) { liveDropped = false; if (App.realtimeResync) App.realtimeResync(); }
@@ -148,6 +148,7 @@
     if (App.resetChat) App.resetChat();
     if (App.closeFloat) App.closeFloat();
     App.closeAllModals(); App.closeDrawers();
+    if (App.resetSessionCaches) App.resetSessionCaches();
     Object.assign(S, { user: null, chats: [], unread: {}, cache: {}, following: new Set(), route: null });
     S.postCache.clear();
     $("#view").innerHTML = "";

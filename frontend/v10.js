@@ -13,7 +13,7 @@
 
   // ============================================================ mixed Home feed
   const loadExtra = (tab) => App.swr("feed:" + tab, async () => App.remember((await api.get("/posts/feed?limit=40&tab=" + tab)).posts),
-    () => { if (S.route === "home" && ["recommended", "following", "live"].includes(S.homeTab)) App.paintFeed(); }, { fresh: 30000 }).catch(() => {});
+    () => { if (S.route === "home" && ["recommended", "following", "live"].includes(S.homeTab)) App.paintFeed(); }, { fresh: Infinity }).catch(() => {});
   const loadExtras = () => { loadExtra("clips"); loadExtra("community"); };
 
   const adCard = (p) => `<article class="x-ad">

@@ -101,8 +101,10 @@
         return null;
       }
       if (file.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+      const out = App.cropGif ? await App.cropGif(file) : file;
+      if (!out) return null;
       return {
-        file,
+        file: out,
         contentType: "image/gif",
         path: `${App.S.user.id}/${prefix || "avatar"}-${Date.now()}.gif`,
       };
@@ -128,14 +130,18 @@
   App.fail = (e, prefix) => { if (e && e.message !== "__silent") App.toast((prefix ? prefix + ": " : "") + App.errText(e), "err"); };
 
   // ---------- cache: stale-while-revalidate ----------
-  /** Render the cached copy immediately, refresh in the background, re-render only if the data changed. */
+  const sessionFetched = new Set();
+  /** Render the cached copy immediately, refresh at most once per session unless forced. */
   App.swr = async (key, fetcher, render, opts) => {
     opts = opts || {};
     const cache = App.S.cache, hit = cache[key];
     if (hit) render(hit.data, true);
-    if (hit && !opts.force && Date.now() - hit.at < (opts.fresh == null ? 20000 : opts.fresh)) return hit.data;
+    const maxAge = opts.fresh == null ? 20000 : opts.fresh;
+    const isFresh = maxAge === Infinity ? sessionFetched.has(key) : (Date.now() - hit.at < maxAge);
+    if (hit && !opts.force && isFresh) return hit.data;
     try {
       const data = await fetcher();
+      sessionFetched.add(key);
       const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(data);
       cache[key] = { data, at: Date.now() };
       if (changed) render(data, false);
@@ -147,7 +153,11 @@
   };
   App.cacheGet = (key) => (App.S.cache[key] ? App.S.cache[key].data : undefined);
   App.cacheSet = (key, data) => { App.S.cache[key] = { data, at: Date.now() }; };
-  App.cacheDrop = (...prefixes) => Object.keys(App.S.cache).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) delete App.S.cache[k]; });
+  App.cacheDrop = (...prefixes) => {
+    Object.keys(App.S.cache).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) delete App.S.cache[k]; });
+    Array.from(sessionFetched).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) sessionFetched.delete(k); });
+  };
+  App.resetSessionCaches = () => { sessionFetched.clear(); };
   /** Keep ONE canonical object per post so optimistic like/save updates show up everywhere. */
   App.remember = (posts) => posts.map((p) => {
     const old = App.S.postCache.get(p.id);

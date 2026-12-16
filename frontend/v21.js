@@ -339,14 +339,10 @@
   const harvest = (rows) => (rows || []).forEach((r) => { if (r && r.id && r.created_at) times.set(r.id, r.created_at); });
   const apiGet = api.get;
   api.get = async function (path) {
-    const isMsgs = /\/chats\/[^/]+\/messages/.test(String(path)), older = isMsgs && String(path).includes("before=");
-    let spin = null;
-    if (older && $("#conv")) { spin = document.createElement("div"); spin.className = "spinner v21-older"; $("#conv").appendChild(spin); }
-    try {
-      const r = await apiGet.apply(this, arguments);
-      if (isMsgs && r) harvest(r.messages);
-      return r;
-    } finally { if (spin) spin.remove(); }
+    const isMsgs = /\/chats\/[^/]+\/messages/.test(String(path));
+    const r = await apiGet.apply(this, arguments);
+    if (isMsgs && r) harvest(r.messages);
+    return r;
   };
   const insertMessage = api.insertMessage;
   if (insertMessage) api.insertMessage = async function () { const r = await insertMessage.apply(this, arguments); harvest([(r && r.message) || r]); return r; };

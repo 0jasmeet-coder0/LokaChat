@@ -142,6 +142,7 @@
     const fewer = !!read("loka_fewer_reels", false);
 
     let html = ads.length ? adCard(ads.shift()) : "";
+    html += document.getElementById("v28-ad-slot") ? '<div class="v28-ad-slot home-ad-slot" data-placement="home"></div>' : '<div id="v28-ad-slot" class="v28-ad-slot home-ad-slot" data-placement="home"></div>';
     if (tab === "live") html += '<p class="muted center p1-note">No one is live right now. Here is what to watch meanwhile.</p>';
     html += reelShelf(reels, fewer ? 2 : 4);
     const tunes = [];

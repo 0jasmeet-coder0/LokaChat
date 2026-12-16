@@ -291,10 +291,12 @@
   let videoSnapBusy = false;
   const hoveredAvatars = new Set();
 
+  const hoveredGifImgs = new Set();
+
   function applyStaticSnapToDom(safeUrl, dataUrl) {
     if (typeof dataUrl === "string" && dataUrl) {
-      $$('img[data-loka-decor="static"], img[data-loka-snap], img[data-loka-vsnap]').forEach((node) => {
-        const key = node.dataset.liveSrc || node.dataset.lokaSnap || node.dataset.lokaVsnap || "";
+      $$('img[data-loka-decor="static"], img[data-loka-snap], img[data-loka-vsnap], img.v27-gif-pfp[data-loka-gif-mode="static"]').forEach((node) => {
+        const key = node.dataset.liveGifSrc || node.dataset.liveSrc || node.dataset.lokaSnap || node.dataset.lokaVsnap || "";
         if (key === safeUrl && node.getAttribute("src") !== dataUrl) {
           node.src = dataUrl;
         }
@@ -533,6 +535,79 @@
     return out;
   }
 
+  const isGifUrl = (u) => !!u && u !== TRANSPARENT_PX && (/\.gif(?:$|[?#])/i.test(u) || /^data:image\/gif/i.test(u));
+
+  function shouldAnimateGifPfp(img) {
+    if (!img || !img.isConnected) return false;
+    if (hoveredGifImgs.has(img)) return true;
+    // Play live animated GIF ONLY on Profile pages, PFP tap preview, Chat Info, or hover
+    if (img.closest(".v25-pfp, .v21-pfp, .v25-full")) return true;
+    if (img.closest(".drawer.info, .loka-info-drawer")) return true;
+    if (img.closest("#v18-you, #v18-user, #v18-channel, #u-prof, #you-head, .prof-head, .you-head, .v21-full .pic, .v29-pfp, .v18-pfp-sheet") && !img.closest("[hidden]")) {
+      return true;
+    }
+    return false;
+  }
+
+  function syncGifPfpImg(img) {
+    if (!img || img.classList.contains("v27-decor-img") || img.classList.contains("v27-av-svg") || img.dataset.lokaDecor) return;
+    const rawAttr = img.getAttribute("src") || "";
+    const resolved = img.currentSrc || img.src || rawAttr;
+    if (rawAttr && !rawAttr.startsWith("data:image/png") && rawAttr !== TRANSPARENT_PX && isGifUrl(rawAttr) && img.dataset.liveGifSrc !== rawAttr) {
+      img.dataset.liveGifSrc = rawAttr;
+    } else if (!img.dataset.liveGifSrc && isGifUrl(resolved)) {
+      img.dataset.liveGifSrc = resolved;
+    }
+    const liveUrl = img.dataset.liveGifSrc || "";
+    if (!liveUrl || !isGifUrl(liveUrl)) {
+      if (img.classList.contains("v27-gif-pfp")) {
+        img.classList.remove("v27-gif-pfp");
+        delete img.dataset.lokaGifMode;
+      }
+      return;
+    }
+    img.classList.add("v27-gif-pfp");
+    const wantLive = shouldAnimateGifPfp(img);
+    if (wantLive) {
+      img.dataset.lokaGifMode = "live";
+      if (img.getAttribute("src") !== liveUrl) img.src = liveUrl;
+      return;
+    }
+    img.dataset.lokaGifMode = "static";
+    const snap = staticSnapCache.get(liveUrl);
+    if (typeof snap === "string" && snap) {
+      if (img.getAttribute("src") !== snap) img.src = snap;
+    } else if (snap === undefined) {
+      captureStaticSnap(liveUrl);
+    }
+  }
+
+  function applyGifPfpFreeze(root = document) {
+    if (!root) return;
+    const imgs = $$(".avatar img, .v23-av img, .v23-me img, .v18-pfp img, .v25-pfp img, .v29-pfp img, .nt-item .av img, .v17-me img", root);
+    for (let i = 0; i < imgs.length; i++) syncGifPfpImg(imgs[i]);
+  }
+
+  function collectHoverGifImgs(target) {
+    const out = [];
+    if (!target || !target.closest) return out;
+    const host = target.closest(".avatar, .v23-ring, .v23-av, .story-item, .v23-item, .nt-item, #bottomnav a, #rail a, .p1-meta, .p1-foot, .reel, .v17-row, .chat-item, .conv-head, .mrow");
+    if (!host) return out;
+    const imgs = $$("img.v27-gif-pfp, img[data-live-gif-src]", host);
+    imgs.forEach((im) => { if (!out.includes(im)) out.push(im); });
+    return out;
+  }
+
+  function setHoveredGifImgs(nextList) {
+    const next = new Set(nextList || []);
+    hoveredGifImgs.forEach((im) => {
+      if (!next.has(im)) { hoveredGifImgs.delete(im); syncGifPfpImg(im); }
+    });
+    next.forEach((im) => {
+      if (!hoveredGifImgs.has(im)) { hoveredGifImgs.add(im); syncGifPfpImg(im); }
+    });
+  }
+
   function setHoveredAvatars(nextList) {
     const next = new Set(nextList || []);
     hoveredAvatars.forEach((av) => {
@@ -552,17 +627,26 @@
   document.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch") return;
     setHoveredAvatars(collectHoverAvatars(e.target));
+    setHoveredGifImgs(collectHoverGifImgs(e.target));
   }, { passive: true });
   document.addEventListener("pointerout", (e) => {
     if (e.pointerType === "touch") return;
     if (!e.relatedTarget) {
       if (hoveredAvatars.size) setHoveredAvatars([]);
+      if (hoveredGifImgs.size) setHoveredGifImgs([]);
       return;
     }
     setHoveredAvatars(collectHoverAvatars(e.relatedTarget));
+    setHoveredGifImgs(collectHoverGifImgs(e.relatedTarget));
   }, { passive: true });
-  document.addEventListener("pointercancel", () => { if (hoveredAvatars.size) setHoveredAvatars([]); }, { passive: true });
-  window.addEventListener("blur", () => { if (hoveredAvatars.size) setHoveredAvatars([]); });
+  document.addEventListener("pointercancel", () => {
+    if (hoveredAvatars.size) setHoveredAvatars([]);
+    if (hoveredGifImgs.size) setHoveredGifImgs([]);
+  }, { passive: true });
+  window.addEventListener("blur", () => {
+    if (hoveredAvatars.size) setHoveredAvatars([]);
+    if (hoveredGifImgs.size) setHoveredGifImgs([]);
+  });
 
   function observeDecorVideos(root = document) {
     if (!root) return;
@@ -2287,6 +2371,7 @@
     hydrateCache();
     cleanYouCosmeticChrome();
     applyCosmetics();
+    applyGifPfpFreeze();
     injectMenuCustomizeRows();
   }
 

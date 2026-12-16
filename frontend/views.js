@@ -45,10 +45,10 @@
   const groupSeen = (g) => g.items.every((s) => viewed.has(s.id));
   App.groupSeen = groupSeen;
 
-  /** Stories (own + people you follow), grouped per author - own first, unseen before seen. Cached 30s. */
+  /** Stories (own + people you follow), grouped per author - own first, unseen before seen. Cached once per session. */
   App.loadStories = async (force) => {
     const hit = S.cache.stories;
-    if (!force && hit && Date.now() - hit.at < 30000) return hit.data;
+    if (!force && hit) return hit.data;
     const { posts } = await api.get("/posts/feed?tab=stories");
     App.remember(posts);
     const map = new Map();
@@ -70,7 +70,7 @@
 
   App.loadSuggestedUsers = async (force) => {
     const hit = S.cache["people:suggested"];
-    if (!force && hit && Date.now() - hit.at < 60000) return hit.data;
+    if (!force && hit) return hit.data;
     let users = [];
     try {
       const res = await api.get("/people/suggested");
@@ -581,15 +581,32 @@
   // ============================================================ Home hub
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
-  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if ((S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
+  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if ((S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(); }, { force, fresh: Infinity });
+  App.loadFeedTab = loadFeed;
+  App.pullRefreshHome = async () => {
+    const tasks = [App.loadStories(true), App.loadSuggestedUsers(true), loadFeed(S.homeTab, true)];
+    if (["recommended", "following", "live"].includes(S.homeTab)) {
+      tasks.push(loadFeed("clips", true));
+      tasks.push(loadFeed("community", true));
+    }
+    await Promise.allSettled(tasks);
+    if (S.route === "home") {
+      if (App.paintHomeStories) App.paintHomeStories();
+      App.paintFeed();
+      if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
+    }
+  };
   App.prefetchHome = () => { ["recommended", "following", "community", "clips"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); App.loadSuggestedUsers().catch(() => {}); };
 
-  App.paintFeed = () => {
+  App.paintFeed = (forcePaint) => {
     const box = $("#feed"); if (!box) return;
     const tab = S.homeTab, posts = App.cacheGet("feed:" + tab);
     $$("#home-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    if (tab === "live") { stopPreview(); box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
-    if (!posts) { box.innerHTML = '<div class="spinner"></div>'; return; }
+    if (tab === "live") { stopPreview(); box.dataset.tab = tab; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
+    if (!posts) { box.dataset.tab = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
+    if (!forcePaint && box.dataset.tab === tab && box._renderedPosts === posts && $(".p1-feed, .grid, .community, .x-feed", box)) return;
+    box.dataset.tab = tab;
+    box._renderedPosts = posts;
     stopPreview();
     const list = posts;
     if (tab === "community") {
@@ -617,9 +634,11 @@
         b.innerHTML = App.storyItemsHtml(groups, true, { suggest: sugg });
       };
       App.paintHomeStories = paintStories;
-      paintStories();
-      App.loadStories().then(() => { if (!ctx.stale()) paintStories(); }).catch(() => {});
-      App.loadSuggestedUsers().then(() => { if (!ctx.stale()) paintStories(); }).catch(() => {});
+      const hadStories = !!$("#story-bar .story-item");
+      const prevStories = App.cacheGet("stories"), prevSugg = App.cacheGet("people:suggested");
+      if (!hadStories) paintStories();
+      App.loadStories().then((g) => { if (!ctx.stale() && (!hadStories || g !== prevStories)) paintStories(); }).catch(() => {});
+      App.loadSuggestedUsers().then((u) => { if (!ctx.stale() && (!hadStories || u !== prevSugg)) paintStories(); }).catch(() => {});
       App.paintFeed();
       if (!App.cacheGet("feed:clips")) loadFeed("clips").catch(() => {});
       await loadFeed(S.homeTab);

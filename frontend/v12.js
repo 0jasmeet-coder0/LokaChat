@@ -78,7 +78,7 @@
   const swr0 = App.swr;
   App.swr = async (key, fetcher, render, opts) => {
     if (!(key === "chats" || key.startsWith("msgs:"))) return swr0(key, fetcher, render, opts);
-    if (S.user && !S.cache[key] && !seeded.has(key)) {
+    if (!(opts && opts.force) && S.user && !S.cache[key] && !seeded.has(key)) {
       seeded.add(key);
       const c = stored(), data = c && (key === "chats" ? c.chats : c.msgs && c.msgs[key.slice(5)]);
       if (data) {
