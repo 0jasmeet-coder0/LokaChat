@@ -1946,91 +1946,188 @@ body.v32-reduce #rail .rail-item,
 body.v32-reduce #bottomnav a { transition: none !important; }
 
 /* =====================================================================
-   v32.1: Aurora rebrand - Cosmic Aurora palette (61.8 : 23.6 : 9.0 : 5.6).
-   Colour only. Keep this block last. Tokens are defined in style.css.
+   v32.2: True Blue Aurora palette (61.8 : 23.6 : 9.0 : 5.6),
+          real 9:16 aurora-wallpaper.jpg default, editorial wordmark.
+   Colour & wallpaper only. Keep this block last. Tokens in style.css.
    ===================================================================== */
 :root {
-  --loka-cyan: var(--brand-aqua); --loka-blue: var(--brand-turq); --loka-violet: var(--accent-violet);
-  --loka-grad-aurora: linear-gradient(135deg, #49D9C5 0%, #19B9A8 100%);
+  --bg-oled: #090C14;
+  --bg-cosmic: #0E1422;
+  --surface-card: #151E30;
+  --surface-slate: #1E2D45;
+  --text-primary: #F8FAFC;
+  --text-muted: #94A3B8;
+  --border-hairline: rgba(148, 163, 184, 0.12);
+  --brand-blue: #0EA5E9;
+  --brand-ice: #38BDF8;
+  --accent-violet: #7C5CFF;
+  --accent-starlight: #60A5FA;
+  --loka-cyan: var(--brand-ice);
+  --loka-blue: var(--brand-blue);
+  --loka-violet: var(--accent-violet);
+  --loka-grad-aurora: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%);
   --brand-gradient: var(--loka-grad-aurora);
-  --loka-focal: linear-gradient(135deg, #7965E8 0%, #C17BEA 100%);
-  --aurora-ring: linear-gradient(135deg, #49D9C5 0%, #19B9A8 38%, #7965E8 75%, #C17BEA 100%);
-  --bg-base: #0D0C18; --bg-sidebar: #151326; --bg-card: #1B1930; --bg-elevated: #1F2B42;
-  --border-subtle: transparent; --text-main: #F8F8FC; --text-muted: #B6B2CC;
-  --v27-bg: #0D0C18; --v27-card: #1B1930; --v27-elev: #1F2B42; --v27-txt: #F8F8FC; --v27-mut: #B6B2CC; --v27-sky: #49D9C5;
+  --loka-focal: linear-gradient(135deg, #7C5CFF 0%, #60A5FA 100%);
+  --aurora-ring: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 55%, #7C5CFF 100%);
+  --bg-base: var(--bg-oled);
+  --bg-sidebar: var(--bg-cosmic);
+  --bg-card: var(--surface-card);
+  --bg-elevated: var(--surface-slate);
+  --border-subtle: var(--border-hairline);
+  --text-main: var(--text-primary);
+  --accent-blue: var(--brand-ice);
+  --accent-deep: var(--brand-blue);
+  --v27-bg: #090C14;
+  --v27-card: #151E30;
+  --v27-elev: #1E2D45;
+  --v27-txt: #F8FAFC;
+  --v27-mut: #94A3B8;
+  --v27-sky: #38BDF8;
+  --v27-bd: 1px solid rgba(148, 163, 184, 0.12);
 }
 
-/* wordmark */
+/* Upgraded Aurora wordmark (#topbar, #splash, #auth / #setup) */
+.wordmark,
 .wordmark .w-au {
-  font-weight: 800; letter-spacing: -0.025em;
-  background: linear-gradient(135deg, #FFFFFF 0%, #49D9C5 58%, #19B9A8 100%);
-  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+#topbar .wordmark { font-size: 21px; }
+#topbar .brand-mark { display: none !important; }
+#splash .wordmark,
+#auth .wordmark,
+#setup .wordmark,
+.wordmark.xl { font-size: 34px; }
+.wordmark .w-au {
+  background: linear-gradient(180deg, #FFFFFF 38%, #BAE6FD 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.22));
 }
 /* the Lottie splash has the old name drawn as shapes: show the Aurora wordmark instead */
-#splash { background: #0D0C18; }
+#splash { background: #090C14 !important; }
 #splash .sp-lottie { opacity: 0 !important; }
 #splash.has-lottie > :not(.sp-lottie) { visibility: visible; }
 
-/* 61.8% canvas */
-html, body, #feed, #v18-you, #v18-user, #v18-channel, #v18-hist, #v18-lib, #set-page, .p1-bs.p1-comments, .p1-bs.p1-comments .cm-form,
-body[data-route="watch"], body .v32-page, body .v32-list { background-color: #0D0C18 !important; }
+/* 61.8% Dominant Dark Canvas */
+html, body, .screen, #feed, #v18-you, #v18-user, #v18-channel, #v18-hist, #v18-lib, #set-page,
+.p1-bs.p1-comments, .p1-bs.p1-comments .cm-form, body[data-route="watch"], body .v32-page {
+  background-color: #090C14 !important;
+}
 
-/* headers, nav, main containers */
+/* Midnight navy-obsidian headers, bottom nav, and main containers */
 #topbar, #rail, #bottomnav, .conv .conv-head, #composer.composer, .composer.loka-ch-readonly,
-.loka-info-sticky-head, .loka-info-sticky-head.stuck, .loka-info-tabs { background: #151326 !important; }
+.loka-info-sticky-head, .loka-info-sticky-head.stuck, .loka-info-tabs, body .v32-head {
+  background: #0E1422 !important;
+}
 
-/* 23.6% sheets, drawers, cards, composer pills */
-.modal.sheet11, .modal.sheet11.loka-att-modal, .modal.sheet11.v27-sheet.v31-locker, .drawer.info, .drawer.info.loka-info-drawer,
-#picker, body .modal.sheet11.v32-sheet { background: #1B1930 !important; }
-.v25-opts-sheet .v25-grp, .loka-info-card, .loka-act-pill, .loka-e2ee-card, .loka-lock-card, #composer.ig .pill-input,
-.loka-att-orb, .loka-att-cam-tile, .loka-att-pick-tile { background: #1B1930 !important; }
-.modal.sheet11 .v25-opts-sheet .v25-grp, .drawer.info .loka-info-card, .drawer.info .loka-act-pill { background: #242240 !important; }
+/* 23.6% Secondary Structure: elevated cards, grouped settings rows, composer pills, bottom sheets */
+.modal, .modal.sheet11, .modal.sheet11.loka-att-modal, .modal.sheet11.v27-sheet.v31-locker,
+.drawer.info, .drawer.info.loka-info-drawer, #picker, body .modal.sheet11.v32-sheet {
+  background: #151E30 !important;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
+.v25-opts-sheet .v25-grp, .loka-info-card, .loka-act-pill, .loka-e2ee-card, .loka-lock-card,
+.loka-att-orb, .loka-att-cam-tile, .loka-att-pick-tile,
+body .v32-list, body .v32-acc, body .v32-chart, body .v32-empty, body .v32-tblw, body .v32-faqs, body .v32-plan {
+  background: #151E30 !important;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
+#composer.ig .pill-input, .modal.sheet11 .v25-opts-sheet .v25-grp,
+.drawer.info .loka-info-card, .drawer.info .loka-act-pill, body .v32-search {
+  background: #1E2D45 !important;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
 
 /* selected chips */
 .loka-act-pill.on, .loka-media-chips button.on, body .v32-chips button.on,
 #v18-hist .v18-chips button.on, #v18-you .v18-chips button.on, .lib-chips button.on {
-  background: rgba(40, 90, 114, 0.55) !important; color: #F8F8FC !important; border-color: rgba(73, 217, 197, 0.28) !important;
+  background: #1E2D45 !important;
+  color: #F8FAFC !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
 }
 
-/* 9.0% turquoise: primary CTAs, toggles, active tabs */
-.btn.primary, .btn.primary:hover, .v25-fab, .v25-primary, .v27-btn-primary, .v27-qbtn-pri, body .v32-cta {
-  background: linear-gradient(135deg, #49D9C5 0%, #19B9A8 100%) !important; color: #0B0E14 !important; font-weight: 700;
+/* 9.0% Electric Sky Blue: primary CTAs, active toggles, active nav/tab indicators */
+.btn.primary, .btn.primary:hover, .v25-fab, .v25-primary, .v27-btn-primary, .v27-qbtn-pri, body .v32-cta,
+.ad-cta, .s-primary, .v17-pill.primary, .v18-send, .v21-send, .v23-share .v21-sendbox .v21-send,
+.v24-send, .v23-share .v21-send, .v26-btn:not(.ghost):not(.red), .v26-ibt.p, .v27-icon-btn.blurple,
+.v22-fw .btn.primary, .lib10-now button.ok {
+  background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%) !important;
+  color: #06101C !important;
+  font-weight: 700;
 }
-.v25-fab svg, .v25-primary svg, .btn.primary svg, .v27-btn-primary svg { color: #0B0E14 !important; }
+.v25-fab svg, .v25-primary svg, .btn.primary svg, .v27-btn-primary svg, body .v32-cta svg {
+  color: #06101C !important;
+}
 [aria-checked="true"] > .v25-sw, .drawer.info [aria-checked="true"] > .v25-sw, .v25-opts-sheet [aria-checked="true"] > .v25-sw {
-  background: #19B9A8 !important; box-shadow: none !important;
+  background: #0EA5E9 !important;
+  box-shadow: none !important;
 }
-body [role="switch"][aria-checked="true"] .v32-sw { background: #19B9A8; }
+body [role="switch"][aria-checked="true"] .v32-sw { background: #0EA5E9; }
 body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; }
-.switch input:checked + i { background: #19B9A8; }
-.tabs button.on::after, #msg-tabs button.on, .v29-tabs .v18-chips button.on { color: #49D9C5; }
-.v29-tabs .v18-chips button.on { border-bottom-color: #49D9C5; background: transparent !important; }
-.car-card.on { border-color: #49D9C5 !important; box-shadow: 0 0 0 1px rgba(73, 217, 197, 0.35); }
+.switch input:checked + i { background: #0EA5E9; }
+#rail .rail-item.active .ic, #bottomnav a.active .ic { stroke: #38BDF8 !important; }
+#rail .rail-item.active::before { background: #0EA5E9; }
+.subtabs .ind { background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%); }
+.tabs button.on::after, #msg-tabs button.on, .v29-tabs .v18-chips button.on, .prof-tabs button.on { color: #38BDF8; }
+.v29-tabs .v18-chips button.on, .prof-tabs button.on { border-bottom-color: #38BDF8; background: transparent !important; }
+.car-card.on { border-color: #38BDF8 !important; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }
+#composer.has-text .ci.send { background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%); color: #FFFFFF !important; }
 
-/* chat action icons stay white */
-#composer.has-text .ci.send, .msgs .bubble .who { color: #FFFFFF !important; }
+/* utility / settings / chat icons stay crisp white or muted #94A3B8 */
+.msgs .bubble .who, .loka-set-ico, .set-row .ic { color: #FFFFFF !important; }
+.muted, .small.muted, .v32-rl small, .v32-note, .v32-row em { color: #94A3B8; }
 
-/* 5.6% violet/orchid: badges, live pills, story and channel rings */
-.badge, .rail-item .badge, .unread, .notif-btn .dot, .v26-live { background: var(--loka-focal) !important; color: #FFFFFF !important; }
-.ring:not(.seen) { background: var(--aurora-ring); }
-.v25-ring { background: linear-gradient(#0D0C18, #0D0C18) padding-box, var(--aurora-ring) border-box !important; }
+/* 5.6% Focal Spark Accent: unread/notification badges, LIVE pills, active story/channel rings */
+.badge, .rail-item .badge, .pill-badge, .unread, .notif-btn .dot, .v26-live, .live-pill {
+  background: var(--loka-focal) !important;
+  color: #FFFFFF !important;
+}
+.notif-btn .dot { border-color: #090C14; }
+.ring:not(.seen), #story-bar .story-item .ring:not(.seen) { background: var(--aurora-ring) !important; }
+.ring > .avatar { border-color: #090C14; }
+.v25-ring { background: linear-gradient(#090C14, #090C14) padding-box, var(--aurora-ring) border-box !important; }
 
-/* flat bubbles */
-.conv:not([data-theme]), .conv[data-theme="aurora"] { --c-accent: #49D9C5; --c-bubble: #285A72; --c-bubble-fg: #FFFFFF; }
-.msgs .mrow:not(.mine) .bubble:not(.media):not(.loka-ch-card), .msgs .mrow:not(.mine) .bubble:not(.media) { background: #1B1930 !important; }
-.msgs .mrow .bubble, .v31-callb { box-shadow: none !important; }
-.loka-date-pill span { background: rgba(27, 25, 48, 0.9); color: #B6B2CC; border-color: rgba(200, 196, 230, 0.08); }
+/* flat bubbles (zero neon outer glow) */
+.conv:not([data-theme]), .conv[data-theme="aurora"] {
+  --c-accent: #38BDF8;
+  --c-bubble: #1E2D45;
+  --c-bubble-fg: #F8FAFC;
+}
+.msgs .mrow:not(.mine) .bubble:not(.media):not(.loka-ch-card), .msgs .mrow:not(.mine) .bubble:not(.media) {
+  background: #151E30 !important;
+  color: #F8FAFC !important;
+}
+.msgs .mrow .bubble, .msgs .mrow .bubble::before, .msgs .mrow .bubble::after,
+.conv .bubble, .conv .bubble::before, .conv .bubble::after,
+.bubble.loka-ch-card, .v31-callb {
+  box-shadow: none !important;
+  filter: none !important;
+}
+.loka-date-pill span {
+  background: rgba(21, 30, 48, 0.9) !important;
+  color: #94A3B8;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
 
-/* Aurora Light: default chat wallpaper (custom photos untouched) */
+/* video progress bars stay classic red #FF0033 */
+.p1-bar0 b, .v25-vprog b,
+.vplayer .vp-seek::-webkit-slider-thumb, .vplayer .vp-seek::-moz-range-thumb, .vplayer .vp-seek::-moz-range-progress {
+  background: #FF0033 !important;
+}
+
+/* Aurora Sky (Default): real 9:16 chat wallpaper with dark readability scrim (custom photos untouched) */
 .wall-aurora,
 .conv[data-wall="aurora"]:not([style*="background-image"]),
 .conv:not([data-wall]):not([style*="background-image"]) {
-  background-color: #0D0C18 !important;
+  background-color: #090C14 !important;
   background-image:
-    radial-gradient(110% 55% at 15% 12%, rgba(73, 217, 197, 0.14) 0%, rgba(25, 185, 168, 0.06) 38%, transparent 70%),
-    radial-gradient(95% 50% at 85% 22%, rgba(121, 101, 232, 0.16) 0%, rgba(193, 123, 234, 0.06) 42%, transparent 72%),
-    radial-gradient(120% 60% at 50% 88%, rgba(40, 90, 114, 0.22) 0%, rgba(21, 19, 38, 0.12) 50%, transparent 78%),
-    linear-gradient(180deg, #111022 0%, #0D0C18 52%, #131126 100%) !important;
+    linear-gradient(180deg, rgba(9, 12, 20, 0.56) 0%, rgba(9, 12, 20, 0.72) 100%),
+    url('assets/aurora-wallpaper.jpg') !important;
+  background-size: cover !important;
+  background-position: center !important;
   background-repeat: no-repeat !important;
-  background-size: 100% 100% !important;
 }

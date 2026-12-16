@@ -597,3 +597,14 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - Default chat wallpaper: `Aurora Light` (`v25.css`, `v28_clean.css`; picker label in `v11.js`).
 - The Lottie splash has "LokaChat" drawn as shapes, so CSS hides it and shows the static wordmark. Delete the `.sp-lottie` overrides once new Lottie files are exported.
 - SW `VERSION` = `lokachat-v32-1`.
+
+## v32.2 (2026-12-16): True Blue Aurora palette + Aurora Sky default wallpaper + wordmark polish
+- Palette (supersedes v32.1 Cosmic Aurora, zero green/mint), strict Golden Ratio 61.8% / 23.6% / 9.0% / 5.6% in `style.css :root`, override block at the bottom of `v28_clean.css`, plus `v25.css`, `v27_orbs.css`, and `v32_screens.css`:
+  - 61.8% Canvas: `--bg-oled: #090C14`, `--bg-cosmic: #0E1422` (headers, bottom nav, main containers).
+  - 23.6% Structure: `--surface-card: #151E30`, `--surface-slate: #1E2D45`, `--text-primary: #F8FAFC`, `--text-muted: #94A3B8`, `--border-hairline: rgba(148, 163, 184, 0.12)`.
+  - 9.0% Primary Brand Accent: `--brand-blue: #0EA5E9`, `--brand-ice: #38BDF8` — strictly on primary CTAs (`linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)`), active toggles, and active nav/tab indicators.
+  - 5.6% Focal Spark Accent: `--accent-violet: #7C5CFF`, `--accent-starlight: #60A5FA` — strictly on unread/notification badges, `LIVE` pills, and active story/channel rings (`linear-gradient(135deg, #38BDF8 0%, #0EA5E9 55%, #7C5CFF 100%)`).
+  - Utility/settings/chat icons stay crisp `#FFFFFF` or `#94A3B8`; chat bubbles stay flat (`box-shadow: none !important`, sent default `#1E2D45`, received `#151E30`); video progress bars stay classic red (`#FF0033`).
+- Default chat wallpaper (`v25.css`, `v28_clean.css`, `v11.js`): `.wall-aurora` / default `.conv` renders `assets/aurora-wallpaper.jpg` (`cover`, `center`) with a dark readability scrim (`rgba(9, 12, 20, 0.56)` -> `0.72`) over `#090C14`, while custom user photo wallpapers remain untouched. Picker label in `v11.js` is `Aurora Sky (Default)`.
+- Wordmark (`v28_clean.css`): `'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif`, `700`, `-0.02em`, `21px` in `#topbar` (`34px` on `#splash`/`#auth`/`#setup`), icy-white sheen (`#FFFFFF 38%` -> `#BAE6FD 100%`) + `drop-shadow(0 0 12px rgba(56, 189, 248, 0.22))`; no extra logo icon on mobile Home `#topbar`.
+- PWA & SW: `manifest.json` (`"theme_color": "#0E1422"`, `"background_color": "#090C14"`), `index.html` `<meta name="theme-color" content="#0E1422">`, `service-worker.js` caches `"assets/aurora-wallpaper.jpg"` with `VERSION = "lokachat-v32-2"`.

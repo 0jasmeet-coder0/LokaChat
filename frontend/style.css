@@ -4,31 +4,32 @@
              cards · rings · clips · chat · you/vault · modals · utilities
    ===================================================================== */
 :root {
-  /* Cosmic Aurora, golden ratio 61.8 canvas : 23.6 structure : 9.0 turquoise : 5.6 violet */
-  --bg-oled: #0D0C18;
-  --bg-cosmic: #151326;
-  --surface-card: #1B1930;
-  --surface-slate: #285A72;
-  --text-primary: #F8F8FC;
-  --border-hairline: rgba(200, 196, 230, 0.08);
-  --brand-turq: #19B9A8;
-  --brand-aqua: #49D9C5;
-  --accent-violet: #7965E8;
-  --accent-orchid: #C17BEA;
-  --loka-cyan: var(--brand-aqua);
-  --loka-blue: var(--brand-turq);
+  /* True Blue Aurora, golden ratio 61.8 canvas : 23.6 structure : 9.0 blue : 5.6 violet */
+  --bg-oled: #090C14;
+  --bg-cosmic: #0E1422;
+  --surface-card: #151E30;
+  --surface-slate: #1E2D45;
+  --text-primary: #F8FAFC;
+  --text-muted: #94A3B8;
+  --border-hairline: rgba(148, 163, 184, 0.12);
+  --brand-blue: #0EA5E9;
+  --brand-ice: #38BDF8;
+  --accent-violet: #7C5CFF;
+  --accent-starlight: #60A5FA;
+  --loka-cyan: var(--brand-ice);
+  --loka-blue: var(--brand-blue);
   --loka-violet: var(--accent-violet);
-  --loka-grad-aurora: linear-gradient(135deg, #49D9C5 0%, #19B9A8 100%);
-  --loka-focal: linear-gradient(135deg, #7965E8 0%, #C17BEA 100%);
+  --loka-grad-aurora: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%);
+  --loka-focal: linear-gradient(135deg, #7C5CFF 0%, #60A5FA 100%);
+  --aurora-ring: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 55%, #7C5CFF 100%);
   --bg-base: var(--bg-oled);
   --bg-sidebar: var(--bg-cosmic);
   --bg-card: var(--surface-card);
-  --bg-elevated: #1F2B42;
+  --bg-elevated: var(--surface-slate);
   --border-subtle: var(--border-hairline);
   --text-main: var(--text-primary);
-  --text-muted: #B6B2CC;
-  --accent-blue: var(--brand-aqua);
-  --accent-deep: var(--brand-turq);
+  --accent-blue: var(--brand-ice);
+  --accent-deep: var(--brand-blue);
   --accent-pink: #FF3B6B;
   --brand-gradient: var(--loka-grad-aurora);
   --ring-seen: #2A2F3A;

@@ -16,8 +16,8 @@
   const peer = (chat) => (chat && chat.type === "direct" ? chat.members.find((u) => u.id !== S.user.id) : null);
 
   // ============================================================ chat: theme + wallpaper
-  const BUBBLES = [["aurora", "Cosmic Aurora", "#285A72"], ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
-  const WALLS = [["aurora", "Aurora Light (Default)"], ["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
+  const BUBBLES = [["aurora", "Aurora Sky", "#1E2D45"], ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
+  const WALLS = [["aurora", "Aurora Sky (Default)"], ["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
   const wallKey = (id) => "loka_chat_wall:" + id;
 
   App.applyWallpaper = (id, conv) => {

@@ -117,7 +117,7 @@ body[data-route="you"] #bottomnav {
 body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; right: 0; }
 .v27-qcover { aspect-ratio: 16 / 9; height: auto !important; }
 .v27-qcover .v27-qart { width: 100%; height: 100%; }
-.v27-qbtn-pri { background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)) !important; color: #FFFFFF !important; font-weight: 700 !important; }
+.v27-qbtn-pri { background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)) !important; color: #06101C !important; font-weight: 700 !important; }
 .v27-av-svg.v27-custom-asset { object-fit: contain; pointer-events: none; }
 
 .v27-banner-img {
@@ -149,7 +149,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   background-color: transparent !important;
   background-image:
     linear-gradient(var(--v27-nbg, #181B22), var(--v27-nbg, #181B22)),
-    conic-gradient(from var(--v27-ang), var(--v27-c1, #00F0FF) 0deg 120deg, var(--v27-c2, #2E6BFF) 150deg 175deg, var(--v27-c3, #A833FF) 205deg 320deg, var(--v27-c1, #00F0FF) 360deg) !important;
+    conic-gradient(from var(--v27-ang), var(--v27-c1, #38BDF8) 0deg 120deg, var(--v27-c2, #0EA5E9) 150deg 175deg, var(--v27-c3, #7C5CFF) 205deg 320deg, var(--v27-c1, #38BDF8) 360deg) !important;
   background-origin: border-box !important;
   background-clip: padding-box, border-box !important;
   animation: v27spin 3.8s linear infinite !important;
@@ -491,7 +491,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   position: relative;
 }
 .v27-icon-btn:hover { background: rgba(255, 255, 255, .07); }
-.v27-icon-btn.blurple { background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%)); color: #fff; }
+.v27-icon-btn.blurple { background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)); color: #06101C; }
 .v27-icon-btn.active { color: var(--v27-coral); }
 .v27-bal-chip {
   display: inline-flex;
@@ -589,7 +589,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   touch-action: manipulation;
 }
 .v27-card:active { transform: scale(.985); }
-.v27-card.owned { border-color: rgba(120, 248, 248, .42); }
+.v27-card.owned { border-color: rgba(56, 189, 248, .42); }
 .v27-card-top {
   position: relative;
   height: 140px;
@@ -664,9 +664,9 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   color: var(--v27-sky);
 }
 .v27-card-bar.is-own {
-  background: rgba(34, 197, 94, .12);
-  border: 1px solid rgba(34, 197, 94, .28);
-  color: #86EFAC;
+  background: rgba(14, 165, 233, .14);
+  border: 1px solid rgba(56, 189, 248, .32);
+  color: #BAE6FD;
 }
 .v27-card-bar svg, .v27-eq-badge svg, .v27-icon-btn svg, .v27-bal-chip svg {
   flex: none;
@@ -844,8 +844,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 44px;
   border-radius: 999px;
   border: 0;
-  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
-  color: #fff;
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%));
+  color: #06101C;
   font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
@@ -861,8 +861,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 44px;
   border-radius: 14px;
   border: 0;
-  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
-  color: #FFFFFF;
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%));
+  color: #06101C;
   box-shadow: 0 0 18px rgba(248, 72, 120, 0.36);
   display: grid;
   place-items: center;
@@ -988,8 +988,8 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   height: 38px;
   border-radius: 10px;
   border: 0;
-  background: var(--loka-grad-aurora, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%));
-  color: #fff;
+  background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%));
+  color: #06101C;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
@@ -1057,7 +1057,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   border-radius: 12px; border: 1px solid rgba(255, 255, 255, .1);
   background: #141720; color: #fff; font-size: 13.5px; outline: none;
 }
-.v27-shop-search:focus { border-color: rgba(120, 248, 248, .5); }
+.v27-shop-search:focus { border-color: rgba(56, 189, 248, .5); }
 .v27-more-btn {
   width: 100%; height: 40px; margin: 10px 0 6px;
   border-radius: 12px; border: 1px solid rgba(255, 255, 255, .12);
@@ -1089,7 +1089,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   background: rgba(255, 255, 255, .07); cursor: pointer;
 }
 .v27-lk-tier-pill.on {
-  color: #052e16; background: #22C55E; border-color: #22C55E;
+  color: #06101C; background: #38BDF8; border-color: #38BDF8;
 }
 .v27-lk-tabs {
   display: flex; gap: 6px;
@@ -1143,7 +1143,7 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   background: rgba(11, 12, 16, .82); color: #FBBF24; border: 1px solid rgba(251, 191, 36, .35);
 }
 .v27-lk-free-tag {
-  background: rgba(34, 197, 94, .2); color: #4ADE80; border: 1px solid rgba(34, 197, 94, .35);
+  background: rgba(14, 165, 233, .18); color: #38BDF8; border: 1px solid rgba(56, 189, 248, .35);
 }
 .v27-lk-name {
   font-size: 12.5px; font-weight: 700; color: #fff; width: 100%;
@@ -1171,9 +1171,9 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   color: #FBBF24; font-size: 11px; font-weight: 800;
 }
 .v27-btn-primary.is-active-prem {
-  background: rgba(34, 197, 94, .16) !important;
-  border: 1px solid rgba(34, 197, 94, .45) !important;
-  color: #4ADE80 !important;
+  background: rgba(14, 165, 233, .16) !important;
+  border: 1px solid rgba(56, 189, 248, .45) !important;
+  color: #38BDF8 !important;
   opacity: 1 !important;
 }
 .v27-dev-btn {
