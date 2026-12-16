@@ -66,9 +66,15 @@
     App.$("#toast-root").appendChild(el);
     setTimeout(() => el.remove(), type === "err" ? 6000 : 2800);
   };
+  App.isAdmin = (u) => {
+    const user = u || (App.S && App.S.user);
+    if (!user) return false;
+    const role = String(user.role || "").trim().toLowerCase();
+    return !!(user.is_admin || role === "admin" || role === "owner");
+  };
   App.isPremium = (u) => {
     const user = u || (App.S && App.S.user);
-    return !!(user && (user.is_premium || user.is_platform_premium));
+    return !!(user && (App.isAdmin(user) || user.is_premium || user.is_platform_premium));
   };
   App.isGifFile = (f) => !!(f && (String(f.type || "").toLowerCase() === "image/gif" || /\.gif(?:$|\?)/i.test(f.name || "")));
   App.promptPremiumGif = () => {

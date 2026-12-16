@@ -359,7 +359,7 @@
   // ---- hub
   let hubQ = "";
   function hubBody() {
-    const u = S.user, prem = !!u.is_platform_premium;
+    const u = S.user, prem = !!(u.is_platform_premium || u.is_premium || u.is_admin || (App.isPremium && App.isPremium(u)));
     const R = (label, to, icn, val, sub) => rowHtml(N(label, to, sub, icn, val));
     return `<div class="v32-search">${ic("search", 18)}<input type="search" placeholder="Search" data-v32-q value="${esc(hubQ)}" autocomplete="off"></div>`
       + sec("Your account", rowHtml({ t: "n", label: "Accounts Center", to: "/settings/accounts", ic: "accounts", sub: "Password, security, personal details, connected experiences", mark: MORVEX }))
@@ -432,7 +432,7 @@
   const FAQ = [["What's included in Aurora Premium?", "Ad-free viewing, background play, 1GB uploads in HD, exclusive Avatar Decors and Nameplates, and on-demand AI summaries. Premium Lite covers ad-free viewing and AI summaries."], ["How do the shared plans work?", "Family covers up to 5 people in one household. Two-person covers you and one other person. Each member keeps their own account and library."], ["Can I switch or cancel?", "You can change plans or cancel from this page at any time once checkout is live. Your Premium features stay active until the end of the billing period."], ["Is checkout available yet?", "Not yet. Choosing a plan is a preview for now, and no payment is taken."]];
   const PR = { plan: "individual" };
   function premiumBody() {
-    const prem = !!(S.user && S.user.is_platform_premium), plan = PLANS.find((p) => p[0] === PR.plan);
+    const prem = !!(S.user && (S.user.is_platform_premium || S.user.is_premium || S.user.is_admin || (App.isPremium && App.isPremium()))), plan = PLANS.find((p) => p[0] === PR.plan);
     const cell = (v) => v ? `<td class="y">${ic("check", 18)}</td>` : '<td class="n">&ndash;</td>';
     return head("Get Aurora Premium") + `<div class="v32-body v32-prem">
       <section class="v32-hero"><h2>Watch, create and chat without limits.</h2><p>Aurora Premium removes ads, plays in the background and unlocks the full creator toolkit.</p>
@@ -461,7 +461,7 @@
     show() { const box = $("#v32-prem"); if (box) { box.classList.remove("v32-in"); void box.offsetWidth; box.classList.add("v32-in"); box.scrollTop = 0; } paintPremium(); },
   };
   App.actions["v32-plan"] = (el) => { PR.plan = el.dataset.k; paintPremium(); };
-  App.actions["v32-getprem"] = () => { if (S.user && S.user.is_platform_premium) toast("You're already subscribed"); else toast("Checkout isn't available yet. No payment was taken."); };
+  App.actions["v32-getprem"] = () => { if (S.user && (S.user.is_platform_premium || S.user.is_premium || S.user.is_admin || (App.isPremium && App.isPremium()))) toast("You're already subscribed"); else toast("Checkout isn't available yet. No payment was taken."); };
   App.openPremium = () => go("/premium");
   App.actions["v18-premium"] = () => go("/premium");
 

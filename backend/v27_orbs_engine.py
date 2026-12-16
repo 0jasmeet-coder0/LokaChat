@@ -201,8 +201,28 @@ def _parse(v: Any) -> Optional[datetime]:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def _premium_active(row: dict) -> bool:
-    pu = _parse(row.get("premium_until"))
+def _admin_ids() -> frozenset[str]:
+    try:
+        from config import settings
+        return settings.ADMIN_USER_IDS
+    except Exception:
+        return frozenset(x.strip().lower() for x in os.getenv("ADMIN_USER_IDS", "").split(",") if x.strip())
+
+
+def _is_admin_or_premium_obj(obj: Optional[dict]) -> bool:
+    if not obj:
+        return False
+    uid = str(obj.get("id") or "").strip().lower()
+    role = str(obj.get("role") or "").strip().lower()
+    if obj.get("is_admin") is True or role in ("admin", "owner") or (uid and uid in _admin_ids()):
+        return True
+    return bool(obj.get("is_premium") is True or obj.get("is_platform_premium") is True)
+
+
+def _premium_active(row: Optional[dict], user: Optional[dict] = None) -> bool:
+    if _is_admin_or_premium_obj(user) or _is_admin_or_premium_obj(row):
+        return True
+    pu = _parse(row.get("premium_until")) if row else None
     return bool(pu and pu > _now())
 
 
@@ -301,9 +321,9 @@ def build_router(h) -> APIRouter:
         except Exception:
             log.exception("orb_ledger insert failed (%s %s)", uid, reason)
 
-    def wallet_shape(row: dict) -> dict:
+    def wallet_shape(row: dict, user: Optional[dict] = None) -> dict:
         e, p = int(row.get("earned_orbs") or 0), int(row.get("paid_orbs") or 0)
-        active = _premium_active(row)
+        active = _premium_active(row, user)
         return {
             "balance": e + p,
             "premium": {"active": active, "until": row.get("premium_until") if active else None},
@@ -314,7 +334,7 @@ def build_router(h) -> APIRouter:
     # -------------------------------------------------------------- GET /wallet & /premium/toggle
     @router.get("/wallet")
     def wallet(ledger_limit: int = Query(0, ge=0, le=50), user: dict = Depends(cur)):
-        out = wallet_shape(get_row(user["id"]))
+        out = wallet_shape(get_row(user["id"]), user)
         if ledger_limit:
             out["ledger"] = ex(T("orb_ledger").select("id,delta_earned,delta_paid,delta_paise,reason,ref,created_at")
                                .eq("user_id", user["id"]).order("created_at", desc=True).limit(ledger_limit))
@@ -325,7 +345,7 @@ def build_router(h) -> APIRouter:
         """1-tap dev/test switcher between Free and Loka Premium states."""
         uid = user["id"]
         row = get_row(uid)
-        cur_active = _premium_active(row)
+        cur_active = _premium_active(row, user)
         target = (not cur_active) if (body is None or body.active is None) else bool(body.active)
         if target:
             patch: dict[str, Any] = {"premium_until": _iso(_now() + timedelta(days=30))}
@@ -338,7 +358,7 @@ def build_router(h) -> APIRouter:
                     patch[col] = None
         ex(T("users").update(patch).eq("id", uid))
         _touch_cosmetics(uid)
-        return {"ok": True, "wallet": wallet_shape(get_row(uid))}
+        return {"ok": True, "wallet": wallet_shape(get_row(uid), user)}
 
     # -------------------------------------------------------------- locker / cosmetics catalog
     @router.get("/shop/catalog")
@@ -350,7 +370,7 @@ def build_router(h) -> APIRouter:
         except Exception:
             log.exception("shop_catalog user row lookup failed for %s; using empty fallback", user["id"])
             row = {"id": user["id"], "earned_orbs": 0, "paid_orbs": 0, "creator_earnings_paise": 0}
-        prem = _premium_active(row)
+        prem = _premium_active(row, user)
         eq = {row.get("avatar_decor_id"), row.get("note_decor_id"), row.get("banner_id")}
         items = []
         for it in SHOP_CATALOG:
@@ -362,7 +382,7 @@ def build_router(h) -> APIRouter:
             d["owned"] = d["unlocked"]
             d["equipped"] = it["id"] in eq
             items.append(d)
-        return {"items": items, "collections": CUSTOM_COLLECTIONS, "wallet": wallet_shape(row),
+        return {"items": items, "collections": CUSTOM_COLLECTIONS, "wallet": wallet_shape(row, user),
                 "kinds": ["avatar_decor", "nameplate"]}
 
     _cosmetics_updated_at: dict[str, str] = {}
@@ -437,7 +457,7 @@ def build_router(h) -> APIRouter:
                 raise HTTPException(404, "Unknown cosmetic for conversation")
             if body.slot and body.slot != item["kind"]:
                 raise HTTPException(422, "Item does not fit that slot")
-            if not item.get("free") and not _premium_active(get_row(uid)):
+            if not item.get("free") and not _premium_active(get_row(uid), user):
                 raise HTTPException(403, "Unlock with Loka Premium")
             av, bn = _save_conv_cosmetics(conv, {SLOT_COLUMN[item["kind"]]: item["id"]})
             return {"ok": True, "chat_id": conv["id"], "avatar_decor_id": av, "banner_id": bn}
@@ -451,17 +471,17 @@ def build_router(h) -> APIRouter:
                 patch = {SLOT_COLUMN[body.slot]: None}
             ex(T("users").update(patch).eq("id", uid))
             _touch_cosmetics(uid)
-            return {"ok": True, "wallet": wallet_shape(get_row(uid))}
+            return {"ok": True, "wallet": wallet_shape(get_row(uid), user)}
         item = ITEMS.get(body.item_id)
         if not item or item["kind"] not in SLOT_COLUMN:
             raise HTTPException(404, "Unknown cosmetic")
         if body.slot and body.slot != item["kind"]:
             raise HTTPException(422, "Item does not fit that slot")
-        if not item.get("free") and not _premium_active(get_row(uid)):
+        if not item.get("free") and not _premium_active(get_row(uid), user):
             raise HTTPException(403, "Unlock with Loka Premium")
         ex(T("users").update({SLOT_COLUMN[item["kind"]]: item["id"]}).eq("id", uid))
         _touch_cosmetics(uid)
-        return {"ok": True, "wallet": wallet_shape(get_row(uid))}
+        return {"ok": True, "wallet": wallet_shape(get_row(uid), user)}
 
     def cosmetics_batch_impl(body: CosmeticsBatchBody) -> dict:
         ids = [i.strip() for i in dict.fromkeys(body.user_ids) if isinstance(i, str) and 0 < len(i.strip()) <= 64]
@@ -597,7 +617,7 @@ def build_router(h) -> APIRouter:
             item = ITEMS.get(body.item_id)
             if not item or item["kind"] != "banner" or not (item.get("ui_kind") == "nameplate" or item.get("asset_url")):
                 raise HTTPException(422, "That item is not a nameplate")
-            if not item.get("free") and not _premium_active(get_row(uid)):
+            if not item.get("free") and not _premium_active(get_row(uid), user):
                 raise HTTPException(403, "Unlock with Loka Premium")
         _, bn = _save_conv_cosmetics(conv, {"banner_id": body.item_id})
         return {"ok": True, "banner_id": bn}

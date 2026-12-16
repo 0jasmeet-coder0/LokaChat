@@ -73,13 +73,14 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* --------------------------------------------------------------- brand */
-.wordmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.025em; font-size: 22px; white-space: nowrap; line-height: 1; }
+.wordmark { display: inline-flex; align-items: center; gap: 8px; font-family: 'Syne', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-weight: 800; letter-spacing: -0.03em; font-size: 27px; white-space: nowrap; line-height: 1; }
 .wordmark .w1 { color: #FFFFFF; }
 .wordmark .w2 { background: var(--loka-grad-aurora); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
-.wordmark .w-au { background: linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.wordmark .w-au { font-family: 'Syne', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: #FFFFFF; }
 .wordmark.xl { font-size: clamp(32px, 8.5vw, 42px); gap: 12px; justify-content: center; }
 .brand-mark { display: block; width: 26px; height: 26px; object-fit: contain; flex: none; }
-#topbar .wordmark { gap: 0; }
+#topbar .wordmark { gap: 0; font-size: 27px; color: #FFFFFF; }
+#topbar .wordmark .w-au { font-size: 27px; color: #FFFFFF; -webkit-text-fill-color: #FFFFFF; background: none; }
 #topbar .brand-mark { display: none !important; }
 #splash .brand-mark, #auth .brand-mark, #setup .brand-mark, .wordmark.xl .brand-mark { width: 56px; height: 56px; object-fit: contain; }
 

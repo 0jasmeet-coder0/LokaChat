@@ -1176,30 +1176,40 @@
     if (prevCreateType) return prevCreateType.apply(this, arguments);
   };
 
-  // Edge swipe left-to-right on Home feed opens Camera (allowed over muted auto-playing Home previews)
+  // Swipe left-to-right anywhere on Home opens Camera (ignores muted/inline feed preview <video> elements)
   const canSwipeCamera = () => {
     if (!S.user || activeCam || S.route !== "home") return false;
     const b = document.body;
-    if (b.classList.contains("in-chat") || b.classList.contains("v31-fs-open") || b.classList.contains("v32-mini-home")) return false;
-    if (document.querySelector(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.vplayer.mini,.vplayer.v9-float,.v9-sheet-backdrop,.call-ov,.live-ov,#loka-cam")) return false;
+    if (b.dataset.route && b.dataset.route !== "home") return false;
+    if (b.classList.contains("in-chat") || b.classList.contains("v31-fs-open")) return false;
+    if (document.querySelector(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.call-ov,.live-ov,#loka-cam,.v27-scrim,.v25-full,.v25-pfp")) return false;
+    if (document.querySelector(".vplayer.dragging,.vplayer.v31-dragging")) return false;
     return true;
+  };
+  const isInHScroll = (target) => {
+    if (!target || !target.closest) return false;
+    if (target.closest(".hscroll,.story-bar,.v25-stories,#v23-tray,.x-carousel,.x-reels")) return true;
+    for (let el = target.nodeType === 1 ? target : target.parentElement; el && el !== document.body; el = el.parentElement) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth + 2) return true;
+    }
+    return false;
   };
   let homeEdgeSwipe = null;
   document.addEventListener("touchstart", (e) => {
     homeEdgeSwipe = null;
     if (!canSwipeCamera() || e.touches.length !== 1) return;
-    if (e.target.closest(".hscroll,.story-bar,.modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.vplayer,.reel-stage,.v25-vprog,input,textarea,select,[data-noswipe]")) return;
+    if (isInHScroll(e.target)) return;
+    if (e.target.closest(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.vplayer.mini,.vplayer.v9-float,.vplayer.dragging,.reel-stage,.v25-vprog,.v27-scrim,input,textarea,select,[data-noswipe]")) return;
     const t = e.touches[0];
-    if (t.clientX < 36) {
-      homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
-    }
+    homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
   }, { passive: true });
   document.addEventListener("touchcancel", () => { homeEdgeSwipe = null; }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (!homeEdgeSwipe) return;
     const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t;
     homeEdgeSwipe = null;
-    if (dx > 70 && Math.abs(dy) < 45 && Math.abs(dx) > Math.abs(dy) * 1.8 && dt < 650 && canSwipeCamera()) {
+    if (dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 700 && canSwipeCamera()) {
       App.openCamera("STORY");
     }
   }, { passive: true });

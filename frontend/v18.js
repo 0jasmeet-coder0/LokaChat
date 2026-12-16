@@ -582,7 +582,8 @@
     const premBox = $("[data-pfp-prem]", m.el);
     const galInp = $('[data-pfp-file="gallery"]', m.el);
     const camInp = $('[data-pfp-file="camera"]', m.el);
-    let seq = 0, busyPick = false;
+    let seq = 0, busyPick = false, gifOffset = 0, gifHasMore = false, gifLoading = false;
+    const seenGifs = new Set();
 
     const setTab = (tab) => {
       $$("[data-pfp-tab]", m.el).forEach((b) => {
@@ -593,31 +594,78 @@
       $$("[data-pfp-panel]", m.el).forEach((p) => { p.hidden = p.dataset.pfpPanel !== tab; });
     };
 
-    const loadGifs = async () => {
+    const syncMoreBtn = () => {
+      const old = $("[data-pfp-more]", grid);
+      if (old) old.remove();
+      if (gifHasMore) {
+        grid.insertAdjacentHTML("beforeend", '<button type="button" class="v18-pfp-more" data-pfp-more>Show more</button>');
+      }
+    };
+
+    const loadGifs = async (append = false) => {
       const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
       const term = (qInp.value || "").trim();
-      const my = ++seq;
+      const my = append ? seq : ++seq;
       if (!key) {
         grid.innerHTML = '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">GIF search is unavailable right now.</p>';
         return;
       }
-      grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      if (append) {
+        if (gifLoading) return;
+        const moreBtn = $("[data-pfp-more]", grid);
+        if (moreBtn) { moreBtn.disabled = true; moreBtn.textContent = "Loading..."; }
+      } else {
+        gifOffset = 0;
+        gifHasMore = false;
+        seenGifs.clear();
+        grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      }
+      gifLoading = true;
       try {
-        const url = `https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`;
+        const url = `https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&offset=${gifOffset}&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
-        const { data } = await res.json();
+        const payload = await res.json();
         if (my !== seq || !m.el.isConnected) return;
-        const list = (data || []).filter((g) => g && g.images && (g.images.fixed_height?.url || g.images.original?.url));
-        grid.innerHTML = list.length
-          ? list.map((g) => {
-            const full = (g.images.fixed_height && g.images.fixed_height.url) || (g.images.downsized_medium && g.images.downsized_medium.url) || g.images.original.url;
-            const thumbUrl = (g.images.fixed_height_small && g.images.fixed_height_small.url) || full;
-            return `<button type="button" class="v18-pfp-gif" data-gif-url="${esc(full)}" aria-label="${esc(g.title || "GIF")}"><img src="${esc(thumbUrl)}" alt="" loading="lazy"></button>`;
-          }).join("")
-          : '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">No GIFs found</p>';
+        const data = Array.isArray(payload.data) ? payload.data : [];
+        const pag = payload.pagination || {};
+        const step = typeof pag.count === "number" && pag.count > 0 ? pag.count : data.length;
+        gifOffset = (typeof pag.offset === "number" ? pag.offset : gifOffset) + step;
+        const totalCount = typeof pag.total_count === "number" ? pag.total_count : null;
+        gifHasMore = data.length > 0 && (totalCount !== null ? gifOffset < totalCount : data.length >= 24);
+        const list = data.filter((g) => {
+          if (!g || !g.images || !(g.images.fixed_height?.url || g.images.original?.url)) return false;
+          const full = (g.images.fixed_height && g.images.fixed_height.url) || (g.images.downsized_medium && g.images.downsized_medium.url) || g.images.original.url;
+          const dedupKey = g.id || full;
+          if (seenGifs.has(dedupKey)) return false;
+          seenGifs.add(dedupKey);
+          return true;
+        });
+        const cardsHtml = list.map((g) => {
+          const full = (g.images.fixed_height && g.images.fixed_height.url) || (g.images.downsized_medium && g.images.downsized_medium.url) || g.images.original.url;
+          const thumbUrl = (g.images.fixed_height_small && g.images.fixed_height_small.url) || full;
+          return `<button type="button" class="v18-pfp-gif" data-gif-url="${esc(full)}" aria-label="${esc(g.title || "GIF")}"><img src="${esc(thumbUrl)}" alt="" loading="lazy"></button>`;
+        }).join("");
+        if (append) {
+          const old = $("[data-pfp-more]", grid);
+          if (old) old.remove();
+          if (cardsHtml) grid.insertAdjacentHTML("beforeend", cardsHtml);
+        } else {
+          grid.innerHTML = cardsHtml || '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">No GIFs found</p>';
+        }
+        syncMoreBtn();
       } catch (err) {
-        if (my === seq) grid.innerHTML = `<p class="muted small center" style="grid-column:1/-1;padding:18px 0">${esc(App.errText(err))}</p>`;
+        if (my === seq) {
+          if (append) {
+            const moreBtn = $("[data-pfp-more]", grid);
+            if (moreBtn) { moreBtn.disabled = false; moreBtn.textContent = "Show more"; }
+            toast(App.errText(err), "err");
+          } else {
+            grid.innerHTML = `<p class="muted small center" style="grid-column:1/-1;padding:18px 0">${esc(App.errText(err))}</p>`;
+          }
+        }
+      } finally {
+        if (my === seq) gifLoading = false;
       }
     };
 
@@ -634,13 +682,14 @@
       }
     };
 
-    qInp.addEventListener("input", App.debounce(loadGifs, 280));
+    qInp.addEventListener("input", App.debounce(() => loadGifs(false), 280));
     galInp.addEventListener("change", () => { const f = galInp.files && galInp.files[0]; galInp.value = ""; handlePhoto(f); });
     camInp.addEventListener("change", () => { const f = camInp.files && camInp.files[0]; camInp.value = ""; handlePhoto(f); });
 
     m.el.addEventListener("click", async (e) => {
       const tabBtn = e.target.closest("[data-pfp-tab]");
       if (tabBtn) { setTab(tabBtn.dataset.pfpTab); return; }
+      if (e.target.closest("[data-pfp-more]")) { loadGifs(true); return; }
       if (e.target.closest("[data-pfp-go-prem]")) {
         App.closeAllModals();
         App.closeDrawers();

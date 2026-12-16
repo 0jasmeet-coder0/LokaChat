@@ -37,7 +37,13 @@
     "av_aurora", "av_angel", "av_arcane_sigil", "av_sakura",
     "np_japan", "np_south_korea", "np_brazil", "np_canada",
   ]);
-  const isPremiumActive = () => !!(ST && ST.wallet && ST.wallet.premium && ST.wallet.premium.active);
+  const isAdminUser = (u = S && S.user) => !!(u && (u.is_admin || /^(admin|owner)$/i.test(String(u.role || "").trim())));
+  const isPremiumActive = () => !!(
+    isAdminUser()
+    || (S && S.user && (S.user.is_premium || S.user.is_platform_premium))
+    || (App.isPremium && App.isPremium())
+    || (ST && ST.wallet && ST.wallet.premium && ST.wallet.premium.active)
+  );
   const isItemFree = (it) => !!(it && (typeof it.free === "boolean" ? it.free : STARTER_FREE_IDS.has(it.id)));
   const isItemUnlocked = (it) => isItemFree(it) || isPremiumActive();
   function tagCatalogFreeFlags(items) {
@@ -188,7 +194,7 @@
   function persistMe() {
     if (!S.user || !ST.wallet) return;
     const eq = ST.wallet.equipped || {};
-    const prem = !!(ST.wallet.premium && ST.wallet.premium.active);
+    const prem = isPremiumActive();
     const now = Date.now();
     const myEntry = { ...eq, id: S.user.id, username: S.user.username || "", premium: prem, _at: now };
     rememberUserIdentity(S.user.id, S.user.username);
@@ -1072,7 +1078,7 @@
 
     // 1. Elements with explicit data-uid or data-user (Comments, Reels, Profiles, Suggestions, Live avatars)
     $$("[data-uid], [data-user]").forEach((el) => {
-      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet, .v25-pfp[data-chat-id], .loka-info-hero")) return;
+      if (el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet, .v25-pfp[data-chat-id], .loka-info-hero, .story-bar")) return;
       const chatRow = el.closest && el.closest(".v17-row[data-id], .chat-item[data-id]");
       if (chatRow && chatRow.dataset.id) {
         const chatObj = (S.chats || []).find((c) => c.id === chatRow.dataset.id) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(chatRow.dataset.id));

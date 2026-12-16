@@ -182,7 +182,8 @@ def _parse_ts(val: Any) -> Optional[datetime]:
 
 
 def _is_premium(user: dict) -> bool:
-    if user.get("is_premium") is True or user.get("is_platform_premium") is True:
+    role = str(user.get("role") or "").strip().lower()
+    if user.get("is_admin") is True or role in ("admin", "owner") or user.get("is_premium") is True or user.get("is_platform_premium") is True:
         return True
     pu = _parse_ts(user.get("premium_until"))
     return bool(pu and pu > datetime.now(timezone.utc))

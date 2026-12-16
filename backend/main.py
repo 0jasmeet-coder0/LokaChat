@@ -129,8 +129,42 @@ def safe_count(tbl: str, col: str, uid: str) -> int:
         return 0
 
 
+def is_admin_user(u: Optional[dict]) -> bool:
+    if not u:
+        return False
+    uid = str(u.get("id") or "").strip().lower()
+    role = str(u.get("role") or "").strip().lower()
+    return bool(u.get("is_admin") is True or role in ("admin", "owner") or (uid and uid in settings.ADMIN_USER_IDS))
+
+
+def _parse_dt_utc(val: Any) -> Optional[datetime]:
+    if not val:
+        return None
+    if isinstance(val, datetime):
+        return val if val.tzinfo else val.replace(tzinfo=timezone.utc)
+    try:
+        dt = datetime.fromisoformat(str(val).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def is_premium_user(u: Optional[dict]) -> bool:
+    if not u:
+        return False
+    if is_admin_user(u) or u.get("is_premium") is True or u.get("is_platform_premium") is True:
+        return True
+    pu = _parse_dt_utc(u.get("premium_until"))
+    return bool(pu and pu > now())
+
+
 def me_shape(u: dict) -> dict:
     uid = u["id"]
+    is_adm = is_admin_user(u)
+    is_prem = is_adm or is_premium_user(u)
+    sub_status = u.get("subscription_status") or "free"
+    if is_prem and sub_status == "free":
+        sub_status = "premium"
     d = pub(u, key=True)
     d.update({
         "key_backup": u.get("key_backup"),  # password-encrypted E2EE key (opaque to the server)
@@ -142,9 +176,9 @@ def me_shape(u: dict) -> dict:
         "who_can_comment": u.get("who_can_comment") or "everyone",
         # v12: hybrid profile + AI controls
         "profile_type": u.get("profile_type") or "personal",
-        "is_premium": bool(u.get("is_premium") or u.get("is_platform_premium")),
-        "is_platform_premium": bool(u.get("is_platform_premium")),
-        "subscription_status": u.get("subscription_status") or "free",
+        "is_premium": is_prem,
+        "is_platform_premium": is_prem,
+        "subscription_status": sub_status,
         "ai_summaries_allowed": u.get("ai_summaries_allowed") is not False,
         "ai_auto_reply": bool(u.get("ai_auto_reply")),
         "ai_comment_rules": u.get("ai_comment_rules") or "",
@@ -156,7 +190,7 @@ def me_shape(u: dict) -> dict:
         "created_at": u.get("created_at"),
         "presence_mode": u.get("presence_mode") or "online",
         "presence_status": "dnd" if (u.get("presence_mode") or "online") == "dnd" else ("offline" if (u.get("presence_mode") or "online") == "offline" else "online"),
-        "is_admin": str(uid).lower() in settings.ADMIN_USER_IDS,
+        "is_admin": is_adm,
     })
     return d
 
@@ -186,11 +220,15 @@ def current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)
     user = get_user(claims["sub"])
     if not user or not user.get("is_verified"):
         raise HTTPException(401, "Account not found")
+    is_adm = is_admin_user(user)
+    is_prem = is_adm or is_premium_user(user)
+    if is_adm or is_prem:
+        user = {**user, **({"is_admin": True} if is_adm else {}), "is_premium": True, "is_platform_premium": True}
     return user
 
 
 def admin_user(user: dict = Depends(current_user)) -> dict:
-    if str(user.get("id", "")).lower() not in settings.ADMIN_USER_IDS:
+    if not is_admin_user(user):
         raise HTTPException(403, "Admin access required")
     return user
 
@@ -210,7 +248,7 @@ def presence_view(target: dict, viewer: dict) -> dict:
     mode = target.get("presence_mode") or "online"
     if mode == "dnd":
         return {"presence_status": "dnd", "presence_last_seen": None}
-    if str(viewer.get("id", "")).lower() in settings.ADMIN_USER_IDS:
+    if is_admin_user(viewer):
         return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
     if mode == "offline":
         return {"presence_status": "offline", "presence_last_seen": None}
@@ -1731,6 +1769,7 @@ _helpers = SimpleNamespace(
     following_ids=following_ids, viewable_post=viewable_post, shape_posts=shape_posts, membership=membership, valid_path=valid_path,
     blocked_pairs=blocked_pairs, get_user=get_user, get_user_by_name=get_user_by_name, dm_denied=dm_denied,
     parse_ts=parse_ts, filter_visible=filter_visible, private_ids=private_ids, me_shape=me_shape,
+    is_admin=is_admin_user, is_premium=is_premium_user,
     sponsored_pool=sponsored_pool, inject_ads=inject_ads, rank_posts=rank_posts, refresh_interest=lambda uid: None,
 )
 import notes_engine  # v23: 24h ephemeral notes; registered BEFORE social so these routes win over the legacy notes block there

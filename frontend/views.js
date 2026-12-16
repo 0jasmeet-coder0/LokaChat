@@ -64,18 +64,101 @@
     return groups;
   };
 
-  App.storyItemsHtml = (groups, withAdd) => {
-    const mine = groups.find((g) => g.author.id === S.user.id);
-    let html = "";
-    if (withAdd) {
-      html += `<div class="story-item" ${mine ? `data-action="open-story" data-id="${esc(S.user.id)}"` : 'data-action="add-story"'}>
-        <span class="story-add">${avatar(S.user, "l", mine ? (groupSeen(mine) ? "seen" : "new") : null, mine ? S.user.id : null)}
-        <span class="plus" data-action="add-story">+</span></span><span class="nm ellipsis">Your story</span></div>`;
+  const STORY_PLUS_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const FOLLOW_PLUS_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>';
+  const FOLLOW_CHECK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+
+  App.loadSuggestedUsers = async (force) => {
+    const hit = S.cache["people:suggested"];
+    if (!force && hit && Date.now() - hit.at < 60000) return hit.data;
+    let users = [];
+    try {
+      const res = await api.get("/people/suggested");
+      users = Array.isArray(res && res.users) ? res.users : [];
+    } catch (e) { users = []; }
+    if (!users.length) {
+      const pool = (App.cacheGet("explore") || App.cacheGet("feed:recommended") || []);
+      const seenU = new Set([S.user && S.user.username].filter(Boolean));
+      pool.forEach((p) => {
+        const a = p && p.author;
+        if (a && a.username && a.id !== S.user.id && !seenU.has(a.username) && !S.following.has(a.username)) {
+          seenU.add(a.username);
+          users.push(a);
+        }
+      });
     }
-    groups.forEach((g) => {
-      if (g.author.id === S.user.id && withAdd) return;
-      html += `<div class="story-item" data-action="open-story" data-id="${esc(g.author.id)}">${avatar(g.author, "l", groupSeen(g) ? "seen" : "new", g.author.id)}
-        <span class="nm ellipsis">${esc(g.author.id === S.user.id ? "Your story" : g.author.display_name)}</span></div>`;
+    const clean = users.filter((u) => u && u.id !== S.user.id && u.username && !S.following.has(u.username));
+    App.cacheSet("people:suggested", clean);
+    return clean;
+  };
+
+  App.actions["story-follow"] = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const name = el.dataset.user;
+    if (!name) return;
+    const on = el.dataset.following !== "1";
+    on ? S.following.add(name) : S.following.delete(name);
+    el.dataset.following = on ? "1" : "0";
+    el.classList.toggle("on", on);
+    el.innerHTML = on ? FOLLOW_CHECK_SVG : FOLLOW_PLUS_SVG;
+    paintFollow(name, on);
+    try {
+      await api.post("/users/follow", { username: name, follow: on });
+      App.cacheDrop("feed:following", "stories", "notes", "profile:");
+      if (on) toast("Following @" + name);
+    } catch (e) {
+      on ? S.following.delete(name) : S.following.add(name);
+      el.dataset.following = !on ? "1" : "0";
+      el.classList.toggle("on", !on);
+      el.innerHTML = !on ? FOLLOW_CHECK_SVG : FOLLOW_PLUS_SVG;
+      paintFollow(name, !on);
+      fail(e, "Couldn't update follow");
+    }
+  };
+
+  App.storyItemsHtml = (groups, withAdd, opts) => {
+    const list = Array.isArray(groups) ? groups : [];
+    const mine = list.find((g) => g.author.id === S.user.id);
+    const others = list.filter((g) => g.author.id !== S.user.id);
+    const unseen = others.filter((g) => !groupSeen(g));
+    const seen = others.filter((g) => groupSeen(g));
+    const storyIds = new Set(list.map((g) => g.author && g.author.id).filter(Boolean));
+    const storyUsers = new Set(list.map((g) => g.author && g.author.username).filter(Boolean));
+    const suggRaw = (opts && Array.isArray(opts.suggest)) ? opts.suggest : [];
+    const suggested = suggRaw.filter((u) => u && u.id !== S.user.id && u.username && !storyIds.has(u.id) && !storyUsers.has(u.username)).slice(0, 12);
+
+    const handleOf = (u) => (u && u.username ? "@" + u.username : (u && u.display_name) || "");
+    let html = "";
+
+    // 1. Your Story + Unwatched Stories first
+    if (withAdd) {
+      html += `<div class="story-item story-own" ${mine ? `data-action="open-story" data-id="${esc(S.user.id)}"` : 'data-action="add-story"'}>
+        <span class="story-av-wrap"><span class="story-add">${avatar(S.user, "l", mine ? (groupSeen(mine) ? "seen" : "new") : null, mine ? S.user.id : null)}
+        <span class="plus" data-action="add-story" aria-label="Add to story">${STORY_PLUS_SVG}</span></span></span><span class="nm ellipsis">Your story</span></div>`;
+    } else if (mine) {
+      html += `<div class="story-item ${groupSeen(mine) ? "story-seen" : ""}" data-action="open-story" data-id="${esc(S.user.id)}"><span class="story-av-wrap">${avatar(S.user, "l", groupSeen(mine) ? "seen" : "new", S.user.id)}</span>
+        <span class="nm ellipsis">Your story</span></div>`;
+    }
+    unseen.forEach((g) => {
+      html += `<div class="story-item" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "new", g.author.id)}</span>
+        <span class="nm ellipsis">${esc(handleOf(g.author))}</span></div>`;
+    });
+
+    // 2. Suggested Accounts right after unwatched stories
+    suggested.forEach((u) => {
+      const handle = handleOf(u);
+      const on = isFollowing(u);
+      html += `<div class="story-item story-suggest" data-action="open-profile" data-user="${esc(u.username)}">
+        <span class="story-av-wrap"><span class="story-sugg-av">${avatar(u, "l")}
+        <button type="button" class="story-follow-badge ${on ? "on" : ""}" data-action="story-follow" data-user="${esc(u.username)}" data-following="${on ? 1 : 0}" aria-label="${on ? "Following" : "Follow"} ${esc(handle)}">${on ? FOLLOW_CHECK_SVG : FOLLOW_PLUS_SVG}</button>
+        </span></span>
+        <span class="nm ellipsis">${esc(handle)}</span></div>`;
+    });
+
+    // 3. Already Watched Stories strictly at the far right end
+    seen.forEach((g) => {
+      html += `<div class="story-item story-seen" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "seen", g.author.id)}</span>
+        <span class="nm ellipsis">${esc(handleOf(g.author))}</span></div>`;
     });
     return html;
   };
@@ -96,6 +179,7 @@
       document.removeEventListener("keydown", onKey, true);
       root.remove();
       groups.forEach((g) => $$(`[data-ring="${g.author.id}"]`).forEach((r) => r.classList.toggle("seen", groupSeen(g))));
+      if (App.paintHomeStories && S.route === "home") App.paintHomeStories();
     };
     const onKey = (e) => {
       if (e.key === "Escape") { e.stopImmediatePropagation(); close(); }
@@ -498,7 +582,7 @@
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
   const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if ((S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(); }, { force, fresh: 30000 });
-  App.prefetchHome = () => { ["recommended", "following", "community", "clips"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); };
+  App.prefetchHome = () => { ["recommended", "following", "community", "clips"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); App.loadSuggestedUsers().catch(() => {}); };
 
   App.paintFeed = () => {
     const box = $("#feed"); if (!box) return;
@@ -525,9 +609,17 @@
         <div id="feed"></div></div>`;
     },
     async show(ctx) {
-      const paintStories = (groups) => { const b = $("#story-bar"); if (b) b.innerHTML = App.storyItemsHtml(groups, true); };
-      const cs = App.cacheGet("stories"); paintStories(cs || []);
-      App.loadStories().then((g) => { if (!ctx.stale()) paintStories(g); }).catch(() => {});
+      const paintStories = () => {
+        const b = $("#story-bar");
+        if (!b) return;
+        const groups = App.cacheGet("stories") || [];
+        const sugg = App.cacheGet("people:suggested") || [];
+        b.innerHTML = App.storyItemsHtml(groups, true, { suggest: sugg });
+      };
+      App.paintHomeStories = paintStories;
+      paintStories();
+      App.loadStories().then(() => { if (!ctx.stale()) paintStories(); }).catch(() => {});
+      App.loadSuggestedUsers().then(() => { if (!ctx.stale()) paintStories(); }).catch(() => {});
       App.paintFeed();
       if (!App.cacheGet("feed:clips")) loadFeed("clips").catch(() => {});
       await loadFeed(S.homeTab);
