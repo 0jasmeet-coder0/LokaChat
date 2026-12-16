@@ -349,6 +349,8 @@ def build_router(h):
     def set_picture(conversation_id: str, body: PictureIn, user: dict = me):
         cid = manager(conversation_id, user)
         path = h.valid_path(body.path, user)
+        if path and path.lower().endswith(".gif") and not (user.get("is_premium") or user.get("is_platform_premium")):
+            raise HTTPException(403, "Animated GIF avatars require Aurora Premium")
         h.table("conversations").update({"avatar_path": path}).eq("id", cid).execute()
         return {"avatar_url": public_url(path)}
 

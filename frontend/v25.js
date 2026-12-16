@@ -234,10 +234,9 @@
   };
   App.pickAvatar = () => pickFile("image/*", async (f) => {
     try {
-      const blob = await App.cropImage(f); if (!blob) return;
-      const path = `${S.user.id}/avatar-${Date.now()}.jpg`;
-      await api.upload(path, blob, "image/jpeg");
-      S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: path })) };
+      const up = await App.prepareAvatarUpload(f, "avatar"); if (!up) return;
+      await api.upload(up.path, up.file, up.contentType);
+      S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
       toast("Profile picture updated"); App.route();
     } catch (e) { fail(e, "Couldn't update your picture"); }
   });
@@ -434,11 +433,9 @@
     },
     pickAvatar: (id, onDone) => pickFile("image/*", async (f) => {
       try {
-        const blob = await App.cropImage(f); if (!blob) return;
-        if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
-        const path = `${S.user.id}/channel-${Date.now()}.jpg`;
-        await api.upload(path, blob, "image/jpeg");
-        const r = await api.put(`/v25/channels/${encodeURIComponent(id)}/avatar`, { path });
+        const up = await App.prepareAvatarUpload(f, "channel"); if (!up) return;
+        await api.upload(up.path, up.file, up.contentType);
+        const r = await api.put(`/v25/channels/${encodeURIComponent(id)}/avatar`, { path: up.path });
         const item = meta.get(id);
         if (item && r && r.avatar_url) item.avatar_url = r.avatar_url;
         const chat = (S.chats || []).find((c) => c.id === id);
@@ -665,6 +662,15 @@
     const id = (el && el.dataset && el.dataset.id) || (convInfo && convInfo.dataset.id);
     const chat = chatOf(id);
     if (!chat) return;
+    // Group and Channel settings live cleanly inside their .loka-info-drawer without stacking duplicate sheets
+    if (chat.type === "group") {
+      if (App.actions["chat-info"]) App.actions["chat-info"]({ dataset: { id: chat.id, tab: "settings" } });
+      return;
+    }
+    if (chat.type === "channel") {
+      if (App.actions["chat-info"]) App.actions["chat-info"]({ dataset: { id: chat.id } });
+      return;
+    }
     // Close any already-open Options sheet before opening to avoid stacking modals or duplicate listeners
     $$(".modal .v25-opt-sheet, .modal .v25-opts-sheet").forEach((s) => App.actions["close-modal"](s));
     const isDm = chat.type === "direct", isCh = chat.type === "channel";
@@ -843,11 +849,9 @@
   };
   async function setChatPicture(id, file, circle) {
     try {
-      const blob = await App.cropImage(file); if (!blob) return;
-      if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
-      const path = `${S.user.id}/channel-${Date.now()}.jpg`;
-      await api.upload(path, blob, "image/jpeg");
-      const r = await api.put(`/v25/channels/${id}/avatar`, { path });
+      const up = await App.prepareAvatarUpload(file, "channel"); if (!up) return;
+      await api.upload(up.path, up.file, up.contentType);
+      const r = await api.put(`/v25/channels/${id}/avatar`, { path: up.path });
       if (circle && r && r.avatar_url) {
         const host = $(".avatar", circle) || circle;
         const img = $("img:not(.v27-decor-img):not(.v27-av-svg)", host);
@@ -1092,6 +1096,11 @@
     synced.add(S.user.id);
   }
   const PRESENCE_LABELS = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
+  const PRESENCE_SVGS = {
+    online: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#23A55A"/></svg>',
+    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#090C14"/></svg>',
+    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#090C14"/><circle cx="8" cy="8" r="6.5" fill="#80848E"/><circle cx="10.6" cy="5.4" r="5.4" fill="#090C14"/></svg>',
+  };
   const normPresence = (v) => (v === "online" || v === "dnd" || v === "offline" ? v : "offline");
   function presenceForUser(uid) {
     if (!uid) return "offline";
@@ -1108,10 +1117,12 @@
   }
   function applyPresenceDot(dot, status) {
     if (!dot) return;
-    const label = PRESENCE_LABELS[status];
-    if (dot.dataset.status !== status) {
-      dot.className = `presence-dot ${status}`;
-      dot.dataset.status = status;
+    const s = normPresence(status);
+    const label = PRESENCE_LABELS[s];
+    if (dot.dataset.status !== s || !dot.firstElementChild) {
+      dot.className = `presence-dot ${s}`;
+      dot.dataset.status = s;
+      dot.innerHTML = (App.presenceSvg ? App.presenceSvg(s) : PRESENCE_SVGS[s]);
     }
     if (dot.getAttribute("aria-label") !== label) dot.setAttribute("aria-label", label);
     if (dot.title !== label) dot.title = label;
@@ -1263,12 +1274,12 @@
   // Any call log row in #msgs (centred banner, red outline) is hidden and replaced by a directional bubble:
   // right side if I placed the call, left side if they called me. Detection is by markup + text, so it works
   // whichever older script rendered the row; the source row is kept (hidden) so re-renders stay in sync.
-  const callSvg = (extra) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>${extra || ""}</svg>`;
+  const callSvg = (extra) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>${extra || ""}</svg>`;
   const P_CALL = callSvg(), P_CALL_MISSED = callSvg('<path d="m15 3 6 6M21 3l-6 6"/>');
-  const P_VCALL = svg('<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/>');
+  const P_VCALL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>';
   const CALL_DUR = /(\d+\s*h\s*)?(\d+\s*m\s*)?\d+\s*s\b|\b\d{1,2}:\d{2}(?::\d{2})?\b(?!\s*[ap]\.?m)|\b\d+\s*(?:min|mins|minutes|sec|secs|seconds)\b/i;
   function callInfo(node, text) {
-    const tEl = node.querySelector("time, .m-time, .time, .ts, [class*='time']");
+    const tEl = node.querySelector("time, .t, .m-time, .time, .ts, [class*='time']");
     const stamp = tEl ? tEl.textContent.trim() : "";
     const body = stamp ? text.replace(stamp, " ") : text;
     const cls = (node.getAttribute("class") || "") + " " + Array.from(node.querySelectorAll("[class]")).map((n) => n.getAttribute("class")).join(" ");
@@ -1287,28 +1298,32 @@
   }
   function callBubbleHtml(c) {
     const kind = c.video ? "video" : "voice";
-    const title = c.missed ? `Missed ${kind} call` : `${c.video ? "Video" : "Voice"} call`;
-    const sub = c.missed ? "Tap to call back" : (c.dur || "Tap to call back");
-    const ic = c.missed ? P_CALL_MISSED : c.video ? P_VCALL : P_CALL;
-    return `<button type="button" class="v31-callb${c.missed ? " missed" : ""}" data-v31-callback="${kind}" aria-label="${title}. Call back">`
-      + `<span class="v31-call-ic">${ic}</span><span class="v31-call-tx"><b>${title}</b><small>${esc(sub)}</small></span>`
-      + `${c.stamp ? `<time class="v31-call-ts">${esc(c.stamp)}</time>` : ""}</button>`;
+    const title = c.mine
+      ? (c.video ? "Video call" : "Audio call")
+      : c.missed
+        ? (c.video ? "Missed video call" : "Missed audio call")
+        : (c.video ? "Video call" : "Audio call");
+    const ic = !c.mine && c.missed ? P_CALL_MISSED : c.video ? P_VCALL : P_CALL;
+    return `<div class="m-unit"><div class="bubble loka-call-bub" role="button" tabindex="0" data-v31-callback="${kind}" aria-label="${esc(title)}. Tap to call back">`
+      + `<span class="txt loka-call-txt"><span class="loka-call-svg">${ic}</span><span>${esc(title)}</span></span>`
+      + `${c.stamp ? `<span class="t">${esc(c.stamp)}</span>` : ""}</div></div>`;
   }
   function dressCalls(box) {
-    $$(":scope > .v31-call-row", box).forEach((row) => {            // the source was re-rendered away: drop the orphan
+    $$(':scope > [data-v31-call="dressed"]', box).forEach((row) => {            // the source was re-rendered away: drop the orphan
       const src = row.previousElementSibling;
       if (!src || src.dataset.v31Call !== "src") row.remove();
     });
     Array.from(box.children).forEach((el) => {
-      if (el.dataset.v31Call || el.classList.contains("v31-call-row") || el.hasAttribute("data-lk-day")) return;
+      if (el.dataset.v31Call || el.dataset.callcard || el.hasAttribute("data-lk-day")) return;
+      if (el.querySelector(".loka-call-bub")) return;
       const text = (el.textContent || "").replace(/\s+/g, " ").trim();
       if (!text || text.length > 140 || !/call/i.test(text)) return;
       const tagged = /call/i.test(el.getAttribute("class") || "") || !!el.querySelector('[class*="call" i], [data-call], [data-kind="call"]') || el.dataset.kind === "call" || el.hasAttribute("data-call");
       if (!tagged || el.querySelector("video, audio, textarea, input")) return;
       const row = document.createElement("div");
       const c = callInfo(el, text);
-      row.className = "mrow v31-call-row" + (c.mine ? " mine" : "");
-      row.dataset.v31Call = "row";
+      row.className = "mrow" + (c.mine ? " mine" : "");
+      row.dataset.v31Call = "dressed";
       row.innerHTML = callBubbleHtml(c);
       el.dataset.v31Call = "src";
       el.style.setProperty("display", "none", "important");

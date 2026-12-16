@@ -66,6 +66,51 @@
     App.$("#toast-root").appendChild(el);
     setTimeout(() => el.remove(), type === "err" ? 6000 : 2800);
   };
+  App.isPremium = (u) => {
+    const user = u || (App.S && App.S.user);
+    return !!(user && (user.is_premium || user.is_platform_premium));
+  };
+  App.isGifFile = (f) => !!(f && (String(f.type || "").toLowerCase() === "image/gif" || /\.gif(?:$|\?)/i.test(f.name || "")));
+  App.promptPremiumGif = () => {
+    const el = document.createElement("div");
+    el.className = "toast toast-act";
+    el.innerHTML = '<span>Animated GIF avatars require Aurora Premium</span><button type="button" class="toast-act-btn">Get Premium</button>';
+    const btn = el.querySelector(".toast-act-btn");
+    const timer = setTimeout(() => el.remove(), 5500);
+    btn.addEventListener("click", () => {
+      clearTimeout(timer);
+      el.remove();
+      App.closeAllModals();
+      App.closeDrawers();
+      if (App.openPremium) App.openPremium();
+      else App.go("/premium");
+    });
+    App.$("#toast-root").appendChild(el);
+  };
+  App.prepareAvatarUpload = async (file, prefix) => {
+    if (!file) return null;
+    if (App.isGifFile(file)) {
+      if (!App.isPremium()) {
+        App.promptPremiumGif();
+        return null;
+      }
+      if (file.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+      return {
+        file,
+        contentType: "image/gif",
+        path: `${App.S.user.id}/${prefix || "avatar"}-${Date.now()}.gif`,
+      };
+    }
+    if (file.type && !file.type.startsWith("image/")) throw new Error("Profile photo must be an image");
+    const blob = App.cropImage ? await App.cropImage(file) : file;
+    if (!blob) return null;
+    if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+    return {
+      file: blob,
+      contentType: blob === file ? (file.type || "image/jpeg") : "image/jpeg",
+      path: `${App.S.user.id}/${prefix || "avatar"}-${Date.now()}.jpg`,
+    };
+  };
   /** Always shows a useful reason (DOMException messages are often empty, so the name is included). */
   App.errText = (e) => {
     if (!e) return "Something went wrong";

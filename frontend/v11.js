@@ -163,14 +163,12 @@
     const row = (act, ic, label, value) => `<button class="set-row" data-action="${act || "s11-soon"}">${icon(ic)}<span class="grow">${label}</span>
       <small class="muted">${act ? value || "" : "Soon"}</small>${icon("arrow-right", "chev")}</button>`;
     const sec = (title, rows) => `<div class="s11-sec"><div class="set-sec">${title}</div>${rows}</div>`;
-    box.innerHTML = `<div class="s11-top"><button class="icon-btn" data-action="settings-back" aria-label="Back">${icon("back")}</button><h3>Settings and activity</h3></div>
-      ${sec("Who can see your content", row("open-privacy", "lock", "Account privacy", u.account_privacy === "private" ? "Private" : "Public") + row("", "star", "Close Friends") + row("open-privacy", "close", "Blocked") + row("", "eye", "Story, live and location"))}
-      ${sec("How others can interact with you", row("open-privacy", "send", "Messages and story replies") + row("", "hash", "Tags and mentions") + row("open-privacy", "comment", "Comments") + row("", "share", "Sharing")
-        + row("s11-restricted", "shield", "Restricted", String(read("loka_restrict", []).length)) + row("", "edit", "Hidden Words") + row("share-profile", "add", "Follow and invite friends"))}
-      ${sec("What you see", row("", "star", "Favorites") + row("", "mute", "Muted accounts") + row("", "play", "Content preferences") + row("", "heart", "Like and share counts"))}
+    box.innerHTML = `<div class="s11-top"><button class="icon-btn" data-action="settings-back" aria-label="Back">${icon("back")}</button><h3>Advanced settings</h3></div>
+      ${sec("Privacy &amp; Safety", row("open-privacy", "lock", "Account privacy", u.account_privacy === "private" ? "Private" : "Public")
+        + row("s11-restricted", "shield", "Restricted", String(read("loka_restrict", []).length))
+        + row("share-profile", "add", "Follow and invite friends"))}
       ${sec("Your activity", row("more-history", "clock", "History") + row("more-saved", "bookmark", "Saved") + row("more-liked", "heart", "Liked videos"))}
-      ${sec("Your app and media", row("", "key", "Device permissions") + row("", "download", "Archiving and downloading") + row("", "user", "Accessibility") + row("", "translate", "Language and translations") + row("", "volume", "Data usage and media quality"))}
-      ${sec("Security &amp; Account", row("open-security", "shield", "Security &amp; 2FA Authenticator Vault") + row("", "user", "Account Status") + row("open-privacy", "lock", "Privacy Center") + row("s11-about", "info", "About"))}
+      ${sec("Security &amp; Account", row("open-security", "shield", "Security &amp; 2FA Authenticator Vault") + row("s11-about", "info", "About"))}
       ${sec("Login", `<button class="set-row s11-add" data-action="acct-add">Add account</button><button class="set-row s11-out" data-action="logout">Log out</button>`)}`;
   };
   App.actions["s11-soon"] = () => toast("This setting isn't available yet");

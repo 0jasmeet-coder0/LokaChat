@@ -1884,27 +1884,30 @@ html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overf
 .conv:not([data-theme]), .conv[data-theme="aurora"] { --c-bubble: #2563EB; }
 .msgs .mrow.mine .bubble:not(.media) { background-image: none; }
 
-/* 5. presence badge: 12px, bottom-right of the picture */
+/* 5. v32.3: crisp 13x13 Discord-style SVG presence badges with 2.5px #090C14 cutout ring */
 .presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
 .presence-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%;
-  box-sizing: border-box; box-shadow: 0 0 0 2px #0F0F0F !important; z-index: 2; pointer-events: none;
+  position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
+  box-sizing: border-box; background: #090C14; box-shadow: 0 0 0 2.5px #090C14 !important;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0; overflow: hidden;
+  z-index: 2; pointer-events: none;
 }
-.presence-dot.online { background: #22C55E; }
-.presence-dot.dnd { background: #EF4444; }
-.presence-dot.dnd::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; margin: -1px 0 0 -3px;
-  background: #fff; border-radius: 1px;
+.presence-dot svg { width: 13px; height: 13px; display: block; flex: none; }
+.presence-dot.online { background: #23A55A; }
+.presence-dot.dnd { background: #F23F43; }
+.presence-dot.dnd:empty::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 2.4px; margin: -1.2px 0 0 -3.5px;
+  background: #090C14; border-radius: 2px;
 }
-.presence-dot.offline { background: #0F0F0F; }
-.presence-dot.offline::after {
-  content: ""; position: absolute; inset: 1px; background: #9CA3AF;
+.presence-dot.offline { background: #090C14; }
+.presence-dot.offline:empty::after {
+  content: ""; position: absolute; inset: 1px; background: #80848E;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .v32-pres-host > .presence-dot { right: 0; bottom: 0; }
 .v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
-[aria-checked="true"] .v32-dnd-pill { color: #EF4444; }
+[aria-checked="true"] .v32-dnd-pill { color: #F23F43; }
 
 /* 2. never flash a spinner for a chat that paints from cache within ~0.4s */
 #msgs > .spinner:only-child { opacity: 0; animation: v32SpinLate 0s linear .45s forwards; }
@@ -1965,10 +1968,11 @@ body.v32-reduce #bottomnav a { transition: none !important; }
   --loka-cyan: var(--brand-ice);
   --loka-blue: var(--brand-blue);
   --loka-violet: var(--accent-violet);
-  --loka-grad-aurora: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%);
-  --brand-gradient: var(--loka-grad-aurora);
+  --aurora-grad: linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%);
+  --loka-grad-aurora: var(--aurora-grad);
+  --brand-gradient: var(--aurora-grad);
   --loka-focal: linear-gradient(135deg, #7C5CFF 0%, #60A5FA 100%);
-  --aurora-ring: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 55%, #7C5CFF 100%);
+  --aurora-ring: var(--aurora-grad);
   --bg-base: var(--bg-oled);
   --bg-sidebar: var(--bg-cosmic);
   --bg-card: var(--surface-card);
@@ -2000,12 +2004,12 @@ body.v32-reduce #bottomnav a { transition: none !important; }
 #setup .wordmark,
 .wordmark.xl { font-size: 34px; }
 .wordmark .w-au {
-  background: linear-gradient(180deg, #FFFFFF 38%, #BAE6FD 100%);
+  background: linear-gradient(125deg, #6EE7B7 0%, #5EEAD4 12%, #BAE6FD 30%, #FFFFFF 64%, #93C5FD 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.22));
+  filter: drop-shadow(0 0 10px rgba(46, 230, 166, 0.16)) drop-shadow(0 0 12px rgba(14, 165, 233, 0.24));
 }
 /* the Lottie splash has the old name drawn as shapes: show the Aurora wordmark instead */
 #splash { background: #090C14 !important; }
@@ -2050,17 +2054,17 @@ body .v32-list, body .v32-acc, body .v32-chart, body .v32-empty, body .v32-tblw,
   border-color: rgba(56, 189, 248, 0.35) !important;
 }
 
-/* 9.0% Electric Sky Blue: primary CTAs, active toggles, active nav/tab indicators */
+/* 9.0% Electric Sky Blue + subtle Aurora leading shimmer: primary CTAs, active toggles, active nav/tab indicators */
 .btn.primary, .btn.primary:hover, .v25-fab, .v25-primary, .v27-btn-primary, .v27-qbtn-pri, body .v32-cta,
 .ad-cta, .s-primary, .v17-pill.primary, .v18-send, .v21-send, .v23-share .v21-sendbox .v21-send,
 .v24-send, .v23-share .v21-send, .v26-btn:not(.ghost):not(.red), .v26-ibt.p, .v27-icon-btn.blurple,
 .v22-fw .btn.primary, .lib10-now button.ok {
-  background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%) !important;
-  color: #06101C !important;
+  background: var(--aurora-grad) !important;
+  color: #FFFFFF !important;
   font-weight: 700;
 }
 .v25-fab svg, .v25-primary svg, .btn.primary svg, .v27-btn-primary svg, body .v32-cta svg {
-  color: #06101C !important;
+  color: #FFFFFF !important;
 }
 [aria-checked="true"] > .v25-sw, .drawer.info [aria-checked="true"] > .v25-sw, .v25-opts-sheet [aria-checked="true"] > .v25-sw {
   background: #0EA5E9 !important;
@@ -2070,12 +2074,12 @@ body [role="switch"][aria-checked="true"] .v32-sw { background: #0EA5E9; }
 body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; }
 .switch input:checked + i { background: #0EA5E9; }
 #rail .rail-item.active .ic, #bottomnav a.active .ic { stroke: #38BDF8 !important; }
-#rail .rail-item.active::before { background: #0EA5E9; }
-.subtabs .ind { background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%); }
+#rail .rail-item.active::before { background: var(--aurora-grad); }
+.subtabs .ind { background: var(--aurora-grad); }
 .tabs button.on::after, #msg-tabs button.on, .v29-tabs .v18-chips button.on, .prof-tabs button.on { color: #38BDF8; }
 .v29-tabs .v18-chips button.on, .prof-tabs button.on { border-bottom-color: #38BDF8; background: transparent !important; }
 .car-card.on { border-color: #38BDF8 !important; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }
-#composer.has-text .ci.send { background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%); color: #FFFFFF !important; }
+#composer.has-text .ci.send { background: var(--aurora-grad); color: #FFFFFF !important; }
 
 /* utility / settings / chat icons stay crisp white or muted #94A3B8 */
 .msgs .bubble .who, .loka-set-ico, .set-row .ic { color: #FFFFFF !important; }
@@ -2130,4 +2134,66 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
   background-size: cover !important;
   background-position: center !important;
   background-repeat: no-repeat !important;
+}
+
+/* =====================================================================
+   v32.3: full-screen Messages/Channels height down to #bottomnav & smooth scroll
+   ===================================================================== */
+[data-pane="messages"] :is(.chat-wrap, .chat-list) {
+  background: var(--bg-oled, #090C14) !important;
+  height: 100%;
+  min-height: 0;
+}
+[data-pane="messages"] .chat-list {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+#v17-list, #chat-scroll {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  padding-bottom: 12px;
+}
+@media (max-width: 767px) {
+  body[data-route="messages"]:not(.in-chat) #view,
+  body[data-route="chats"]:not(.in-chat) #view {
+    padding: 0 !important;
+    height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom, 0px)) !important;
+    overflow: hidden !important;
+  }
+  body[data-route="messages"]:not(.in-chat) .chat-wrap,
+  body[data-route="chats"]:not(.in-chat) .chat-wrap {
+    height: calc(100dvh - var(--nav-h) - env(safe-area-inset-bottom, 0px)) !important;
+    min-height: 0;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+}
+
+/* Call events: plain normal chat message bubbles */
+.bubble.loka-call-bub { cursor: pointer; }
+.loka-call-txt { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.loka-call-svg { display: inline-flex; align-items: center; line-height: 0; opacity: 0.92; }
+
+/* Miniplayer bottom offset fallback when #bottomnav is hidden */
+body.chrome-hidden .vplayer.mini,
+body.in-chat .vplayer.mini,
+body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
+
+/* Action toast for Aurora Premium GIF avatar upgrade prompt */
+.toast.toast-act {
+  display: flex; align-items: center; gap: 10px; pointer-events: auto;
+  background: #151E30 !important; color: #F8FAFC !important;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.toast-act-btn {
+  flex: none; border: 0; border-radius: 999px; padding: 6px 12px;
+  background: var(--aurora-grad); color: #FFFFFF; font: inherit;
+  font-size: 12.5px; font-weight: 700; cursor: pointer;
 }

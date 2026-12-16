@@ -214,12 +214,12 @@
   };
   App.forms["edit-profile"] = async (form, data) => {
     const body = { display_name: data.display_name.trim(), bio: (data.bio || "").trim() };
-    const file = form.querySelector("input[type=file]").files[0];
+    const fileInp = form.querySelector("input[type=file]");
+    const file = fileInp && fileInp.files[0];
     if (file) {
-      if (!file.type.startsWith("image/")) throw new Error("Profile photo must be an image");
-      if (file.size > 5 * 1024 * 1024) throw new Error("Profile photo must be under 5 MB");
-      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
-      body.avatar_path = await api.upload(`${S.user.id}/avatar-${Date.now()}.${ext}`, file);
+      const up = await App.prepareAvatarUpload(file, "avatar");
+      if (!up) { if (fileInp) fileInp.value = ""; return; }
+      body.avatar_path = await api.upload(up.path, up.file, up.contentType);
     }
     const u = await api.patch("/users/me", body);
     S.user = { ...S.user, ...u };

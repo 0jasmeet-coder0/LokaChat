@@ -741,18 +741,29 @@
       const bar = document.getElementById("topbar"), br = bar && bar.getBoundingClientRect();
       return br && br.height && br.bottom > 0 && br.bottom < 120 ? br.bottom + 8 : 8;
     };
-    const targetNavClear = () => {
+    const navLayout = () => {
       const n = document.getElementById("bottomnav");
-      if (!n || getComputedStyle(n).display === "none") return 0;
-      if (document.body.classList.contains("chrome-hidden")) return 0;
-      return n.offsetHeight || App.navClear() || 58;
+      const b = document.body;
+      if (!n) return { clear: 0, gap: 12 };
+      const cs = getComputedStyle(n);
+      if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) return { clear: 0, gap: 12 };
+      if (b.classList.contains("chrome-hidden") || b.classList.contains("in-chat")) return { clear: 0, gap: 12 };
+      if (b.dataset.route === "home" && b.classList.contains("v32-mini-home")) return { clear: 0, gap: 12 };
+      const rect = n.getBoundingClientRect();
+      if (!rect || rect.height < 2 || rect.top >= window.innerHeight - 2) return { clear: 0, gap: 12 };
+      const visibleH = Math.max(0, Math.min(rect.height, window.innerHeight - rect.top));
+      const h = visibleH > 2 ? visibleH : (n.offsetHeight || App.navClear() || 58);
+      return { clear: h, gap: 10 };
     };
+    const targetNavClear = () => navLayout().clear;
+    const targetBottomGap = () => navLayout().gap;
     const clampXY = (x, y) => {
       const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
       const minY = Math.max(pad, topClear());
+      const { clear, gap } = navLayout();
       return {
         x: Math.min(Math.max(pad, x), Math.max(pad, window.innerWidth - w - pad)),
-        y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - h - pad - targetNavClear())),
+        y: Math.min(Math.max(8, y), Math.max(8, window.innerHeight - h - gap - clear)),
         minY,
       };
     };
@@ -818,14 +829,23 @@
     }
     root._miniRest = rest;
     function follow() {
+      if (!root.isConnected) { bodyObs.disconnect(); navObs.disconnect(); return; }
       if (!root.classList.contains("mini") || pdrag) return;
       if (!followRaf) followRaf = requestAnimationFrame(() => { followRaf = 0; rest(); });
-      clearTimeout(followT); followT = setTimeout(rest, 280);
+      clearTimeout(followT); followT = setTimeout(rest, 540);
     }
     const FOLLOW_ON = ["resize", "hashchange", "popstate"];
     FOLLOW_ON.forEach((n) => window.addEventListener(n, follow, { passive: true }));
     const bodyObs = new MutationObserver(() => follow());
     bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class", "data-route"] });
+    const navObs = new MutationObserver(() => follow());
+    const navEl = document.getElementById("bottomnav");
+    if (navEl) {
+      navObs.observe(navEl, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+      navEl.addEventListener("transitionend", (e) => {
+        if (e.propertyName === "transform" || e.propertyName === "opacity") follow();
+      });
+    }
     root.addEventListener("click", (e) => {
       if (!root.classList.contains("mini")) return;
       if ((tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) && !e.target.closest('[data-p="mini-close"]')) {

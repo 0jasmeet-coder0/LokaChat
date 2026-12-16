@@ -73,9 +73,12 @@
   }
   async function patchUser(field, value) {
     const prev = S.user[field];
-    S.user[field] = value; paintNow();
+    S.user[field] = value;
+    if (field === "presence_mode") S.user.presence_status = value;
+    paintNow();
     try { S.user = { ...S.user, ...(await api.patch("/users/me", { [field]: value })) }; }
-    catch (e) { S.user[field] = prev; fail(e, "Couldn't save"); }
+    catch (e) { S.user[field] = prev; if (field === "presence_mode") S.user.presence_status = prev; fail(e, "Couldn't save"); }
+    if (field === "presence_mode" && App.refreshChatPresence) App.refreshChatPresence();
     paintNow();
   }
 
@@ -214,7 +217,7 @@
       + note("These choices are saved on this device.") }),
     messages: () => ({ title: "Messages and story replies", body:
       sec("", [N("Message requests", "/messages", "Chats from people you don't follow", "msg"), CS("who_can_message", "Who can message you", WHO), C("story_replies", "Story replies", [["everyone", "Everyone"], ["following", "People you follow"], ["off", "Off"]], "everyone")].map(rowHtml).join(""))
-      + sec("Focus", rowHtml(T("dnd", "Do Not Disturb", "Silence message, call and Reel alerts on this device", false))) }),
+      + sec("Focus", rowHtml({ t: "t", srv: "presence_mode", on: "dnd", off: "online", label: "Do Not Disturb", sub: "Silence message, call and Reel alerts and hide online status", checked: S.user.presence_mode === "dnd" })) }),
     tags: () => ({ title: "Tags and mentions", body: sec("", [C("tags_from", "Allow tags from", FOLLOW, "everyone"), C("mentions_from", "Allow @mentions from", FOLLOW, "everyone"), T("tags_approve", "Approve tags manually", "Review tags before they show on your profile", false)].map(rowHtml).join("")) + note("Saved on this device.") }),
     comments: () => ({ title: "Comments", body: sec("", [CS("who_can_comment", "Allow comments from", WHO), T("cm_filter", "Hide offensive comments", "Filter comments that are likely abusive", true), T("cm_pin", "Show pinned comments first", "", true)].map(rowHtml).join("")) }),
     sharing: () => ({ title: "Sharing", body: sec("", [T("sh_story", "Allow sharing to stories", "", true), T("sh_msg", "Allow sharing in messages", "", true), T("sh_link", "Allow sharing as links", "Let people copy a link to your posts", true)].map(rowHtml).join("")) + note("Saved on this device.") }),
@@ -366,7 +369,7 @@
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
       + sec("Your app and media", [R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
-      + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Privacy and encryption, 2FA vault, cosmetics", "shield")))
+      + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Encryption keys, AI tools & restricted accounts", "shield")))
       + sec("Login", rowHtml(A("Add account", "open-switcher", "", "", "userplus")) + rowHtml(A("Log out", "logout", "", "", "logout", "danger")));
   }
   function filterHub(q) {

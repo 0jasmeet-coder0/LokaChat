@@ -371,24 +371,27 @@ html, body, #app, #main, #view, #v17-list, #chat-scroll { max-width: 100%; overf
   box-shadow: none !important; filter: none !important; text-shadow: none !important;
 }
 
-/* v32: live 12px presence badges with #0F0F0F cutout ring + Settings DND pill */
+/* v32.3: crisp 13x13 Discord-style SVG presence badges with 2.5px #090C14 cutout ring */
 .presence-avatar, .v32-pres-host { position: relative; display: inline-block; flex: none; line-height: 0; }
 .presence-dot {
-  position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%;
-  box-sizing: border-box; box-shadow: 0 0 0 2px #0F0F0F !important; z-index: 2; pointer-events: none;
+  position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
+  box-sizing: border-box; background: #090C14; box-shadow: 0 0 0 2.5px #090C14 !important;
+  display: inline-flex; align-items: center; justify-content: center; line-height: 0; overflow: hidden;
+  z-index: 2; pointer-events: none;
 }
+.presence-dot svg { width: 13px; height: 13px; display: block; flex: none; }
 .v32-pres-host > .presence-dot { right: 0; bottom: 0; }
-.presence-dot.online { background: #22C55E; }
-.presence-dot.dnd { background: #EF4444; }
-.presence-dot.dnd::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 2px; margin: -1px 0 0 -3px;
-  background: #fff; border-radius: 1px;
+.presence-dot.online { background: #23A55A; }
+.presence-dot.dnd { background: #F23F43; }
+.presence-dot.dnd:empty::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 2.4px; margin: -1.2px 0 0 -3.5px;
+  background: #090C14; border-radius: 2px;
 }
-.presence-dot.offline { background: #0F0F0F; }
-.presence-dot.offline::after {
-  content: ""; position: absolute; inset: 1px; background: #9CA3AF;
+.presence-dot.offline { background: #090C14; }
+.presence-dot.offline:empty::after {
+  content: ""; position: absolute; inset: 1px; background: #80848E;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
-[aria-checked="true"] .v32-dnd-pill { color: #EF4444; }
+[aria-checked="true"] .v32-dnd-pill { color: #F23F43; }

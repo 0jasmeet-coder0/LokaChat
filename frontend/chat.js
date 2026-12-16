@@ -112,6 +112,12 @@
   };
   const titleOf = (chat) => pref("nick", chat.id) || (chat.type === "direct" ? other(chat).display_name || "Chat" : chat.title || "Untitled");
   const presenceLabels = { online: "Online", dnd: "Do Not Disturb", offline: "Appears offline" };
+  const presenceSvgs = {
+    online: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#23A55A"/></svg>',
+    dnd: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#F23F43"/><rect x="3.2" y="6.6" width="9.6" height="2.8" rx="1.4" fill="#090C14"/></svg>',
+    offline: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#090C14"/><circle cx="8" cy="8" r="6.5" fill="#80848E"/><circle cx="10.6" cy="5.4" r="5.4" fill="#090C14"/></svg>',
+  };
+  App.presenceSvg = (status) => presenceSvgs[status] || presenceSvgs.offline;
   function presenceText(user) {
     if (user.presence_status === "online") return "Active now";
     if (user.presence_status === "dnd") return "Do Not Disturb";
@@ -121,7 +127,7 @@
   function presenceAvatar(user, size) {
     const status = ["online", "dnd", "offline"].includes(user.presence_status) ? user.presence_status : "offline";
     const label = presenceLabels[status];
-    return `<span class="presence-avatar" data-presence-user="${esc(user.id || "")}">${avatar(user, size || "m")}<span class="presence-dot ${status}" data-status="${status}" role="img" aria-label="${label}" title="${label}"></span></span>`;
+    return `<span class="presence-avatar" data-presence-user="${esc(user.id || "")}">${avatar(user, size || "m")}<span class="presence-dot ${status}" data-status="${status}" role="img" aria-label="${label}" title="${label}">${App.presenceSvg(status)}</span></span>`;
   }
   function paintPresenceBadges() {
     $$(".presence-avatar[data-presence-user]").forEach((host) => {
@@ -129,7 +135,10 @@
       if (!member) return;
       const status = ["online", "dnd", "offline"].includes(member.presence_status) ? member.presence_status : "offline";
       const dot = host.querySelector(".presence-dot"); if (!dot) return;
-      dot.className = `presence-dot ${status}`; dot.dataset.status = status;
+      if (dot.dataset.status !== status || !dot.firstElementChild) {
+        dot.className = `presence-dot ${status}`; dot.dataset.status = status;
+        dot.innerHTML = App.presenceSvg(status);
+      }
       dot.setAttribute("aria-label", presenceLabels[status]); dot.title = presenceLabels[status];
     });
     const open = find(openId);
@@ -864,7 +873,7 @@
           <h2 class="loka-info-name">${esc(titleOf(chat))}</h2>
           <div class="loka-info-sub">Channel · ${esc(followerLabel(cnt))}</div>
 
-          <div class="loka-info-acts acts-5">
+          <div class="loka-info-acts acts-4">
             <button type="button" class="loka-act-pill on" data-action="ch-follow-toggle" data-id="${id}">
               <span>${SVGI.check}</span><b>Following</b>
             </button>
@@ -876,9 +885,6 @@
             </button>
             <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
               <span>${SVGI.search}</span><b>Search</b>
-            </button>
-            <button type="button" class="loka-act-pill" data-action="ci-options" data-id="${id}">
-              <span>${SVGI.sliders}</span><b>Options</b>
             </button>
           </div>
         </div>
@@ -1133,7 +1139,7 @@
             ? `<button type="button" class="loka-info-bio-btn" ${canManage ? `data-action="ch-edit-meta" data-id="${id}"` : ""}>${esc(desc)}</button>`
             : `<button type="button" class="loka-cyan-link" data-action="ch-edit-meta" data-id="${id}">Add group description</button>`}
 
-          <div class="loka-info-acts acts-4">
+          <div class="loka-info-acts acts-3">
             <button type="button" class="loka-act-pill" data-action="v26-gcall" data-id="${id}">
               <span>${SVGI.voice}</span><b>Voice</b>
             </button>
@@ -1142,9 +1148,6 @@
             </button>
             <button type="button" class="loka-act-pill" data-action="ci-search" data-id="${id}">
               <span>${SVGI.search}</span><b>Search</b>
-            </button>
-            <button type="button" class="loka-act-pill" data-action="ci-options" data-id="${id}">
-              <span>${SVGI.sliders}</span><b>Options</b>
             </button>
           </div>
         </div>
@@ -1612,14 +1615,6 @@
     const id = el && el.dataset && el.dataset.id;
     if (id && App.openChatCustomize) App.openChatCustomize(id);
   };
-  App.actions["ci-options"] = () => { const box = $("#ci-options"); if (box) { box.hidden = !box.hidden; if (!box.hidden) box.scrollIntoView({ block: "end" }); } };
-  App.actions["ci-mute"] = (el) => {
-    const on = !pref("mute", el.dataset.id);
-    setPref("mute", el.dataset.id, on ? "1" : "");
-    $("span", el).textContent = on ? "Unmute" : "Mute";
-    toast(on ? "Muted on this device" : "Unmuted");
-  };
-  App.actions["ci-disappear"] = () => toast("Disappearing messages are available in Group Settings.");
   App.actions["ci-nick"] = (el) => {
     const chat = find(el.dataset.id); if (!chat) return;
     const val = window.prompt("Nickname for this chat (only you see it, empty to remove)", pref("nick", chat.id));
@@ -2010,6 +2005,17 @@
     else if (pl.k === "poll") body = renderPollCard(m);
     else if (pl.k === "pay") body = renderPayCard(pl);
     else if (pl.k === "event") body = renderEventCard(m);
+    else if (pl.k === "call") {
+      const isVid = !!pl.video || /video/i.test(pl.t || "");
+      const isMiss = !mine && (!!pl.missed || /miss|no answer|unanswered|declined/i.test(pl.t || ""));
+      const callLabel = mine ? (isVid ? "Video call" : "Audio call") : (isMiss ? (isVid ? "Missed video call" : "Missed audio call") : (isVid ? "Video call" : "Audio call"));
+      const callIc = isMiss
+        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="m15 3 6 6M21 3l-6 6"/></svg>'
+        : isVid
+          ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>'
+          : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
+      body = `<span class="txt loka-call-txt"><span class="loka-call-svg">${callIc}</span><span>${esc(callLabel)}</span></span>`;
+    }
     else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
     else body = `<span class="txt">${esc(pl.t || "")}</span>`;
 

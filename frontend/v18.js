@@ -561,12 +561,14 @@
     if (App.syncCosmeticLabels) App.syncCosmeticLabels();
     if (App.refreshCosmetics) App.refreshCosmetics();
     $("input[type=file]", m.el).addEventListener("change", async (e) => {
-      const f = e.target.files[0]; if (!f) return;
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
       try {
-        const blob = await App.cropImage(f); if (!blob) return;
-        const path = `${S.user.id}/avatar-${Date.now()}.jpg`;
-        await api.upload(path, blob, "image/jpeg");
-        S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: path })) };
+        const up = await App.prepareAvatarUpload(f, "avatar");
+        if (!up) return;
+        await api.upload(up.path, up.file, up.contentType);
+        S.user = { ...S.user, ...(await api.patch("/users/me", { avatar_path: up.path })) };
         $(".v29-pfp .avatar", m.el).outerHTML = avatar(S.user, "xl");
         App.setRailAvatar(); saveYouCache(); paintChannel(); paintYou();
       } catch (er) { fail(er, "Couldn't update your picture"); }

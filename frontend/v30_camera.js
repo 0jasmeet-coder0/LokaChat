@@ -1176,22 +1176,35 @@
     if (prevCreateType) return prevCreateType.apply(this, arguments);
   };
 
-  // Edge swipe left-to-right on Home opens Camera cleanly across mobile viewports
+  // Strict deliberate edge swipe left-to-right on idle Home feed opens Camera
+  const canSwipeCamera = () => {
+    if (!S.user || activeCam || S.route !== "home") return false;
+    const b = document.body;
+    if (b.classList.contains("in-chat") || b.classList.contains("v31-fs-open") || b.classList.contains("v32-mini-home")) return false;
+    if (document.querySelector(".modal-back,.drawer-back,.story-view,.mctx-back,.vplayer.mini,.vplayer.v9-float,.v9-sheet-backdrop,.call-ov,.live-ov,#loka-cam")) return false;
+    const vids = document.querySelectorAll("video");
+    for (let i = 0; i < vids.length; i++) {
+      const v = vids[i];
+      if (!v.paused && !v.ended && v.readyState > 0) return false;
+    }
+    return true;
+  };
   let homeEdgeSwipe = null;
   document.addEventListener("touchstart", (e) => {
     homeEdgeSwipe = null;
-    if (!S.user || S.route !== "home" || activeCam || e.touches.length !== 1) return;
-    if (e.target.closest(".hscroll,.story-bar,.modal-back,.drawer-back,.story-view")) return;
+    if (!canSwipeCamera() || e.touches.length !== 1) return;
+    if (e.target.closest(".hscroll,.story-bar,.modal-back,.drawer-back,.story-view,.vplayer,.p1-media,.reel-stage,video,input,textarea,select,[data-noswipe]")) return;
     const t = e.touches[0];
-    if (t.clientX <= 48 || S.homeTab === "recommended") {
+    if (t.clientX < 28) {
       homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
     }
   }, { passive: true });
+  document.addEventListener("touchcancel", () => { homeEdgeSwipe = null; }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (!homeEdgeSwipe) return;
     const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t;
     homeEdgeSwipe = null;
-    if (dx > 70 && Math.abs(dy) < 45 && Math.abs(dx) > Math.abs(dy) * 2 && dt < 650 && S.route === "home" && !activeCam) {
+    if (dx > 75 && Math.abs(dy) < 30 && Math.abs(dx) > Math.abs(dy) * 2 && dt < 650 && canSwipeCamera()) {
       App.openCamera("STORY");
     }
   }, { passive: true });

@@ -74,17 +74,6 @@
     settings.show = async function (ctx) {
       const result = await original.call(this, ctx);
       const box = $("#set-page");
-      if (box && !box.querySelector(".presence-settings")) {
-        const section = document.createElement("section");
-        section.className = "set-list presence-settings";
-        const mode = ["online", "dnd", "offline"].includes(S.user && S.user.presence_mode) ? S.user.presence_mode : "online";
-        section.innerHTML = `<div class="presence-settings-head"><b>Chat presence</b><small>Choose what people in your chats can see</small></div><div class="presence-settings-options" role="group" aria-label="Chat presence setting">
-          <button class="presence-option ${mode === "online" ? "on" : ""}" data-action="presence-set" data-mode="online"><span class="presence-dot online"></span><span><b>Online</b><small>Show when you are active</small></span></button>
-          <button class="presence-option ${mode === "dnd" ? "on" : ""}" data-action="presence-set" data-mode="dnd"><span class="presence-dot dnd"></span><span><b>Do Not Disturb</b><small>Show DND, hide activity</small></span></button>
-          <button class="presence-option ${mode === "offline" ? "on" : ""}" data-action="presence-set" data-mode="offline"><span class="presence-dot offline"></span><span><b>Appear offline</b><small>Hide your activity</small></span></button>
-        </div><small class="presence-admin-note">Admins can see actual online activity.</small>`;
-        box.appendChild(section);
-      }
       if (box && S.user && S.user.is_admin && !box.querySelector("[data-action='admin-open']")) {
         const section = document.createElement("section"); section.className = "set-list admin-settings-entry";
         section.innerHTML = '<button class="set-row" data-action="admin-open"><svg class="ic"><use href="#i-shield"/></svg><span class="grow"><b>Admin dashboard</b><small>Users and account activity</small></span><span aria-hidden="true">›</span></button>';

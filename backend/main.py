@@ -142,6 +142,7 @@ def me_shape(u: dict) -> dict:
         "who_can_comment": u.get("who_can_comment") or "everyone",
         # v12: hybrid profile + AI controls
         "profile_type": u.get("profile_type") or "personal",
+        "is_premium": bool(u.get("is_premium") or u.get("is_platform_premium")),
         "is_platform_premium": bool(u.get("is_platform_premium")),
         "subscription_status": u.get("subscription_status") or "free",
         "ai_summaries_allowed": u.get("ai_summaries_allowed") is not False,
@@ -991,6 +992,12 @@ def update_me(body: ProfileUpdate, user: dict = Depends(current_user)):
         raise HTTPException(400, "Creator and Business accounts are public. Switch to Personal to go private.")
     if "avatar_path" in changes:
         changes["avatar_path"] = valid_path(changes["avatar_path"], user)
+        if (
+            changes["avatar_path"]
+            and changes["avatar_path"].lower().endswith(".gif")
+            and not (user.get("is_premium") or user.get("is_platform_premium"))
+        ):
+            raise HTTPException(403, "Animated GIF avatars require Aurora Premium")
     if changes:
         table("users").update(changes).eq("id", user["id"]).execute()
         if changes.get("account_privacy") == "public" and user.get("account_privacy") == "private":

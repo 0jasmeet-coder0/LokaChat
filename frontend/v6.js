@@ -669,24 +669,34 @@
   const SECTIONS = ["home", "reels", "search", "messages", "you"];
   const SUBS = {
     home: () => ({ keys: ["recommended", "following", "live", "community"], cur: S.homeTab, set: (k) => { App.actions["home-tab"]({ dataset: { tab: k } }); }, anim: "#feed" }),
-    messages: () => ({ keys: ["chats", "stories", "channels"], cur: S.msgTab, set: (k) => { App.actions["msg-tab"]({ dataset: { tab: k } }); }, anim: "#chat-scroll" }),
     you: () => ({ keys: ["posts", "reels", "saved", "liked", "likedreels", "audios"], cur: S.youTab, set: (k) => { App.actions["you-tab"]({ dataset: { tab: k } }); }, anim: "#you-grid" }),
   };
   const slide = (sel, dir) => { const el = $(sel) || $("#view"); if (!el) return; el.classList.remove("swipe-in-l", "swipe-in-r"); void el.offsetWidth; el.classList.add(dir > 0 ? "swipe-in-l" : "swipe-in-r"); };
-  function swipe(dir) {              // dir +1 = swiped left (go forward), -1 = swiped right (go back)
+  function swipe(dir) {              // dir +1 = swiped left (dx < 0), -1 = swiped right (dx > 0)
     if ($("#loka-cam")) return;
     const route = S.route, sub = SUBS[route] && SUBS[route]();
-    if (route === "messages" && $("#chat-wrap") && $("#chat-wrap").classList.contains("has-conv")) return;
+    if (route === "messages") {
+      if ($("#chat-wrap") && $("#chat-wrap").classList.contains("has-conv")) return;
+      const curTab = S.msgTab === "channels" ? "channels" : "chats";
+      const setTab = (k) => {
+        if (App.actions["v17-tab"]) App.actions["v17-tab"]({ dataset: { v17tab: k } });
+        else App.actions["msg-tab"]({ dataset: { tab: k } });
+      };
+      // Swipe right from Messages -> Channels; swipe left from Channels -> Messages (no Stories swipe)
+      if (dir < 0 && curTab === "chats") { setTab("channels"); slide("#chat-scroll", -1); }
+      else if (dir > 0 && curTab === "channels") { setTab("chats"); slide("#v17-list", 1); }
+      return;
+    }
     if (route === "reels") { App.go(dir > 0 ? "/home" : "/search"); slide("#view", -dir); return; }   // v8: left -> Home, right -> Search
     if (sub) {
       const j = sub.keys.indexOf(sub.cur) + dir;
       if (j >= 0 && j < sub.keys.length) { sub.set(sub.keys[j]); slide(sub.anim, dir); return; }
-      if (route === "home" && j < 0 && App.openCamera) { App.openCamera("STORY"); return; }
+      if (route === "home" && j < 0) return;
     }
     const i = SECTIONS.indexOf(route), j = i + dir;
     if (i >= 0 && j >= 0 && j < SECTIONS.length) { App.go("/" + SECTIONS[j]); slide("#view", dir); }
   }
-  const NO_SWIPE = ".hscroll,input,textarea,select,video,.vplayer,.wave,.modal-back,.drawer-back,.story-view,.mctx-back,.reel-side,.pk-grid,.vp-bar,.chat-wrap.has-conv,[data-noswipe]";
+  const NO_SWIPE = ".hscroll,#v23-tray,.story-bar,.v25-stories,input,textarea,select,video,.vplayer,.wave,.modal-back,.drawer-back,.story-view,.mctx-back,.reel-side,.pk-grid,.vp-bar,.chat-wrap.has-conv,[data-noswipe]";
   let sw = null;
   document.addEventListener("touchstart", (e) => {
     sw = null;

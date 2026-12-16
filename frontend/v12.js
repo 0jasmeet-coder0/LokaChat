@@ -244,7 +244,7 @@
     const u = S.user, row = (act, ic, label, value) => `<button class="set-row" data-action="${act}">${icon(ic)}<span class="grow">${label}</span><small class="muted">${value || ""}</small>${icon("arrow-right", "chev")}</button>`;
     const sec = (t, rows) => `<div class="s11-sec v12-sec"><div class="set-sec">${t}</div>${rows}</div>`;
     const html = sec("Account Type", row("v12-ptype", "user", "Account type (Personal | Creator | Business)", TYPE_LABEL[u.profile_type || "personal"]) + row("v12-verify", "check", "Verification / Badge Request"))
-      + sec("Privacy &amp; Encryption", row("open-privacy", "lock", "Account Privacy (Lock profile / Approve followers)", u.account_privacy === "private" ? "Private" : "Public") + row("v12-keys", "key", "Encryption Keys (View security code / Backup keys)") + row("open-privacy", "share", "Story &amp; Video Sharing permissions"))
+      + sec("Encryption", row("v12-keys", "key", "Encryption Keys (View security code / Backup keys)"))
       + sec("AI Controls &amp; Data", row("v12-ai-assist", "edit", "AI Content Assistant (Auto-titles/captions on upload)", onOff(read("loka_ai_assist", true) !== false)) + row("v12-ai-sum", "eye", "Allow AI Summaries on My Videos", onOff(u.ai_summaries_allowed !== false)) + row("v12-ai-clear", "trash", "Clear AI History"))
       + sec("Creator &amp; Business Tools", row("v12-rules", "comment", "Comment-to-DM Rules") + row("v12-kb", "info", "AI Knowledge Base") + row("v12-analytics", "clock", "Analytics Dashboard"))
       + sec("Notifications &amp; Safety", row("v12-keywords", "shield", "Keyword Filters") + row("v12-quiet", "mute", "Quiet Mode / Pause AI", onOff(quiet())));

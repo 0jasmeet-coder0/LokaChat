@@ -258,12 +258,16 @@
     } catch (e) { stopRingtone(); }
   }
 
-  // v25.7: inline chat cards for Missed Audio/Video Calls & Call Duration
+  // Call events render using the exact normal chat message bubble layout (.mrow > .m-unit > .bubble)
+  const CALL_IC_VOICE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
+  const CALL_IC_VIDEO = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>';
+  const CALL_IC_MISSED = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="m15 3 6 6M21 3l-6 6"/></svg>';
   function logCallCard(chatId, video, durSec, missed, mine) {
     if (!chatId) return;
     const key = "loka_callcards:" + chatId;
     const list = read(key, []);
-    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, mine: !!mine, ts: new Date().toISOString() });
+    const senderId = mine && S.user ? S.user.id : "";
+    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, mine: !!mine, sender_id: senderId, ts: new Date().toISOString() });
     write(key, list.slice(-20));
     paintCallCards();
   }
@@ -273,17 +277,20 @@
     const cid = info.dataset.id, list = read("loka_callcards:" + cid, []);
     list.forEach((c) => {
       if ($(`[data-callcard="${c.id}"]`, msgs)) return;
-      // v32: a normal chat bubble on the caller's side (right) or the receiver's side (left)
+      const mine = c.sender_id && S.user ? c.sender_id === S.user.id : !!c.mine;
+      const kind = c.video ? "video" : "voice";
+      const label = mine
+        ? (c.video ? "Video call" : "Audio call")
+        : c.missed
+          ? (c.video ? "Missed video call" : "Missed audio call")
+          : (c.video ? "Video call" : "Audio call");
+      const ic = !mine && c.missed ? CALL_IC_MISSED : (c.video ? CALL_IC_VIDEO : CALL_IC_VOICE);
+      let when = "";
+      try { when = App.clock ? App.clock(c.ts) : new Date(c.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { /* no time */ }
       const d = document.createElement("div");
-      d.className = "mrow v31-call-row" + (c.mine ? " mine" : "");
-      d.dataset.callcard = c.id; d.dataset.v31Call = "row";
-      const noun = c.video ? "Video call" : "Audio call";
-      const title = c.mine ? noun : c.missed ? (c.video ? "Missed video call" : "Missed call") : noun;
-      const sub = c.mine ? (c.missed ? "No answer" : (c.dur ? App.dur(c.dur) : "Tap to call back")) : "Tap to call back";
-      let when = ""; try { when = new Date(c.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { /* no time */ }
-      d.innerHTML = `<button type="button" class="v31-callb${c.missed && !c.mine ? " missed" : ""}" data-v31-callback="${c.video ? "video" : "voice"}" aria-label="${esc(title)}. Call back">`
-        + `<span class="v31-call-ic">${SVG(c.video ? CAM : PHONE)}</span><span class="v31-call-tx"><b>${esc(title)}</b><small>${esc(sub)}</small></span>`
-        + `${when ? `<time class="v31-call-ts">${esc(when)}</time>` : ""}</button>`;
+      d.className = "mrow" + (mine ? " mine" : "");
+      d.dataset.callcard = c.id;
+      d.innerHTML = `<div class="m-unit"><div class="bubble loka-call-bub" role="button" tabindex="0" data-v31-callback="${kind}" aria-label="${esc(label)}. Tap to call back"><span class="txt loka-call-txt"><span class="loka-call-svg">${ic}</span><span>${esc(label)}</span></span>${when ? `<span class="t">${esc(when)}</span>` : ""}</div></div>`;
       msgs.appendChild(d);
     });
   }
@@ -728,30 +735,6 @@
       if (App.closeDrawers) App.closeDrawers();
       start(chat, false);
     }
-  };
-
-  // ============================================================ 4c. Details drawer -> Options sheet
-  const chatInfo = App.actions["chat-info"];
-  App.actions["chat-info"] = function (el) {
-    const r = chatInfo.apply(this, arguments);
-    const drawer = $$(".drawer.info").pop();
-    if (!drawer || drawer.classList.contains("loka-info-drawer")) return r;
-    const btn = $('[data-action="ci-options"]', drawer);
-    if (btn && el && el.dataset && el.dataset.id) btn.dataset.id = el.dataset.id;
-    const old = $(".opt11", drawer); if (old) old.remove();
-    return r;
-  };
-  App.actions["ci-options"] = (el) => {
-    const chat = S.chats.find((c) => c.id === el.dataset.id); if (!chat) return;
-    const o = chat.type === "direct" && chat.members.find((u) => u.id !== S.user.id);
-    if (!o) { toast("Options are for one-to-one chats."); return; }
-    const restricted = read("loka_restrict", []).includes(o.username);
-    const m = modal(`<h3>Options</h3><div class="v22-opts">
-      <button type="button" data-action="restrict" data-user="${esc(o.username)}" data-id="${esc(chat.id)}">${SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>')}<span>${restricted ? "Unrestrict" : "Restrict"}</span></button>
-      <button type="button" data-action="block" data-user="${esc(o.username)}">${SVG('<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>')}<span>Block</span></button>
-      <button type="button" data-action="report" data-type="user" data-id="${esc(o.id)}" data-label="@${esc(o.username)}">${SVG('<path d="M5 21V4h12l-2 4 2 4H5"/>')}<span>Report</span></button></div>`, { cls: "sheet11", noFocus: true });
-    // close this sheet before block / report open their own dialog
-    m.el.addEventListener("click", (e) => { const b = e.target.closest('[data-action="block"], [data-action="report"]'); if (b) m.close(); });
   };
 
   // ============================================================ 4d. centred loader for older messages
