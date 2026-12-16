@@ -589,3 +589,11 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - **Smooth Nav & View Transitions + Service Worker (`frontend/v28_clean.css`, `frontend/index.html`, `frontend/service-worker.js`)**:
   - Added `220ms cubic-bezier(0.32, 0.72, 0, 1)` pane entry and `#rail` / `#bottomnav` transitions in `v28_clean.css` (disabled under `prefers-reduced-motion` and `body.v32-reduce`).
   - Added `"v32_screens.css"` and `"v32_screens.js"` to `SHELL` in `frontend/service-worker.js` and bumped `VERSION` to `"lokachat-v32-0"`. Verified `v30_camera.js`, `v32_screens.js`, and `service-worker.js` with `node --check`.
+
+## v32.1 (2026-12-16): Aurora rebrand + Cosmic Aurora palette
+- User-facing name is **Aurora** (`Aurora Premium`, `Aurora AI`). Internal names stay: `LokaApi`/`LokaBus`/`LokaMedia`, `loka_*` keys, routes/tables, SW prefix `lokachat-`, splash JSON filenames.
+- Wordmark is `<span class="w-au">Aurora</span>` (`index.html`); no icon in `#topbar`.
+- Palette (supersedes all earlier palettes), 61.8/23.6/9.0/5.6: canvas `#0D0C18`/`#151326`; cards `#1B1930`, slate `#285A72`; turquoise `#19B9A8`/`#49D9C5` (CTAs, toggles, active tabs); violet `#7965E8`/`#C17BEA` (badges, LIVE, rings). Tokens in `style.css :root`; override block at the end of `v28_clean.css`. Scrubbers stay `#FF0033`.
+- Default chat wallpaper: `Aurora Light` (`v25.css`, `v28_clean.css`; picker label in `v11.js`).
+- The Lottie splash has "LokaChat" drawn as shapes, so CSS hides it and shows the static wordmark. Delete the `.sp-lottie` overrides once new Lottie files are exported.
+- SW `VERSION` = `lokachat-v32-1`.

@@ -16,8 +16,8 @@
   const peer = (chat) => (chat && chat.type === "direct" ? chat.members.find((u) => u.id !== S.user.id) : null);
 
   // ============================================================ chat: theme + wallpaper
-  const BUBBLES = [["aurora", "Digital Aurora", "linear-gradient(135deg,#00F0FF 0%,#2E6BFF 50%,#A833FF 100%)"], ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
-  const WALLS = [["aurora", "Digital Aurora"], ["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
+  const BUBBLES = [["aurora", "Cosmic Aurora", "#285A72"], ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"], ["mono", "Monochrome", "#FFFFFF"], ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["mint", "Emerald", "#10B981"], ["violet", "Violet", "#A855F7"], ["rose", "Crimson", "#F43F5E"], ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"]];
+  const WALLS = [["aurora", "Aurora Light (Default)"], ["black", "Pitch Black"], ["olive", "Olive Gold"], ["nebula", "Midnight Nebula"], ["sunset", "Sunset Dusk"], ["grid", "Cyber Grid"]];
   const wallKey = (id) => "loka_chat_wall:" + id;
 
   App.applyWallpaper = (id, conv) => {
@@ -174,7 +174,7 @@
       ${sec("Login", `<button class="set-row s11-add" data-action="acct-add">Add account</button><button class="set-row s11-out" data-action="logout">Log out</button>`)}`;
   };
   App.actions["s11-soon"] = () => toast("This setting isn't available yet");
-  App.actions["s11-about"] = () => modal('<h3>About</h3><p class="muted">LokaChat v11</p>');
+  App.actions["s11-about"] = () => modal('<h3>About</h3><p class="muted">Aurora v11</p>');
   App.actions["s11-restricted"] = () => {
     const list = read("loka_restrict", []);
     modal(`<h3>Restricted</h3><p class="muted small">Saved on this device. Restricting mutes a chat's alerts; remove it from that chat's Options.</p>

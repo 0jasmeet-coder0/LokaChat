@@ -452,7 +452,7 @@
     const url = location.origin + location.pathname + "#/watch/" + el.dataset.id;
     const p = S.postCache.get(el.dataset.id);
     try {
-      if (navigator.share && !App.isDesktop()) { await navigator.share({ title: p ? p.title || "LokaChat" : "LokaChat", url }); return; }
+      if (navigator.share && !App.isDesktop()) { await navigator.share({ title: p ? p.title || "Aurora" : "Aurora", url }); return; }
       await navigator.clipboard.writeText(url); toast("Link copied");
     } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't copy the link", "err"); }
   };
@@ -713,7 +713,7 @@
   App.forms.report = async (form, data) => {
     await api.post("/users/report", { target_type: form.dataset.type, target_id: form.dataset.id, reason: data.reason, details: (data.details || "").trim() });
     form.closest(".modal-back").remove();
-    toast("Report submitted — thanks for keeping LokaChat safe");
+    toast("Report submitted — thanks for keeping Aurora safe");
   };
   App.actions.block = async (el) => {
     const username = el.dataset.user;

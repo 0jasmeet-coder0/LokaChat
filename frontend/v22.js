@@ -160,7 +160,7 @@
       const p = S.postCache.get(id) || {};
       const url = location.origin + location.pathname + (p.type === "clip" || p.format === "reel" ? "#/reels/" : "#/watch/") + id;
       toast("In WhatsApp, choose My status");
-      window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on LokaChat") + " " + url), "_blank", "noopener,noreferrer");
+      window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on Aurora") + " " + url), "_blank", "noopener,noreferrer");
     });
     acts.insertBefore(status, $('[data-s="more"]', acts));
     // drag the handle down to dismiss

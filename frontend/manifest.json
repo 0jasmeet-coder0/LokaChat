@@ -1,13 +1,13 @@
 {
-  "name": "LokaChat",
-  "short_name": "LokaChat",
+  "name": "Aurora",
+  "short_name": "Aurora",
   "description": "Videos, reels, stories and private chat.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0F1115",
-  "theme_color": "#0F1115",
+  "background_color": "#0D0C18",
+  "theme_color": "#151326",
   "icons": [
     { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
     { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

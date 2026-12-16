@@ -907,7 +907,7 @@
       if (k === "edit") { pickFile("image/*", (f) => setChatPicture(c.id, f, $(".v25-pfp-circle", el))); return; }
       closePfp();
       if (k === "copy") { copy(); return; }
-      if (k === "share") { if (navigator.share && !App.isDesktop()) navigator.share({ title: name || "LokaChat", url }).catch(() => {}); else copy(); return; }
+      if (k === "share") { if (navigator.share && !App.isDesktop()) navigator.share({ title: name || "Aurora", url }).catch(() => {}); else copy(); return; }
       if (k === "message") {
         if (chat) App.go("/messages/" + chat.id);
         else if (person) { const btn = document.createElement("button"); btn.dataset.user = person.username; App.actions.dm(btn, { stopPropagation() {} }); }
@@ -1232,7 +1232,7 @@
     box.id = "v29-sync";
     box.className = "s11-sec";
     box.innerHTML = `<div class="set-sec">Privacy &amp; Security</div><div class="set-list"><button type="button" class="set-row" role="switch" aria-checked="${S.user.key_backup !== "off"}">
-      <span class="grow"><b>Sync encrypted messages across devices</b><small>Backs up your chat keys. LokaChat's server is able to open this backup.</small></span><span class="v25-sw"></span></button></div>`;
+      <span class="grow"><b>Sync encrypted messages across devices</b><small>Backs up your chat keys. Aurora's server is able to open this backup.</small></span><span class="v25-sw"></span></button></div>`;
     const btn = $("button", box);
     btn.addEventListener("click", async () => {
       const on = btn.getAttribute("aria-checked") !== "true";

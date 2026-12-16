@@ -133,7 +133,7 @@
       ${sec("App")}
       <div class="set-list">${row("toggle-pin", "pin", "Pin / collapse sidebar", "Desktop layout")}</div>
       <button class="btn danger block" style="margin-top:18px" data-action="logout">${icon("logout")}Log out</button>
-      <p class="muted small center" style="margin:18px 0 6px">LokaChat v8</p>`;
+      <p class="muted small center" style="margin:18px 0 6px">Aurora v8</p>`;
   }
   // ============================================================ v8: privacy, blocking, safety
   const seg = (field, value, opts) => `<div class="seg set-field" data-field="${field}">${opts.map(([v, l]) => `<button type="button" class="seg-b ${v === value ? "on" : ""}" data-action="privacy-set" data-field="${esc(field)}" data-value="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
@@ -146,7 +146,7 @@
         <small class="muted">Private accounts approve followers first, and only followers see their posts.</small></div>
       <div class="field"><label>Who can message you</label>${seg("who_can_message", u.who_can_message || "everyone", [["everyone", "Everyone"], ["followers", "Followers"], ["nobody", "No one"]])}</div>
       <div class="field"><label>Who can comment on your posts</label>${seg("who_can_comment", u.who_can_comment || "everyone", [["everyone", "Everyone"], ["followers", "Followers"], ["nobody", "No one"]])}</div>
-      <p class="muted small">Your email and phone number are never shown on your profile. Direct and group chats are encrypted. While cross-device sync is on, LokaChat's server is able to open your key backup. Channels are public broadcasts.</p>
+      <p class="muted small">Your email and phone number are never shown on your profile. Direct and group chats are encrypted. While cross-device sync is on, Aurora's server is able to open your key backup. Channels are public broadcasts.</p>
       <div class="set-sec">Blocked accounts</div>
       <div id="pv-blocks"><div class="spinner"></div></div>
       <div class="modal-actions"><button class="btn" data-action="close-modal">Done</button></div>`, { cls: "wide", noFocus: true });
@@ -186,9 +186,9 @@
   App.actions["share-profile"] = async () => {
     const u = S.user;
     const url = location.origin + location.pathname;
-    const text = "@" + u.username + " on LokaChat";
+    const text = "@" + u.username + " on Aurora";
     const copy = async () => { try { await navigator.clipboard.writeText(url); toast("Profile link copied"); } catch (e) { toast("Couldn't copy the link", "err"); } };
-    try { if (navigator.share) await navigator.share({ title: "LokaChat", text, url }); else await copy(); }
+    try { if (navigator.share) await navigator.share({ title: "Aurora", text, url }); else await copy(); }
     catch (e) { if (!e || e.name !== "AbortError") await copy(); }
   };
   App.actions["add-contact"] = () => { App.closeMenus(); if (App.actions["new-chat"]) App.actions["new-chat"](); };
@@ -292,7 +292,7 @@
   };
   App.actions["2fa-to-vault"] = async (el) => {
     if (!vault) { toast("Open the Authenticator vault tab and unlock it first", "err"); return; }
-    await addEntry(C.parseOtpauth(el.dataset.uri), "LokaChat " + S.user.username);
+    await addEntry(C.parseOtpauth(el.dataset.uri), "Aurora " + S.user.username);
     toast("Added to your vault");
   };
 

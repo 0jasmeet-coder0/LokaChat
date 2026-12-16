@@ -33,7 +33,7 @@
         <button class="btn primary block" type="submit">Verify</button></form>
         <p class="small muted" style="margin-top:14px"><button class="link-btn" data-action="auth-resend">Send a new code</button> · <button class="link-btn" data-action="auth-back">Back</button></p>`;
     } else if (auth.stage === "totp") {
-      body.innerHTML = `<h2 style="margin-top:18px">Two-factor code</h2><p class="muted small">Open your authenticator app and enter the 6-digit code for LokaChat.</p>
+      body.innerHTML = `<h2 style="margin-top:18px">Two-factor code</h2><p class="muted small">Open your authenticator app and enter the 6-digit code for Aurora.</p>
         ${err}<form data-form="totp"><input class="otp-input" name="code" inputmode="numeric" pattern="\\d{6}" maxlength="6" placeholder="------" autocomplete="one-time-code" required autofocus>
         <button class="btn primary block" type="submit">Verify</button></form>
         <p class="small muted" style="margin-top:14px"><button class="link-btn" data-action="auth-back">Back</button></p>`;

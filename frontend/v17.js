@@ -211,7 +211,7 @@
     const head = $(".chat-head", pane), src = $("#chat-scroll", pane), notes = $("#notes-row", pane);
     head.classList.add("v17-head");
     head.innerHTML = `<span></span>${App.acctBtn()}<button type="button" class="v17-icbtn" data-action="new-chat" aria-label="New message">${icon("edit")}</button>`;
-    $("#chat-q", pane).placeholder = "Search or ask Loka AI";
+    $("#chat-q", pane).placeholder = "Search or ask Aurora AI";
     src.insertAdjacentHTML("beforebegin", `<div class="v17-mh"><button type="button" class="on" data-action="v17-tab" data-v17tab="chats">Messages</button><button type="button" data-action="v17-tab" data-v17tab="channels">Channels</button><button type="button" class="v17-req" data-action="v17-requests">Requests</button></div>
       <button type="button" class="btn sm" id="v17-newch" data-action="new-channel" hidden>New channel</button><div id="v17-list"></div>`);
     // chat.js keeps painting #chat-scroll; mirror it into the new list whenever it changes

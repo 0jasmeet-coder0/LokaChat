@@ -1078,9 +1078,9 @@
           .catch((er) => fail(er, "Couldn't send"));
       } else if (k === "story") { m.close(); App.storyEditor({ post: p }); }
       else if (k === "ai") { m.close(); if (App.actions["v13-ask"]) App.actions["v13-ask"]({ dataset: { id } }); }
-      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on LokaChat") + " " + url), "_blank", "noopener,noreferrer");
+      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on Aurora") + " " + url), "_blank", "noopener,noreferrer");
       else if (k === "copy") copyText(url);
-      else if (k === "more") { (navigator.share ? navigator.share({ title: p.title || "LokaChat", url }) : Promise.reject()).catch((er) => { if (!er || er.name !== "AbortError") copyText(url); }); }
+      else if (k === "more") { (navigator.share ? navigator.share({ title: p.title || "Aurora", url }) : Promise.reject()).catch((er) => { if (!er || er.name !== "AbortError") copyText(url); }); }
       else if (k === "group") groupScreen();
     });
   };

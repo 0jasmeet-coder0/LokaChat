@@ -202,7 +202,7 @@
         N("Connected experiences", "/settings/connected", "Accounts on this device", "accounts")].map(rowHtml).join("")) }),
     connected: () => { const accts = read("loka_accounts_v1", []); return { title: "Connected experiences", body:
       `<div class="v32-acc">${MORVEX}<p>Accounts you've signed in to on this device.</p></div>`
-      + sec("LokaChat accounts", (accts.length ? accts : [S.user]).map((a) => `<div class="v32-row static"><span class="v32-ri">${avatar(a, "s")}</span><span class="v32-rl"><b>${esc(a.display_name || a.username)}</b><small>@${esc(a.username)}${a.id === S.user.id ? " · Active" : ""}</small></span></div>`).join(""))
+      + sec("Aurora accounts", (accts.length ? accts : [S.user]).map((a) => `<div class="v32-row static"><span class="v32-ri">${avatar(a, "s")}</span><span class="v32-rl"><b>${esc(a.display_name || a.username)}</b><small>@${esc(a.username)}${a.id === S.user.id ? " · Active" : ""}</small></span></div>`).join(""))
       + sec("", rowHtml(A("Add account", "open-switcher", "", "", "userplus"))) }; },
     privacy: () => ({ title: "Account privacy", body:
       sec("", rowHtml({ t: "t", srv: "account_privacy", on: "private", off: "public", label: "Private account", sub: S.user.account_privacy === "private" ? "Only people you approve can see your posts, Reels and stories." : "Anyone can see your posts, Reels and stories.", checked: S.user.account_privacy === "private" }))
@@ -360,8 +360,8 @@
     const R = (label, to, icn, val, sub) => rowHtml(N(label, to, sub, icn, val));
     return `<div class="v32-search">${ic("search", 18)}<input type="search" placeholder="Search" data-v32-q value="${esc(hubQ)}" autocomplete="off"></div>`
       + sec("Your account", rowHtml({ t: "n", label: "Accounts Center", to: "/settings/accounts", ic: "accounts", sub: "Password, security, personal details, connected experiences", mark: MORVEX }))
-      + sec("How you use LokaChat", [R("Saved", "/settings/saved", "bookmark"), R("Archive", "/settings/archive", "archive"), R("Your activity", "/settings/activity", "activity"), R("Notifications", "/settings/notifications", "bell"), R("Time management", "/settings/time", "clock")].join(""))
-      + sec("Subscriptions", R("Loka Premium", "/premium", "crown", prem ? "Subscribed" : "Not subscribed"))
+      + sec("How you use Aurora", [R("Saved", "/settings/saved", "bookmark"), R("Archive", "/settings/archive", "archive"), R("Your activity", "/settings/activity", "activity"), R("Notifications", "/settings/notifications", "bell"), R("Time management", "/settings/time", "clock")].join(""))
+      + sec("Subscriptions", R("Aurora Premium", "/premium", "crown", prem ? "Subscribed" : "Not subscribed"))
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
@@ -426,14 +426,14 @@
   const PLANS = [["individual", "Individual", "₹149", "1 account, all Premium features"], ["family", "Family", "₹299", "Up to 5 members in one household"], ["two", "Two-person", "₹199", "Share Premium with one other person"], ["lite", "Premium Lite", "₹89", "Ad-free videos, without the extras"]];
   const FEATS = [["ad", "Stream without ads or interruptions", "Watch videos and Reels with no ad breaks."], ["bg", "Background play", "Keep audio playing when you leave the app or lock your screen."], ["hd", "1GB uploads and HD quality", "Upload bigger files and watch in the highest quality."], ["avatar", "Exclusive Avatar Decors and Nameplates", "Unlock premium frames and banners for your profile and chats."], ["sparkle", "On-demand AI summaries", "Ask for a summary of any video in one tap."]];
   const CMP = [["Ad-free videos and Reels", 0, 1, 1], ["Background play", 0, 0, 1], ["1GB uploads and HD quality", 0, 0, 1], ["Premium Avatar Decors and Nameplates", 0, 0, 1], ["On-demand AI summaries", 0, 1, 1], ["Downloads", 1, 1, 1]];
-  const FAQ = [["What's included in Loka Premium?", "Ad-free viewing, background play, 1GB uploads in HD, exclusive Avatar Decors and Nameplates, and on-demand AI summaries. Premium Lite covers ad-free viewing and AI summaries."], ["How do the shared plans work?", "Family covers up to 5 people in one household. Two-person covers you and one other person. Each member keeps their own account and library."], ["Can I switch or cancel?", "You can change plans or cancel from this page at any time once checkout is live. Your Premium features stay active until the end of the billing period."], ["Is checkout available yet?", "Not yet. Choosing a plan is a preview for now, and no payment is taken."]];
+  const FAQ = [["What's included in Aurora Premium?", "Ad-free viewing, background play, 1GB uploads in HD, exclusive Avatar Decors and Nameplates, and on-demand AI summaries. Premium Lite covers ad-free viewing and AI summaries."], ["How do the shared plans work?", "Family covers up to 5 people in one household. Two-person covers you and one other person. Each member keeps their own account and library."], ["Can I switch or cancel?", "You can change plans or cancel from this page at any time once checkout is live. Your Premium features stay active until the end of the billing period."], ["Is checkout available yet?", "Not yet. Choosing a plan is a preview for now, and no payment is taken."]];
   const PR = { plan: "individual" };
   function premiumBody() {
     const prem = !!(S.user && S.user.is_platform_premium), plan = PLANS.find((p) => p[0] === PR.plan);
     const cell = (v) => v ? `<td class="y">${ic("check", 18)}</td>` : '<td class="n">&ndash;</td>';
-    return head("Get Loka Premium") + `<div class="v32-body v32-prem">
-      <section class="v32-hero"><h2>Watch, create and chat without limits.</h2><p>Loka Premium removes ads, plays in the background and unlocks the full creator toolkit.</p>
-        <button type="button" class="v32-cta" data-action="v32-getprem">${prem ? "You're subscribed" : "Get Loka Premium"}</button><small>${esc(plan[1])} plan from ${esc(plan[2])} a month</small></section>
+    return head("Get Aurora Premium") + `<div class="v32-body v32-prem">
+      <section class="v32-hero"><h2>Watch, create and chat without limits.</h2><p>Aurora Premium removes ads, plays in the background and unlocks the full creator toolkit.</p>
+        <button type="button" class="v32-cta" data-action="v32-getprem">${prem ? "You're subscribed" : "Get Aurora Premium"}</button><small>${esc(plan[1])} plan from ${esc(plan[2])} a month</small></section>
       <div class="v32-plans" role="radiogroup" aria-label="Choose a plan">${PLANS.map(([id, n, price, d]) => `<button type="button" class="v32-plan ${id === PR.plan ? "on" : ""}" role="radio" aria-checked="${id === PR.plan}" data-action="v32-plan" data-k="${id}"><span class="v32-rd"></span><span class="v32-rl"><b>${esc(n)}</b><small>${esc(d)}</small></span><em>${esc(price)}<small>/month</small></em></button>`).join("")}</div>
       <div class="v32-sh"><h2>Everything you get</h2></div>
       <div class="v32-feats hscroll" data-noswipe>${FEATS.map(([i, t, d], n) => `<article class="v32-feat f${n}"><span>${ic(i, 26)}</span><b>${esc(t)}</b><p>${esc(d)}</p></article>`).join("")}</div>
@@ -441,7 +441,7 @@
       <div class="v32-tblw"><table class="v32-tbl"><thead><tr><th></th><th>Free</th><th>Lite</th><th>Premium</th></tr></thead><tbody>${CMP.map(([l, a, b, c]) => `<tr><th scope="row">${esc(l)}</th>${cell(a)}${cell(b)}${cell(c)}</tr>`).join("")}</tbody></table></div>
       <div class="v32-sh"><h2>Your questions, answered</h2></div>
       <div class="v32-faqs">${FAQ.map(([q, a]) => `<details class="v32-faq"><summary>${esc(q)}${ic("down", 20)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
-      <p class="v32-note">LokaChat is part of ${MORVEX}.</p></div>`;
+      <p class="v32-note">Aurora is part of ${MORVEX}.</p></div>`;
   }
   let premHtml = "";
   function paintPremium() {

@@ -214,7 +214,7 @@
     const rows = $$("#msgs .mrow:not(.mine)").slice(-n);
     const lines = rows.map((r) => ({ sender: (($(".who", r) || {}).textContent || "Member").trim().slice(0, 40), text: (($(".txt", r) || {}).textContent || "").trim().slice(0, 1500) })).filter((l) => l.text);
     if (!lines.length) { toast("The unread messages are only media, so there is nothing to summarize."); return; }
-    if (!(await App.confirm("Summarize with AI?", `The ${lines.length} unread text message${lines.length > 1 ? "s" : ""} will be read on this device and sent to LokaChat's server and Google Gemini to write the summary. LokaChat does not store or log them, but they leave end-to-end encryption while the summary is made.`, "Summarize"))) return;
+    if (!(await App.confirm("Summarize with AI?", `The ${lines.length} unread text message${lines.length > 1 ? "s" : ""} will be read on this device and sent to Aurora's server and Google Gemini to write the summary. Aurora does not store or log them, but they leave end-to-end encryption while the summary is made.`, "Summarize"))) return;
     const m = App.p1Sheet({ title: "Catch-up", html: '<div class="spinner"></div>', info: "Written by Google Gemini from your unread messages. Nothing is saved." });
     const body = $(".p1-bs-b", m.el);
     api.post("/ai/summarize-chat", { messages: lines }).then((r) => {
@@ -286,7 +286,7 @@
       const f = e.target.files[0]; if (!f) return;
       try {
         const d = JSON.parse(await f.text());
-        if (d.kind !== "lokachat-device-keys" || !d.keys || !d.keys.privateKey || !d.keys.publicKey) throw new Error("That isn't a LokaChat key backup");
+        if (d.kind !== "lokachat-device-keys" || !d.keys || !d.keys.privateKey || !d.keys.publicKey) throw new Error("That isn't an Aurora key backup");
         if (!(await App.confirm("Restore keys?", "This replaces this device's chat key and reloads the app.", "Restore", true))) return;
         localStorage.setItem("loka_device_keys_v8", JSON.stringify(d.keys)); location.reload();
       } catch (er) { fail(er, "Couldn't restore"); }

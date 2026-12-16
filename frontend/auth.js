@@ -288,7 +288,7 @@
     gsetup: (a, err) => {
       const c = a.ctx;
       return `<h2 style="margin-top:18px">Finish your profile</h2>
-        <p class="muted small">Signed in with Google as <b>${esc(c.destination)}</b>. Choose how people will find you on LokaChat.</p>
+        <p class="muted small">Signed in with Google as <b>${esc(c.destination)}</b>. Choose how people will find you on Aurora.</p>
         <div class="gs-av">${App.avatar({ avatar_url: c.avatar_url, display_name: c.display_name, username: c.username }, "m")}</div>${err}
         <form data-form="gsetup">
           <div class="field"><label>Display name</label><input name="display_name" type="text" maxlength="40" value="${esc(c.display_name)}" autocomplete="name" required></div>

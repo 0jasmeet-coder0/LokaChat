@@ -179,9 +179,9 @@
         if (k === "yours") b.classList.add("on");
         m.close(); App.storyEditor({ post: p });
       } else if (k === "ai") { m.close(); if (App.actions["v13-ask"]) App.actions["v13-ask"]({ dataset: { id } }); }
-      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on LokaChat") + " " + url), "_blank", "noopener,noreferrer");
+      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on Aurora") + " " + url), "_blank", "noopener,noreferrer");
       else if (k === "copy") copy(url);
-      else if (k === "more") nativeShare(p.title || "LokaChat", url);
+      else if (k === "more") nativeShare(p.title || "Aurora", url);
       else if (k === "group") { m.close(); if (App.actions["new-group"]) App.actions["new-group"](b); }
       else if (k === "message") q.focus();
       else if (k === "close") toast("Close Friends isn't available yet.");
@@ -435,7 +435,7 @@
   async function createBackup() {
     const me = await api.get("/auth/me");
     await C().ensureDevice();
-    const pass = await askPassword("Back up your chats", "Choose a password to open your chats on another phone or PC. LokaChat never receives it and can't reset it.", "Back up", true);
+    const pass = await askPassword("Back up your chats", "Choose a password to open your chats on another phone or PC. Aurora never receives it and can't reset it.", "Back up", true);
     if (!pass) { mark("skip"); return; }
     await putBackup(me, await C().backupSeal(pass, { keys: read(KEYS, null), deviceId: raw(DEV) }));
     mark("have"); toast("Chat backup saved");
@@ -698,7 +698,7 @@
       const b = e.target.closest("[data-k]");
       if (!b) { if (e.target === el) el.remove(); return; }
       const k = b.dataset.k;
-      if (k === "share") nativeShare("@" + S.user.username + " on LokaChat", profileUrl());
+      if (k === "share") nativeShare("@" + S.user.username + " on Aurora", profileUrl());
       else if (k === "copy") copy(profileUrl());
       else if (k === "qr") { el.remove(); qr(); }
       else if (k === "edit") { el.remove(); App.pickAvatar(); }

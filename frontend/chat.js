@@ -326,7 +326,7 @@
     const last = list[list.length - 1];
     return last && last.encrypted && !last.pending && !last.failedSend && !last.key_epoch
       ? "Standard encryption: recent messages here are not end-to-end encrypted."
-      : "Messages in this chat are end-to-end encrypted. No one outside of this chat, not even LokaChat, can read, listen to, or share them.";
+      : "Messages in this chat are end-to-end encrypted. No one outside of this chat, not even Aurora, can read, listen to, or share them.";
   };
 
   /** The key for a specific message epoch: legacy epoch 0 derives from the chat id, newer epochs unwrap.
@@ -832,7 +832,7 @@
     const id = form.dataset.id;
     await api.post(`/v25/channels/${encodeURIComponent(id)}/report`, { reason: data.reason || "other", details: (data.details || "").trim() });
     App.closeAllModals();
-    toast("Report submitted. Thank you for keeping LokaChat safe.");
+    toast("Report submitted. Thank you for keeping Aurora safe.");
   };
 
   // ---------- Channel Info Page (Screenshot 2) ----------
@@ -1399,7 +1399,7 @@
     const chat = find(el && el.dataset && el.dataset.id); if (!chat) return;
     const url = location.origin + location.pathname + "#/messages/" + chat.id;
     try {
-      if (navigator.share && !App.isDesktop()) await navigator.share({ title: chat.title || "LokaChat Channel", url });
+      if (navigator.share && !App.isDesktop()) await navigator.share({ title: chat.title || "Aurora Channel", url });
       else { await navigator.clipboard.writeText(url); toast("Channel link copied"); }
     } catch (e) {
       if (e && e.name !== "AbortError") toast("Couldn't share link", "err");
@@ -2429,7 +2429,7 @@
 
   // ---- translate (chats are E2EE, so the text goes to a third-party API only after the user confirms)
   async function translateMsg(text) {
-    if (!(await App.confirm("Translate this message?", "The text is sent to MyMemory, a third-party translation service, because LokaChat can't read encrypted messages itself.", "Translate"))) return;
+    if (!(await App.confirm("Translate this message?", "The text is sent to MyMemory, a third-party translation service, because Aurora can't read encrypted messages itself.", "Translate"))) return;
     const to = (navigator.language || "en").slice(0, 2).toLowerCase();
     try {
       const res = await fetch("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text.slice(0, 450)) + "&langpair=Autodetect%7C" + encodeURIComponent(to));

@@ -572,7 +572,7 @@
     const id = el.dataset.id;
     let p = S.postCache.get(id);
     if (!p) { try { [p] = App.remember([await api.get("/posts/" + encodeURIComponent(id))]); } catch (e) { fail(e); return; } }
-    const url = location.origin + location.pathname + "#/watch/" + id, text = (p.title || "Watch on LokaChat") + " " + url;
+    const url = location.origin + location.pathname + "#/watch/" + id, text = (p.title || "Watch on Aurora") + " " + url;
     const m = modal(`<h3>Share</h3><div class="share-row" id="share-row"><div class="spinner" style="margin:10px auto"></div></div>
       <div class="share-acts"><button data-sh="copy"><span class="ico">${icon("copy")}</span>Copy link</button><button data-sh="wa"><span class="ico">WA</span>WhatsApp</button>
       <button data-sh="x"><span class="ico">X</span>X</button><button data-sh="more"><span class="ico">•••</span>More</button></div>`, { noFocus: true });
@@ -593,8 +593,8 @@
         const k = b.dataset.sh;
         if (k === "copy") { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (er) { toast("Couldn't copy the link", "err"); } }
         else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
-        else if (k === "x") window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(p.title || "Watch on LokaChat") + "&url=" + encodeURIComponent(url), "_blank", "noopener,noreferrer");
-        else if (k === "more") { try { if (navigator.share) await navigator.share({ title: p.title || "LokaChat", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } } catch (er) { if (er && er.name !== "AbortError") toast("Sharing isn't available here", "err"); } }
+        else if (k === "x") window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(p.title || "Watch on Aurora") + "&url=" + encodeURIComponent(url), "_blank", "noopener,noreferrer");
+        else if (k === "more") { try { if (navigator.share) await navigator.share({ title: p.title || "Aurora", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } } catch (er) { if (er && er.name !== "AbortError") toast("Sharing isn't available here", "err"); } }
       }
     });
   };

@@ -179,6 +179,18 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 
 /* v25.4 #5: Reels sit fully above the measured bottom nav from frame 1 (no 100vh flash) */
 :root { --v25-nav-h: 58px; }
+
+/* Aurora Light: default chat wallpaper (custom photos untouched) */
+.wall-aurora,
+.conv[data-wall="aurora"]:not([style*="background-image"]),
+.conv:not([data-wall]):not([style*="background-image"]) {
+  background-color: #0D0C18;
+  background-image:
+    radial-gradient(110% 55% at 15% 12%, rgba(73, 217, 197, 0.14) 0%, rgba(25, 185, 168, 0.06) 38%, transparent 70%),
+    radial-gradient(95% 50% at 85% 22%, rgba(121, 101, 232, 0.16) 0%, rgba(193, 123, 234, 0.06) 42%, transparent 72%),
+    radial-gradient(120% 60% at 50% 88%, rgba(40, 90, 114, 0.22) 0%, rgba(21, 19, 38, 0.12) 50%, transparent 78%),
+    linear-gradient(180deg, #111022 0%, #0D0C18 52%, #131126 100%);
+}
 @media (max-width: 767px) {
   body[data-route="reels"] #reels { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow-y: scroll !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   body[data-route="reels"] #reels .reel { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow: hidden; }
