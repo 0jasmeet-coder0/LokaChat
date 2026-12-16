@@ -1991,13 +1991,18 @@ body.v32-reduce #bottomnav a { transition: none !important; }
   --v27-bd: 1px solid rgba(148, 163, 184, 0.12);
 }
 
-/* Upgraded Aurora wordmark (#topbar, #splash, #auth / #setup) */
+/* Upgraded Aurora wordmark (#topbar, #splash, #auth / #setup) — pure crisp #FFFFFF everywhere */
 .wordmark,
 .wordmark .w-au {
   font-family: 'Syne', 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
 }
 #topbar .wordmark,
 #topbar .wordmark .w-au {
@@ -2005,24 +2010,12 @@ body.v32-reduce #bottomnav a { transition: none !important; }
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #FFFFFF;
-  -webkit-text-fill-color: #FFFFFF;
-  background: none;
-  -webkit-background-clip: border-box;
-  background-clip: border-box;
 }
 #topbar .brand-mark { display: none !important; }
 #splash .wordmark,
 #auth .wordmark,
 #setup .wordmark,
-.wordmark.xl { font-size: 34px; }
-.wordmark .w-au {
-  background: linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
+.wordmark.xl { font-size: clamp(34px, 8.5vw, 42px); }
 /* the Lottie splash has the old name drawn as shapes: show the Aurora wordmark instead */
 #splash { background: #000000 !important; }
 #splash .sp-lottie { opacity: 0 !important; }
@@ -2524,4 +2517,227 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
   flex: none; border: 0; border-radius: 999px; padding: 6px 12px;
   background: var(--aurora-grad); color: #FFFFFF; font: inherit;
   font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+
+/* =====================================================================
+   v32.6: Sleek Instagram-Style OLED #000000 Auth Screen
+   ===================================================================== */
+#auth.screen.ig-auth-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: stretch;
+  padding: max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px));
+  background: #000000 !important;
+}
+#auth .auth-card.ig-auth-shell {
+  width: 100%;
+  max-width: 390px;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0;
+  box-shadow: none !important;
+  text-align: center;
+}
+.ig-auth-main {
+  width: 100%;
+  margin: auto 0;
+  padding: 24px 0 18px;
+}
+.ig-auth-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 30px;
+}
+.ig-auth-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  object-fit: cover;
+  display: block;
+}
+#auth .ig-auth-hero .wordmark.xl {
+  gap: 0;
+}
+#auth .ig-auth-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 0;
+  text-align: left;
+}
+#auth .ig-auth-input,
+#auth input.otp-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  background: #121418 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+  color: #FFFFFF !important;
+  font-size: 15px;
+  transition: border-color 0.16s ease;
+}
+#auth input.otp-input {
+  height: 58px;
+  text-align: center;
+}
+#auth .ig-auth-input::placeholder {
+  color: rgba(255, 255, 255, 0.44);
+}
+#auth .ig-auth-input:focus,
+#auth input.otp-input:focus {
+  border-color: rgba(56, 189, 248, 0.72) !important;
+}
+#auth .ig-auth-at {
+  height: 48px;
+  background: #121418 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 12px !important;
+}
+#auth .ig-auth-at input {
+  height: 46px;
+  color: #FFFFFF !important;
+}
+#auth .ig-auth-cta,
+#auth form[data-form="otp"] .btn.primary,
+#auth form[data-form="totp"] .btn.primary {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  margin-top: 4px;
+  border-radius: 999px !important;
+  background: var(--aurora-grad) !important;
+  border: 0 !important;
+  color: #FFFFFF !important;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+#auth .ig-auth-note {
+  margin: 2px 0 0;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 12.5px;
+}
+#auth .ig-auth-or {
+  margin: 18px 0 14px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+#auth .ig-auth-or::before,
+#auth .ig-auth-or::after {
+  background: rgba(255, 255, 255, 0.12);
+}
+#auth .ig-auth-gbtn {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  border-radius: 999px !important;
+  background: #121418 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #FFFFFF !important;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+#auth .ig-auth-gbtn:hover {
+  background: #191C22 !important;
+}
+#auth .ig-auth-saved {
+  margin-top: 20px;
+}
+#auth .ig-sw-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+#auth .ig-sw-list > li {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+#auth .ig-sw-row {
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border: 0 !important;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+#auth .ig-sw-row:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+#auth .ig-sw-names {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+#auth .ig-sw-names b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+#auth .ig-sw-go {
+  font-size: 13px;
+  font-weight: 700;
+  color: #38BDF8;
+  flex: none;
+}
+#auth .ig-stage-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  color: #FFFFFF;
+}
+#auth .ig-auth-cancel {
+  margin-top: 14px;
+}
+#auth .notice.err {
+  margin-bottom: 12px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  border-radius: 12px;
+}
+.ig-auth-footer {
+  width: 100%;
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+.ig-auth-switch {
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.62);
+  min-height: 20px;
+}
+.ig-auth-link {
+  color: #38BDF8;
+  font-weight: 700;
+  margin-left: 4px;
+}
+.ig-auth-meta {
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.36);
+}
+.ig-auth-meta b {
+  color: rgba(255, 255, 255, 0.54);
+  font-weight: 700;
+  letter-spacing: 0.12em;
 }

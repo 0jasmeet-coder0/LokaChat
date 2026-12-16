@@ -15,7 +15,7 @@ import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -101,9 +101,9 @@ def client_ip(request: Request) -> str:
 
 def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
     """Whitelisted public profile - never leaks hashes, secrets or contact info."""
-    if not u:
+    if not isinstance(u, dict):
         return None
-    d = {"id": u["id"], "username": u.get("username") or "", "display_name": u.get("display_name") or u.get("username") or "",
+    d = {"id": u.get("id"), "username": u.get("username") or "", "display_name": u.get("display_name") or u.get("username") or "",
          "bio": u.get("bio") or "",
          # own upload wins; Google users fall back to their Google picture until they upload one
          "avatar_url": public_url(u.get("avatar_path")) or u.get("oauth_avatar_url") or None}
@@ -130,11 +130,16 @@ def safe_count(tbl: str, col: str, uid: str) -> int:
 
 
 def is_admin_user(u: Optional[dict]) -> bool:
-    if not u:
+    if not isinstance(u, dict):
         return False
-    uid = str(u.get("id") or "").strip().lower()
-    role = str(u.get("role") or "").strip().lower()
-    return bool(u.get("is_admin") is True or role in ("admin", "owner") or (uid and uid in settings.ADMIN_USER_IDS))
+    try:
+        uid = str(u.get("id") or "").strip().lower()
+        role = str(u.get("role") or "").strip().lower()
+        admin_ids = getattr(settings, "ADMIN_USER_IDS", ()) or ()
+        return bool(u.get("is_admin") is True or role in ("admin", "owner") or (uid and uid in admin_ids))
+    except Exception:
+        log.exception("is_admin_user check failed")
+        return False
 
 
 def _parse_dt_utc(val: Any) -> Optional[datetime]:
@@ -150,22 +155,32 @@ def _parse_dt_utc(val: Any) -> Optional[datetime]:
 
 
 def is_premium_user(u: Optional[dict]) -> bool:
-    if not u:
+    if not isinstance(u, dict):
         return False
-    if is_admin_user(u) or u.get("is_premium") is True or u.get("is_platform_premium") is True:
-        return True
-    pu = _parse_dt_utc(u.get("premium_until"))
-    return bool(pu and pu > now())
+    try:
+        if is_admin_user(u) or u.get("is_premium") is True or u.get("is_platform_premium") is True:
+            return True
+        pu = _parse_dt_utc(u.get("premium_until"))
+        return bool(pu and pu > now())
+    except Exception:
+        log.exception("is_premium_user check failed")
+        return False
 
 
 def me_shape(u: dict) -> dict:
-    uid = u["id"]
+    if not isinstance(u, dict):
+        return {}
+    uid = u.get("id")
     is_adm = is_admin_user(u)
     is_prem = is_adm or is_premium_user(u)
     sub_status = u.get("subscription_status") or "free"
     if is_prem and sub_status == "free":
         sub_status = "premium"
-    d = pub(u, key=True)
+    d = pub(u, key=True) or {"id": uid}
+    try:
+        presence_mode = u.get("presence_mode") or "online"
+    except Exception:
+        presence_mode = "online"
     d.update({
         "key_backup": u.get("key_backup"),  # password-encrypted E2EE key (opaque to the server)
         "totp_enabled": bool(u.get("totp_enabled")),
@@ -184,12 +199,12 @@ def me_shape(u: dict) -> dict:
         "ai_comment_rules": u.get("ai_comment_rules") or "",
         "ai_knowledge_base": u.get("ai_knowledge_base") or "",
         "keyword_filters": u.get("keyword_filters") or "",
-        "followers": safe_count("follows", "following_id", uid),
-        "following": safe_count("follows", "follower_id", uid),
-        "posts": safe_count("posts", "author_id", uid),
+        "followers": safe_count("follows", "following_id", uid) if uid else 0,
+        "following": safe_count("follows", "follower_id", uid) if uid else 0,
+        "posts": safe_count("posts", "author_id", uid) if uid else 0,
         "created_at": u.get("created_at"),
-        "presence_mode": u.get("presence_mode") or "online",
-        "presence_status": "dnd" if (u.get("presence_mode") or "online") == "dnd" else ("offline" if (u.get("presence_mode") or "online") == "offline" else "online"),
+        "presence_mode": presence_mode,
+        "presence_status": "dnd" if presence_mode == "dnd" else ("offline" if presence_mode == "offline" else "online"),
         "is_admin": is_adm,
     })
     return d
@@ -882,18 +897,25 @@ def suggest_username(seed: str) -> str:
 def google_login(g: dict) -> Optional[dict]:
     """Sign in an existing user: matched by Google id, else by verified email (which links the Google id to that account).
     Returns None for a brand-new person (they still have to pick a @username). 2FA stays enforced."""
-    user = first(table("users").select("*").eq("google_sub", g["sub"]))
-    if not user:
-        user = first(table("users").select("*").eq("email", g["email"]))
-        if user and not user["is_verified"]:
-            table("users").delete().eq("id", user["id"]).execute()   # abandoned sign-up; Google now proves the address
+    sub = g.get("sub")
+    email = g.get("email")
+    user = first(table("users").select("*").eq("google_sub", sub)) if sub else None
+    if not user and email:
+        user = first(table("users").select("*").eq("email", email))
+        if user and not user.get("is_verified"):
+            table("users").delete().eq("id", user.get("id")).execute()   # abandoned sign-up; Google now proves the address
             user = None
-        if user:
-            link = {"google_sub": g["sub"]}
+        if user and sub:
+            link = {"google_sub": sub}
             if g.get("picture") and not user.get("oauth_avatar_url"):
-                link["oauth_avatar_url"] = g["picture"]
-            table("users").update(link).eq("id", user["id"]).execute()
-            user = {**user, **link}
+                link["oauth_avatar_url"] = g.get("picture")
+            try:
+                table("users").update(link).eq("id", user.get("id")).execute()
+                user = {**user, **link}
+            except Exception:
+                log.exception("Failed to link Google account for user %s", user.get("id"))
+                table("users").update({"google_sub": sub}).eq("id", user.get("id")).execute()
+                user = {**user, "google_sub": sub}
     if not user:
         return None
     if user.get("totp_enabled"):
@@ -903,18 +925,23 @@ def google_login(g: dict) -> Optional[dict]:
 
 def google_create(g: dict) -> dict:
     """v25.6: first Google sign-in creates the account straight away with a generated @username."""
-    seed = g["email"].split("@")[0] or g["name"]
+    email = g.get("email") or ""
+    seed = email.split("@")[0] or g.get("name") or "user"
     for attempt in range(3):
         name = suggest_username(seed) if attempt < 2 else f"user{random.randint(100000, 999999)}"
         stale = first(table("users").select("id,is_verified").eq("username", name))
-        if stale and not stale["is_verified"]:
-            table("users").delete().eq("id", stale["id"]).execute()
-        fields = {"username": name, "display_name": g["name"] or name, "email": g["email"], "phone": None,
-                  "password_hash": None, "is_verified": True, "auth_provider": "google", "google_sub": g["sub"],
-                  "oauth_avatar_url": g["picture"]}
+        if stale and not stale.get("is_verified"):
+            table("users").delete().eq("id", stale.get("id")).execute()
+        fields = {"username": name, "display_name": g.get("name") or name, "email": email, "phone": None,
+                  "password_hash": None, "is_verified": True, "auth_provider": "google", "google_sub": g.get("sub"),
+                  "oauth_avatar_url": g.get("picture")}
         try:
-            return session_for(rows(table("users").insert(fields))[0])
-        except Exception:
+            created = rows(table("users").insert(fields))
+            if not created:
+                raise RuntimeError("User insert returned no rows")
+            return session_for(created[0])
+        except Exception as exc:
+            log.exception("google_create attempt %s failed for %s: %s", attempt + 1, email, exc)
             res = google_login(g)              # a parallel request may have created it
             if res:
                 return res
@@ -925,10 +952,16 @@ def google_create(g: dict) -> dict:
 @app.post("/auth/google")
 def google_auth(body: GoogleIn, request: Request):
     """Returns a session ({token, user}) or {step:'totp', mfa_token}."""
-    limiter.hit(f"google:{client_ip(request)}", 30, 600)
-    g = google_identity(body.access_token)
-    res = google_login(g)
-    return res or google_create(g)
+    try:
+        limiter.hit(f"google:{client_ip(request)}", 30, 600)
+        g = google_identity(body.access_token)
+        res = google_login(g)
+        return res or google_create(g)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.exception("POST /auth/google failed: %s", exc)
+        raise HTTPException(500, f"Google sign-in failed ({error_tag(exc)})")
 
 
 @app.post("/auth/google/complete")

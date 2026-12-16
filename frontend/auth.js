@@ -266,37 +266,96 @@
   };
 
   // ============================================================ sign-in screen extras
-  /** Appended under the Sign in / Create account forms. */
+  const HERO_LOGO_SRC = "assets/icon-192.png";
+  let authBodyObserved = false;
+
+  function ensureAuthHero() {
+    const hero = $("#auth .ig-auth-hero");
+    if (!hero) return;
+    let img = hero.querySelector("img.ig-auth-logo");
+    if (!img) {
+      hero.innerHTML = `<img src="${HERO_LOGO_SRC}" alt="Aurora" class="ig-auth-logo" onerror="this.style.display='none'"><div class="wordmark xl"><span class="w-au">Aurora</span></div>`;
+      return;
+    }
+    if (img.getAttribute("src") !== HERO_LOGO_SRC) img.setAttribute("src", HERO_LOGO_SRC);
+    if (!img.getAttribute("onerror")) img.setAttribute("onerror", "this.style.display='none'");
+  }
+
+  function setAuthFooterSwitch(tab) {
+    const sw = $("#auth-switch");
+    if (!sw) return;
+    if (tab === "in") {
+      sw.innerHTML = `Don't have an account? <button class="ig-auth-link" type="button" data-action="auth-tab" data-tab="up">Sign up</button>`;
+    } else if (tab === "up") {
+      sw.innerHTML = `Already have an account? <button class="ig-auth-link" type="button" data-action="auth-tab" data-tab="in">Log in</button>`;
+    } else {
+      sw.innerHTML = "";
+    }
+  }
+
+  /** Redesign Sign in / Create account forms into sleek Instagram-style OLED screen + Google + Saved Accounts. */
   App.authDecorate = (body, tab) => {
-    let html = "";
-    if (googleOk()) {
-      html += `<div class="auth-or"><span>or</span></div>
-        <button class="btn block g-btn" type="button" data-action="auth-google">${G_LOGO}<span>Continue with Google</span></button>`;
+    ensureAuthHero();
+    if (!authBodyObserved && window.MutationObserver) {
+      authBodyObserved = true;
+      new MutationObserver(() => {
+        if (!body.querySelector('form[data-form="login"], form[data-form="signup"]')) setAuthFooterSwitch(null);
+      }).observe(body, { childList: true });
     }
+
+    const errEl = body.querySelector(".notice.err");
+    const errHtml = errEl ? errEl.outerHTML : "";
+    const googleHtml = googleOk()
+      ? `<div class="auth-or ig-auth-or"><span>OR</span></div>
+        <button class="btn block g-btn ig-auth-gbtn" type="button" data-action="auth-google">${G_LOGO}<span>Continue with Google</span></button>`
+      : "";
     const saved = accounts.all();
-    if (tab === "in" && saved.length) {
-      html += `<div class="auth-saved"><p class="muted small">Saved on this device</p><ul class="sw-list">${saved.map((a) => `<li>
-        <button class="sw-row" type="button" data-action="acct-switch" data-id="${esc(a.id)}">${App.avatar(a, "m")}
-        <span class="sw-names"><b>@${esc(a.username)}</b><small>${esc(a.display_name)}</small></span><span class="sw-go">Continue</span></button></li>`).join("")}</ul></div>`;
+    const savedHtml = (tab === "in" && saved.length)
+      ? `<div class="auth-saved ig-auth-saved"><ul class="sw-list ig-sw-list">${saved.map((a) => `<li>
+          <button class="sw-row ig-sw-row" type="button" data-action="acct-switch" data-id="${esc(a.id)}">${App.avatar(a, "s")}
+          <span class="sw-names ig-sw-names"><b>@${esc(a.username)}</b></span><span class="sw-go ig-sw-go">Continue</span></button></li>`).join("")}</ul></div>`
+      : "";
+    const cancelHtml = (returnTo && accounts.get(returnTo))
+      ? `<p class="small muted center ig-auth-cancel"><button class="link-btn" type="button" data-action="acct-cancel-add">Cancel - go back to my account</button></p>`
+      : "";
+
+    if (tab === "up") {
+      body.innerHTML = `${errHtml}
+        <form data-form="signup" class="ig-auth-form">
+          <input class="ig-auth-input" name="username" type="text" placeholder="Username" autocomplete="username" pattern="[A-Za-z0-9_.]{3,20}" title="3-20 letters, numbers, . or _" autofocus required>
+          <input class="ig-auth-input" name="contact" type="text" placeholder="Email or mobile" autocomplete="email" required>
+          <input class="ig-auth-input" name="display_name" type="text" placeholder="Display name" maxlength="40" autocomplete="name" required>
+          <input class="ig-auth-input" name="password" type="password" placeholder="Password (min 8 characters)" minlength="8" maxlength="72" autocomplete="new-password" required>
+          <button class="btn primary block ig-auth-cta" type="submit">Create account</button>
+          <p class="muted small center ig-auth-note">We'll send a 6-digit code to verify it's you.</p>
+        </form>${googleHtml}${cancelHtml}`;
+    } else {
+      body.innerHTML = `${errHtml}
+        <form data-form="login" class="ig-auth-form">
+          <input class="ig-auth-input" name="identifier" type="text" placeholder="Username, email or mobile" autocomplete="username" autofocus required>
+          <input class="ig-auth-input" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+          <button class="btn primary block ig-auth-cta" type="submit">Log in</button>
+        </form>${googleHtml}${savedHtml}${cancelHtml}`;
     }
-    if (returnTo && accounts.get(returnTo)) html += `<p class="small muted center" style="margin-top:14px"><button class="link-btn" data-action="acct-cancel-add">Cancel - go back to my account</button></p>`;
-    if (html) body.insertAdjacentHTML("beforeend", html);
+    setAuthFooterSwitch(tab);
   };
 
   // ---------- onboarding stage for brand-new Google users ----------
   App.authStages = {
     gsetup: (a, err) => {
+      ensureAuthHero();
+      setAuthFooterSwitch(null);
       const c = a.ctx;
-      return `<h2 style="margin-top:18px">Finish your profile</h2>
+      return `<h2 class="ig-stage-title">Finish your profile</h2>
         <p class="muted small">Signed in with Google as <b>${esc(c.destination)}</b>. Choose how people will find you on Aurora.</p>
         <div class="gs-av">${App.avatar({ avatar_url: c.avatar_url, display_name: c.display_name, username: c.username }, "m")}</div>${err}
-        <form data-form="gsetup">
-          <div class="field"><label>Display name</label><input name="display_name" type="text" maxlength="40" value="${esc(c.display_name)}" autocomplete="name" required></div>
-          <div class="field"><label>Username</label><div class="at-input"><span>@</span>
+        <form data-form="gsetup" class="ig-auth-form">
+          <div class="field"><label>Display name</label><input class="ig-auth-input" name="display_name" type="text" maxlength="40" value="${esc(c.display_name)}" autocomplete="name" required></div>
+          <div class="field"><label>Username</label><div class="at-input ig-auth-at"><span>@</span>
             <input id="gs-username" name="username" type="text" value="${esc(c.username)}" minlength="3" maxlength="20" pattern="[a-z0-9_.]{3,20}" title="3-20 letters, numbers, . or _" autocapitalize="none" autocomplete="off" spellcheck="false" required></div>
             <small class="gs-hint" id="gs-hint"></small></div>
-          <button class="btn primary block" type="submit">Continue</button></form>
-        <p class="small muted" style="margin-top:14px"><button class="link-btn" data-action="auth-back">Cancel</button></p>`;
+          <button class="btn primary block ig-auth-cta" type="submit">Continue</button></form>
+        <p class="small muted ig-auth-cancel"><button class="link-btn" type="button" data-action="auth-back">Cancel</button></p>`;
     },
   };
   App.forms.gsetup = async (form, data) => {
