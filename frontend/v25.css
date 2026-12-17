@@ -13,10 +13,10 @@ svg.ic, svg.ic use { stroke-linecap: round; stroke-linejoin: round; }
 .v17-head, .conv-head { height: calc(56px + env(safe-area-inset-top, 0px)) !important; padding-top: env(safe-area-inset-top, 0px) !important; padding-bottom: 0 !important; align-items: center; box-sizing: border-box; }
 .conv-head { display: flex; gap: 10px; padding-left: 8px; padding-right: 8px; }
 .conv-head > .icon-btn, .conv-head .v22-actions { flex-shrink: 0; }
-.conv-head .avatar { width: 40px !important; height: 40px !important; flex: none; cursor: pointer; }
+.conv-head .avatar { width: 36px !important; height: 36px !important; flex: none; cursor: pointer; }
 .conv-head .conv-title, .conv-head .grow { flex: 1; min-width: 0; overflow: hidden; }
-.conv-head .conv-title b, .conv-head .grow b { display: block; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.conv-head .conv-title small, .conv-head .grow small { display: block; font-size: 11.5px; color: #8E95A5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-head .conv-title b, .conv-head .grow b { display: block; font-size: 15px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conv-head .conv-title small, .conv-head .grow small, .conv-head .loka-ch-sub { display: block; font-size: 12px; line-height: 1.25; color: #8E95A5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* bottom sheets: fixed ceiling, own handle */
 #modal-root .modal.sheet11, #modal-root .modal.v25-sheet { max-height: 88dvh; overscroll-behavior: contain; }
@@ -397,18 +397,50 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
 .v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
 [aria-checked="true"] .v32-dnd-pill { color: #F23F43; }
 
-/* v32.4: bigger Home Story ring with crisp 3px #000000 gap around circular PFP */
-#story-bar { gap: 14px !important; padding: 6px 4px 8px !important; }
+/* v32.4: bigger Home Story ring with crisp #000000 gap around circular PFP */
+#story-bar { gap: 8px !important; padding: 6px 4px 8px !important; }
 #story-bar .story-item { width: 88px !important; }
-#story-bar .story-item .avatar { width: 74px !important; height: 74px !important; }
+#story-bar .story-item .avatar { width: 78px !important; height: 78px !important; }
 #story-bar .story-item .ring {
   display: inline-grid !important; place-items: center !important;
-  width: auto !important; height: auto !important; padding: 3px !important; border-radius: 50% !important;
+  width: 86px !important; height: 86px !important; padding: 0 !important; border-radius: 50% !important;
 }
 #story-bar .story-item .ring:not(.seen) { background: var(--aurora-grad, linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%)) !important; }
 #story-bar .story-item .ring.seen { background: var(--ring-seen, #2A2F3A) !important; }
 #story-bar .story-item .ring > .avatar {
-  width: 74px !important; height: 74px !important; padding: 3px !important;
-  background: #000000 !important; border: 0 !important; box-sizing: content-box !important;
+  width: 78px !important; height: 78px !important; padding: 0 !important;
+  background: #000000 !important; border: 0 !important; box-sizing: border-box !important;
 }
 #story-bar .story-item .ring > .avatar img { border-radius: 50% !important; }
+
+/* v32.8: Free Seasonal Chat Backgrounds (ABOVE wallpaper, STRICTLY BEHIND message bubbles) */
+.conv { position: relative; isolation: isolate; }
+.conv > .v25-season-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; display: block; }
+.conv > .msgs, .conv > #msgs { position: relative; z-index: 2; }
+.conv > .conv-head, .conv > #reply-bar, .conv > #picker, .conv > .composer, .conv > #composer { position: relative; z-index: 3; }
+
+.v25-season-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.v25-season-opt {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px;
+  border-radius: 14px; border: 1px solid rgba(255,255,255,0.08);
+  background: #171920; color: #F4F6FA; text-align: left; cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.v25-season-opt:hover { background: #1F232D; }
+.v25-season-opt.on { border-color: rgba(56,189,248,0.55); background: rgba(56,189,248,0.10); }
+.v25-season-ico {
+  width: 36px; height: 36px; border-radius: 10px; flex: none;
+  display: grid; place-items: center; background: #222632; color: #38BDF8;
+}
+.v25-season-ico svg { width: 19px; height: 19px; }
+.v25-season-opt .grow { flex: 1; min-width: 0; }
+.v25-season-opt b { display: block; font-size: 14.5px; font-weight: 600; color: #fff; }
+.v25-season-opt small { display: block; font-size: 12px; color: #8E95A5; margin-top: 1px; }
+.v25-season-ck { width: 20px; height: 20px; flex: none; color: #38BDF8; display: grid; place-items: center; }
+.v25-season-def {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.08); background: #14171F; color: #D1D5DB;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.v25-season-def:hover { background: #1B1F29; }

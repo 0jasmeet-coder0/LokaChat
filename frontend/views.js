@@ -127,7 +127,7 @@
     const suggRaw = (opts && Array.isArray(opts.suggest)) ? opts.suggest : [];
     const suggested = suggRaw.filter((u) => u && u.id !== S.user.id && u.username && !storyIds.has(u.id) && !storyUsers.has(u.username)).slice(0, 12);
 
-    const handleOf = (u) => (u && u.username ? "@" + u.username : (u && u.display_name) || "");
+    const handleOf = (u) => (u && u.username ? String(u.username).replace(/^@+/, "") : (u && u.display_name) || "");
     let html = "";
 
     // 1. Your Story + Unwatched Stories first

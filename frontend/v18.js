@@ -162,7 +162,15 @@
   const myId = () => S.user.id;
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
   const swr = (key, fetcher, render) => App.swr(key, fetcher, () => render(), { fresh: 15000 }).then(render).catch(() => {});
-  const card = (p) => `<div class="v18-card ${isReel(p) ? "reel" : ""}" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${img(App.postThumb(p))}</div>
+  const cardThumb = (p) => {
+    const t = App.postThumb(p);
+    if (t) return img(t);
+    if (p && p.media_url && (p.type === "video" || isReel(p))) {
+      return `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata" playsinline></video>`;
+    }
+    return icon(isReel(p) ? "clips" : "play");
+  };
+  const card = (p) => `<div class="v18-card ${isReel(p) ? "reel" : ""}" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${cardThumb(p)}</div>
     <b>${esc(titleOf(p))}</b><small>${App.num(p.views)} views</small></div>`;
   const rowThumb = (p) => {
     const t = App.postThumb(p);
@@ -277,6 +285,7 @@
   let libFilter = "recents";
   function paintYou() {
     const box = $("#v18-you"); if (!box || !S.user) return;
+    stripProfileBanners(box);
     hydrateYouCache();
     const u = S.user;
     const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -481,33 +490,128 @@
   }
   const listable = (posts) => posts.filter((p) => p.type !== "story");
 
+  const stripProfileBanners = (root) => {
+    if (!root) return;
+    root.classList.remove("v27-has-banner");
+    $$(".v18-banner, .v27-banner, .v27-you-banner-wrap", root).forEach((n) => n.remove());
+  };
+  if (window.LokaBus && typeof window.LokaBus.onDomChange === "function") {
+    window.LokaBus.onDomChange(() => {
+      ["#v18-you", "#v18-channel", "#v18-user"].forEach((sel) => {
+        const el = $(sel);
+        if (el) stripProfileBanners(el);
+      });
+    });
+  }
+
+  let tabRenderSeq = 0;
+  function renderTabBodyLazy(body, tab, posts, own) {
+    if (!body) return;
+    const seq = ++tabRenderSeq;
+    if (tab === "reels" || tab === "videos") {
+      const list = posts.filter(tab === "reels" ? isReel : isVideoPost);
+      if (!list.length) {
+        body.innerHTML = rows([]);
+        return;
+      }
+      const BATCH = 18;
+      const first = list.slice(0, BATCH);
+      const rest = list.slice(BATCH);
+      if (tab === "reels") {
+        body.innerHTML = `<div class="v18-grid">${first.map(card).join("")}</div>`;
+        if (rest.length) {
+          const grid = $(".v18-grid", body);
+          let idx = 0;
+          const step = () => {
+            if (seq !== tabRenderSeq || !grid || !grid.isConnected) return;
+            const chunk = rest.slice(idx, idx + BATCH);
+            if (!chunk.length) return;
+            grid.insertAdjacentHTML("beforeend", chunk.map(card).join(""));
+            idx += BATCH;
+            if (idx < rest.length) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }
+      } else {
+        body.innerHTML = `<div class="v18-lib-rows">${first.map((p) => row(p)).join("")}</div>`;
+        if (rest.length) {
+          const listEl = $(".v18-lib-rows", body);
+          let idx = 0;
+          const step = () => {
+            if (seq !== tabRenderSeq || !listEl || !listEl.isConnected) return;
+            const chunk = rest.slice(idx, idx + BATCH);
+            if (!chunk.length) return;
+            listEl.insertAdjacentHTML("beforeend", chunk.map((p) => row(p)).join(""));
+            idx += BATCH;
+            if (idx < rest.length) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }
+      }
+      return;
+    }
+    body.innerHTML = tabBody(tab, posts, own);
+  }
+  function syncProfileTabBtns(scope, activeKey) {
+    $$(".v29-tabs .v18-chips button[data-k]", scope).forEach((b) => {
+      const on = b.dataset.k === activeKey;
+      b.classList.toggle("on", on);
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+
   const TABS = [["home", "Home"], ["videos", "Videos"], ["reels", "Reels"], ["live", "Live"], ["playlists", "Playlists"]];
   let myTab = "home";
-  function paintChannel() {
+  function paintChannel(tabOnly) {
     const box = $("#v18-channel"); if (!box || !S.user) return;
     const u = S.user, posts = listable(App.cacheGet("mine:all") || []);
-    box.innerHTML = backBar("@" + u.username) + identity(u, posts.length)
-      + `<div class="v18-two"><button type="button" class="v18-pill" data-action="v12-analytics">Analytics</button><button type="button" class="v18-pill" data-action="v29-edit">Edit channel</button></div>
-      <button type="button" class="v18-pill wide" data-action="v18-ct" data-k="posts">Community</button>
-      <div class="v29-tabs">${chips("v18-ct", TABS, myTab)}</div>${tabBody(myTab, posts, true)}`;
+    const identKey = `${u.id}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${posts.length}`;
+    if (!tabOnly && (box.dataset.chUid !== u.id || box._identKey !== identKey || !$("[data-tab-body]", box))) {
+      box.dataset.chUid = u.id;
+      box._identKey = identKey;
+      box.innerHTML = backBar("@" + u.username) + identity(u, posts.length)
+        + `<div class="v18-two"><button type="button" class="v18-pill" data-action="v12-analytics">Analytics</button><button type="button" class="v18-pill" data-action="v29-edit">Edit channel</button></div>
+        <button type="button" class="v18-pill wide" data-action="v18-ct" data-k="posts">Community</button>
+        <div class="v29-tabs">${chips("v18-ct", TABS, myTab)}</div><div class="v18-tab-body" data-tab-body></div>`;
+    } else {
+      syncProfileTabBtns(box, myTab);
+    }
+    stripProfileBanners(box);
+    renderTabBodyLazy($("[data-tab-body]", box), myTab, posts, true);
   }
   App.routes.channel = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-channel"></div>'; },
-    show() { paintChannel(); swr("mine:all", () => feed("mine"), paintChannel); },
+    show() { paintChannel(); swr("mine:all", () => feed("mine"), () => paintChannel()); },
   };
-  App.actions["v18-ct"] = (el) => { myTab = el.dataset.k; paintChannel(); };
+  App.actions["v18-ct"] = (el) => { myTab = el.dataset.k; paintChannel(true); };
   const editProfile = App.forms["edit-profile"];
   App.forms["edit-profile"] = async function () { await editProfile.apply(this, arguments); saveYouCache(); paintChannel(); paintYou(); };
 
   let other = { name: "", u: null, posts: [], tab: "home" };
-  function paintOther() {
+  function paintOther(tabOnly) {
     const box = $("#v18-user"), u = other.u; if (!box || !u) return;
-    box.innerHTML = backBar("@" + u.username, `<button type="button" class="v18-ib" data-action="v18-go" data-to="/search" aria-label="Search">${icon("search")}</button>
-        <button type="button" class="v18-ib" data-action="v18-more" aria-label="More">⋮</button>`)
-      + identity(u, u.posts != null ? u.posts : other.posts.length)
-      + `<div class="v18-two">${App.followBtn(u, "v18-pill")}${u.can_message ? `<button type="button" class="v18-pill" data-action="dm" data-user="${esc(u.username)}">Message</button>` : ""}</div>
-      <div class="v29-tabs">${chips("v18-ot", TABS, other.tab)}</div>
-      ${u.locked ? '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>' : tabBody(other.tab, other.posts, false)}`;
+    const count = u.posts != null ? u.posts : other.posts.length;
+    const identKey = `${u.id || u.username}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${count}|${!!u.locked}|${!!u.can_message}|${!!u.is_following}`;
+    if (!tabOnly && (box.dataset.otherName !== u.username || box._identKey !== identKey || !$("[data-tab-body]", box))) {
+      box.dataset.otherName = u.username;
+      box._identKey = identKey;
+      box.innerHTML = backBar("@" + u.username, `<button type="button" class="v18-ib" data-action="v18-go" data-to="/search" aria-label="Search">${icon("search")}</button>
+          <button type="button" class="v18-ib" data-action="v18-more" aria-label="More">⋮</button>`)
+        + identity(u, count)
+        + `<div class="v18-two">${App.followBtn(u, "v18-pill")}${u.can_message ? `<button type="button" class="v18-pill" data-action="dm" data-user="${esc(u.username)}">Message</button>` : ""}</div>
+        <div class="v29-tabs">${chips("v18-ot", TABS, other.tab)}</div>
+        <div class="v18-tab-body" data-tab-body></div>`;
+    } else {
+      syncProfileTabBtns(box, other.tab);
+    }
+    stripProfileBanners(box);
+    const body = $("[data-tab-body]", box);
+    if (u.locked) {
+      if (body) body.innerHTML = '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>';
+      return;
+    }
+    renderTabBodyLazy(body, other.tab, other.posts, false);
   }
   App.routes.u = {
     fresh: true,
@@ -516,16 +620,19 @@
       const name = ctx.args[0];
       if (!name) { App.go("/home"); return; }
       if (name === S.user.username) { App.go("/you"); return; }
-      if (other.name !== name) other = { name, u: null, posts: [], tab: "home" };
+      const cachedPosts = App.cacheGet("user_posts:" + name);
+      if (other.name !== name) other = { name, u: null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
+      else if (!other.posts.length && Array.isArray(cachedPosts)) other.posts = cachedPosts;
       await App.swr("profile:" + name, () => api.get("/users/" + encodeURIComponent(name)), (u) => { if (!ctx.stale()) { other.u = u; paintOther(); } }, { fresh: 20000 });
       if (!other.u || other.u.locked) return;
       try {
         const posts = listable(await feed("user", "&username=" + encodeURIComponent(name)));
+        App.cacheSet("user_posts:" + name, posts);
         if (!ctx.stale()) { other.posts = posts; paintOther(); }
-      } catch (e) { fail(e, "Couldn't load posts"); }
+      } catch (e) { if (!other.posts.length) fail(e, "Couldn't load posts"); }
     },
   };
-  App.actions["v18-ot"] = (el) => { other.tab = el.dataset.k; paintOther(); };
+  App.actions["v18-ot"] = (el) => { other.tab = el.dataset.k; paintOther(true); };
   App.actions["v18-more"] = () => {
     const u = other.u; if (!u) return;
     modal(`<h3>@${esc(u.username)}</h3><div class="v18-menu">

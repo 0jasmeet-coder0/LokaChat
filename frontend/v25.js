@@ -1004,6 +1004,409 @@
   const P_FLAG = svg('<path d="M5 21V4h12l-2 4 2 4H5"/>');
   const P_EYE = svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>');
   const P_PALETTE = svg('<path d="M12 3a9 9 0 1 0 0 18c2.6 0 1.4-3.4 3.4-4.6 1.6-1 5.6.4 5.6-4.4a9 9 0 0 0-9-9z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>');
+  const P_SEASON = svg('<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/>');
+
+  // ============================================================ 5b. Free Seasonal Chat Backgrounds
+  const SEASON_DEF_KEY = "loka_chat_season_default";
+  const seasonKey = (id) => "loka_chat_season:" + id;
+  const SEASONS = [
+    { id: "none", label: "None", desc: "Off", ico: svg('<circle cx="12" cy="12" r="8"/><path d="m7 7 10 10"/>') },
+    { id: "winter", label: "Winter — Snowfall", desc: "Soft drifting snow particles", ico: P_SEASON },
+    { id: "monsoon", label: "Monsoon — Rain", desc: "Sleek diagonal falling raindrops", ico: svg('<path d="M4 14.5A4.5 4.5 0 0 1 8.2 7a5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 19.5 15"/><path d="m9 17-1.5 4M13.5 17 12 21M17.5 17 16 21"/>') },
+    { id: "autumn", label: "Autumn — Falling Leaves", desc: "Warm amber & russet tumbling leaves", ico: svg('<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.8-5.4 5.1-6.7C9.5 13.3 12 12 13 10"/>') },
+    { id: "spring", label: "Spring — Soft Wind", desc: "Gentle breeze with sparse drifting leaves", ico: svg('<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>') },
+  ];
+  const SEASON_IDS = new Set(SEASONS.map((s) => s.id));
+  const normSeason = (v) => (SEASON_IDS.has(v) ? v : "none");
+  const getDefaultSeason = () => { try { return normSeason(localStorage.getItem(SEASON_DEF_KEY) || "none"); } catch (e) { return "none"; } };
+  const getChatSeason = (id) => {
+    try {
+      const perChat = id ? localStorage.getItem(seasonKey(id)) : null;
+      if (perChat && SEASON_IDS.has(perChat)) return perChat;
+      return getDefaultSeason();
+    } catch (e) { return "none"; }
+  };
+  const seasonLabel = (id) => (SEASONS.find((s) => s.id === getChatSeason(id)) || SEASONS[0]).label;
+  const setChatSeason = (id, season, asDefault = false) => {
+    const val = normSeason(season);
+    try {
+      if (id) localStorage.setItem(seasonKey(id), val);
+      if (asDefault) localStorage.setItem(SEASON_DEF_KEY, val);
+    } catch (e) { /* storage full */ }
+    syncSeasonFx(id);
+    return val;
+  };
+
+  const seasonFxState = { raf: 0, canvas: null, ctx: null, season: "none", w: 0, h: 0, dpr: 1, lastTs: 0, items: [], streams: [], ro: null };
+
+  function seedSeasonParticles(season, w, h) {
+    const items = [], streams = [];
+    if (season === "winter") {
+      const count = Math.min(54, Math.max(28, Math.round((w * h) / 11000)));
+      for (let i = 0; i < count; i++) {
+        const depth = 0.35 + Math.random() * 0.65;
+        items.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 1.1 + depth * 2.4,
+          vy: (20 + Math.random() * 28) * depth,
+          vx: (Math.random() - 0.5) * 14,
+          swayAmp: 10 + Math.random() * 16,
+          swayFreq: 0.6 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.25 + depth * 0.55,
+        });
+      }
+    } else if (season === "monsoon") {
+      const count = Math.min(68, Math.max(36, Math.round((w * h) / 9000)));
+      for (let i = 0; i < count; i++) {
+        const depth = 0.45 + Math.random() * 0.55;
+        items.push({
+          x: Math.random() * (w + 120),
+          y: Math.random() * h,
+          len: 12 + depth * 15,
+          vy: (320 + Math.random() * 200) * depth,
+          vx: (-68 - Math.random() * 34) * depth,
+          lw: 0.7 + depth * 0.65,
+          alpha: 0.14 + depth * 0.26,
+        });
+      }
+    } else if (season === "autumn") {
+      const palette = ["#F59E0B", "#D97706", "#EA580C", "#C2410C", "#B45309"];
+      const count = Math.min(28, Math.max(16, Math.round((w * h) / 22000)));
+      for (let i = 0; i < count; i++) {
+        const depth = 0.5 + Math.random() * 0.5;
+        items.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 5 + depth * 5.5,
+          vy: (24 + Math.random() * 26) * depth,
+          vx: (Math.random() - 0.42) * 22,
+          swayAmp: 18 + Math.random() * 22,
+          swayFreq: 0.8 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 1.6,
+          col: palette[i % palette.length],
+          alpha: 0.38 + depth * 0.44,
+        });
+      }
+    } else if (season === "spring") {
+      const palette = ["#86EFAC", "#A7F3D0", "#6EE7B7", "#FBCFE8", "#F9A8D4"];
+      const count = Math.min(18, Math.max(10, Math.round((w * h) / 36000)));
+      for (let i = 0; i < count; i++) {
+        const depth = 0.55 + Math.random() * 0.45;
+        items.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 4 + depth * 4.2,
+          vx: (44 + Math.random() * 44) * depth,
+          vy: (8 + Math.random() * 14) * depth,
+          swayAmp: 10 + Math.random() * 14,
+          swayFreq: 1.0 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 1.3,
+          col: palette[i % palette.length],
+          alpha: 0.32 + depth * 0.42,
+        });
+      }
+      for (let i = 0; i < 6; i++) {
+        streams.push({
+          x: Math.random() * w,
+          y: (0.12 + (i / 6) * 0.78) * h + (Math.random() - 0.5) * 30,
+          len: 70 + Math.random() * 90,
+          vx: 75 + Math.random() * 55,
+          amp: 6 + Math.random() * 8,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.05 + Math.random() * 0.06,
+        });
+      }
+    }
+    seasonFxState.items = items;
+    seasonFxState.streams = streams;
+  }
+
+  function drawLeaf(ctx, size, col, alpha, rot) {
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -size);
+    ctx.bezierCurveTo(size * 0.85, -size * 0.45, size * 0.85, size * 0.45, 0, size);
+    ctx.bezierCurveTo(-size * 0.85, size * 0.45, -size * 0.85, -size * 0.45, 0, -size);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function stopSeasonFx() {
+    if (seasonFxState.raf) {
+      cancelAnimationFrame(seasonFxState.raf);
+      seasonFxState.raf = 0;
+    }
+    seasonFxState.lastTs = 0;
+  }
+
+  function removeSeasonCanvas() {
+    stopSeasonFx();
+    if (seasonFxState.ro) { try { seasonFxState.ro.disconnect(); } catch (e) {} seasonFxState.ro = null; }
+    if (seasonFxState.canvas && seasonFxState.canvas.parentNode) seasonFxState.canvas.remove();
+    seasonFxState.canvas = null;
+    seasonFxState.ctx = null;
+    seasonFxState.season = "none";
+    seasonFxState.items = [];
+    seasonFxState.streams = [];
+  }
+
+  function resizeSeasonCanvas(conv, canvas) {
+    const rect = conv.getBoundingClientRect();
+    const w = Math.max(0, Math.round(rect.width));
+    const h = Math.max(0, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (w !== seasonFxState.w || h !== seasonFxState.h || dpr !== seasonFxState.dpr) {
+      seasonFxState.w = w;
+      seasonFxState.h = h;
+      seasonFxState.dpr = dpr;
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      if (w > 0 && h > 0) seedSeasonParticles(seasonFxState.season, w, h);
+    }
+  }
+
+  function stepSeasonFx(ts) {
+    seasonFxState.raf = 0;
+    const { canvas, ctx, season, w, h, dpr } = seasonFxState;
+    if (!canvas || !canvas.isConnected || !ctx || season === "none" || document.visibilityState === "hidden" || document.body.dataset.route !== "messages") {
+      return;
+    }
+    const conv = canvas.parentNode;
+    if (!conv || conv.offsetParent === null || !$("#msgs", conv)) return;
+    if (w <= 0 || h <= 0) {
+      resizeSeasonCanvas(conv, canvas);
+      seasonFxState.raf = requestAnimationFrame(stepSeasonFx);
+      return;
+    }
+
+    const dt = seasonFxState.lastTs ? Math.min(0.05, Math.max(0.001, (ts - seasonFxState.lastTs) / 1000)) : 0.016;
+    seasonFxState.lastTs = ts;
+    const tSec = ts * 0.001;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const items = seasonFxState.items;
+    if (season === "winter") {
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        p.y += p.vy * dt;
+        p.x += (p.vx + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp) * dt;
+        if (p.y > h + 8) { p.y = -8; p.x = Math.random() * w; }
+        if (p.x < -12) p.x = w + 12;
+        else if (p.x > w + 12) p.x = -12;
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = "#F0F9FF";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (season === "monsoon") {
+      ctx.strokeStyle = "#BAE6FD";
+      ctx.lineCap = "round";
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.y > h + 24 || p.x < -30) {
+          p.y = -20 - Math.random() * 40;
+          p.x = Math.random() * (w + 140);
+        }
+        ctx.globalAlpha = p.alpha;
+        ctx.lineWidth = p.lw;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - 4.2, p.y + p.len);
+        ctx.stroke();
+      }
+    } else if (season === "autumn") {
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        p.y += p.vy * dt;
+        p.x += (p.vx + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp) * dt;
+        p.rot += p.vrot * dt;
+        if (p.y > h + 16) { p.y = -16; p.x = Math.random() * w; }
+        if (p.x < -20) p.x = w + 20;
+        else if (p.x > w + 20) p.x = -20;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        drawLeaf(ctx, p.size, p.col, p.alpha, p.rot);
+        ctx.restore();
+      }
+    } else if (season === "spring") {
+      const streams = seasonFxState.streams;
+      ctx.strokeStyle = "#D1FAE5";
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = "round";
+      for (let i = 0; i < streams.length; i++) {
+        const s = streams[i];
+        s.x += s.vx * dt;
+        if (s.x > w + 40) { s.x = -s.len - 20; s.y = (0.12 + Math.random() * 0.76) * h; }
+        ctx.globalAlpha = s.alpha;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.quadraticCurveTo(s.x + s.len * 0.5, s.y + Math.sin(tSec * 1.4 + s.phase) * s.amp, s.x + s.len, s.y);
+        ctx.stroke();
+      }
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        p.x += p.vx * dt;
+        p.y += (p.vy + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp) * dt;
+        p.rot += p.vrot * dt;
+        if (p.x > w + 18) { p.x = -18; p.y = Math.random() * h; }
+        if (p.y > h + 18) { p.y = -12; p.x = Math.random() * w; }
+        else if (p.y < -18) p.y = h + 12;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        drawLeaf(ctx, p.size, p.col, p.alpha, p.rot);
+        ctx.restore();
+      }
+    }
+
+    ctx.globalAlpha = 1;
+    seasonFxState.raf = requestAnimationFrame(stepSeasonFx);
+  }
+
+  function activeOpenChatId() {
+    const comp = $("#composer");
+    if (comp && comp.dataset && comp.dataset.id) return comp.dataset.id;
+    const info = $('.conv-head [data-action="chat-info"]');
+    if (info && info.dataset && info.dataset.id) return info.dataset.id;
+    const m = /^#\/messages\/([^/?]+)/.exec(location.hash || "");
+    return m ? decodeURIComponent(m[1]) : "";
+  }
+
+  function syncSeasonFx(forceChatId, targetConv) {
+    const conv = targetConv || $("#conv");
+    const route = document.body.dataset.route;
+    if (!conv || !$("#msgs", conv) || route !== "messages" || document.visibilityState === "hidden" || conv.offsetParent === null) {
+      stopSeasonFx();
+      if (!conv || !$("#msgs", conv)) removeSeasonCanvas();
+      return;
+    }
+    const cid = forceChatId || activeOpenChatId();
+    const season = getChatSeason(cid);
+    conv.dataset.season = season;
+    if (season === "none") {
+      removeSeasonCanvas();
+      return;
+    }
+    let canvas = $(".v25-season-fx", conv);
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "v25-season-fx";
+      canvas.setAttribute("aria-hidden", "true");
+      conv.prepend(canvas);
+    }
+    const seasonChanged = seasonFxState.season !== season || seasonFxState.canvas !== canvas;
+    seasonFxState.canvas = canvas;
+    seasonFxState.ctx = canvas.getContext("2d");
+    seasonFxState.season = season;
+    if (!seasonFxState.ro && typeof ResizeObserver === "function") {
+      seasonFxState.ro = new ResizeObserver(() => {
+        if (seasonFxState.canvas && seasonFxState.canvas.parentNode) resizeSeasonCanvas(seasonFxState.canvas.parentNode, seasonFxState.canvas);
+      });
+      seasonFxState.ro.observe(conv);
+    }
+    resizeSeasonCanvas(conv, canvas);
+    if (seasonChanged && seasonFxState.w > 0 && seasonFxState.h > 0) {
+      seedSeasonParticles(season, seasonFxState.w, seasonFxState.h);
+    }
+    if (!seasonFxState.raf) {
+      seasonFxState.lastTs = 0;
+      seasonFxState.raf = requestAnimationFrame(stepSeasonFx);
+    }
+  }
+  App.syncSeasonFx = syncSeasonFx;
+  App.getChatSeason = getChatSeason;
+  App.seasonLabel = seasonLabel;
+
+  function openSeasonPicker(chatId) {
+    const cid = chatId || activeOpenChatId();
+    if (!cid) return;
+    const renderModal = () => {
+      const cur = getChatSeason(cid);
+      const isDef = getDefaultSeason() === cur && cur !== "none";
+      const m = App.modal(`<h3>Chat Season</h3>
+        <p class="muted small" style="margin:-4px 0 12px">Free seasonal effects rendered behind your message bubbles.</p>
+        <div class="v25-season-list">
+          ${SEASONS.map((s) => `<button type="button" class="v25-season-opt ${s.id === cur ? "on" : ""}" data-pick-season="${s.id}">
+            <span class="v25-season-ico">${s.ico}</span>
+            <span class="grow"><b>${esc(s.label)}</b><small>${esc(s.desc)}</small></span>
+            <span class="v25-season-ck">${s.id === cur ? svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span>
+          </button>`).join("")}
+        </div>
+        <button type="button" class="v25-season-def" data-season-default="${cur}">
+          <span>Apply to all chats as default</span>
+          <small class="muted">${isDef ? "Default active" : "Save default"}</small>
+        </button>`, { cls: "sheet11", noFocus: true });
+
+      m.el.addEventListener("click", (ev) => {
+        const pick = ev.target.closest("[data-pick-season]");
+        if (pick) {
+          const val = pick.dataset.pickSeason;
+          setChatSeason(cid, val, false);
+          $$(".v25-season-opt", m.el).forEach((b) => {
+            const on = b.dataset.pickSeason === val;
+            b.classList.toggle("on", on);
+            const ck = $(".v25-season-ck", b);
+            if (ck) ck.innerHTML = on ? svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : "";
+          });
+          const defBtn = $("[data-season-default]", m.el);
+          if (defBtn) {
+            defBtn.dataset.seasonDefault = val;
+            const sm = $("small", defBtn);
+            if (sm) sm.textContent = getDefaultSeason() === val && val !== "none" ? "Default active" : "Save default";
+          }
+          $$(`[data-opt-season="${CSS.escape(cid)}"] small`).forEach((sm) => { sm.textContent = seasonLabel(cid); });
+          const pickedMeta = SEASONS.find((x) => x.id === val);
+          toast(val === "none" ? "Chat season turned off" : `Chat season: ${pickedMeta ? pickedMeta.label : val}`);
+          return;
+        }
+        const def = ev.target.closest("[data-season-default]");
+        if (def) {
+          const val = getChatSeason(cid);
+          setChatSeason(cid, val, true);
+          const sm = $("small", def);
+          if (sm) sm.textContent = val === "none" ? "Default: None" : "Default active";
+          toast(val === "none" ? "Default chat season cleared" : "Saved as default for all chats");
+        }
+      });
+    };
+    renderModal();
+  }
+  App.openSeasonPicker = openSeasonPicker;
+
+  document.addEventListener("click", (e) => {
+    const sBtn = e.target.closest && e.target.closest("[data-opt-season]");
+    if (!sBtn) return;
+    const cid = sBtn.dataset.optSeason;
+    const optSheet = sBtn.closest(".v25-opt-sheet, .v25-opts-sheet");
+    if (optSheet && App.actions && App.actions["close-modal"]) App.actions["close-modal"](optSheet);
+    openSeasonPicker(cid);
+  });
+  document.addEventListener("visibilitychange", () => syncSeasonFx());
+  window.addEventListener("resize", () => {
+    const conv = $("#conv");
+    if (conv && $(".v25-season-fx", conv)) resizeSeasonCanvas(conv, $(".v25-season-fx", conv));
+  });
+  if (typeof App.applyWallpaper === "function") {
+    const origWall = App.applyWallpaper;
+    App.applyWallpaper = function (id, conv) {
+      const r = origWall.apply(this, arguments);
+      requestAnimationFrame(() => syncSeasonFx(id, conv));
+      return r;
+    };
+  }
   const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const isChatMuted = (id) => {
     try {
@@ -1054,6 +1457,9 @@
       <div class="v25-grp">${isDm ? `<button type="button" class="v25-opt-row" data-opt-theme="${esc(chat.id)}">
         ${P_PALETTE}<span class="grow"><b>Wallpaper &amp; Chat Theme</b><small>Customize bubble colors &amp; backdrop</small></span>${P_CHEV}
       </button>` : ""}
+      <button type="button" class="v25-opt-row" data-opt-season="${esc(chat.id)}">
+        ${P_SEASON}<span class="grow"><b>Chat Season</b><small>${esc(seasonLabel(chat.id))}</small></span>${P_CHEV}
+      </button>
       <button type="button" class="v25-opt-row" ${disAction}>
         ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
       </button>
@@ -1764,7 +2170,7 @@
   function tidyChat() {
     const box = $("#msgs");
     if (box) Array.from(box.children).forEach((el) => {
-      if (el.hasAttribute("data-lk-day") || el.classList.contains("mrow") || el.style.display === "none") return;
+      if (el.hasAttribute("data-lk-day") || el.classList.contains("mrow") || el.classList.contains("loka-older-row") || el.style.display === "none") return;
       if (DAY_RX.test(el.textContent.trim())) el.style.setProperty("display", "none", "important");
     });
     if (box) dressCalls(box);
@@ -1809,7 +2215,8 @@
       const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
       if (r === "messages" || r === "you") paintPresenceBadges();
-      if (r === "messages") tidyChat();
+      if (r === "messages") { tidyChat(); syncSeasonFx(); }
+      else stopSeasonFx();
       if (r === "settings") { paintDndRow(); paintSyncRow(); }
       if (r === "messages") loadMeta();
       else if (r === "home") { $$(".p1-media").forEach(dressVideo); armMediaFade(document); }
@@ -1818,7 +2225,7 @@
   });
 
   // v25.4 #2: re-evaluate FAB visibility on route changes, tab switches, and bottom-nav taps (immediate, no observer delay).
-  onRoute(() => { paint(); paintPresenceBadges(); syncHomeChrome(); armMediaFade(document); });
+  onRoute((name) => { paint(); paintPresenceBadges(); syncHomeChrome(); armMediaFade(document); if (name === "messages") syncSeasonFx(); else stopSeasonFx(); });
   if (App.actions && App.actions["msg-tab"]) {
     const msgTab0 = App.actions["msg-tab"];
     App.actions["msg-tab"] = function () {

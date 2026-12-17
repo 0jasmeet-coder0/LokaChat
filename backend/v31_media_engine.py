@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, List, Literal, Optional
@@ -20,6 +21,11 @@ from pydantic import BaseModel, Field, field_validator
 from config import settings
 from database import get_db, public_url as sb_public_url
 from models import check_uuid
+
+try:
+    import httpx
+except ImportError:
+    httpx = None
 
 try:
     import boto3
@@ -566,8 +572,242 @@ def build_router(h) -> APIRouter:
         }
 
     # ================================================================
-    # 3. Shared WhatsApp-Style Sticker Packs
+    # 3. Shared WhatsApp-Style Sticker Packs + Stipop / Tenor Search
     # ================================================================
+    _sticker_cache: dict[str, tuple[float, Any]] = {}
+    _STICKER_CACHE_TTL = 300.0
+
+    def _stk_cache_get(key: str):
+        hit = _sticker_cache.get(key)
+        if hit and (time.time() - hit[0]) < _STICKER_CACHE_TTL:
+            return hit[1]
+        return None
+
+    def _stk_cache_set(key: str, val: Any) -> None:
+        if len(_sticker_cache) > 120:
+            _sticker_cache.clear()
+        _sticker_cache[key] = (time.time(), val)
+
+    def _stipop_key() -> str:
+        return os.getenv("STIPOP_API_KEY", "").strip()
+
+    def _tenor_key() -> str:
+        return os.getenv("TENOR_API_KEY", "").strip()
+
+    def _stipop_search_stickers(q: str, viewer_id: str, limit: int = 24, page: int = 1) -> list[dict]:
+        api_key = _stipop_key()
+        if not api_key or httpx is None:
+            return []
+        cache_k = f"stipop:s:{q}:{limit}:{page}"
+        cached = _stk_cache_get(cache_k)
+        if cached is not None:
+            return cached
+        try:
+            endpoint = "https://messenger.stipop.io/v1/search" if q else "https://messenger.stipop.io/v1/search/trending"
+            params: dict[str, Any] = {
+                "userId": str(viewer_id or "lokachat"),
+                "lang": "en",
+                "pageNumber": page,
+                "limit": limit,
+            }
+            if q:
+                params["q"] = q
+            res = httpx.get(endpoint, headers={"apikey": api_key}, params=params, timeout=4.5)
+            if res.status_code != 200:
+                return []
+            body = (res.json() or {}).get("body") or {}
+            items = body.get("stickerList") or []
+            out = []
+            for s in items:
+                img = s.get("stickerImg") or s.get("stickerImg_96") or ""
+                if not img:
+                    continue
+                out.append({
+                    "id": f"stipop:{s.get('stickerId') or uuid.uuid4().hex}",
+                    "image_url": img,
+                    "emoji_tag": str(s.get("keyword") or s.get("packageName") or "").strip()[:32],
+                    "pack_title": str(s.get("packageName") or "Stipop").strip()[:60],
+                    "package_id": str(s.get("packageId") or ""),
+                    "source": "stipop",
+                })
+            if out:
+                _stk_cache_set(cache_k, out)
+            return out
+        except Exception:
+            log.warning("Stipop sticker search failed", exc_info=True)
+            return []
+
+    def _stipop_packs(q: str, viewer_id: str, limit: int = 16, page: int = 1) -> list[dict]:
+        api_key = _stipop_key()
+        if not api_key or httpx is None:
+            return []
+        cache_k = f"stipop:p:{q}:{limit}:{page}"
+        cached = _stk_cache_get(cache_k)
+        if cached is not None:
+            return cached
+        try:
+            endpoint = "https://messenger.stipop.io/v1/search/package" if q else "https://messenger.stipop.io/v1/package"
+            params: dict[str, Any] = {
+                "userId": str(viewer_id or "lokachat"),
+                "lang": "en",
+                "pageNumber": page,
+                "limit": limit,
+            }
+            if q:
+                params["q"] = q
+            res = httpx.get(endpoint, headers={"apikey": api_key}, params=params, timeout=4.5)
+            if res.status_code != 200:
+                return []
+            body = (res.json() or {}).get("body") or {}
+            pkg_list = body.get("packageList") or []
+            out = []
+            for p in pkg_list:
+                pid = str(p.get("packageId") or "")
+                if not pid:
+                    continue
+                raw_stks = p.get("stickers") or []
+                stks = [
+                    {
+                        "id": f"stipop:{s.get('stickerId') or idx}",
+                        "pack_id": f"stipop-pkg:{pid}",
+                        "image_url": s.get("stickerImg") or s.get("stickerImg_96") or "",
+                        "emoji_tag": str(s.get("keyword") or p.get("packageName") or "").strip()[:32],
+                        "sort_order": idx,
+                    }
+                    for idx, s in enumerate(raw_stks)
+                    if (s.get("stickerImg") or s.get("stickerImg_96"))
+                ]
+                cover = p.get("packageImg") or (stks[0]["image_url"] if stks else "")
+                if not cover:
+                    continue
+                out.append({
+                    "id": f"stipop-pkg:{pid}",
+                    "package_id": pid,
+                    "creator_id": None,
+                    "creator": {"username": str(p.get("artistName") or "stipop"), "display_name": str(p.get("artistName") or "Stipop")},
+                    "title": str(p.get("packageName") or "Sticker Pack")[:60],
+                    "cover_url": cover,
+                    "is_public": True,
+                    "is_default": False,
+                    "install_count": int(p.get("downloadCount") or 0),
+                    "installed": False,
+                    "is_creator": False,
+                    "source": "stipop",
+                    "stickers": stks,
+                })
+            if out:
+                _stk_cache_set(cache_k, out)
+            return out
+        except Exception:
+            log.warning("Stipop package fetch failed", exc_info=True)
+            return []
+
+    def _tenor_stickers(q: str, limit: int = 24) -> list[dict]:
+        if httpx is None:
+            return []
+        term = (q or "").strip()
+        cache_k = f"tenor:stk:{term}:{limit}"
+        cached = _stk_cache_get(cache_k)
+        if cached is not None:
+            return cached
+
+        out: list[dict] = []
+        t_key = _tenor_key()
+        try:
+            if t_key:
+                url = "https://tenor.googleapis.com/v2/search" if term else "https://tenor.googleapis.com/v2/featured"
+                params: dict[str, Any] = {
+                    "key": t_key,
+                    "limit": limit,
+                    "searchfilter": "sticker",
+                    "contentfilter": "medium",
+                    "media_filter": "webp,transparentwebp,tinygif,gif",
+                }
+                if term:
+                    params["q"] = term
+                res = httpx.get(url, params=params, timeout=4.0)
+                if res.status_code == 200:
+                    for item in (res.json() or {}).get("results") or []:
+                        mf = item.get("media_formats") or {}
+                        media = mf.get("transparentwebp") or mf.get("webp") or mf.get("tinygif") or mf.get("gif") or {}
+                        img = media.get("url") or ""
+                        if not img:
+                            continue
+                        out.append({
+                            "id": f"tenor:{item.get('id') or uuid.uuid4().hex}",
+                            "image_url": img,
+                            "emoji_tag": str(item.get("content_description") or term or "Sticker")[:32],
+                            "pack_title": "Trending Stickers",
+                            "source": "tenor",
+                        })
+            if not out:
+                # Fallback to Tenor v1 sticker endpoint (searchfilter=sticker)
+                v1_url = "https://g.tenor.com/v1/search" if term else "https://g.tenor.com/v1/trending"
+                v1_params: dict[str, Any] = {
+                    "key": "LIVDSRZULELA",
+                    "limit": limit,
+                    "searchfilter": "sticker",
+                    "contentfilter": "medium",
+                    "media_filter": "minimal",
+                }
+                if term:
+                    v1_params["q"] = term
+                res = httpx.get(v1_url, params=v1_params, timeout=3.5)
+                if res.status_code == 200:
+                    for item in (res.json() or {}).get("results") or []:
+                        media_list = item.get("media") or []
+                        m0 = media_list[0] if media_list else {}
+                        media = m0.get("tinygif") or m0.get("nanogif") or m0.get("gif") or {}
+                        img = media.get("url") or ""
+                        if not img:
+                            continue
+                        out.append({
+                            "id": f"tenor:{item.get('id') or uuid.uuid4().hex}",
+                            "image_url": img,
+                            "emoji_tag": str(item.get("content_description") or item.get("title") or term or "Sticker")[:32],
+                            "pack_title": "Trending Stickers",
+                            "source": "tenor",
+                        })
+        except Exception:
+            log.warning("Tenor sticker fallback failed", exc_info=True)
+
+        if out:
+            _stk_cache_set(cache_k, out)
+        return out
+
+    def _supabase_search_stickers(q: str, viewer_id: str, limit: int = 30) -> tuple[list[dict], list[dict]]:
+        term = (q or "").strip().lower()
+        qb = T("sticker_packs").select("*").eq("is_public", True)
+        try:
+            packs = h.rows(qb.order("is_default", desc=True).order("install_count", desc=True).order("created_at", desc=True).limit(40))
+        except Exception:
+            packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).limit(40))
+        hydrated = _hydrate_packs(packs, viewer_id)
+        matched_packs: list[dict] = []
+        matched_stickers: list[dict] = []
+        seen_urls: set[str] = set()
+        for pk in hydrated:
+            pk_title = (pk.get("title") or "").lower()
+            pk_hits = []
+            for s in pk.get("stickers") or []:
+                tag = (s.get("emoji_tag") or "").lower()
+                if not term or term in tag or term in pk_title:
+                    pk_hits.append(s)
+                    u = s.get("image_url") or ""
+                    if u and u not in seen_urls:
+                        seen_urls.add(u)
+                        matched_stickers.append({
+                            "id": s["id"],
+                            "pack_id": pk["id"],
+                            "image_url": u,
+                            "emoji_tag": s.get("emoji_tag") or "",
+                            "pack_title": pk.get("title") or "Loka Stickers",
+                            "source": "supabase",
+                        })
+            if not term or term in pk_title or pk_hits:
+                matched_packs.append(pk)
+        return matched_stickers[:limit], matched_packs[:20]
+
     def _ensure_default_loka_stickers() -> None:
         """One-time startup normalization: rename official 'Outline' pack to 'Loka Stickers' and mark default/public."""
         try:
@@ -640,6 +880,102 @@ def build_router(h) -> APIRouter:
             })
         return out
 
+    @r.get("/stickers/search")
+    def search_stickers(
+        q: str = Query("", max_length=80),
+        limit: int = Query(30, ge=1, le=50),
+        page: int = Query(1, ge=1, le=20),
+        user: dict = me,
+    ):
+        uid = user["id"]
+        term = q.strip()
+        sb_stickers, sb_packs = _supabase_search_stickers(term, uid, limit)
+        stipop_stks = _stipop_search_stickers(term, uid, limit, page)
+        stipop_packs = _stipop_packs(term, uid, 12, page) if stipop_stks or _stipop_key() else []
+
+        external = stipop_stks
+        source = "stipop" if stipop_stks else "supabase+tenor"
+        if not external:
+            external = _tenor_stickers(term, limit)
+
+        seen: set[str] = set()
+        merged: list[dict] = []
+        for item in sb_stickers + external:
+            u = item.get("image_url") or ""
+            if not u or u in seen:
+                continue
+            seen.add(u)
+            merged.append(item)
+            if len(merged) >= limit:
+                break
+
+        return {
+            "query": term,
+            "source": source,
+            "stickers": merged,
+            "packs": sb_packs + stipop_packs,
+        }
+
+    @r.get("/stickers/trending")
+    def trending_stickers(
+        limit: int = Query(30, ge=1, le=50),
+        page: int = Query(1, ge=1, le=20),
+        user: dict = me,
+    ):
+        return search_stickers(q="", limit=limit, page=page, user=user)
+
+    @r.get("/stickers/stipop/{package_id}")
+    def stipop_pack_detail(package_id: str, user: dict = me):
+        api_key = _stipop_key()
+        if not api_key or httpx is None:
+            raise HTTPException(404, "Stipop pack unavailable")
+        clean_id = re.sub(r"[^a-zA-Z0-9_-]", "", package_id)[:40]
+        if not clean_id:
+            raise HTTPException(404, "Invalid package id")
+        cache_k = f"stipop:pkg:{clean_id}"
+        cached = _stk_cache_get(cache_k)
+        if cached is not None:
+            return {"pack": cached}
+        try:
+            res = httpx.get(
+                f"https://messenger.stipop.io/v1/package/{clean_id}",
+                headers={"apikey": api_key},
+                params={"userId": str(user["id"])},
+                timeout=4.5,
+            )
+            if res.status_code != 200:
+                raise HTTPException(404, "Sticker pack not found")
+            pkg = ((res.json() or {}).get("body") or {}).get("package") or {}
+            stks = [
+                {
+                    "id": f"stipop:{s.get('stickerId') or idx}",
+                    "pack_id": f"stipop-pkg:{clean_id}",
+                    "image_url": s.get("stickerImg") or s.get("stickerImg_96") or "",
+                    "emoji_tag": str(s.get("keyword") or "").strip()[:32],
+                    "sort_order": idx,
+                }
+                for idx, s in enumerate(pkg.get("stickers") or [])
+                if (s.get("stickerImg") or s.get("stickerImg_96"))
+            ]
+            pack_out = {
+                "id": f"stipop-pkg:{clean_id}",
+                "package_id": clean_id,
+                "title": str(pkg.get("packageName") or "Sticker Pack")[:60],
+                "cover_url": pkg.get("packageImg") or (stks[0]["image_url"] if stks else ""),
+                "is_public": True,
+                "is_default": False,
+                "install_count": int(pkg.get("downloadCount") or 0),
+                "installed": False,
+                "source": "stipop",
+                "stickers": stks,
+            }
+            _stk_cache_set(cache_k, pack_out)
+            return {"pack": pack_out}
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(502, "Could not load Stipop sticker pack")
+
     @r.get("/stickers/explore")
     def explore_stickers(
         q: str = Query("", max_length=60),
@@ -655,7 +991,9 @@ def build_router(h) -> APIRouter:
             packs = h.rows(qb.order("is_default", desc=True).order("install_count", desc=True).order("created_at", desc=True).range(offset, offset + limit - 1))
         except Exception:
             packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).range(offset, offset + limit - 1))
-        return {"packs": _hydrate_packs(packs, user["id"])}
+        hydrated = _hydrate_packs(packs, user["id"])
+        stipop_packs = _stipop_packs(term, user["id"], 12, 1) if offset == 0 and _stipop_key() else []
+        return {"packs": hydrated, "stipop_packs": stipop_packs}
 
     @r.get("/stickers/mine")
     def my_stickers(user: dict = me):

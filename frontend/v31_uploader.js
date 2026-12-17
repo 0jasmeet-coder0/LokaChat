@@ -58,19 +58,24 @@
     const style = document.createElement("style");
     style.id = "v31-style";
     style.textContent = `
-      .v31-stk-bar{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.07);background:#0F1115;overflow-x:auto;scrollbar-width:none}
+      .v31-stk-bar{display:flex;align-items:center;gap:6px;padding:7px 10px;border-top:1px solid rgba(255,255,255,.07);border-bottom:0;background:#0F1115;overflow-x:auto;scrollbar-width:none}
       .v31-stk-bar::-webkit-scrollbar{display:none}
-      .v31-stk-tab{flex:none;display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#171920;color:#9CA3AF;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+      .v31-stk-tab{flex:none;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:#171920;color:#9CA3AF;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
       .v31-stk-tab.on{background:#22252E;color:#FFFFFF;border-color:rgba(255,255,255,.16);font-weight:700}
-      .v31-stk-tab svg{width:14px;height:14px;color:currentColor}
-      .v31-stk-tab img{width:18px;height:18px;object-fit:contain;border-radius:4px}
+      .v31-stk-tab svg{width:14px;height:14px;color:currentColor;flex:none}
+      .v31-stk-tab img{width:18px;height:18px;object-fit:contain;border-radius:4px;flex:none}
       .v31-stk-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;background:#0F1115}
-      .v31-stk-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:12px;border:1px solid rgba(255,255,255,.05);background:#171920;color:#FFFFFF;cursor:pointer;transition:transform .12s,background .12s}
+      .v31-stk-cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 6px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.05);background:#171920;color:#FFFFFF;cursor:pointer;transition:transform .12s,background .12s}
       .v31-stk-cell:hover{background:#22252E}
       .v31-stk-cell:active{transform:scale(.94)}
       .v31-stk-cell img{width:58px;height:58px;object-fit:contain}
       .v31-stk-cell span{font-size:11px;margin-top:2px;opacity:.78;color:#D1D5DB;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .bubble.media img.gif[src*="/stickers/"]{background:transparent!important;max-width:148px;max-height:148px;object-fit:contain;border-radius:8px}
+      .v31-stk-star{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(15,17,21,.72);color:#9CA3AF;display:grid;place-items:center;padding:0;cursor:pointer;opacity:.72;transition:opacity .12s,color .12s,transform .12s}
+      .v31-stk-cell:hover .v31-stk-star,.v31-stk-star.on{opacity:1}
+      .v31-stk-star.on{color:#FBBF24}
+      .v31-stk-star svg{width:12px;height:12px}
+      .bubble.media img.gif[src*="/stickers/"],.bubble.media img.gif[src*="stipop"],.bubble.media img.gif[src*="tenor"],.bubble.media img.gif.loka-stk-img{background:transparent!important;max-width:148px;max-height:148px;object-fit:contain;border-radius:8px}
+      .v31-exp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
       .v31-pack-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--bg-card,#0F1115);border:1px solid var(--border-subtle,#222630);margin-bottom:10px}
       .v31-pack-head{display:flex;align-items:center;gap:10px}
       .v31-pack-cover{width:44px;height:44px;border-radius:10px;object-fit:contain;background:var(--bg-elevated,#181B22);flex:none}
@@ -518,13 +523,115 @@
   }
 
   // -------------------------------------------------------------------
-  // 5. Shared WhatsApp-Style Sticker Packs (/api/stickers/* + Chat Picker)
+  // 5. Shared WhatsApp-Style Sticker Packs + Stipop/Tenor Search + Recent/Starred
   // -------------------------------------------------------------------
+  const STK_RECENT_TAB = "__recent__";
+  const STK_STAR_TAB = "__starred__";
+  const STK_TREND_TAB = "__trending__";
+
+  const ICO_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const ICO_STAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+  const ICO_STAR_FILL = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+  const ICO_TREND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c.9 3.6 4.5 5.4 4.5 9.2a4.5 4.5 0 1 1-9 0c0-2 .8-3.8 2-5.2.3 1.4 1.2 2.2 2.2 2.5-.2-2.2.3-4.6.3-6.5z"/></svg>';
+  const ICO_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+
   let myPacksCache = null;
+  let trendingCache = null;
+  const searchCache = new Map();
   let activePackId = "";
+  let searchSeq = 0;
+
+  const stkUid = () => (App.S && App.S.user && App.S.user.id) || "anon";
+  const recentKey = () => `loka_v31_stk_recent:${stkUid()}`;
+  const favKey = () => `loka_v31_stk_fav:${stkUid()}`;
+
+  function readStkStore(key) {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(key) || "[]");
+      return Array.isArray(parsed) ? parsed.filter((x) => x && x.image_url) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function writeStkStore(key, list) {
+    try { localStorage.setItem(key, JSON.stringify(list)); } catch (e) { /* storage full */ }
+  }
+  function getRecentStickers() { return readStkStore(recentKey()); }
+  function getFavStickers() { return readStkStore(favKey()); }
+  function isFavSticker(url) { return !!url && getFavStickers().some((x) => x.image_url === url); }
+
+  function recordRecentSticker(item) {
+    if (!item || !item.image_url) return;
+    const clean = {
+      image_url: item.image_url,
+      emoji_tag: item.emoji_tag || "",
+      pack_title: item.pack_title || "Sticker",
+      at: Date.now(),
+    };
+    const next = [clean, ...getRecentStickers().filter((x) => x.image_url !== clean.image_url)].slice(0, 36);
+    writeStkStore(recentKey(), next);
+  }
+
+  function toggleFavSticker(item) {
+    if (!item || !item.image_url) return false;
+    const cur = getFavStickers();
+    const exists = cur.some((x) => x.image_url === item.image_url);
+    const next = exists
+      ? cur.filter((x) => x.image_url !== item.image_url)
+      : [{ image_url: item.image_url, emoji_tag: item.emoji_tag || "", pack_title: item.pack_title || "Sticker", at: Date.now() }, ...cur].slice(0, 60);
+    writeStkStore(favKey(), next);
+    return !exists;
+  }
+
+  async function giphyStickersFallback(q, limit = 24) {
+    const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
+    if (!key) return [];
+    try {
+      const term = (q || "").trim();
+      const url = `https://api.giphy.com/v1/stickers/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=${limit}&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const { data } = await res.json();
+      return (data || []).map((g) => ({
+        id: "giphy-stk:" + g.id,
+        image_url: (g.images && (g.images.fixed_height_small && g.images.fixed_height_small.url || g.images.fixed_height && g.images.fixed_height.url)) || "",
+        emoji_tag: (g.title || term || "Sticker").slice(0, 32),
+        pack_title: "Trending Stickers",
+        source: "giphy",
+      })).filter((x) => x.image_url);
+    } catch (e) {
+      return [];
+    }
+  }
 
   const stickerApi = {
     explore: (q = "", limit = 30) => api.get(`/stickers/explore?q=${encodeURIComponent(q)}&limit=${limit}`),
+    search: async (q = "", limit = 30, page = 1) => {
+      const term = String(q || "").trim();
+      const ck = `${term.toLowerCase()}|${limit}|${page}`;
+      if (searchCache.has(ck)) return searchCache.get(ck);
+      let res = null;
+      try {
+        res = await api.get(`/stickers/search?q=${encodeURIComponent(term)}&limit=${limit}&page=${page}`);
+      } catch (e) {
+        res = { query: term, stickers: [], packs: [] };
+      }
+      const list = Array.isArray(res && res.stickers) ? res.stickers.slice() : [];
+      if (list.length < 8) {
+        const giphy = await giphyStickersFallback(term, Math.max(12, limit - list.length));
+        const seen = new Set(list.map((s) => s.image_url));
+        giphy.forEach((s) => { if (!seen.has(s.image_url)) { seen.add(s.image_url); list.push(s); } });
+      }
+      const out = { query: term, source: (res && res.source) || "hybrid", stickers: list.slice(0, limit), packs: (res && res.packs) || [] };
+      if (out.stickers.length) searchCache.set(ck, out);
+      return out;
+    },
+    trending: async (limit = 30) => {
+      if (trendingCache) return trendingCache;
+      const out = await stickerApi.search("", limit, 1);
+      if (out.stickers.length) trendingCache = out;
+      return out;
+    },
     mine: async (force = false) => {
       if (!force && myPacksCache) return myPacksCache;
       const res = await api.get("/stickers/mine");
@@ -534,6 +641,8 @@
     create: async (payload) => {
       const res = await api.post("/stickers/create", payload);
       myPacksCache = null;
+      trendingCache = null;
+      searchCache.clear();
       return res;
     },
     install: async (packId, uninstall = false) => {
@@ -541,13 +650,17 @@
       myPacksCache = null;
       return res;
     },
+    recent: getRecentStickers,
+    starred: getFavStickers,
+    toggleStar: toggleFavSticker,
     openExplorer,
     openCreator,
   };
 
-  function sendPackSticker(imageUrl, tag) {
+  function sendPackSticker(imageUrl, tag, packTitle) {
+    recordRecentSticker({ image_url: imageUrl, emoji_tag: tag || "", pack_title: packTitle || "Sticker" });
     if (App.actions && typeof App.actions["pk-gif"] === "function") {
-      App.actions["pk-gif"]({ dataset: { u: imageUrl, t: tag || "Sticker" } });
+      App.actions["pk-gif"]({ dataset: { u: imageUrl, t: tag || "Sticker", stk: "1" } });
       return;
     }
     const comp = $("#composer");
@@ -555,30 +668,50 @@
     if (chatId && typeof App.sendToChat === "function") {
       const p = $("#picker");
       if (p) p.hidden = true;
-      App.sendToChat(chatId, { k: "gif", u: imageUrl, t: tag || "Sticker" });
+      App.sendToChat(chatId, { k: "gif", u: imageUrl, t: tag || "Sticker", stk: 1 });
     }
+  }
+
+  function renderStickerCells(grid, stickers, emptyMsg, fallbackTitle = "Sticker") {
+    if (!grid) return;
+    grid.className = "pk-grid v31-stk-grid";
+    const favUrls = new Set(getFavStickers().map((x) => x.image_url));
+    grid.innerHTML = (stickers || []).map((s) => {
+      const url = s.image_url;
+      const tag = s.emoji_tag || "";
+      const title = s.pack_title || fallbackTitle;
+      const isStar = favUrls.has(url);
+      return `<div class="v31-stk-cell" role="button" tabindex="0" data-v31-send-stk data-u="${esc(url)}" data-t="${esc(tag || title)}" data-pt="${esc(title)}" title="${esc(tag || title)}">
+        <button type="button" class="v31-stk-star ${isStar ? "on" : ""}" data-v31-star data-u="${esc(url)}" data-t="${esc(tag)}" data-pt="${esc(title)}" aria-label="${isStar ? "Remove from starred" : "Star sticker"}">${isStar ? ICO_STAR_FILL : ICO_STAR}</button>
+        <img src="${esc(url)}" alt="${esc(tag || "Sticker")}" loading="lazy">
+        ${tag ? `<span>${esc(tag)}</span>` : ""}
+      </div>`;
+    }).join("") || `<p class="muted small" style="grid-column:1/-1;padding:14px;text-align:center">${esc(emptyMsg || "No stickers found.")}</p>`;
   }
 
   function renderPackGrid(grid, pack, query = "") {
     if (!grid || !pack) return;
-    grid.className = "pk-grid v31-stk-grid";
     const term = String(query || "").trim().toLowerCase();
     const allStks = pack.stickers || [];
     const stks = term
       ? allStks.filter((s) => (s.emoji_tag || "").toLowerCase().includes(term) || (pack.title || "").toLowerCase().includes(term))
       : allStks;
-    grid.innerHTML = stks.map((s) => `
-      <button type="button" class="v31-stk-cell" data-v31-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || pack.title)}" title="${esc(s.emoji_tag || pack.title)}">
-        <img src="${esc(s.image_url)}" alt="${esc(s.emoji_tag || "Sticker")}" loading="lazy">
-        ${s.emoji_tag ? `<span>${esc(s.emoji_tag)}</span>` : ""}
-      </button>`).join("") || `<p class="muted small" style="grid-column:1/-1;padding:12px">${term ? "No matching stickers in this pack." : "This pack has no stickers yet."}</p>`;
+    renderStickerCells(
+      grid,
+      stks.map((s) => ({ ...s, pack_title: pack.title })),
+      term ? "No matching stickers in this pack." : "This pack has no stickers yet.",
+      pack.title
+    );
   }
 
   function openExplorer(onChanged) {
     if (typeof App.modal !== "function") return;
     const m = App.modal(`
-      <h3>Explore Sticker Packs</h3>
-      <p class="muted small">Install sticker packs created by the LokaChat community and use them in any chat.</p>
+      <div class="v31-exp-top">
+        <h3 style="margin:0">Sticker Packs</h3>
+        <button type="button" class="btn sm primary" data-v31-exp-create>+ Create Pack</button>
+      </div>
+      <p class="muted small">Browse WhatsApp-style &amp; community sticker packs, or create your own.</p>
       <input type="search" id="v31-exp-q" placeholder="Search sticker packs..." autocomplete="off" style="width:100%;margin:8px 0 12px">
       <div id="v31-exp-list"><div class="spinner"></div></div>`, { cls: "wide", noFocus: true });
 
@@ -589,29 +722,67 @@
       listEl.innerHTML = '<div class="spinner"></div>';
       try {
         const res = await stickerApi.explore(q, 40);
-        const packs = (res && res.packs) || [];
+        const sbPacks = (res && res.packs) || [];
+        const stipopPacks = (res && res.stipop_packs) || [];
+        const packs = sbPacks.concat(stipopPacks);
         if (!packs.length) {
-          listEl.innerHTML = '<p class="muted small">No public sticker packs yet. Create the first one!</p>';
+          listEl.innerHTML = '<p class="muted small">No sticker packs found. Tap + Create Pack to make one!</p>';
           return;
         }
-        listEl.innerHTML = packs.map((p) => `
-          <div class="v31-pack-card" data-pid="${esc(p.id)}">
+        listEl.innerHTML = packs.map((p) => {
+          const isStipop = p.source === "stipop";
+          const authorLabel = isStipop
+            ? esc((p.creator && p.creator.display_name) || "Stipop")
+            : "@" + esc((p.creator && p.creator.username) || "user");
+          const strip = (p.stickers || []).slice(0, 8);
+          return `<div class="v31-pack-card" data-pid="${esc(p.id)}">
             <div class="v31-pack-head">
               <img class="v31-pack-cover" src="${esc(p.cover_url)}" alt="">
               <div class="grow">
                 <b>${esc(p.title)}</b>
-                <div class="muted small">@${esc((p.creator && p.creator.username) || "user")} · ${p.stickers.length} stickers · ${p.install_count} installs</div>
+                <div class="muted small">${authorLabel}${strip.length ? ` · ${strip.length} stickers` : ""} · ${Number(p.install_count || 0)} installs</div>
               </div>
-              <button type="button" class="btn sm ${p.installed ? "" : "primary"}" data-v31-inst="${esc(p.id)}" data-uninst="${p.installed ? "1" : "0"}">${p.installed ? "Installed" : "Add"}</button>
+              ${isStipop
+                ? `<button type="button" class="btn sm primary" data-v31-stipop-use="${esc(p.package_id || "")}">Browse</button>`
+                : `<button type="button" class="btn sm ${p.installed ? "" : "primary"}" data-v31-inst="${esc(p.id)}" data-uninst="${p.installed ? "1" : "0"}">${p.installed ? "Installed" : "Add"}</button>`}
             </div>
-            <div class="v31-pack-strip">${p.stickers.slice(0, 8).map((s) => `<img src="${esc(s.image_url)}" alt="" loading="lazy">`).join("")}</div>
-          </div>`).join("");
+            ${strip.length ? `<div class="v31-pack-strip">${strip.map((s) => `<img src="${esc(s.image_url)}" alt="" loading="lazy">`).join("")}</div>` : ""}
+          </div>`;
+        }).join("");
       } catch (e) {
         listEl.innerHTML = `<p class="muted small">${esc(e.message || "Couldn't load sticker packs")}</p>`;
       }
     };
 
     m.el.addEventListener("click", async (ev) => {
+      if (ev.target.closest("[data-v31-exp-create]")) {
+        m.close();
+        openCreator((pack) => {
+          if (pack && pack.id) activePackId = pack.id;
+          if (typeof onChanged === "function") onChanged(pack);
+        });
+        return;
+      }
+      const stipopBtn = ev.target.closest("[data-v31-stipop-use]");
+      if (stipopBtn) {
+        const pkgId = stipopBtn.dataset.v31StipopUse;
+        if (!pkgId) return;
+        stipopBtn.disabled = true;
+        try {
+          const r = await api.get(`/stickers/stipop/${encodeURIComponent(pkgId)}`);
+          if (r && r.pack && r.pack.stickers && r.pack.stickers.length) {
+            trendingCache = { query: "", source: "stipop", stickers: r.pack.stickers.map((s) => ({ ...s, pack_title: r.pack.title })), packs: [r.pack] };
+            activePackId = STK_TREND_TAB;
+            m.close();
+            if (typeof onChanged === "function") onChanged(r.pack);
+          }
+        } catch (e) {
+          fail(e, "Couldn't load Stipop pack");
+        } finally {
+          stipopBtn.disabled = false;
+        }
+        return;
+      }
       const btn = ev.target.closest("[data-v31-inst]");
       if (!btn) return;
       const pid = btn.dataset.v31Inst;
@@ -753,7 +924,9 @@
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "v31-stk-bar";
-      grid.parentNode.insertBefore(bar, grid);
+      grid.after(bar);
+    } else if (grid.nextElementSibling !== bar) {
+      grid.after(bar);
     }
 
     let packs = myPacksCache;
@@ -772,41 +945,54 @@
     if (!p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
 
     const sortedPacks = sortPacksDefaultFirst(packs);
-    let sel = sortedPacks.find((pk) => pk.id === activePackId);
-    if (!sel && sortedPacks.length) {
-      sel = sortedPacks[0];
-      activePackId = sel.id;
+    const qInput = $("#pk-q", p);
+    const q = (typeof query === "string" ? query : (qInput ? qInput.value : "")).trim();
+
+    if (!activePackId) {
+      activePackId = sortedPacks.length ? sortedPacks[0].id : STK_TREND_TAB;
+    } else if (![STK_RECENT_TAB, STK_STAR_TAB, STK_TREND_TAB].includes(activePackId) && !sortedPacks.some((pk) => pk.id === activePackId)) {
+      activePackId = sortedPacks.length ? sortedPacks[0].id : STK_TREND_TAB;
     }
 
     bar.innerHTML = `
+      <button type="button" class="v31-stk-tab ${activePackId === STK_RECENT_TAB ? "on" : ""}" data-v31-pack="${STK_RECENT_TAB}" title="Recent stickers">${ICO_CLOCK}<span>Recent</span></button>
+      <button type="button" class="v31-stk-tab ${activePackId === STK_STAR_TAB ? "on" : ""}" data-v31-pack="${STK_STAR_TAB}" title="Starred stickers">${ICO_STAR}<span>Starred</span></button>
+      <button type="button" class="v31-stk-tab ${activePackId === STK_TREND_TAB ? "on" : ""}" data-v31-pack="${STK_TREND_TAB}" title="Trending stickers">${ICO_TREND}<span>Trending</span></button>
       ${sortedPacks.map((pk) => `
         <button type="button" class="v31-stk-tab ${activePackId === pk.id ? "on" : ""}" data-v31-pack="${esc(pk.id)}" title="${esc(pk.title)}">
           ${pk.cover_url ? `<img src="${esc(pk.cover_url)}" alt="">` : ""}
           <span>${esc(pk.title)}</span>
         </button>`).join("")}
-      <button type="button" class="v31-stk-tab" data-v31-explore>Explore</button>
-      <button type="button" class="v31-stk-tab" data-v31-create>+ Pack</button>
+      <button type="button" class="v31-stk-tab" data-v31-plus title="Browse or create sticker packs">${ICO_PLUS}</button>
     `;
 
-    const qInput = $("#pk-q", p);
-    const q = typeof query === "string" ? query : (qInput ? qInput.value : "");
-    if (sel) {
-      renderPackGrid(grid, sel, q);
-    } else {
-      grid.className = "pk-grid v31-stk-grid";
-      grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">No sticker packs yet. Tap Explore or + Pack.</p>';
-    }
-
-    if (!p.dataset.v31Bound) {
+    const bindEventsOnce = () => {
+      if (p.dataset.v31Bound) return;
       p.dataset.v31Bound = "1";
       p.addEventListener("click", (ev) => {
+        const starBtn = ev.target.closest("[data-v31-star]");
+        if (starBtn) {
+          ev.stopPropagation();
+          ev.preventDefault();
+          const nowOn = toggleFavSticker({
+            image_url: starBtn.dataset.u,
+            emoji_tag: starBtn.dataset.t || "",
+            pack_title: starBtn.dataset.pt || "Sticker",
+          });
+          starBtn.classList.toggle("on", nowOn);
+          starBtn.innerHTML = nowOn ? ICO_STAR_FILL : ICO_STAR;
+          starBtn.setAttribute("aria-label", nowOn ? "Remove from starred" : "Star sticker");
+          toast(nowOn ? "Sticker added to Starred" : "Removed from Starred");
+          if (activePackId === STK_STAR_TAB) enhanceStickerPicker();
+          return;
+        }
         const packBtn = ev.target.closest("[data-v31-pack]");
         if (packBtn) {
           activePackId = packBtn.dataset.v31Pack;
           enhanceStickerPicker();
           return;
         }
-        if (ev.target.closest("[data-v31-explore]")) {
+        if (ev.target.closest("[data-v31-plus], [data-v31-explore]")) {
           openExplorer((pack) => {
             if (pack && pack.installed) activePackId = pack.id;
             enhanceStickerPicker();
@@ -822,9 +1008,82 @@
         }
         const stkBtn = ev.target.closest("[data-v31-send-stk]");
         if (stkBtn) {
-          sendPackSticker(stkBtn.dataset.u, stkBtn.dataset.t);
+          sendPackSticker(stkBtn.dataset.u, stkBtn.dataset.t, stkBtn.dataset.pt);
         }
       });
+    };
+    bindEventsOnce();
+
+    if (q) {
+      const seqId = ++searchSeq;
+      const localMatches = [];
+      const seen = new Set();
+      const lower = q.toLowerCase();
+      const pushMatch = (s, pt) => {
+        if (!s || !s.image_url || seen.has(s.image_url)) return;
+        const tag = (s.emoji_tag || "").toLowerCase();
+        const title = (pt || s.pack_title || "").toLowerCase();
+        if (tag.includes(lower) || title.includes(lower)) {
+          seen.add(s.image_url);
+          localMatches.push({ image_url: s.image_url, emoji_tag: s.emoji_tag || "", pack_title: pt || s.pack_title || "Sticker" });
+        }
+      };
+      getRecentStickers().forEach((s) => pushMatch(s));
+      getFavStickers().forEach((s) => pushMatch(s));
+      sortedPacks.forEach((pk) => (pk.stickers || []).forEach((s) => pushMatch(s, pk.title)));
+
+      if (localMatches.length) {
+        renderStickerCells(grid, localMatches, "Searching stickers...");
+      } else {
+        grid.className = "pk-grid v31-stk-grid";
+        grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      }
+
+      const res = await stickerApi.search(q, 32);
+      if (seqId !== searchSeq || !p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
+      const curQ = ($("#pk-q", p) ? $("#pk-q", p).value : "").trim();
+      if (curQ !== q) return;
+      const combined = localMatches.slice();
+      (res.stickers || []).forEach((s) => {
+        if (s && s.image_url && !seen.has(s.image_url)) {
+          seen.add(s.image_url);
+          combined.push(s);
+        }
+      });
+      renderStickerCells(grid, combined, `No stickers found for "${q}".`);
+      return;
+    }
+
+    if (activePackId === STK_RECENT_TAB) {
+      renderStickerCells(grid, getRecentStickers(), "Stickers you send will appear here instantaneously.");
+      return;
+    }
+    if (activePackId === STK_STAR_TAB) {
+      renderStickerCells(grid, getFavStickers(), "Tap the star on any sticker to save it here.");
+      return;
+    }
+    if (activePackId === STK_TREND_TAB) {
+      const seqId = ++searchSeq;
+      if (trendingCache && trendingCache.stickers.length) {
+        renderStickerCells(grid, trendingCache.stickers, "No trending stickers available right now.");
+        return;
+      }
+      grid.className = "pk-grid v31-stk-grid";
+      grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      const res = await stickerApi.trending(32);
+      if (seqId !== searchSeq || !p.isConnected || p.hidden || p.dataset.tab !== "sticker" || activePackId !== STK_TREND_TAB) return;
+      const fallbackInstalled = sortedPacks.flatMap((pk) => (pk.stickers || []).map((s) => ({ ...s, pack_title: pk.title })));
+      const items = (res.stickers && res.stickers.length) ? res.stickers : fallbackInstalled;
+      renderStickerCells(grid, items, "No trending stickers yet. Tap + to explore or create a pack.");
+      return;
+    }
+
+    const sel = sortedPacks.find((pk) => pk.id === activePackId) || sortedPacks[0];
+    if (sel) {
+      renderPackGrid(grid, sel, q);
+    } else {
+      grid.className = "pk-grid v31-stk-grid";
+      grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">No sticker packs yet. Tap + to explore or create.</p>';
     }
   }
 
@@ -854,6 +1113,8 @@
     const origResetChat = App.resetChat;
     App.resetChat = function () {
       myPacksCache = null;
+      trendingCache = null;
+      searchCache.clear();
       activePackId = "";
       return origResetChat.apply(this, arguments);
     };

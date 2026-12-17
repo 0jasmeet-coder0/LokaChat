@@ -52,7 +52,11 @@ class NoteBody(BaseModel):
     audience_usernames: List[str] = Field(default_factory=list, max_length=100)
     location_tag: str = Field(default="", max_length=40)
     glow: bool = False
-    lyric_offset_sec: Optional[float] = Field(default=None, ge=0, le=3600)
+    lyric_offset_sec: Optional[float] = Field(default=None, ge=-300, le=3600)
+    lyrics: Optional[str] = Field(default=None, max_length=20000)
+    synced_lyrics: Optional[str] = Field(default=None, max_length=30000)
+    song_title: Optional[str] = Field(default=None, max_length=120)
+    song_artist: Optional[str] = Field(default=None, max_length=120)
 
 
 class LikeBody(BaseModel):
@@ -110,10 +114,14 @@ def clean_track(t: Optional[dict]) -> Optional[dict]:
             off = float(t.get("lyric_offset_ms")) / 1000.0
         if off is not None:
             off_val = float(off)
-            if 0 <= off_val <= 3600:
+            if -300 <= off_val <= 3600:
                 out["lyric_offset_sec"] = round(off_val, 2)
     except (TypeError, ValueError):
         pass
+    for lkey, cap in (("lyrics", 20000), ("synced_lyrics", 30000)):
+        raw_l = t.get(lkey)
+        if isinstance(raw_l, str) and raw_l.strip():
+            out[lkey] = raw_l.strip()[:cap]
     return out
 
 
@@ -305,6 +313,14 @@ def build_router(h):
         }
         if p.get("lyric_offset_sec") is not None:
             item["lyric_offset_sec"] = p.get("lyric_offset_sec")
+        if p.get("lyrics"):
+            item["lyrics"] = p.get("lyrics")
+        if p.get("synced_lyrics"):
+            item["synced_lyrics"] = p.get("synced_lyrics")
+        if p.get("song_title"):
+            item["song_title"] = p.get("song_title")
+        if p.get("song_artist"):
+            item["song_artist"] = p.get("song_artist")
         if rec["user_id"] == viewer:                   # the audience list is only ever returned to its author
             item["audience_usernames"] = p.get("audience_usernames") or []
         return item
@@ -413,6 +429,20 @@ def build_router(h):
             payload["lyric_offset_sec"] = round(float(body.lyric_offset_sec), 2)
         elif track and track.get("lyric_offset_sec") is not None:
             payload["lyric_offset_sec"] = track.get("lyric_offset_sec")
+        synced_lrc = (body.synced_lyrics or (track and track.get("synced_lyrics")) or "").strip()[:30000]
+        plain_lrc = (body.lyrics or (track and track.get("lyrics")) or "").strip()[:20000]
+        if synced_lrc:
+            payload["synced_lyrics"] = synced_lrc
+        if plain_lrc:
+            payload["lyrics"] = plain_lrc
+        if body.song_title and body.song_title.strip():
+            payload["song_title"] = body.song_title.strip()[:120]
+        elif track and track.get("title"):
+            payload["song_title"] = track["title"]
+        if body.song_artist and body.song_artist.strip():
+            payload["song_artist"] = body.song_artist.strip()[:120]
+        elif track and track.get("artist"):
+            payload["song_artist"] = track["artist"]
         start = h.now()
         row = {"user_id": user["id"], "payload": payload, "audience_type": body.audience_type,
                "created_at": h.iso(start), "expires_at": h.iso(start + timedelta(seconds=TTL))}

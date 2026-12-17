@@ -72,6 +72,14 @@
     spark: mkSvg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
     token: mkSvg('<path d="M12 2 20 8.5 12 22 4 8.5z"/><path d="M4 8.5h16M12 2v20"/>'),
     sliders: mkSvg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+    waForward: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 7 5 5-5 5"/><path d="m10 7 5 5-5 5"/><path d="M15 12H9a5 5 0 0 0-5 5v1"/></svg>',
+    waPlay: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    waChecks: '<svg class="wa-checks" viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.2 6.5 4.5 9.8 11.2 2.2"/><path d="M6.2 6.5 9.5 9.8 16.2 2.2"/></svg>',
+    waCheckSingle: '<svg class="wa-check-1" viewBox="0 0 14 12" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4.8 9.8 11.5 2.2"/></svg>',
+    waCallOut: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="M15 9l5-5m0 0h-4m4 0v4"/></svg>',
+    waCallMissed: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5c5.2-4 12.8-4 18 0l-1.8 2.4c-.4.5-1.1.6-1.6.2-1.6-1-3.4-1.6-5.6-1.6s-4 .6-5.6 1.6c-.5.4-1.2.3-1.6-.2z" fill="currentColor" stroke="none"/><path d="M16 5l-4 4-3.5-3.5M12 9V4"/></svg>',
+    waStickerTab: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/></svg>',
+    waPlus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   };
 
   // ---------- helpers ----------
@@ -187,6 +195,7 @@
     share: pl.fmt === "reel" || pl.ty === "clip" ? "Sent a reel" : pl.fmt === "video" ? "Sent a video" : "Sent a post",
     text: pl.t, music: pl.t || "Music", gif: "GIF", sticker: "Sticker", svg_sticker: "Sticker",
     image: "Photo", video: "Video", audio: "Music clip", voice: "Voice message",
+    album: pl.items ? `${pl.items.length} media items` : "Album",
     doc: "Document" + (pl.n ? ": " + pl.n : ""), location: "Location" + (pl.label ? ": " + pl.label : ""),
     contact: "Contact" + (pl.dn || pl.u ? ": " + (pl.dn || "@" + pl.u) : ""),
     poll: "Poll" + (pl.q ? ": " + pl.q : ""), pay: "Sent " + (pl.amt || 0) + " Tokens",
@@ -353,6 +362,7 @@
   const ownAll = () => { try { return JSON.parse(localStorage.getItem(ownKey()) || "{}"); } catch (e) { return {}; } };
   function rememberOwn(id, iv, payload) {
     const all = ownAll(), { _file, ...p } = payload;
+    if (Array.isArray(p.items)) p.items = p.items.map(({ _file: _f, _localUrl: _lu, ...it }) => it);
     all[id] = { iv, p };
     const ids = Object.keys(all);
     ids.slice(0, Math.max(0, ids.length - 500)).forEach((k) => delete all[k]);
@@ -399,6 +409,8 @@
   };
   App.applyCutoff = (cid) => {
     const l = msgStore.get(cid); if (l) msgStore.set(cid, mineOnly(cid, l));
+    historyState.delete(cid);
+    shown.delete(cid);
     dropMsgCache(cid);
     const c = find(cid); if (!c) return;
     if (c.last_message && !mineOnly(cid, [c.last_message]).length) { c.last_message = null; previews.set(cid, "No messages yet"); }
@@ -442,9 +454,20 @@
 
   // v13: windowed chat - newest PAGE messages on open, older pages on demand
   const PAGE = 25;
-  const shown = new Map();   // conversation id -> messages currently rendered
-  const noOlder = new Set(); // conversations whose first message is loaded
-  let olderBusy = false;
+  const shown = new Map();        // conversation id -> messages currently rendered
+  const historyState = new Map(); // conversation id -> { hasMoreHistory, isLoadingOlder }
+  const getHistoryState = (cid) => {
+    let st = historyState.get(cid);
+    if (!st) {
+      st = { hasMoreHistory: true, isLoadingOlder: false };
+      historyState.set(cid, st);
+    }
+    return st;
+  };
+  const clearTopSpinner = (box) => {
+    const root = box || $("#msgs");
+    if (root) $$(".loka-older-row", root).forEach((n) => n.remove());
+  };
 
   // v32: per-chat decoded message cache in localStorage for instant 0ms open
   const msgCacheKey = (cid) => "loka_msgs_cache:" + ((S.user && S.user.id) || "") + ":" + cid;
@@ -467,6 +490,7 @@
         .map((m) => {
           const pl = m.payload ? { ...m.payload } : { k: "text", t: "" };
           delete pl._file;
+          if (Array.isArray(pl.items)) pl.items = pl.items.map(({ _file, _localUrl, ...it }) => it);
           return {
             id: m.id,
             conversation_id: m.conversation_id || cid,
@@ -525,55 +549,97 @@
       async () => (await api.get(`/chats/${chat.id}/messages?limit=${PAGE}`)).messages,
       async (fresh) => {
         if (!Array.isArray(fresh)) return;
+        if (fresh.length < PAGE) {
+          getHistoryState(chat.id).hasMoreHistory = false;
+          if (openId === chat.id) clearTopSpinner();
+        }
         const merged = await mergeDeltaMessages(chat, fresh);
         if (openId === chat.id) paintMessages(chat, merged);
       },
       { force, fresh: 6000 }
     );
+    if (Array.isArray(messages) && messages.length < PAGE) {
+      getHistoryState(chat.id).hasMoreHistory = false;
+      if (openId === chat.id) clearTopSpinner();
+    }
     return mergeDeltaMessages(chat, messages);
   }
   async function mergeOlder(chat, raw) {
     const decoded = await Promise.all(mineOnly(chat.id, raw).map((m) => decode(chat, m)));
     const cur = msgStore.get(chat.id) || [], have = new Set(cur.map((x) => x.id));
-    msgStore.set(chat.id, decoded.filter((x) => !have.has(x.id)).concat(cur).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)));
+    const added = decoded.filter((x) => !have.has(x.id));
+    if (added.length) {
+      msgStore.set(chat.id, added.concat(cur).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)));
+    }
+    return added.length;
   }
   async function loadOlder(chat) {
-    if (olderBusy) return;
-    olderBusy = true;
+    const st = getHistoryState(chat.id);
+    if (st.isLoadingOlder || !st.hasMoreHistory || openId !== chat.id) return;
     const box = $("#msgs");
-    let topSpin = null;
+    if (!box) return;
+    const list = msgStore.get(chat.id) || [], n = shown.get(chat.id) || PAGE;
+    st.isLoadingOlder = true;
     try {
-      const list = msgStore.get(chat.id) || [], n = shown.get(chat.id) || PAGE;
       if (n >= list.length) {
-        const first = list.find((x) => !x.id.startsWith("tmp-"));
-        if (!first || noOlder.has(chat.id) || list.length < PAGE) return;
-        if (openId === chat.id && box && !$(".loka-older-row", box)) {
-          topSpin = document.createElement("div");
+        const first = list.find((x) => x && x.id && !x.id.startsWith("tmp-"));
+        if (!first || list.length < PAGE) {
+          st.hasMoreHistory = false;
+          clearTopSpinner(box);
+          return;
+        }
+        if (openId === chat.id && !$(".loka-older-row", box)) {
+          const topSpin = document.createElement("div");
           topSpin.className = "loka-older-row";
           topSpin.innerHTML = '<div class="loka-ptr-spin" aria-label="Loading older messages"></div>';
           box.prepend(topSpin);
         }
-        const messages = (await api.get(`/chats/${chat.id}/messages?before=${encodeURIComponent(first.created_at)}&limit=${PAGE}`)).messages;
-        if (messages.length < PAGE) noOlder.add(chat.id);
-        await mergeOlder(chat, messages);
+        const res = await api.get(`/chats/${chat.id}/messages?before=${encodeURIComponent(first.created_at)}&limit=${PAGE}`);
+        const messages = Array.isArray(res && res.messages) ? res.messages : [];
+        if (messages.length < PAGE || messages.length === 0) {
+          st.hasMoreHistory = false;
+        }
+        const addedCount = await mergeOlder(chat, messages);
+        if (addedCount === 0) {
+          st.hasMoreHistory = false;
+        }
       }
+      clearTopSpinner(box);
       const all = msgStore.get(chat.id) || [], next = Math.min(n + PAGE, all.length);
-      if (next > n && openId === chat.id) { shown.set(chat.id, next); paintMessages(chat, all); }
-    } catch (e) { fail(e, "Couldn't load older messages"); }
-    finally {
-      if (topSpin && topSpin.parentNode) topSpin.remove();
-      olderBusy = false;
+      if (next > n && openId === chat.id) {
+        const anchorPrev = { scrollHeight: box.scrollHeight, scrollTop: box.scrollTop };
+        shown.set(chat.id, next);
+        paintMessages(chat, all, { anchorPrev });
+      }
+    } catch (e) {
+      fail(e, "Couldn't load older messages");
+    } finally {
+      clearTopSpinner(box);
+      st.isLoadingOlder = false;
     }
   }
   function wireWindow(chat) {
     const box = $("#msgs");
+    if (!box) return;
+    let scrollTimer = 0;
     box.addEventListener("scroll", () => {
       if (openId !== chat.id || !box.querySelector(".mrow")) return;
+      const st = getHistoryState(chat.id);
+      if (!st.hasMoreHistory || st.isLoadingOlder) return;
       const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
-      if (box.scrollTop < 140 && gap > 4) loadOlder(chat);
-      else if (gap < 4) { // back at the bottom: unload the older DOM nodes
-        const rows = $$(".mrow", box);
-        if (rows.length > PAGE) { rows.slice(0, rows.length - PAGE).forEach((r) => r.remove()); shown.set(chat.id, PAGE); }
+      if (box.scrollTop < 140 && gap > 4) {
+        if (scrollTimer) clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(() => {
+          scrollTimer = 0;
+          if (openId !== chat.id) return;
+          const curGap = box.scrollHeight - box.scrollTop - box.clientHeight;
+          if (box.scrollTop < 140 && curGap > 4 && st.hasMoreHistory && !st.isLoadingOlder) {
+            loadOlder(chat);
+          }
+        }, 120);
+      } else if (scrollTimer) {
+        clearTimeout(scrollTimer);
+        scrollTimer = 0;
       }
     }, { passive: true });
   }
@@ -623,6 +689,7 @@
   function paintEmptyConv() {
     const c = $("#conv"); if (!c) return;
     c.innerHTML = `<div class="conv-empty"><div>${icon("lock")}<h3>Your messages</h3><p>Chats are end-to-end encrypted.<br>Pick a conversation or send a new message.</p><button class="btn primary" data-action="new-chat">Send message</button></div></div>`;
+    if (App.syncSeasonFx) App.syncSeasonFx("", c);
   }
 
   // ---------- notes + stories row ----------
@@ -786,6 +853,13 @@
       if (pl.s) totalBytes += Number(pl.s) || 0;
       if (pl.k === "image" && url) media.push({ k: "image", url, mid: m.id, s: pl.s || 0 });
       else if (pl.k === "video" && url) media.push({ k: "video", url, mid: m.id, s: pl.s || 0 });
+      else if (pl.k === "album" && Array.isArray(pl.items)) {
+        pl.items.forEach((it) => {
+          const iu = it._localUrl || attCache.get(it.p) || (/^https:\/\//.test(it.u || "") ? it.u : "");
+          if (it.s) totalBytes += Number(it.s) || 0;
+          if (iu) media.push({ k: it.k === "video" ? "video" : "image", url: iu, mid: m.id, s: it.s || 0 });
+        });
+      }
       else if (pl.k === "share" && /^https:\/\//.test(pl.th || "")) media.push({ k: "share", url: pl.th, pid: pl.pid || "", fmt: pl.fmt || "", ty: pl.ty || "" });
       else if (pl.k === "doc") docs.push({ mid: m.id, name: pl.n || "Document", size: pl.s || 0, url, path: pl.p || "" });
       if (pl.k === "text" && pl.t) {
@@ -930,6 +1004,11 @@
         </div>
 
         <div class="loka-info-card">
+          <button type="button" class="loka-set-row" data-opt-season="${id}">
+            <span class="loka-set-ico">${SVGI.spark}</span>
+            <span class="grow"><b>Chat Season</b><small>${esc(App.seasonLabel ? App.seasonLabel(chat.id) : "None")}</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
           <button type="button" class="loka-set-row" data-action="ch-clear-media" data-id="${id}">
             <span class="loka-set-ico">${icon("image")}</span>
             <span class="grow"><b>Clear media files</b><small>Free up cached media from this device</small></span>
@@ -1085,6 +1164,11 @@
           <button type="button" class="loka-set-row" data-action="grp-customize" data-id="${id}">
             <span class="loka-set-ico">${SVGI.palette}</span>
             <span class="grow"><b>Theme &amp; wallpaper</b><small>Customize bubble colors &amp; backdrop</small></span>
+            <span class="loka-set-chev">${SVGI.chevR}</span>
+          </button>
+          <button type="button" class="loka-set-row" data-opt-season="${id}">
+            <span class="loka-set-ico">${SVGI.spark}</span>
+            <span class="grow"><b>Chat Season</b><small>${esc(App.seasonLabel ? App.seasonLabel(chat.id) : "None")}</small></span>
             <span class="loka-set-chev">${SVGI.chevR}</span>
           </button>
         </div>
@@ -1478,6 +1562,7 @@
       <button type="button" data-cm="info">${icon("info")}<span>Channel info</span></button>
       <button type="button" data-cm="search">${SVGI.search}<span>Search messages</span></button>
       <button type="button" data-cm="mute">${st.muted ? SVGI.bell : SVGI.bellOff}<span>${st.muted ? "Unmute notifications" : "Mute notifications"}</span></button>
+      <button type="button" data-cm="season">${SVGI.spark}<span>Chat Season</span></button>
       <button type="button" data-cm="share">${SVGI.share}<span>Share channel</span></button>
       ${mgr ? `<button type="button" data-cm="edit">${SVGI.pencil}<span>Edit channel</span></button><button type="button" data-cm="story">${SVGI.spark}<span>Add channel story</span></button>` : ""}
       <button type="button" class="danger-t" data-cm="report">${icon("flag")}<span>Report channel</span></button>
@@ -1489,6 +1574,7 @@
       if (k === "info") openChannelInfo(chat);
       else if (k === "search") App.actions["ci-search"]({ dataset: { id: chat.id } });
       else if (k === "mute") App.actions["ch-mute-toggle"]({ dataset: { id: chat.id } });
+      else if (k === "season" && App.openSeasonPicker) App.openSeasonPicker(chat.id);
       else if (k === "share") App.actions["ch-share-link"]({ dataset: { id: chat.id } });
       else if (k === "edit") openEditChatMetaModal(chat, () => {});
       else if (k === "story" && App.channelMeta) App.channelMeta.addStory(chat.id);
@@ -1753,6 +1839,7 @@
     const conv = $("#conv");
     conv.dataset.theme = getTheme(chat.id);
     if (App.applyWallpaper) App.applyWallpaper(chat.id, conv);
+    if (App.syncSeasonFx) App.syncSeasonFx(chat.id, conv);
 
     const isCh = chat.type === "channel";
     const isGrp = chat.type === "group";
@@ -1805,6 +1892,7 @@
       <div id="picker" hidden></div>
       ${bottomBar}`;
 
+    if (App.syncSeasonFx) App.syncSeasonFx(chat.id, conv);
     paintList();
     if ((isCh || isGrp) && st.chat_lock && !unlockedChats.has(chat.id)) {
       $("#msgs").innerHTML = `<div class="loka-lock-gate">
@@ -1827,17 +1915,17 @@
   }
   const composerHtml = (chat) => {
     const isCh = chat.type === "channel";
-    return `<form class="composer ig" data-form="send" data-id="${esc(chat.id)}" id="composer">
+    return `<form class="composer ig wa-comp" data-form="send" data-id="${esc(chat.id)}" id="composer">
       <div class="pill-input">
         <button type="button" class="ci" data-action="pick-toggle" aria-label="Emoji, GIFs and Stickers">${SVGI.smile}</button>
-        <textarea name="text" rows="1" placeholder="${isCh ? "Post update to channel..." : "Message..."}" autocomplete="off" maxlength="4000"></textarea>
+        <textarea name="text" rows="1" placeholder="${isCh ? "Post update to channel..." : "Message"}" autocomplete="off" maxlength="4000"></textarea>
         <span class="c-tools att-wrap">
           <button type="button" class="ci" data-action="att-sheet" aria-label="Attach">${SVGI.paperclip}</button>
-          <button type="button" class="ci" data-action="chat-camera" aria-label="Camera">${SVGI.camera}</button>
-          <button type="button" class="ci" data-action="rec-toggle" aria-label="Voice message">${SVGI.mic}</button>
+          <button type="button" class="ci wa-cam-btn" data-action="chat-camera" aria-label="Camera">${SVGI.camera}</button>
         </span>
-        <button class="ci send" type="submit" aria-label="Send">${SVGI.send}</button>
       </div>
+      <button type="button" class="ci wa-act-btn wa-mic-btn" data-action="rec-toggle" aria-label="Voice message">${SVGI.mic}</button>
+      <button class="ci wa-act-btn send" type="submit" aria-label="Send">${SVGI.send}</button>
       <input type="file" id="att-file" accept="image/*,video/*" multiple hidden>
       <input type="file" id="att-doc-file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*,text/*" hidden>
       <input type="file" id="att-cam-file" accept="image/*" capture="environment" hidden>
@@ -1956,15 +2044,57 @@
     </div>`;
   }
 
+  const isStickerPayload = (pl) => !!(pl && (pl.k === "svg_sticker" || pl.k === "sticker" || (pl.k === "gif" && (pl.stk || /\/stickers\/|stipop/i.test(pl.u || "")))));
+  const resolveItemUrl = (item, m) => (item && (item._localUrl || (item.p ? (attCache.get(item.p) || (!m.encrypted ? api.publicUrl(item.p) : "")) : (item.u || "")))) || "";
+  const mediaTag = (k, url, pl, opts) => {
+    const o = opts || {};
+    if (k === "image") return `<img class="att-img" src="${esc(url)}" alt="${esc((pl && pl.n) || "Photo")}" loading="lazy">`;
+    if (k === "video") {
+      if (o.inFrame) return `<video class="att-vid" src="${esc(url)}#t=0.1" playsinline preload="metadata" muted></video>`;
+      return `<video class="att-vid" src="${esc(url)}" controls playsinline preload="metadata"></video>`;
+    }
+    return `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc((pl && pl.n) || "Music clip")}${App.audioChip(url, { label: pl && pl.d ? App.dur(pl.d) : "" })}</div>`;
+  };
   const attHtml = (m) => {
     const pl = m.payload;
     const url = m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : "");
     if (url) return mediaTag(pl.k, url, pl);
     return `<div class="att" data-path="${esc(pl.p)}" data-kind="${esc(pl.k)}"><span class="att-load">${icon(pl.k === "image" ? "image" : pl.k === "video" ? "play" : "mic")} Loading...</span></div>`;
   };
-  const mediaTag = (k, url, pl) => k === "image" ? `<img class="att-img" src="${esc(url)}" alt="${esc(pl.n || "Photo")}" loading="lazy">`
-    : k === "video" ? `<video class="att-vid" src="${esc(url)}" controls playsinline preload="metadata"></video>`
-    : `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc(pl.n || "Music clip")}${App.audioChip(url, { label: pl.d ? App.dur(pl.d) : "" })}</div>`;
+  const mediaFrameHtml = (item, m, opts) => {
+    const o = opts || {};
+    const kind = item.k === "video" ? "video" : item.k === "gif" ? "gif" : "image";
+    const url = resolveItemUrl(item, m);
+    const inner = url
+      ? (kind === "gif"
+        ? `<img class="att-img gif" src="${esc(url)}" alt="${esc(item.t || "GIF")}" loading="lazy">`
+        : mediaTag(kind, url, item, { inFrame: true }))
+      : `<div class="att wa-att-box" data-path="${esc(item.p || "")}" data-kind="${esc(kind)}" data-frame="1"><span class="att-load">${icon(kind === "video" ? "play" : "image")}</span></div>`;
+    const badge = kind === "video"
+      ? `<span class="wa-play-circle" aria-hidden="true">${SVGI.waPlay}</span><span class="wa-hd-pill">HD${item.d ? " · " + esc(App.dur(item.d)) : ""}</span>`
+      : kind === "gif"
+        ? `<span class="wa-play-circle wa-gif-play" aria-hidden="true">${SVGI.waPlay}</span><span class="wa-hd-pill">HD · GIF</span>`
+        : "";
+    return `<div class="wa-media-frame wa-${kind}-frame" data-action="wa-media-open" data-mid="${esc(m.id)}" data-idx="${o.idx || 0}">
+      ${inner}${badge}
+      ${o.moreCount ? `<span class="wa-alb-more">+ ${o.moreCount}</span>` : ""}
+      ${o.overlayStamp ? `<span class="t wa-media-t">${o.overlayStamp}</span>` : ""}
+    </div>`;
+  };
+  const buildCallBubbleHtml = ({ mine, isVid, isMiss, durText, stampHtmlStr }) => {
+    const ic = mine ? (isVid ? SVGI.video : SVGI.waCallOut) : (isMiss ? SVGI.waCallMissed : (isVid ? SVGI.video : SVGI.voice));
+    const title = !mine && isMiss
+      ? (isVid ? "Missed video call" : "Missed voice call")
+      : (isVid ? "Video call" : "Voice call");
+    const sub = mine
+      ? (durText || "No answer")
+      : (isMiss ? "Tap to call back" : (durText || "Tap to call back"));
+    return `<div class="wa-call-row">
+      <span class="wa-call-ic ${!mine && isMiss ? "miss" : "out"}">${ic}</span>
+      <div class="wa-call-meta"><b>${esc(title)}</b><small>${esc(sub)}</small></div>
+      ${stampHtmlStr ? `<span class="t wa-call-t">${stampHtmlStr}</span>` : ""}
+    </div>`;
+  };
   const reactHtml = (m, chat) => {
     if (chat && chat.type === "group" && getChSettings(chat.id).group_reactions === false) return "";
     const vis = (m.reactions || []).filter((r) => {
@@ -2006,50 +2136,88 @@
     return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   };
 
-  function msgHtml(chat, m) {
+  function msgHtml(chat, m, opts) {
     const mine = m.sender_id === S.user.id, pl = m.payload || {};
     const isCh = chat.type === "channel";
+    const isFirst = !!(opts && opts.isFirst);
     const who = !mine && chat.type === "group" ? chat.members.find((x) => x.id === m.sender_id) : null;
-    let body;
+    const stampBody = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
+      : `<span class="wa-ts">${esc(App.clock(m.created_at))}</span>${mine ? (m.pending ? SVGI.waCheckSingle : SVGI.waChecks) : ""}`;
+    const stampFull = `${m.edited_at ? "edited · " : ""}${stampBody}`;
+
+    const isStk = !m.locked && !m.failed && isStickerPayload(pl);
+    const isSingleMedia = !m.locked && !m.failed && !isStk && (pl.k === "image" || pl.k === "video" || pl.k === "gif");
+    const isAlbum = !m.locked && !m.failed && pl.k === "album" && Array.isArray(pl.items) && pl.items.length > 0;
+    const isCall = !m.locked && !m.failed && pl.k === "call";
+
+    let body = "";
+    let customStamp = false;
+    let showFwd = false;
+    let bubbleExtraCls = "";
+
     if (m.locked || m.failed) body = `<span class="undec">${icon("lock")} Encrypted · couldn't unlock on this device</span>`;
+    else if (isStk) {
+      customStamp = true;
+      showFwd = !m.id.startsWith("tmp-");
+      bubbleExtraCls = "media loka-stk-frameless";
+      const stkInner = pl.k === "svg_sticker"
+        ? renderSvgSticker(pl)
+        : pl.u
+          ? `<img class="wa-stk-img" src="${esc(pl.u)}" alt="${esc(pl.t || "Sticker")}" loading="lazy">`
+          : `<span class="sticker">${esc(pl.t || "")}</span>`;
+      body = `<div class="wa-stk-box">${stkInner}</div><div class="wa-stk-pill">${stampFull}</div>`;
+    } else if (isAlbum) {
+      customStamp = true;
+      showFwd = !m.id.startsWith("tmp-");
+      bubbleExtraCls = "media wa-media-bub wa-album-bub";
+      const items = pl.items;
+      const gridCls = items.length === 2 ? "wa-alb-2" : items.length === 3 ? "wa-alb-3" : "wa-alb-4";
+      const extra = items.length > 4 ? items.length - 4 : 0;
+      const cap = (pl.t || "").trim();
+      body = `<div class="wa-album-grid ${gridCls}">${items.slice(0, 4).map((it, idx) => mediaFrameHtml(it, m, { idx, moreCount: idx === 3 && extra > 0 ? extra : 0 })).join("")}</div>`
+        + (cap ? `<div class="wa-media-cap"><span class="txt">${esc(cap)}</span><span class="t">${stampFull}</span></div>`
+          : `<div class="wa-alb-foot"><span class="t">${stampFull}</span></div>`);
+    } else if (isSingleMedia) {
+      customStamp = true;
+      showFwd = !m.id.startsWith("tmp-");
+      bubbleExtraCls = "media wa-media-bub";
+      const cap = (pl.cap || (pl.k !== "gif" ? (pl.t || "") : "")).trim();
+      const item = { ...pl, _localUrl: m.localUrl || "" };
+      body = mediaFrameHtml(item, m, { idx: 0, overlayStamp: cap ? "" : stampFull })
+        + (cap ? `<div class="wa-media-cap"><span class="txt">${esc(cap)}</span><span class="t">${stampFull}</span></div>` : "");
+    } else if (isCall) {
+      customStamp = true;
+      bubbleExtraCls = "loka-call-bub wa-call";
+      const isVid = !!pl.video || /video/i.test(pl.t || "");
+      const isMiss = !!pl.missed || /miss|no answer|unanswered|declined/i.test(pl.t || "");
+      const durText = !isMiss && pl.d ? App.dur(pl.d) : (pl.durText || "");
+      if (isMiss && !mine) bubbleExtraCls += " missed";
+      const callTime = `<span class="wa-ts">${esc(App.clock(m.created_at))}</span>`;
+      body = buildCallBubbleHtml({ mine, isVid, isMiss, durText, stampHtmlStr: callTime });
+    }
     else if (pl.k === "music") body = musicCard(pl);
     else if (pl.k === "share") body = shareCard(pl);
-    else if (pl.k === "svg_sticker") body = renderSvgSticker(pl);
-    else if (pl.k === "gif") body = pl.u ? `<img class="gif" src="${esc(pl.u)}" alt="${esc(pl.t || "GIF")}" loading="lazy">` : `<span class="sticker">${esc(pl.t)}</span>`;
     else if (pl.k === "doc") body = renderDocCard(m);
     else if (pl.k === "location") body = renderLocationCard(pl);
     else if (pl.k === "contact") body = renderContactCard(pl);
     else if (pl.k === "poll") body = renderPollCard(m);
     else if (pl.k === "pay") body = renderPayCard(pl);
     else if (pl.k === "event") body = renderEventCard(m);
-    else if (pl.k === "call") {
-      const isVid = !!pl.video || /video/i.test(pl.t || "");
-      const isMiss = !mine && (!!pl.missed || /miss|no answer|unanswered|declined/i.test(pl.t || ""));
-      const callLabel = mine ? (isVid ? "Video call" : "Audio call") : (isMiss ? (isVid ? "Missed video call" : "Missed audio call") : (isVid ? "Video call" : "Audio call"));
-      const callIc = isMiss
-        ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="m15 3 6 6M21 3l-6 6"/></svg>'
-        : isVid
-          ? '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>'
-          : '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
-      body = `<span class="txt loka-call-txt"><span class="loka-call-svg">${callIc}</span><span>${esc(callLabel)}</span></span>`;
-    }
-    else if (pl.k === "image" || pl.k === "video" || pl.k === "audio" || pl.k === "voice") body = attHtml(m);
+    else if (pl.k === "audio" || pl.k === "voice") body = attHtml(m);
     else body = `<span class="txt">${esc(pl.t || "")}</span>`;
 
     const rq = pl.r, rname = rq ? (rq.u ? "@" + rq.u : rq.n || "someone") : "";
     const reply = rq ? `<div class="m-rep" data-action="m-jump" data-mid="${esc(rq.id)}"><span class="m-rep-l">Replied to ${esc(rname)}</span><span class="m-rep-q"><i class="m-rep-bar"></i>${/^https:\/\//i.test(rq.th || "") ? `<img src="${esc(rq.th)}" alt="" loading="lazy">` : ""}<span class="m-rep-t">${esc(rq.p || "")}</span></span></div>` : "";
-    const status = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
-      : (m.pending ? "" : App.clock(m.created_at));
     const snap = pl.ns && App.noteSnapshot ? App.noteSnapshot(pl.ns) : "";
-    const isMediaBub = ["gif", "image", "video", "share", "svg_sticker"].includes(pl.k);
+    const isMediaBub = isStk || isAlbum || isSingleMedia || pl.k === "share";
 
     // Screenshot 3: Channel broadcast card with clean dark surface + quick Forward pill underneath
     if (isCh) {
       return `<div class="mrow loka-ch-row ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
         <div class="m-unit loka-ch-unit">${reply}
-          <div class="bubble loka-ch-card ${isMediaBub ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+          <div class="bubble loka-ch-card ${isMediaBub ? "media" : ""} ${bubbleExtraCls} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
             ${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}
-            <div class="loka-ch-meta">${m.edited_at ? "edited · " : ""}${status}</div>
+            ${customStamp ? "" : `<div class="loka-ch-meta">${stampFull}</div>`}
           </div>
           <div class="loka-ch-foot">
             ${reactHtml(m, chat)}
@@ -2059,19 +2227,39 @@
       </div>`;
     }
 
-    return `<div class="mrow ${mine ? "mine" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
+    const callAttr = isCall ? `role="button" tabindex="0" data-v31-callback="${(!!pl.video || /video/i.test(pl.t || "")) ? "video" : "voice"}"` : "";
+    const bubbleHtml = `<div class="bubble ${isMediaBub ? "media" : ""} ${bubbleExtraCls} ${m.failed ? "fail" : ""}" ${callAttr} ${m.id.startsWith("tmp-") || isCall ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
+      ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}${customStamp ? "" : `<span class="t">${stampFull}</span>`}${reactHtml(m, chat)}</div>`;
+    const fwdBtn = showFwd ? `<button type="button" class="wa-fwd-fab" data-action="m-forward" data-mid="${esc(m.id)}" aria-label="Forward">${SVGI.waForward}</button>` : "";
+    const bubBlock = showFwd
+      ? `<div class="wa-media-row ${mine ? "mine" : ""}">${mine ? fwdBtn + bubbleHtml : bubbleHtml + fwdBtn}</div>`
+      : bubbleHtml;
+
+    return `<div class="mrow ${mine ? "mine" : ""} ${isFirst ? "grp-first" : ""} ${isStk ? "is-stk" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
       ${!mine && chat.type === "group" ? `<span class="m-av" data-action="open-profile" data-user="${esc((who && who.username) || "")}">${avatar(who, "xs")}</span>` : ""}
-      <div class="m-unit">${reply}<div class="bubble ${isMediaBub ? "media" : ""} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
-        ${who ? `<span class="who">${esc(who.display_name)}</span>` : ""}${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}<span class="t">${m.edited_at ? "edited · " : ""}${status}</span>${reactHtml(m, chat)}</div></div>
+      <div class="m-unit">${reply}${bubBlock}</div>
       ${m.id.startsWith("tmp-") ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
+  }
+  function findItemByPath(chat, path) {
+    const list = msgStore.get(chat.id) || [];
+    for (const m of list) {
+      const pl = m && m.payload;
+      if (!pl) continue;
+      if (pl.p === path) return { m, item: pl };
+      if (pl.k === "album" && Array.isArray(pl.items)) {
+        const it = pl.items.find((x) => x && x.p === path);
+        if (it) return { m, item: it };
+      }
+    }
+    return { m: null, item: null };
   }
   function hydrate(chat, scope) {
     $$(".att[data-path]", scope || $("#msgs")).forEach(async (el) => {
-      const path = el.dataset.path, kind = el.dataset.kind;
+      const path = el.dataset.path, kind = el.dataset.kind, inFrame = el.dataset.frame === "1";
       if (el.dataset.busy) return; el.dataset.busy = "1";
       try {
         let url = attCache.get(path);
-        const m = (msgStore.get(chat.id) || []).find((x) => x.payload && x.payload.p === path);
+        const { m, item } = findItemByPath(chat, path);
         if (!url) {
           if (m && !m.encrypted) {
             url = api.publicUrl(path);
@@ -2079,15 +2267,15 @@
             const res = await fetch(api.publicUrl(path));
             if (!res.ok) throw new Error("Attachment unavailable (" + res.status + ")");
             const plain = await C.decryptBytes(await keyForEpoch(chat, m && m.key_epoch), await res.arrayBuffer());
-            url = URL.createObjectURL(new Blob([plain], { type: (m && m.payload.m) || "application/octet-stream" }));
+            url = URL.createObjectURL(new Blob([plain], { type: (item && item.m) || (m && m.payload.m) || "application/octet-stream" }));
           }
           attCache.set(path, url);
         }
-        if (el.isConnected) { el.outerHTML = mediaTag(kind, url, (m && m.payload) || {}); }
-      } catch (e) { if (el.isConnected) el.innerHTML = `<span class="muted small">Couldn't load attachment: ${esc(App.errText(e))}</span>`; }
+        if (el.isConnected) { el.outerHTML = mediaTag(kind, url, item || (m && m.payload) || {}, { inFrame }); }
+      } catch (e) { if (el.isConnected) el.innerHTML = `<span class="muted small">Couldn't load</span>`; }
     });
   }
-  function paintMessages(chat, list) {
+  function paintMessages(chat, list, opts) {
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
     const isCh = chat.type === "channel";
     const st = getChSettings(chat.id);
@@ -2096,24 +2284,36 @@
     const banner = isCh
       ? (st.profile_privacy !== false ? `<div class="loka-ch-privacy">${icon("shield")}<span>This channel has added privacy for your profile and phone number. Your details are only visible to you.</span></div>` : "")
       : `<div class="e2e-banner">${icon("lock")}<span>${bannerText(visible)}</span></div>`;
-    const atBottom = !box.querySelector(".mrow") || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const anchorPrev = opts && opts.anchorPrev;
+    const atBottom = !anchorPrev && (!box.querySelector(".mrow") || box.scrollHeight - box.scrollTop - box.clientHeight < 80);
     const fromBottom = box.scrollHeight - box.scrollTop;
-    let lastDay = "", timeline = "";
+    let lastDay = "", lastSender = null, prevStk = false, timeline = "";
     slice.forEach((m) => {
       const dk = dayKeyOf(m.created_at);
-      if (dk && dk !== lastDay) {
+      const dayChanged = !!(dk && dk !== lastDay);
+      if (dayChanged) {
         lastDay = dk;
         timeline += `<div class="loka-date-pill" data-lk-day><span>${esc(formatDatePill(m.created_at))}</span></div>`;
       }
-      timeline += msgHtml(chat, m);
+      const isStk = isStickerPayload(m.payload);
+      const isFirst = dayChanged || prevStk || isStk || m.sender_id !== lastSender;
+      lastSender = m.sender_id;
+      prevStk = isStk;
+      timeline += msgHtml(chat, m, { isFirst });
     });
     if (setHtml(box, pinBarHtml(chat, visible) + banner + (slice.length ? timeline
-      : `<div class="conv-empty"><div><p>${isCh ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`))) box.scrollTop = atBottom ? box.scrollHeight : box.scrollHeight - fromBottom;
+      : `<div class="conv-empty"><div><p>${isCh ? "No broadcasts yet." : "No messages yet. Say hello!"}</p></div></div>`))) {
+      if (anchorPrev) {
+        box.scrollTop = Math.max(0, anchorPrev.scrollTop + (box.scrollHeight - anchorPrev.scrollHeight));
+      } else {
+        box.scrollTop = atBottom ? box.scrollHeight : Math.max(0, box.scrollHeight - fromBottom);
+      }
+    }
     hydrate(chat);
   }
   function repaintMsg(chat, m) {
     const row = $(`.mrow[data-mid="${m.__oldId || m.id}"]`); if (!row) return;
-    row.outerHTML = msgHtml(chat, m);
+    row.outerHTML = msgHtml(chat, m, { isFirst: row.classList.contains("grp-first") });
     $("#msgs")._html = null;
     hydrate(chat, $("#msgs"));
   }
@@ -2130,10 +2330,13 @@
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160 || m.sender_id === S.user.id;
     const dk = dayKeyOf(m.created_at);
     const prev = list.length > 1 ? list[list.length - 2] : null;
-    if (dk && (!prev || dayKeyOf(prev.created_at) !== dk)) {
+    const dayChanged = !!(dk && (!prev || dayKeyOf(prev.created_at) !== dk));
+    if (dayChanged) {
       box.insertAdjacentHTML("beforeend", `<div class="loka-date-pill" data-lk-day><span>${esc(formatDatePill(m.created_at))}</span></div>`);
     }
-    box.insertAdjacentHTML("beforeend", msgHtml(chat, m));
+    const isStk = isStickerPayload(m.payload);
+    const isFirst = dayChanged || !prev || prev.sender_id !== m.sender_id || isStickerPayload(prev.payload) || isStk;
+    box.insertAdjacentHTML("beforeend", msgHtml(chat, m, { isFirst }));
     hydrate(chat, box);
     if (near) box.scrollTop = box.scrollHeight;
     return true;
@@ -2163,6 +2366,18 @@
           const pubUrl = api.publicUrl(path);
           attCache.set(path, tmp.localUrl || pubUrl);
           rememberRecentMedia(pubUrl, payload.k, payload.n);
+        } else if (payload.k === "album" && Array.isArray(payload.items)) {
+          payload.items = await Promise.all(payload.items.map(async (it) => {
+            if (!it._file) return it;
+            const cleanName = String(it.n || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 48);
+            const path = `${S.user.id}/ch/${uid()}_${cleanName}`;
+            await api.upload(path, it._file, it.m || "application/octet-stream");
+            const pubUrl = api.publicUrl(path);
+            attCache.set(path, it._localUrl || pubUrl);
+            rememberRecentMedia(pubUrl, it.k, it.n);
+            const { _file, _localUrl, ...rest } = it;
+            return { ...rest, p: path };
+          }));
         }
         const isPlainText = payload.k === "text" && !payload.r && !payload.fw && !payload.exp;
         body = { conversation_id: chat.id, ciphertext: isPlainText ? (payload.t || "") : JSON.stringify({ v: 1, ...payload }), iv: "" };
@@ -2176,6 +2391,16 @@
           await api.upload(path, new Blob([bytes], { type: "application/octet-stream" }), "application/octet-stream");
           payload.p = path; delete payload._file;
           if (tmp.localUrl) attCache.set(path, tmp.localUrl);
+        } else if (payload.k === "album" && Array.isArray(payload.items)) {
+          payload.items = await Promise.all(payload.items.map(async (it) => {
+            if (!it._file) return it;
+            const bytes = await C.encryptBytes(key, await it._file.arrayBuffer());
+            const path = `${S.user.id}/chat/${uid()}.bin`;
+            await api.upload(path, new Blob([bytes], { type: "application/octet-stream" }), "application/octet-stream");
+            if (it._localUrl) attCache.set(path, it._localUrl);
+            const { _file, _localUrl, ...rest } = it;
+            return { ...rest, p: path };
+          }));
         }
         const sealed = await C.encryptText(key, JSON.stringify({ v: 1, ...payload }));
         body = { conversation_id: chat.id, ciphertext: sealed.ciphertext, iv: sealed.iv, key_epoch: epoch };
@@ -2479,30 +2704,92 @@
       catch (er) { delete row.dataset.done; btn.textContent = "Send"; fail(er, "Couldn't forward"); }
     });
   }
+  async function resolveAttachmentBlob(srcChat, m, item) {
+    const p = item.p;
+    let url = item._localUrl || m.localUrl || attCache.get(p) || (!m.encrypted && p ? api.publicUrl(p) : "");
+    if (!url && p && m.encrypted) {
+      const res = await fetch(api.publicUrl(p));
+      if (res.ok) {
+        const plain = await C.decryptBytes(await keyForEpoch(srcChat, m.key_epoch), await res.arrayBuffer());
+        url = URL.createObjectURL(new Blob([plain], { type: item.m || "application/octet-stream" }));
+        attCache.set(p, url);
+      }
+    }
+    if (!url) throw new Error("Let the attachment finish loading first");
+    const blob = await (await fetch(url)).blob();
+    return new File([blob], item.n || "file", { type: item.m || blob.type });
+  }
   async function forwardTo(dst, m) {
     if (!dst) throw new Error("Chat not found");
     const pl = m.payload, keep = replyTo; replyTo = null;
     try {
+      const src = find(openId);
       if (["image", "video", "audio", "voice", "doc"].includes(pl.k)) {
-        let url = m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : "");
-        if (!url && pl.p && m.encrypted) {
-          const src = find(openId);
-          const res = await fetch(api.publicUrl(pl.p));
-          if (res.ok) {
-            const plain = await C.decryptBytes(await keyForEpoch(src, m.key_epoch), await res.arrayBuffer());
-            url = URL.createObjectURL(new Blob([plain], { type: pl.m || "application/octet-stream" }));
-            attCache.set(pl.p, url);
-          }
-        }
-        if (!url) throw new Error("Let the attachment finish loading first");
-        const blob = await (await fetch(url)).blob();
-        sendFile(dst, new File([blob], pl.n || "file", { type: pl.m || blob.type }), pl.k, pl.d);
+        const file = await resolveAttachmentBlob(src, m, pl);
+        sendFile(dst, file, pl.k, pl.d, pl.t);
+      } else if (pl.k === "album" && Array.isArray(pl.items) && pl.items.length) {
+        const files = await Promise.all(pl.items.map((it) => resolveAttachmentBlob(src, m, it)));
+        sendAlbum(dst, files, pl.t);
       } else {
         const { r, _file, p, ...rest } = pl;
         sendPayload(dst, dst.type === "channel" ? { k: "text", t: rest.t || "" } : { ...rest, fw: 1 });
       }
     } finally { replyTo = keep; }
   }
+  App.actions["m-forward"] = (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (chat && m && !m.id.startsWith("tmp-")) forwardPicker(m);
+  };
+  App.actions["wa-media-open"] = async (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
+    if (!chat || !m || !m.payload) return;
+    const pl = m.payload;
+    const rawItems = pl.k === "album" && Array.isArray(pl.items) ? pl.items : [{ ...pl, _localUrl: m.localUrl || "" }];
+    let idx = Math.max(0, Math.min(rawItems.length - 1, Number(el.dataset.idx || 0)));
+    const resolveUrl = async (it) => {
+      let url = resolveItemUrl(it, m);
+      if (!url && it.p && m.encrypted) {
+        const res = await fetch(api.publicUrl(it.p));
+        if (res.ok) {
+          const plain = await C.decryptBytes(await keyForEpoch(chat, m.key_epoch), await res.arrayBuffer());
+          url = URL.createObjectURL(new Blob([plain], { type: it.m || "application/octet-stream" }));
+          attCache.set(it.p, url);
+        }
+      }
+      return url;
+    };
+    const box = document.createElement("div");
+    box.className = "v25-full wa-lightbox";
+    box.innerHTML = `<button type="button" class="v25-round v25-x" data-lb-close aria-label="Close">${icon("close")}</button>
+      <div class="wa-lb-stage"></div>
+      ${rawItems.length > 1 ? `<div class="wa-lb-nav"><button type="button" class="v25-round" data-lb-prev aria-label="Previous">${icon("back")}</button><span class="wa-lb-cnt"></span><button type="button" class="v25-round" data-lb-next aria-label="Next">${SVGI.chevR}</button></div>` : ""}
+      ${pl.t && pl.k !== "gif" ? `<div class="wa-lb-cap">${esc(pl.t)}</div>` : ""}`;
+    document.body.appendChild(box);
+    const stage = $(".wa-lb-stage", box), cntEl = $(".wa-lb-cnt", box);
+    const showAt = async (i) => {
+      idx = (i + rawItems.length) % rawItems.length;
+      if (cntEl) cntEl.textContent = `${idx + 1} / ${rawItems.length}`;
+      stage.innerHTML = '<div class="spinner"></div>';
+      const it = rawItems[idx];
+      try {
+        const url = await resolveUrl(it);
+        if (!box.isConnected) return;
+        stage.innerHTML = it.k === "video"
+          ? `<video src="${esc(url)}" controls autoplay playsinline></video>`
+          : `<img src="${esc(url)}" alt="${esc(it.n || "Media")}">`;
+      } catch (e) {
+        if (box.isConnected) stage.innerHTML = `<p class="muted">Couldn't load media</p>`;
+      }
+    };
+    box.addEventListener("click", (e) => {
+      if (e.target === box || e.target.closest("[data-lb-close]")) { box.remove(); return; }
+      if (e.target.closest("[data-lb-prev]")) { showAt(idx - 1); return; }
+      if (e.target.closest("[data-lb-next]")) { showAt(idx + 1); return; }
+    });
+    showAt(idx);
+  };
 
   /** Send a payload (e.g. a shared post) into the E2EE direct chat with @username; opens the chat first if needed. */
   App.sendToUser = async (username, payload) => {
@@ -2540,19 +2827,46 @@
     p.hidden = false; p.dataset.tab = p.dataset.tab || "sticker";
     paintPicker();
   };
+  function ensureCreateStickerTile() {
+    const p = $("#picker"), grid = $("#pk-grid", p);
+    if (!p || p.hidden || p.dataset.tab !== "sticker" || !grid) return;
+    if ($(".spinner:only-child", grid) || $("[data-v31-create]", grid)) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "v31-stk-cell wa-stk-create";
+    btn.dataset.v31Create = "1";
+    btn.setAttribute("aria-label", "Create sticker");
+    btn.innerHTML = `<span class="wa-stk-plus">${SVGI.waPlus}</span><b>Create<br>sticker</b>`;
+    grid.prepend(btn);
+  }
+  let pkGridObs = null;
   function paintPicker(query) {
     const p = $("#picker"); if (!p) return;
+    if (pkGridObs) { pkGridObs.disconnect(); pkGridObs = null; }
     const tab = p.dataset.tab || "sticker", q = (query || "").toLowerCase();
-    p.innerHTML = `<div class="pk-tabs">
-        <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}">Stickers</button>
-        <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}">GIFs</button>
-        <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}">Emoji</button>
+    p.classList.toggle("pk-searching", !!query);
+    p.innerHTML = `<div class="pk-grab" aria-hidden="true"></div>
+      <div class="pk-tabs">
+        <button type="button" class="pk-search-btn" data-action="pk-search-toggle" aria-label="Search">${SVGI.search}</button>
+        <div class="pk-seg" role="tablist">
+          <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}" aria-label="Emoji">${SVGI.smile}</button>
+          <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIFs">GIF</button>
+          <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Stickers">${SVGI.waStickerTab}</button>
+        </div>
+        <button type="button" class="pk-manage-btn" data-action="pk-manage">Manage</button>
+      </div>
+      <div class="pk-q-bar" ${query ? "" : "hidden"}>
+        ${SVGI.search}
         <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
-        <button type="button" class="icon-btn" data-action="pick-toggle" aria-label="Close">${icon("close")}</button>
+        <button type="button" class="icon-btn sm" data-action="pk-search-close" aria-label="Close search">${icon("close")}</button>
       </div>
       <div class="pk-grid" id="pk-grid"></div>`;
-    const input = $("#pk-q", p);
+    const input = $("#pk-q", p), grid = $("#pk-grid", p);
     input.addEventListener("input", App.debounce(() => paintPickerGrid(input.value), 200));
+    if (grid && window.MutationObserver) {
+      pkGridObs = new MutationObserver(() => ensureCreateStickerTile());
+      pkGridObs.observe(grid, { childList: true });
+    }
     paintPickerGrid(query || "");
     if (App.isDesktop() && q) input.focus();
   }
@@ -2567,7 +2881,8 @@
     if (p.dataset.tab === "sticker") {
       grid.className = "pk-grid v31-stk-grid";
       if (window.LokaUploader && typeof window.LokaUploader.renderStickerGrid === "function") {
-        window.LokaUploader.renderStickerGrid(q);
+        await window.LokaUploader.renderStickerGrid(q);
+        ensureCreateStickerTile();
       } else {
         grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">Loading stickers...</p>';
       }
@@ -2585,6 +2900,29 @@
     } catch (e) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`; }
   }
   App.actions["pk-tab"] = (el) => { const p = $("#picker"); if (p) { p.dataset.tab = el.dataset.tab; paintPicker(); } };
+  App.actions["pk-search-toggle"] = () => {
+    const p = $("#picker"); if (!p) return;
+    const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
+    if (bar) bar.hidden = false;
+    p.classList.add("pk-searching");
+    if (inp) inp.focus();
+  };
+  App.actions["pk-search-close"] = () => {
+    const p = $("#picker"); if (!p) return;
+    const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
+    p.classList.remove("pk-searching");
+    if (bar) bar.hidden = true;
+    if (inp && inp.value) { inp.value = ""; paintPickerGrid(""); }
+  };
+  App.actions["pk-manage"] = () => {
+    if (window.LokaUploader && window.LokaUploader.stickers && typeof window.LokaUploader.stickers.openExplorer === "function") {
+      window.LokaUploader.stickers.openExplorer(() => {
+        if (window.LokaUploader.renderStickerGrid) window.LokaUploader.renderStickerGrid("");
+      });
+    } else {
+      toast("Sticker packs manager unavailable");
+    }
+  };
   App.actions["pk-emoji"] = (el) => {
     const inp = $(".composer textarea[name=text], .composer input[name=text]");
     if (inp) {
@@ -2593,7 +2931,7 @@
       inp.focus();
     }
   };
-  App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t }); } };
+  App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t, ...(el.dataset.stk ? { stk: 1 } : {}) }); } };
 
   // ---------- attachment bottom sheet (Screenshot 1: 4x2 grid + camera/recent strip) + voice ----------
   const ATT_GRID_ITEMS = [
@@ -2928,6 +3266,24 @@
   };
   App.actions.attach = () => { const f = $("#att-file"); if (f) f.click(); };
   App.actions["pick-gif"] = () => { const p = $("#picker"); if (!p) return; p.hidden = false; p.dataset.tab = "gif"; paintPicker(); };
+  function probeVideoDur(file) {
+    return new Promise((resolve) => {
+      if (!file || !file.type || !file.type.startsWith("video/")) return resolve(0);
+      const url = URL.createObjectURL(file), v = document.createElement("video");
+      let doneFlag = false;
+      const done = (d) => { if (doneFlag) return; doneFlag = true; URL.revokeObjectURL(url); resolve(d || 0); };
+      v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url;
+      v.onloadedmetadata = () => done(Math.round(v.duration || 0));
+      v.onerror = () => done(0);
+      setTimeout(() => done(0), 2000);
+    });
+  }
+  function composerCaptionAndReset() {
+    const form = $("#composer"), inp = form && form.querySelector("textarea[name=text], input[name=text]");
+    const cap = inp ? inp.value.trim() : "";
+    if (cap && form) resetComposer(form);
+    return cap;
+  }
   document.addEventListener("change", (e) => {
     if (!e.target) return;
     if (e.target.id === "att-file" || e.target.id === "att-cam-file") {
@@ -2935,7 +3291,17 @@
       const isCam = e.target.id === "att-cam-file";
       e.target.value = "";
       const chat = find(openId);
-      if (chat) files.forEach((f) => sendFile(chat, f, isCam ? "image" : null));
+      if (!chat || !files.length) return;
+      const cap = composerCaptionAndReset();
+      if (!isCam && files.length > 1) {
+        const mediaFiles = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+        const otherFiles = files.filter((f) => !f.type.startsWith("image/") && !f.type.startsWith("video/"));
+        if (mediaFiles.length > 1) sendAlbum(chat, mediaFiles, cap);
+        else if (mediaFiles.length === 1) sendFile(chat, mediaFiles[0], null, 0, cap);
+        otherFiles.forEach((f) => sendFile(chat, f));
+      } else {
+        sendFile(chat, files[0], isCam ? "image" : null, 0, cap);
+      }
     } else if (e.target.id === "att-doc-file") {
       const f = e.target.files[0]; e.target.value = "";
       const chat = find(openId); if (f && chat) sendDocFile(chat, f);
@@ -2949,15 +3315,50 @@
     clearReply();
     sendPayload(chat, payload, { localUrl });
   }
-  function sendFile(chat, file, forceKind, dur) {
+  async function sendAlbum(chat, files, caption) {
+    const valid = files.filter((f) => {
+      if (f.size > MAX_ATT) { toast(`${f.name || "File"} exceeds 25 MB`, "err"); return false; }
+      return true;
+    });
+    if (!valid.length) return;
+    if (valid.length === 1) { sendFile(chat, valid[0], null, 0, caption); return; }
+    const items = await Promise.all(valid.map(async (file) => {
+      const k = file.type.startsWith("video/") ? "video" : "image";
+      const d = k === "video" ? await probeVideoDur(file) : 0;
+      const _localUrl = URL.createObjectURL(file);
+      if (k === "image") rememberRecentMedia(_localUrl, "image", file.name || "Photo");
+      return { k, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d, _file: file, _localUrl };
+    }));
+    const payload = { k: "album", items, ...(caption ? { t: caption } : {}), ...(replyTo ? { r: replyTo } : {}) };
+    clearReply();
+    sendPayload(chat, payload);
+  }
+  async function sendFile(chat, file, forceKind, dur, caption) {
     if (file.size > MAX_ATT) { toast("Attachments can be up to 25 MB", "err"); return; }
     const kind = forceKind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
     if (kind === "doc") { sendDocFile(chat, file); return; }
+    const resolvedDur = dur || (kind === "video" ? await probeVideoDur(file) : 0);
     const localUrl = URL.createObjectURL(file);
     if (kind === "image") rememberRecentMedia(localUrl, "image", file.name || "Photo");
-    const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: dur || 0, _file: file, ...(replyTo ? { r: replyTo } : {}) };
+    const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: resolvedDur, _file: file, ...(caption ? { t: caption } : {}), ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
     sendPayload(chat, payload, { localUrl });
+  }
+  if (window.LokaBus && typeof window.LokaBus.onDomChange === "function") {
+    window.LokaBus.onDomChange(() => {
+      $$("#msgs .mrow[data-callcard] .bubble.loka-call-bub:not(.wa-call)").forEach((bub) => {
+        const row = bub.closest(".mrow");
+        const mine = !!(row && row.classList.contains("mine"));
+        const txt = (bub.textContent || "").trim();
+        const isVid = /video/i.test(txt) || bub.dataset.v31Callback === "video";
+        const isMiss = /miss/i.test(txt);
+        const tsEl = $(".t", bub);
+        const stampHtmlStr = tsEl ? `<span class="wa-ts">${esc(tsEl.textContent.trim())}</span>` : "";
+        bub.classList.add("wa-call");
+        if (isMiss && !mine) bub.classList.add("missed");
+        bub.innerHTML = buildCallBubbleHtml({ mine, isVid, isMiss, durText: "", stampHtmlStr });
+      });
+    });
   }
   let rec = null;
   App.actions["rec-toggle"] = async () => {
@@ -3162,9 +3563,9 @@
   document.addEventListener("click", (e) => { const pop = $("#pill-pop"); if (pop && pop.classList.contains("open") && !e.target.closest("#msg-pill-wrap")) pop.classList.remove("open"); }, true);
 
   /** Called on logout: forget keys and cached plaintext. */
-  App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); noOlder.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
+  App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
-  App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); noOlder.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
+  App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
   /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */
   App.realtimeResync = async () => {
     try { await loadChats(true); } catch (e) { /* ignore */ }
