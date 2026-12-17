@@ -664,3 +664,17 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Scaled `#topbar` white `Aurora` wordmark to `font-size: 22px`, tightened `#story-bar` gap to `10px`, ensured `#v28-ad-slot` / `.v28-ad-slot` and Home `.p1-ad` / `.x-ad` cards render visibly when populated, and stripped `"Active now"` / `"Offline"` / `"Last seen ..."` status text from `.conv-head` in `chat.js` while keeping PFP presence badges.
   - Neutralized Search inputs across Chats, Settings, and History (`#1C1E24`, `1px solid rgba(255,255,255,0.07)`, no shadow), styled `#/you` Library chips neutral `#22242A` unselected / `#FFFFFF` + `#000000` active & pressed (with `aria-selected`), and aligned the `Recents` chevron vertically (`inline-flex`, centered SVG).
 - **Service Worker & Verification**: Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v32-7"`.
+
+## v33.0 (2026-12-17): Expandable Gallery Picker, Full WhatsApp Sticker/GIF Drawer & Voice Note Recording Bar
+- **Expandable Attachment Sheet -> Full-Screen `Recents v` Gallery Picker (`frontend/v25.js`, `frontend/chat.js`, `frontend/v28_clean.css`)**:
+  - Updated `v25.js` `wire()` to support upward swipe expansion (`is-expanded`, `loka-sheet-expand` event, `_setExpanded`) and downward collapse back to half-sheet on `.loka-att-modal`.
+  - Half-sheet renders the 4x2 rounded icon grid (`Gallery`, `Camera`, `Location`, `Contact` / `Document`, `Poll`, `Event`, `AI Images`) with the 4-column `Recents` media grid peeking underneath; dragging up (or tapping `Gallery`/`See all`) expands to full screen with `X`, **`Recents v`** folder filter dropdown (`Recents`, `Camera`, `Videos`, `See more`), **`HD`** quality toggle, 4-column grid with video duration & `GIF` badges, floating multi-select FAB, and bottom caption/send bar.
+- **Full WhatsApp Sticker & GIF Drawer (`frontend/v31_uploader.js`, `frontend/chat.js`, `frontend/v28_clean.css`)** — **100% free, zero Premium paywall**:
+  - Top bar: Search icon (`🔍`) on left, `[ Emoji | GIF | Sticker ]` segmented pill in center, **`Manage`** on right; mood filter chips (`Hi`, `Haha`, `Love`, `Sad`, `Wow`) directly under the top bar.
+  - 5-column grid starts with **`+ Create sticker`**, followed by Recent stickers and labeled pack sections (`Loka Stickers`, installed packs), paired with the bottom horizontal pack bar (`Recent` clock, `Starred` star, installed pack icons, and `+` browse button). Long-press stars/unstars stickers.
+  - **`+` Sticker Browser (`All` | `Your stickers`)**: Full-screen `Stickers` page (`All` with pack title + 5 preview thumbnails + circular `+` install button; `Your stickers` with trash delete icon + `=` drag-to-reorder handle persisted in `localStorage`).
+  - **`Manage` Edit Mode**: Switches the grid to `Edit` mode (`X Edit`, circular checkboxes on every sticker, `+` *Add to sticker pack* sheet with `+ New`, and trash delete).
+  - **Full-Screen Search (`🔍`)**: Full-screen `<- Find new stickers` / `<- Search GIFs` view with `[ GIF | Sticker ]` switcher, mood chips, `My stickers`, `Recent`, and `Trending` grids.
+- **Clean Voice Note Recording Bar (`frontend/chat.js`, `frontend/v25.css`)**:
+  - Replaces `#composer` while recording with `#wa-rec-bar`: live `0:00` timer on left, **Delete** trash icon, centered **`Pause` / `Resume`** pill button (`MediaRecorder.pause/resume`), and circular **Send** button on right.
+- **Service Worker & Verification**: Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v33-0"` and verified edited JS files with `node --check`.

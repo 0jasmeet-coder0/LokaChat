@@ -120,36 +120,73 @@
     grab.className = "v25-grab"; grab.dataset.noswipe = "";
     grab.innerHTML = `<svg width="36" height="16" viewBox="0 0 36 16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FLAT}"/></svg>`;
     el.insertBefore(grab, el.firstChild);
-    let y0 = null, x0 = 0, t0 = 0, dy = 0, live = false;
+    const isExp = el.classList.contains("loka-att-modal") || el.dataset.expandable === "1";
+    const setExpanded = (on) => {
+      el.classList.toggle("is-expanded", !!on);
+      el.style.height = "";
+      el.style.maxHeight = "";
+      el.style.transform = "";
+      morph(grab, 0);
+      el.dispatchEvent(new CustomEvent("loka-sheet-expand", { detail: { expanded: !!on } }));
+    };
+    el._setExpanded = setExpanded;
+    let y0 = null, x0 = 0, t0 = 0, dy = 0, live = false, baseH = 0;
     const atTop = (node) => { for (; node && node !== el.parentElement; node = node.parentElement) if (node.scrollTop > 0) return false; return true; };
     const start = (x, y, target) => {
       if (target.closest("input[type=range], .wave, [data-nosheet]") || !atTop(target)) { y0 = null; return; }
       x0 = x; y0 = y; t0 = performance.now(); dy = 0; live = false;
+      baseH = el.getBoundingClientRect().height || 0;
     };
     const move = (x, y, ev) => {
       if (y0 === null) return;
       const d = y - y0;
       if (!live) {
-        if (d < -6 || Math.abs(x - x0) > Math.abs(d) + 6) { y0 = null; return; }   // scrolling or sideways: leave it alone
-        if (d < 6) return;
-        live = true; el.style.transition = "none";
+        if (Math.abs(x - x0) > Math.abs(d) + 6) { y0 = null; return; }
+        const expanded = isExp && el.classList.contains("is-expanded");
+        if (d < -6) {
+          if (!isExp || expanded) { y0 = null; return; }
+          live = "up"; el.style.transition = "none";
+        } else if (d >= 6) {
+          live = "down"; el.style.transition = "none";
+        } else {
+          return;
+        }
       }
       if (ev.cancelable) ev.preventDefault();
-      dy = Math.max(0, d);                                                          // never upward past the open point
-      el.style.transform = `translate3d(0,${dy}px,0)`;
-      morph(grab, Math.min(1, dy / 40));
+      if (live === "up") {
+        dy = Math.min(0, d);
+        const targetH = Math.min(window.innerHeight, Math.max(baseH, baseH - dy));
+        el.style.maxHeight = targetH + "px";
+        el.style.height = targetH + "px";
+        morph(grab, Math.min(1, Math.abs(dy) / 50));
+      } else {
+        dy = Math.max(0, d);
+        el.style.transform = `translate3d(0,${dy}px,0)`;
+        morph(grab, Math.min(1, dy / 40));
+      }
     };
     const end = () => {
       if (y0 === null) return;
       y0 = null; if (!live) return;
+      const dir = live;
       live = false;
-      const fast = dy > 30 && dy / Math.max(1, performance.now() - t0) > 0.6;
-      el.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1)";   // v31.4: iOS/YouTube spring
+      const fast = Math.abs(dy) > 30 && Math.abs(dy) / Math.max(1, performance.now() - t0) > 0.55;
+      el.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1), height 320ms cubic-bezier(0.32,0.72,0,1), max-height 320ms cubic-bezier(0.32,0.72,0,1)";   // v31.4: iOS/YouTube spring
       // v28.3: swallow only the click that trails a real drag; never leave it armed for the next tap
-      if (dy > 10) {
+      if (Math.abs(dy) > 10) {
         const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
         el.addEventListener("click", eat, { capture: true, once: true });
         setTimeout(() => el.removeEventListener("click", eat, true), 350);
+      }
+      if (dir === "up") {
+        if (dy < -42 || fast) setExpanded(true);
+        else setExpanded(false);
+        return;
+      }
+      if (isExp && el.classList.contains("is-expanded")) {
+        if (dy > 110 || fast) setExpanded(false);
+        else { el.style.transform = ""; morph(grab, 0); }
+        return;
       }
       if (dy > 110 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 300); }
       else { el.style.transform = ""; morph(grab, 0); }

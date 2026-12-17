@@ -80,6 +80,19 @@
     waCallMissed: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5c5.2-4 12.8-4 18 0l-1.8 2.4c-.4.5-1.1.6-1.6.2-1.6-1-3.4-1.6-5.6-1.6s-4 .6-5.6 1.6c-.5.4-1.2.3-1.6-.2z" fill="currentColor" stroke="none"/><path d="M16 5l-4 4-3.5-3.5M12 9V4"/></svg>',
     waStickerTab: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/></svg>',
     waPlus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    trash: mkSvg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+    pause: mkSvg('<path d="M8 5v14M16 5v14"/>', { w: 18 }),
+    play: mkSvg('<path d="m8 5 11 7-11 7z"/>', { w: 18, fill: 'currentColor', stroke: 'none' }),
+    chevDown: mkSvg('<path d="m6 9 6 6 6-6"/>', { w: 18 }),
+    multiSelect: mkSvg('<rect x="7" y="7" width="13" height="13" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>', { w: 22 }),
+    waCam: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>',
+    close: mkSvg('<path d="M5 5l14 14M19 5 5 19"/>', { w: 22 }),
+    arrowLeft: mkSvg('<path d="M20 12H5M11 6l-6 6 6 6"/>', { w: 22 }),
+    moodHi: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-2-2z"/></svg>',
+    moodHaha: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 3 4 3 4-3 4-3H8z"/><path d="M8.5 9.5l1.5 1-1.5 1M15.5 9.5l-1.5 1 1.5 1"/></svg>',
+    moodLove: '<svg viewBox="0 0 24 24" width="15" height="15" fill="#F84878" stroke="#F84878" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>',
+    moodSad: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 16a4 4 0 0 1 7 0"/></svg>',
+    moodWow: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01"/><circle cx="12" cy="15.2" r="1.8"/></svg>',
   };
 
   // ---------- helpers ----------
@@ -1833,6 +1846,7 @@
   App.resetComposer = resetComposer;
 
   function openConv(chat, ctx) {
+    if (typeof rec !== "undefined" && rec) rec.cancel();
     openId = chat.id; replyTo = null; editing = null; closeCtx();
     shown.set(chat.id, PAGE);
     S.unread[chat.id] = 0; App.updateBadge();
@@ -1947,19 +1961,27 @@
     try { const arr = JSON.parse(localStorage.getItem(RECENT_MEDIA_KEY()) || "[]"); return Array.isArray(arr) ? arr : []; }
     catch (e) { return []; }
   }
-  function rememberRecentMedia(url, kind, name) {
+  function rememberRecentMedia(url, kind, name, opts) {
     if (!url || kind === "doc" || kind === "audio" || kind === "voice") return;
-    if (kind === "image") {
-      const idx = sessionRecentMedia.findIndex((x) => x.url === url);
-      if (idx >= 0) sessionRecentMedia.splice(idx, 1);
-      sessionRecentMedia.unshift({ url, kind: "image", name: name || "Photo" });
-      if (sessionRecentMedia.length > 16) sessionRecentMedia.length = 16;
-    }
+    const o = opts || {};
+    const k = kind === "video" ? "video" : (kind === "gif" || /\.gif(\?|$)/i.test(url)) ? "gif" : "image";
+    const entry = {
+      url,
+      kind: k,
+      name: name || (k === "video" ? "Video" : k === "gif" ? "GIF" : "Photo"),
+      d: Number(o.d || 0),
+      folder: o.folder || (k === "video" ? "Videos" : "Recents"),
+      file: o.file || null,
+    };
+    const idx = sessionRecentMedia.findIndex((x) => x.url === url);
+    if (idx >= 0) sessionRecentMedia.splice(idx, 1);
+    sessionRecentMedia.unshift(entry);
+    if (sessionRecentMedia.length > 48) sessionRecentMedia.length = 48;
     if (String(url).startsWith("blob:")) return; // blob URLs don't survive reload; runtime attCache covers active session
     try {
       const list = getRecentMedia().filter((x) => x && x.url !== url);
-      list.unshift({ url, kind: kind || "image", name: name || "Photo", at: Date.now() });
-      localStorage.setItem(RECENT_MEDIA_KEY(), JSON.stringify(list.slice(0, 12)));
+      list.unshift({ url, kind: k, name: entry.name, d: entry.d, folder: entry.folder, at: Date.now() });
+      localStorage.setItem(RECENT_MEDIA_KEY(), JSON.stringify(list.slice(0, 24)));
     } catch (e) { /* ignore */ }
   }
 
@@ -2827,24 +2849,20 @@
     p.hidden = false; p.dataset.tab = p.dataset.tab || "sticker";
     paintPicker();
   };
-  function ensureCreateStickerTile() {
-    const p = $("#picker"), grid = $("#pk-grid", p);
-    if (!p || p.hidden || p.dataset.tab !== "sticker" || !grid) return;
-    if ($(".spinner:only-child", grid) || $("[data-v31-create]", grid)) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "v31-stk-cell wa-stk-create";
-    btn.dataset.v31Create = "1";
-    btn.setAttribute("aria-label", "Create sticker");
-    btn.innerHTML = `<span class="wa-stk-plus">${SVGI.waPlus}</span><b>Create<br>sticker</b>`;
-    grid.prepend(btn);
-  }
-  let pkGridObs = null;
+  const PICKER_MOODS = [
+    ["hi", "Hi", SVGI.moodHi],
+    ["haha", "Haha", SVGI.moodHaha],
+    ["love", "Love", SVGI.moodLove],
+    ["sad", "Sad", SVGI.moodSad],
+    ["wow", "Wow", SVGI.moodWow],
+  ];
   function paintPicker(query) {
     const p = $("#picker"); if (!p) return;
-    if (pkGridObs) { pkGridObs.disconnect(); pkGridObs = null; }
     const tab = p.dataset.tab || "sticker", q = (query || "").toLowerCase();
+    const stkApi = window.LokaUploader && window.LokaUploader.stickers;
+    const curMood = (stkApi && typeof stkApi.getMood === "function" && stkApi.getMood()) || "";
     p.classList.toggle("pk-searching", !!query);
+    p.classList.remove("is-editing");
     p.innerHTML = `<div class="pk-grab" aria-hidden="true"></div>
       <div class="pk-tabs">
         <button type="button" class="pk-search-btn" data-action="pk-search-toggle" aria-label="Search">${SVGI.search}</button>
@@ -2853,22 +2871,21 @@
           <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIFs">GIF</button>
           <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Stickers">${SVGI.waStickerTab}</button>
         </div>
-        <button type="button" class="pk-manage-btn" data-action="pk-manage">Manage</button>
+        <button type="button" class="pk-manage-btn" data-action="pk-manage" ${tab === "sticker" ? "" : "style=\"visibility:hidden\""}>Manage</button>
       </div>
+      ${tab === "sticker" ? `<div class="pk-moods hscroll" role="group" aria-label="Mood filters">${PICKER_MOODS.map(([id, lbl, ic]) =>
+        `<button type="button" class="pk-mood-chip ${curMood === id ? "on" : ""}" data-action="pk-mood" data-mood="${id}">${ic}<span>${lbl}</span></button>`
+      ).join("")}</div>` : ""}
       <div class="pk-q-bar" ${query ? "" : "hidden"}>
         ${SVGI.search}
         <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
         <button type="button" class="icon-btn sm" data-action="pk-search-close" aria-label="Close search">${icon("close")}</button>
       </div>
       <div class="pk-grid" id="pk-grid"></div>`;
-    const input = $("#pk-q", p), grid = $("#pk-grid", p);
-    input.addEventListener("input", App.debounce(() => paintPickerGrid(input.value), 200));
-    if (grid && window.MutationObserver) {
-      pkGridObs = new MutationObserver(() => ensureCreateStickerTile());
-      pkGridObs.observe(grid, { childList: true });
-    }
+    const input = $("#pk-q", p);
+    if (input) input.addEventListener("input", App.debounce(() => paintPickerGrid(input.value), 200));
     paintPickerGrid(query || "");
-    if (App.isDesktop() && q) input.focus();
+    if (App.isDesktop() && q && input) input.focus();
   }
   async function paintPickerGrid(q) {
     const p = $("#picker"), grid = $("#pk-grid"); if (!p || !grid) return;
@@ -2882,7 +2899,6 @@
       grid.className = "pk-grid v31-stk-grid";
       if (window.LokaUploader && typeof window.LokaUploader.renderStickerGrid === "function") {
         await window.LokaUploader.renderStickerGrid(q);
-        ensureCreateStickerTile();
       } else {
         grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">Loading stickers...</p>';
       }
@@ -2900,8 +2916,24 @@
     } catch (e) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`; }
   }
   App.actions["pk-tab"] = (el) => { const p = $("#picker"); if (p) { p.dataset.tab = el.dataset.tab; paintPicker(); } };
+  App.actions["pk-mood"] = (el) => {
+    const mood = el && el.dataset && el.dataset.mood;
+    const stkApi = window.LokaUploader && window.LokaUploader.stickers;
+    if (stkApi && typeof stkApi.setMood === "function") {
+      const next = stkApi.setMood(mood);
+      $$("#picker .pk-mood-chip").forEach((b) => b.classList.toggle("on", b.dataset.mood === next));
+      return;
+    }
+    paintPickerGrid(mood || "");
+  };
   App.actions["pk-search-toggle"] = () => {
     const p = $("#picker"); if (!p) return;
+    const tab = p.dataset.tab === "gif" ? "gif" : "sticker";
+    const stkApi = window.LokaUploader && window.LokaUploader.stickers;
+    if (stkApi && typeof stkApi.openSearch === "function") {
+      stkApi.openSearch(tab);
+      return;
+    }
     const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
     if (bar) bar.hidden = false;
     p.classList.add("pk-searching");
@@ -2915,8 +2947,15 @@
     if (inp && inp.value) { inp.value = ""; paintPickerGrid(""); }
   };
   App.actions["pk-manage"] = () => {
-    if (window.LokaUploader && window.LokaUploader.stickers && typeof window.LokaUploader.stickers.openExplorer === "function") {
-      window.LokaUploader.stickers.openExplorer(() => {
+    const stkApi = window.LokaUploader && window.LokaUploader.stickers;
+    if (stkApi && typeof stkApi.toggleManage === "function") {
+      const p = $("#picker");
+      if (p && p.dataset.tab !== "sticker") { p.dataset.tab = "sticker"; paintPicker(); }
+      stkApi.toggleManage();
+      return;
+    }
+    if (stkApi && typeof stkApi.openExplorer === "function") {
+      stkApi.openExplorer(() => {
         if (window.LokaUploader.renderStickerGrid) window.LokaUploader.renderStickerGrid("");
       });
     } else {
@@ -2933,93 +2972,338 @@
   };
   App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t, ...(el.dataset.stk ? { stk: 1 } : {}) }); } };
 
-  // ---------- attachment bottom sheet (Screenshot 1: 4x2 grid + camera/recent strip) + voice ----------
+  // ---------- expandable attachment bottom sheet -> Recents v full-screen gallery picker ----------
   const ATT_GRID_ITEMS = [
-    ["gallery", "Gallery", "#2E6BFF", SVGI.gallery],
-    ["location", "Location", "#14B8A6", SVGI.location],
-    ["contact", "Contact", "#00F0FF", SVGI.contact],
-    ["doc", "Document", "#A833FF", SVGI.document],
+    ["gallery", "Gallery", "#38BDF8", SVGI.gallery],
+    ["camera", "Camera", "#F84878", SVGI.camera],
+    ["location", "Location", "#22C55E", SVGI.location],
+    ["contact", "Contact", "#0EA5E9", SVGI.contact],
+    ["doc", "Document", "#A855F7", SVGI.document],
     ["poll", "Poll", "#F59E0B", SVGI.poll],
-    ["pay", "Payment", "#00E5D4", SVGI.payment],
-    ["event", "Event", "#F84878", SVGI.event],
-    ["ai", "AI Images", "#2E6BFF", SVGI.aiImage],
+    ["event", "Event", "#EC4899", SVGI.event],
+    ["ai", "AI Images", "#38BDF8", SVGI.aiImage],
   ];
 
-  function gatherRecentThumbnails(chat) {
+  let pendingGalOpts = null;
+
+  function gatherRecentMedia(chat) {
     const out = [], seen = new Set();
-    const push = (url, name) => {
-      if (!url || seen.has(url)) return;
-      seen.add(url);
-      out.push({ url, name: name || "Photo" });
+    const push = (item) => {
+      if (!item || !item.url || seen.has(item.url)) return;
+      seen.add(item.url);
+      const k = item.kind === "video" ? "video" : item.kind === "gif" ? "gif" : "image";
+      out.push({
+        url: item.url,
+        kind: k,
+        name: item.name || (k === "video" ? "Video" : k === "gif" ? "GIF" : "Photo"),
+        d: Number(item.d || 0),
+        folder: item.folder || (k === "video" ? "Videos" : "Recents"),
+        file: item.file || null,
+      });
     };
-    (msgStore.get(chat.id) || []).slice().reverse().forEach((m) => {
-      const pl = m.payload || {};
-      if (pl.k === "image") push(m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : ""), pl.n);
-    });
-    sessionRecentMedia.forEach((x) => { if (x && x.kind === "image") push(x.url, x.name); });
+    const pushMsgItem = (pl, m) => {
+      if (!pl) return;
+      if (pl.k === "album" && Array.isArray(pl.items)) {
+        pl.items.forEach((it) => pushMsgItem(it, m));
+        return;
+      }
+      if (pl.k === "image" || pl.k === "video" || pl.k === "gif") {
+        const u = pl._localUrl || (pl.p ? (attCache.get(pl.p) || (!m.encrypted ? api.publicUrl(pl.p) : "")) : (pl.u || ""));
+        if (u) push({ url: u, kind: pl.k, name: pl.n || pl.t, d: pl.d || 0, folder: pl.k === "video" ? "Videos" : "Recents" });
+      }
+    };
+    sessionRecentMedia.forEach((x) => push(x));
+    (msgStore.get(chat.id) || []).slice().reverse().forEach((m) => pushMsgItem(m.payload, m));
     msgStore.forEach((list, cid) => {
       if (cid === chat.id) return;
-      (list || []).slice().reverse().forEach((m) => {
-        const pl = m.payload || {};
-        if (pl.k === "image") push(m.localUrl || attCache.get(pl.p) || (!m.encrypted && pl.p ? api.publicUrl(pl.p) : ""), pl.n);
-      });
+      (list || []).slice().reverse().forEach((m) => pushMsgItem(m.payload, m));
     });
-    getRecentMedia().forEach((x) => { if (x && x.kind === "image") push(x.url, x.name); });
+    getRecentMedia().forEach((x) => push(x));
     const feed = (App.cacheGet("explore") || []).concat(Array.from(S.postCache.values()));
     feed.forEach((p) => {
-      const u = p && (p.media_url || p.thumb_url);
-      if (u && /^https:\/\//i.test(u) && (p.media_type === "image" || /\.(png|jpe?g|webp)/i.test(u))) push(u, p.caption || "Recent");
+      if (!p) return;
+      const u = p.media_url || p.thumb_url;
+      if (!u || !/^https:\/\//i.test(u)) return;
+      const isVid = p.media_type === "video" || p.type === "video" || p.type === "clip" || p.format === "reel";
+      const isGif = /\.gif(\?|$)/i.test(u);
+      const isImg = p.media_type === "image" || /\.(png|jpe?g|webp)/i.test(u);
+      if (isVid || isGif || isImg) {
+        push({
+          url: u,
+          kind: isVid ? "video" : isGif ? "gif" : "image",
+          name: p.caption || p.title || "Media",
+          d: Number(p.duration_sec || p.duration || 0),
+          folder: isVid ? "Videos" : "Recents",
+        });
+      }
     });
-    return out.slice(0, 12);
+    return out.slice(0, 60);
+  }
+
+  async function resolveGalleryFile(item) {
+    if (item.file instanceof File) return item.file;
+    const res = await fetch(item.url);
+    if (!res.ok) throw new Error("Couldn't read selected media");
+    const blob = await res.blob();
+    const ext = item.kind === "video" ? "mp4" : item.kind === "gif" ? "gif" : "jpg";
+    const name = /\.[a-z0-9]{2,5}$/i.test(item.name || "") ? item.name : `media.${ext}`;
+    return new File([blob], name, { type: blob.type || (item.kind === "video" ? "video/mp4" : item.kind === "gif" ? "image/gif" : "image/jpeg") });
   }
 
   function openAttachmentSheet(chat) {
-    const thumbs = gatherRecentThumbnails(chat);
+    const allMedia = gatherRecentMedia(chat);
+    let folder = "Recents";
+    let isHd = false;
+    let multiMode = false;
+    const selected = []; // array of item indices in allMedia
+
+    const getFiltered = () => {
+      if (folder === "Camera") return allMedia.filter((x) => x.folder === "Camera");
+      if (folder === "Videos") return allMedia.filter((x) => x.kind === "video");
+      return allMedia;
+    };
+
     const m = modal(`<div class="loka-att-sheet">
+      <div class="wa-gal-head" data-nosheet>
+        <button type="button" class="wa-gal-x" data-gal-close aria-label="Close">${SVGI.close}</button>
+        <div class="wa-gal-folder-wrap">
+          <button type="button" class="wa-gal-folder-btn" data-gal-folder-btn aria-haspopup="listbox" aria-expanded="false">
+            <span data-gal-folder-lbl>Recents</span>${SVGI.chevDown}
+          </button>
+          <div class="wa-gal-drop" data-gal-drop hidden>
+            <button type="button" data-gal-folder="Recents" class="on"><span class="wa-gal-dthumb">${allMedia[0] ? (allMedia[0].kind === "video" ? `<video src="${esc(allMedia[0].url)}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${esc(allMedia[0].url)}" alt="">`) : SVGI.gallery}</span><span class="grow"><b>Recents</b><small>${allMedia.length} items</small></span><span class="wa-gal-dck">${SVGI.check}</span></button>
+            <button type="button" data-gal-folder="Camera"><span class="wa-gal-dthumb">${SVGI.camera}</span><span class="grow"><b>Camera</b><small>${allMedia.filter((x) => x.folder === "Camera").length} items</small></span><span class="wa-gal-dck">${SVGI.check}</span></button>
+            <button type="button" data-gal-folder="Videos"><span class="wa-gal-dthumb">${SVGI.video}</span><span class="grow"><b>Videos</b><small>${allMedia.filter((x) => x.kind === "video").length} items</small></span><span class="wa-gal-dck">${SVGI.check}</span></button>
+            <button type="button" data-gal-folder="__more__"><span class="wa-gal-dthumb">${SVGI.gallery}</span><span class="grow"><b>See more</b><small>Browse device files</small></span></button>
+          </div>
+        </div>
+        <button type="button" class="wa-gal-hd-btn" data-gal-hd aria-pressed="false" aria-label="Toggle HD quality">
+          <span>HD</span><i class="wa-gal-hd-ck">${SVGI.check}</i>
+        </button>
+      </div>
       <div class="loka-att-grid">${ATT_GRID_ITEMS.map(([k, lbl, col, ic]) =>
         `<button type="button" class="loka-att-item" data-att="${k}">
           <span class="loka-att-orb" style="--att-col:${col}">${ic}</span>
           <span>${lbl}</span>
         </button>`).join("")}</div>
-      <div class="loka-att-strip-wrap">
-        <div class="loka-att-strip hscroll">
-          <button type="button" class="loka-att-cam-tile" aria-label="Open camera">
-            <span class="loka-att-cam-ov">${SVGI.camera}<b>Camera</b></span>
-          </button>
-          ${thumbs.map((t) => `<button type="button" class="loka-att-thumb" data-recent-url="${esc(t.url)}" data-recent-name="${esc(t.name)}"><img src="${esc(t.url)}" alt="${esc(t.name)}" loading="lazy"></button>`).join("")}
-          <button type="button" class="loka-att-pick-tile" data-att-multi aria-label="Choose photos">
-            <span class="loka-att-cam-ov">${SVGI.gallery}<b>Photos</b></span>
-          </button>
-        </div>
+      <div class="wa-gal-peek-bar">
+        <span>Recents</span>
+        <button type="button" class="wa-gal-peek-all" data-gal-expand>See all</button>
+      </div>
+      <div class="wa-gal-grid" id="wa-gal-grid"></div>
+      <button type="button" class="wa-gal-multi-fab" data-gal-multi aria-pressed="false" aria-label="Select multiple">${SVGI.multiSelect}</button>
+      <div class="wa-gal-sendbar" data-gal-sendbar hidden data-nosheet>
+        <div class="wa-gal-prev" id="wa-gal-prev"></div>
+        <input type="text" class="wa-gal-cap" id="wa-gal-cap" placeholder="Add a caption..." maxlength="1000" autocomplete="off">
+        <button type="button" class="wa-gal-send" data-gal-send aria-label="Send selected">
+          ${SVGI.send}<b class="wa-gal-cnt" id="wa-gal-cnt">1</b>
+        </button>
       </div>
     </div>`, { cls: "sheet11 loka-att-modal", noFocus: true });
 
-    m.el.addEventListener("click", async (e) => {
-      const recBtn = e.target.closest("[data-recent-url]");
-      if (recBtn) {
-        const url = recBtn.dataset.recentUrl, name = recBtn.dataset.recentName || "photo.jpg";
-        m.close();
-        try {
-          const res = await fetch(url);
-          if (!res.ok) throw new Error("Couldn't read selected image");
-          const blob = await res.blob();
-          const f = new File([blob], /\.[a-z0-9]+$/i.test(name) ? name : "photo.jpg", { type: blob.type || "image/jpeg" });
-          sendFile(chat, f, "image");
-        } catch (err) { toast("Couldn't attach selected photo", "err"); }
+    const gridEl = $("#wa-gal-grid", m.el);
+    const dropEl = $("[data-gal-drop]", m.el);
+    const folderBtn = $("[data-gal-folder-btn]", m.el);
+    const folderLbl = $("[data-gal-folder-lbl]", m.el);
+    const hdBtn = $("[data-gal-hd]", m.el);
+    const multiBtn = $("[data-gal-multi]", m.el);
+    const sendBar = $("[data-gal-sendbar]", m.el);
+    const prevEl = $("#wa-gal-prev", m.el);
+    const cntEl = $("#wa-gal-cnt", m.el);
+    const capEl = $("#wa-gal-cap", m.el);
+
+    const paintGrid = () => {
+      const list = getFiltered();
+      if (!list.length) {
+        gridEl.innerHTML = `<div class="wa-gal-empty">
+          <p class="muted small">No media in ${esc(folder)} yet.</p>
+          <button type="button" class="btn sm primary" data-gal-browse>Browse device photos &amp; videos</button>
+        </div>`;
         return;
       }
-      if (e.target.closest("[data-att-multi]")) {
+      gridEl.innerHTML = list.map((item) => {
+        const idx = allMedia.indexOf(item);
+        const selPos = selected.indexOf(idx);
+        const isSel = selPos >= 0;
+        const thumb = item.kind === "video"
+          ? `<video src="${esc(item.url)}#t=0.1" muted playsinline preload="metadata"></video>`
+          : `<img src="${esc(item.url)}" alt="${esc(item.name)}" loading="lazy">`;
+        const badge = item.kind === "video"
+          ? `<span class="wa-gal-badge">${SVGI.waCam}<span>${esc(item.d ? App.dur(item.d) : "0:00")}</span></span>`
+          : item.kind === "gif"
+            ? `<span class="wa-gal-badge wa-gal-gif">GIF</span>`
+            : "";
+        const selRing = (multiMode || selected.length)
+          ? `<span class="wa-gal-sel ${isSel ? "on" : ""}">${isSel ? (selPos + 1) : ""}</span>`
+          : "";
+        return `<button type="button" class="wa-gal-tile ${isSel ? "sel" : ""}" data-gal-idx="${idx}">
+          ${thumb}${badge}${selRing}
+        </button>`;
+      }).join("");
+    };
+
+    const syncSendBar = () => {
+      const expanded = m.el.classList.contains("is-expanded");
+      multiBtn.classList.toggle("on", multiMode);
+      multiBtn.setAttribute("aria-pressed", multiMode ? "true" : "false");
+      const showBar = expanded && selected.length > 0;
+      sendBar.hidden = !showBar;
+      m.el.classList.toggle("has-sel", showBar);
+      if (showBar) {
+        const first = allMedia[selected[0]];
+        prevEl.innerHTML = first
+          ? (first.kind === "video" ? `<video src="${esc(first.url)}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${esc(first.url)}" alt="">`)
+          : "";
+        cntEl.textContent = String(selected.length);
+      }
+    };
+
+    const sendSelection = async (indices, caption) => {
+      if (!indices.length) return;
+      m.close();
+      try {
+        const files = await Promise.all(indices.map((i) => resolveGalleryFile(allMedia[i])));
+        if (files.length === 1) {
+          const item = allMedia[indices[0]];
+          sendFile(chat, files[0], item.kind, item.d || 0, caption, { hd: isHd });
+        } else {
+          sendAlbum(chat, files, caption, { hd: isHd });
+        }
+      } catch (err) {
+        toast("Couldn't attach selected media", "err");
+      }
+    };
+
+    const expandToFull = () => {
+      if (typeof m.el._setExpanded === "function") m.el._setExpanded(true);
+      else m.el.classList.add("is-expanded");
+    };
+
+    m.el.addEventListener("loka-sheet-expand", (ev) => {
+      if (!ev.detail || !ev.detail.expanded) {
+        dropEl.hidden = true;
+        folderBtn.setAttribute("aria-expanded", "false");
+      }
+      syncSendBar();
+    });
+
+    // Swipe up directly on the peeking grid in half-sheet state also expands smoothly
+    let gTouchY = null;
+    gridEl.addEventListener("touchstart", (e) => {
+      if (!m.el.classList.contains("is-expanded") && e.touches[0]) gTouchY = e.touches[0].clientY;
+    }, { passive: true });
+    gridEl.addEventListener("touchmove", (e) => {
+      if (gTouchY !== null && e.touches[0] && gTouchY - e.touches[0].clientY > 28) {
+        gTouchY = null;
+        expandToFull();
+      }
+    }, { passive: true });
+
+    let lpTimer = 0, lpFired = false;
+    gridEl.addEventListener("touchstart", (e) => {
+      const tile = e.target.closest("[data-gal-idx]");
+      if (!tile) return;
+      lpFired = false;
+      clearTimeout(lpTimer);
+      lpTimer = setTimeout(() => {
+        lpFired = true;
+        multiMode = true;
+        if (!m.el.classList.contains("is-expanded")) expandToFull();
+        const idx = Number(tile.dataset.galIdx);
+        if (!selected.includes(idx)) selected.push(idx);
+        paintGrid();
+        syncSendBar();
+      }, 380);
+    }, { passive: true });
+    ["touchend", "touchcancel", "touchmove"].forEach((ev) => gridEl.addEventListener(ev, () => clearTimeout(lpTimer), { passive: true }));
+
+    m.el.addEventListener("click", (e) => {
+      if (lpFired) { lpFired = false; return; }
+      if (!e.target.closest(".wa-gal-folder-wrap") && !dropEl.hidden) {
+        dropEl.hidden = true;
+        folderBtn.setAttribute("aria-expanded", "false");
+      }
+      if (e.target.closest("[data-gal-close]")) { m.close(); return; }
+      if (e.target.closest("[data-gal-expand]")) { expandToFull(); return; }
+      if (e.target.closest("[data-gal-folder-btn]")) {
+        const next = dropEl.hidden;
+        dropEl.hidden = !next;
+        folderBtn.setAttribute("aria-expanded", next ? "true" : "false");
+        return;
+      }
+      const fOpt = e.target.closest("[data-gal-folder]");
+      if (fOpt) {
+        const nextF = fOpt.dataset.galFolder;
+        dropEl.hidden = true;
+        folderBtn.setAttribute("aria-expanded", "false");
+        if (nextF === "__more__") {
+          pendingGalOpts = { hd: isHd, caption: (capEl && capEl.value || "").trim() };
+          m.close();
+          const f = $("#att-file");
+          if (f) f.click();
+          return;
+        }
+        folder = nextF;
+        folderLbl.textContent = folder;
+        $$("[data-gal-folder]", dropEl).forEach((b) => b.classList.toggle("on", b.dataset.galFolder === folder));
+        paintGrid();
+        return;
+      }
+      if (e.target.closest("[data-gal-hd]")) {
+        isHd = !isHd;
+        hdBtn.classList.toggle("on", isHd);
+        hdBtn.setAttribute("aria-pressed", isHd ? "true" : "false");
+        toast(isHd ? "HD quality enabled" : "Standard quality");
+        return;
+      }
+      if (e.target.closest("[data-gal-multi]")) {
+        multiMode = !multiMode;
+        if (!multiMode) selected.length = 0;
+        if (multiMode && !m.el.classList.contains("is-expanded")) expandToFull();
+        paintGrid();
+        syncSendBar();
+        return;
+      }
+      if (e.target.closest("[data-gal-send]")) {
+        sendSelection(selected.slice(), (capEl && capEl.value || "").trim());
+        return;
+      }
+      if (e.target.closest("[data-gal-browse]")) {
+        pendingGalOpts = { hd: isHd, caption: (capEl && capEl.value || "").trim() };
         m.close();
         const f = $("#att-file");
         if (f) f.click();
         return;
       }
-      if (e.target.closest(".loka-att-cam-tile")) { m.close(); openCameraCapture(chat); return; }
+      const tile = e.target.closest("[data-gal-idx]");
+      if (tile) {
+        const idx = Number(tile.dataset.galIdx);
+        if (multiMode) {
+          const pos = selected.indexOf(idx);
+          if (pos >= 0) selected.splice(pos, 1);
+          else selected.push(idx);
+          paintGrid();
+          syncSendBar();
+        } else {
+          sendSelection([idx], "");
+        }
+        return;
+      }
       const item = e.target.closest("[data-att]");
       if (!item) return;
       const k = item.dataset.att;
+      if (k === "gallery") {
+        if (allMedia.length) {
+          expandToFull();
+        } else {
+          pendingGalOpts = { hd: isHd, caption: "" };
+          m.close();
+          const f = $("#att-file"); if (f) f.click();
+        }
+        return;
+      }
       m.close();
-      if (k === "gallery") { const f = $("#att-file"); if (f) f.click(); }
+      if (k === "camera") openCameraCapture(chat);
       else if (k === "doc") { const f = $("#att-doc-file"); if (f) f.click(); }
       else if (k === "location") openLocationComposer(chat);
       else if (k === "contact") openContactPicker(chat);
@@ -3028,6 +3312,9 @@
       else if (k === "event") openEventComposer(chat);
       else if (k === "ai") openAiImageComposer(chat);
     });
+
+    paintGrid();
+    syncSendBar();
   }
 
   function openCameraCapture(chat) {
@@ -3289,18 +3576,21 @@
     if (e.target.id === "att-file" || e.target.id === "att-cam-file") {
       const files = Array.from(e.target.files || []);
       const isCam = e.target.id === "att-cam-file";
+      const opts = pendingGalOpts || {};
+      pendingGalOpts = null;
       e.target.value = "";
       const chat = find(openId);
       if (!chat || !files.length) return;
-      const cap = composerCaptionAndReset();
+      const cap = opts.caption || composerCaptionAndReset();
+      const sendOpts = { hd: !!opts.hd, folder: isCam ? "Camera" : "Recents" };
       if (!isCam && files.length > 1) {
         const mediaFiles = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
         const otherFiles = files.filter((f) => !f.type.startsWith("image/") && !f.type.startsWith("video/"));
-        if (mediaFiles.length > 1) sendAlbum(chat, mediaFiles, cap);
-        else if (mediaFiles.length === 1) sendFile(chat, mediaFiles[0], null, 0, cap);
+        if (mediaFiles.length > 1) sendAlbum(chat, mediaFiles, cap, sendOpts);
+        else if (mediaFiles.length === 1) sendFile(chat, mediaFiles[0], null, 0, cap, sendOpts);
         otherFiles.forEach((f) => sendFile(chat, f));
       } else {
-        sendFile(chat, files[0], isCam ? "image" : null, 0, cap);
+        sendFile(chat, files[0], isCam ? "image" : null, 0, cap, sendOpts);
       }
     } else if (e.target.id === "att-doc-file") {
       const f = e.target.files[0]; e.target.value = "";
@@ -3315,32 +3605,36 @@
     clearReply();
     sendPayload(chat, payload, { localUrl });
   }
-  async function sendAlbum(chat, files, caption) {
+  async function sendAlbum(chat, files, caption, opts) {
+    const o = opts || {};
     const valid = files.filter((f) => {
       if (f.size > MAX_ATT) { toast(`${f.name || "File"} exceeds 25 MB`, "err"); return false; }
       return true;
     });
     if (!valid.length) return;
-    if (valid.length === 1) { sendFile(chat, valid[0], null, 0, caption); return; }
+    if (valid.length === 1) { sendFile(chat, valid[0], null, 0, caption, o); return; }
     const items = await Promise.all(valid.map(async (file) => {
-      const k = file.type.startsWith("video/") ? "video" : "image";
+      const k = file.type.startsWith("video/") ? "video" : file.type === "image/gif" ? "gif" : "image";
       const d = k === "video" ? await probeVideoDur(file) : 0;
       const _localUrl = URL.createObjectURL(file);
-      if (k === "image") rememberRecentMedia(_localUrl, "image", file.name || "Photo");
-      return { k, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d, _file: file, _localUrl };
+      rememberRecentMedia(_localUrl, k, file.name || (k === "video" ? "Video" : "Photo"), { d, folder: o.folder || (k === "video" ? "Videos" : "Recents"), file });
+      return { k, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d, ...(o.hd ? { hd: 1 } : {}), _file: file, _localUrl };
     }));
-    const payload = { k: "album", items, ...(caption ? { t: caption } : {}), ...(replyTo ? { r: replyTo } : {}) };
+    const payload = { k: "album", items, ...(caption ? { t: caption } : {}), ...(o.hd ? { hd: 1 } : {}), ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
     sendPayload(chat, payload);
   }
-  async function sendFile(chat, file, forceKind, dur, caption) {
+  async function sendFile(chat, file, forceKind, dur, caption, opts) {
+    const o = opts || {};
     if (file.size > MAX_ATT) { toast("Attachments can be up to 25 MB", "err"); return; }
-    const kind = forceKind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
+    const kind = forceKind || (file.type === "image/gif" ? "gif" : file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
     if (kind === "doc") { sendDocFile(chat, file); return; }
     const resolvedDur = dur || (kind === "video" ? await probeVideoDur(file) : 0);
     const localUrl = URL.createObjectURL(file);
-    if (kind === "image") rememberRecentMedia(localUrl, "image", file.name || "Photo");
-    const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: resolvedDur, _file: file, ...(caption ? { t: caption } : {}), ...(replyTo ? { r: replyTo } : {}) };
+    if (kind === "image" || kind === "video" || kind === "gif") {
+      rememberRecentMedia(localUrl, kind, file.name || "Media", { d: resolvedDur, folder: o.folder || (kind === "video" ? "Videos" : "Recents"), file });
+    }
+    const payload = { k: kind, m: file.type || "application/octet-stream", n: (file.name || "").slice(0, 80), s: file.size, d: resolvedDur, ...(o.hd ? { hd: 1 } : {}), _file: file, ...(caption ? { t: caption } : {}), ...(replyTo ? { r: replyTo } : {}) };
     clearReply();
     sendPayload(chat, payload, { localUrl });
   }
@@ -3367,22 +3661,85 @@
     if (!navigator.mediaDevices || !window.MediaRecorder) { toast("Voice recording isn't supported in this browser. Use the attach button to share an audio file.", "err"); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream), chunks = [], t0 = Date.now();
-      const bar = $("#reply-bar"); bar.hidden = false;
-      const tick = setInterval(() => { bar.innerHTML = `<div class="reply-bar rec"><span class="rec-dot"></span><b>Recording ${App.dur((Date.now() - t0) / 1000)}</b><span class="grow"></span><button class="btn sm" data-action="rec-cancel">Cancel</button><button class="btn sm primary" data-action="rec-toggle">Send</button></div>`; }, 250);
-      let cancelled = false;
-      mr.ondataavailable = (e) => chunks.push(e.data);
+      const mr = new MediaRecorder(stream), chunks = [];
+      const comp = $("#composer"), picker = $("#picker");
+      if (picker) picker.hidden = true;
+      if (comp) comp.hidden = true;
+      const oldBar = $("#wa-rec-bar");
+      if (oldBar) oldBar.remove();
+      const bar = document.createElement("div");
+      bar.id = "wa-rec-bar";
+      bar.className = "wa-rec-bar";
+      bar.innerHTML = `<div class="wa-rec-top">
+          <span class="wa-rec-dot" aria-hidden="true"></span>
+          <span class="wa-rec-time" id="wa-rec-time">0:00</span>
+          <div class="wa-rec-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="wa-rec-ctrls">
+          <button type="button" class="wa-rec-trash" data-action="rec-cancel" aria-label="Delete voice recording">${SVGI.trash}</button>
+          <button type="button" class="wa-rec-pause" data-action="rec-pause" aria-label="Pause recording">${SVGI.pause}<span>Pause</span></button>
+          <button type="button" class="wa-rec-send" data-action="rec-toggle" aria-label="Send voice message">${SVGI.send}</button>
+        </div>`;
+      if (comp && comp.parentNode) comp.after(bar);
+      else $("#conv").appendChild(bar);
+
+      const timeEl = $("#wa-rec-time", bar);
+      const pauseBtn = $(".wa-rec-pause", bar);
+      let paused = false, accMs = 0, segStart = Date.now(), cancelled = false;
+      const getElapsedMs = () => accMs + (paused ? 0 : (Date.now() - segStart));
+      const updateTimer = () => { if (timeEl) timeEl.textContent = App.dur(Math.floor(getElapsedMs() / 1000)); };
+      const tick = setInterval(updateTimer, 200);
+
+      mr.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
       mr.onstop = () => {
-        clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); rec = null; clearReply();
+        clearInterval(tick);
+        stream.getTracks().forEach((t) => t.stop());
+        const totalSec = Math.max(1, Math.round(getElapsedMs() / 1000));
+        rec = null;
+        if (bar.isConnected) bar.remove();
+        if (comp && comp.isConnected) comp.hidden = false;
         if (cancelled || !chunks.length) return;
         const type = mr.mimeType || "audio/webm";
         const file = new File([new Blob(chunks, { type })], "voice." + (type.includes("mp4") ? "m4a" : "webm"), { type });
-        sendFile(chat, file, "voice", Math.round((Date.now() - t0) / 1000));
+        sendFile(chat, file, "voice", totalSec);
       };
-      rec = { stop: () => mr.stop(), cancel: () => { cancelled = true; mr.stop(); } };
+      rec = {
+        stop: () => { if (mr.state !== "inactive") mr.stop(); },
+        cancel: () => {
+          cancelled = true;
+          if (mr.state !== "inactive") mr.stop();
+          else {
+            clearInterval(tick);
+            stream.getTracks().forEach((t) => t.stop());
+            rec = null;
+            if (bar.isConnected) bar.remove();
+            if (comp && comp.isConnected) comp.hidden = false;
+          }
+        },
+        togglePause: () => {
+          if (mr.state === "recording" && typeof mr.pause === "function") {
+            accMs += Date.now() - segStart;
+            paused = true;
+            mr.pause();
+          } else if (mr.state === "paused" && typeof mr.resume === "function") {
+            segStart = Date.now();
+            paused = false;
+            mr.resume();
+          } else {
+            return;
+          }
+          bar.classList.toggle("is-paused", paused);
+          if (pauseBtn) {
+            pauseBtn.innerHTML = paused ? `${SVGI.play}<span>Resume</span>` : `${SVGI.pause}<span>Pause</span>`;
+            pauseBtn.setAttribute("aria-label", paused ? "Resume recording" : "Pause recording");
+          }
+          updateTimer();
+        },
+      };
       mr.start();
     } catch (e) { toast("Microphone unavailable: " + App.errText(e), "err"); }
   };
+  App.actions["rec-pause"] = () => { if (rec && typeof rec.togglePause === "function") rec.togglePause(); };
   App.actions["rec-cancel"] = () => { if (rec) rec.cancel(); };
 
   document.addEventListener("input", (e) => {
@@ -3563,7 +3920,7 @@
   document.addEventListener("click", (e) => { const pop = $("#pill-pop"); if (pop && pop.classList.contains("open") && !e.target.closest("#msg-pill-wrap")) pop.classList.remove("open"); }, true);
 
   /** Called on logout: forget keys and cached plaintext. */
-  App.resetChat = () => { setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
+  App.resetChat = () => { if (rec) rec.cancel(); setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
   App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
   /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */
