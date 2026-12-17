@@ -1176,9 +1176,10 @@
     if (prevCreateType) return prevCreateType.apply(this, arguments);
   };
 
-  // Swipe left-to-right anywhere on Home opens Camera (ignores muted/inline feed preview <video> elements)
+  // Swipe left-to-right from far left edge (<24px) ONLY on the main Home sub-tab
   const canSwipeCamera = () => {
     if (!S.user || activeCam || S.route !== "home") return false;
+    if ((S.homeTab || "recommended") !== "recommended") return false;
     const b = document.body;
     if (b.dataset.route && b.dataset.route !== "home") return false;
     if (b.classList.contains("in-chat") || b.classList.contains("v31-fs-open")) return false;
@@ -1202,14 +1203,15 @@
     if (isInHScroll(e.target)) return;
     if (e.target.closest(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.vplayer.mini,.vplayer.v9-float,.vplayer.dragging,.reel-stage,.v25-vprog,.v27-scrim,input,textarea,select,[data-noswipe]")) return;
     const t = e.touches[0];
-    homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now() };
+    if (t.clientX >= 24) return;
+    homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now(), tab: S.homeTab || "recommended" };
   }, { passive: true });
   document.addEventListener("touchcancel", () => { homeEdgeSwipe = null; }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (!homeEdgeSwipe) return;
-    const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t;
+    const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t, startTab = homeEdgeSwipe.tab;
     homeEdgeSwipe = null;
-    if (dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 700 && canSwipeCamera()) {
+    if (startTab === "recommended" && dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 700 && canSwipeCamera()) {
       App.openCamera("STORY");
     }
   }, { passive: true });

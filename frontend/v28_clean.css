@@ -1355,12 +1355,12 @@ body { background-color: #0B0D12; }
 #v23-tray .v23-item > .nm { order: 3; flex: none; }
 
 /* v31.4 lyrics: single-line-only stage. Exactly ONE line is visible; old line drifts up + out, new line glides up + in */
-.v313-lyr { position: relative; display: grid; place-items: center; width: 100%; height: 38px; overflow: hidden; margin: 0 0 18px; flex: none; contain: layout paint; }
+.v313-lyr { position: relative; display: grid; place-items: center; width: 100%; height: 42px; overflow: hidden; margin: 4px 0 14px; flex: none; contain: layout paint; }
 .v313-lyr[hidden] { display: none !important; }
-.v313-track { position: absolute; inset: 0; display: grid; place-items: center; transform: none !important; transition: none !important; }
+.v313-track { position: relative; width: 100%; height: 100%; display: grid; place-items: center; transform: none !important; transition: none !important; }
 .v313-l {
-  grid-area: 1 / 1; max-width: 100%; box-sizing: border-box; padding: 0 12px;
-  text-align: center; font-size: 16px; font-weight: 700; line-height: 38px; color: #FFFFFF;
+  position: relative; grid-area: 1 / 1; max-width: 100%; box-sizing: border-box; padding: 0 12px;
+  text-align: center; font-size: 16px; font-weight: 700; line-height: 42px; color: #FFFFFF;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   opacity: 0; transform: translate3d(0, 10px, 0); filter: none; will-change: opacity, transform;
   transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2993,8 +2993,8 @@ body .v32-search input:focus {
 }
 
 /* ---- 2. WhatsApp-Style Chat Bubbles (16px radius, group-first tail corner, 15px text, inline timestamp + checks, zero neon glow) ---- */
-.msgs.loka-msgs-canvas { gap: 2px; padding: 10px 10px 14px; }
-.msgs .mrow { margin-bottom: 1px; }
+.msgs.loka-msgs-canvas { gap: 6px; padding: 10px 10px 14px; }
+.msgs .mrow { margin-bottom: 0; }
 .msgs .mrow.grp-first { margin-top: 6px; }
 .msgs .mrow:has(.reacts) { margin-bottom: 14px; }
 .msgs .mrow .bubble:not(.loka-stk-frameless) {
@@ -3002,7 +3002,7 @@ body .v32-search input:focus {
   box-shadow: none !important;
   filter: none !important;
   text-shadow: none !important;
-  margin-bottom: 2px;
+  margin-bottom: 0;
 }
 .msgs .mrow:not(.mine) .bubble:not(.media):not(.loka-ch-card):not(.loka-stk-frameless) {
   background: #1C212C !important;
@@ -3023,13 +3023,15 @@ body .v32-search input:focus {
 .msgs .bubble:not(.media):not(.loka-call-bub):not(.loka-ch-card) {
   display: flow-root;
   padding: 8px 11px 7px;
-  font-size: 15px !important;
-  line-height: 1.35;
+  font-size: 14.5px !important;
+  font-weight: 400;
+  line-height: 1.38;
 }
 .msgs .bubble:not(.media):not(.loka-call-bub):not(.loka-ch-card) .txt {
   display: inline;
-  font-size: 15px;
-  line-height: 1.35;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.38;
 }
 .msgs .bubble:not(.media):not(.loka-call-bub):not(.loka-ch-card) .t {
   float: right;
@@ -3043,8 +3045,7 @@ body .v32-search input:focus {
   white-space: nowrap;
 }
 .wa-ts { font-variant-numeric: tabular-nums; }
-.wa-checks { color: #53BDEB; flex: none; display: inline-block; }
-.wa-check-1 { color: rgba(248, 250, 252, 0.65); flex: none; display: inline-block; }
+.wa-checks, .wa-check-1 { display: none !important; }
 
 /* ---- 3. Sleek Dark Pill Bottom Composer ---- */
 #composer.composer.wa-comp {
@@ -3130,24 +3131,27 @@ body .v32-search input:focus {
 }
 .msgs .mrow.mine .bubble.loka-stk-frameless { align-items: flex-end; }
 .wa-stk-box {
-  width: 148px;
-  height: 148px;
+  width: 150px;
+  height: 150px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  overflow: hidden;
-  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 .wa-stk-img,
 .bubble.media img.gif.loka-stk-img {
-  width: 148px !important;
-  height: 148px !important;
-  max-width: 148px !important;
-  max-height: 148px !important;
+  width: 150px !important;
+  height: 150px !important;
+  max-width: 160px !important;
+  max-height: 160px !important;
   object-fit: contain !important;
-  border-radius: 12px !important;
+  border-radius: 0 !important;
   background: transparent !important;
+  border: 0 !important;
   display: block;
 }
 .wa-stk-pill {
@@ -3169,7 +3173,7 @@ body .v32-search input:focus {
   padding: 3px !important;
   border-radius: 16px !important;
   overflow: hidden;
-  max-width: min(76vw, 290px);
+  max-width: min(76vw, 280px);
 }
 .msgs .mrow:not(.mine) .bubble.wa-media-bub { background: #1C212C !important; }
 .msgs .mrow.mine .bubble.wa-media-bub { background: var(--c-bubble, #1E2D45) !important; }
@@ -3217,20 +3221,74 @@ body .v32-search input:focus {
   z-index: 2;
 }
 .wa-play-circle.wa-gif-play { width: 42px; height: 42px; }
-.wa-hd-pill {
+.wa-media-frame.wa-gif-frame {
+  max-width: 268px;
+  border-radius: 14px;
+}
+.wa-gif-tr {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.wa-gif-tag {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+.wa-gif-audio {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.64);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.wa-gif-audio.on {
+  background: rgba(56, 189, 248, 0.85);
+}
+.wa-media-bl {
   position: absolute;
   left: 7px;
   bottom: 7px;
   z-index: 2;
-  padding: 2px 7px;
-  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.wa-hd-pill {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #000000;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  display: inline-block;
+}
+.wa-dur-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
   background: rgba(0, 0, 0, 0.62);
   color: #FFFFFF;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
-  pointer-events: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.15;
 }
 .wa-media-t {
   position: absolute;
@@ -3392,6 +3450,7 @@ body .v32-search input:focus {
   border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 18px 18px 0 0;
   padding: 6px 0 0 !important;
+  will-change: transform;
 }
 #picker .pk-grab {
   width: 36px;
@@ -3431,15 +3490,15 @@ body .v32-search input:focus {
   background: #14171E;
 }
 #picker .pk-seg button[data-action="pk-tab"] {
-  min-width: 54px;
+  min-width: 44px;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0 !important;
   border-radius: 999px;
   background: transparent !important;
   color: #94A3B8 !important;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: 12px;
+  font-weight: 700;
   display: inline-grid;
   place-items: center;
   cursor: pointer;
@@ -3448,7 +3507,75 @@ body .v32-search input:focus {
   background: #2C313D !important;
   color: #FFFFFF !important;
 }
-#picker .pk-seg button[data-action="pk-tab"] svg { width: 18px; height: 18px; }
+#picker .pk-seg button[data-action="pk-tab"] svg { width: 20px; height: 20px; display: block; flex: none; }
+.pk-mood-emo { font-size: 14px; line-height: 1; display: inline-flex; align-items: center; }
+.pk-cats, .wa-srch-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wa-srch-cats { padding: 0; }
+.pk-cats[hidden] { display: none !important; }
+.pk-cats::-webkit-scrollbar, .wa-srch-cats::-webkit-scrollbar { display: none; }
+.pk-cat-pill {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #1B202C;
+  color: #CBD5E1;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pk-cat-pill.on {
+  background: #E2E8F0;
+  color: #0B0D12;
+  border-color: transparent;
+}
+#picker #pk-grid.gifgrid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: 92px;
+  gap: 4px !important;
+  padding: 4px 10px 8px !important;
+  max-height: 230px;
+}
+#picker #pk-grid.gifgrid .gifc {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  background: #1B202C !important;
+}
+#picker #pk-grid.gifgrid .gifc img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+#picker #pk-grid.klipy-stk-grid .klipy-stk-cutout,
+.wa-srch-stk.wa-srch-stk-cutout {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.klipy-attr {
+  padding: 4px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(148, 163, 184, 0.72);
+  background: #11141B;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  flex: none;
+}
 #picker .pk-manage-btn {
   border: 0;
   background: transparent;
@@ -3560,32 +3687,59 @@ body .v32-search input:focus {
 #picker .v31-stk-tab:has(svg, img) > span { display: none !important; }
 #picker .v31-stk-tab img { width: 22px !important; height: 22px !important; border-radius: 5px !important; }
 
-/* ---- 8. Home Reels Sizing (Compact Uniform 9:16 / 4-Card Proportion) ---- */
+/* ---- 8. Home Reels Sizing (Exact 2x2 Grid directly on #000000) ---- */
 .p1-shelf {
-  margin: 0 0 12px;
-  border-radius: 16px;
-  background: #12151C;
-  overflow: hidden;
+  margin: 0 0 14px;
+  padding: 0;
+  border-radius: 0 !important;
+  border: 0 !important;
+  background: #000000 !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.p1-shelf .p1-shelf-h {
+  padding: 8px 10px 10px !important;
+  background: #000000 !important;
 }
 .p1-shelf .p1-reels {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(126px, 1fr)) !important;
-  gap: 6px !important;
-  padding: 0 10px 12px !important;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-@media (min-width: 768px) {
-  .p1-shelf .p1-reels {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    overflow-x: visible;
-  }
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 4px !important;
+  padding: 0 !important;
+  background: #000000 !important;
+  overflow: visible !important;
 }
 .p1-shelf .p1-reel {
-  aspect-ratio: 9 / 16 !important;
+  aspect-ratio: 9 / 13.5 !important;
   width: 100%;
-  border-radius: 12px;
+  border-radius: 10px 10px 0 0 !important;
   overflow: hidden;
+  background: #14171E;
+}
+.p1-shelf .p1-reel-meta {
+  padding: 28px 8px 8px !important;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)) !important;
+}
+.p1-shelf .p1-reel-meta b {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal !important;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.28;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+.p1-shelf .p1-reel .p1-dots {
+  top: 4px;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
 }
 
 /* ---- 9. Zero-Banner Profile & Fixed 3-Column 9:16 Profile Reels Grid ---- */
@@ -3705,7 +3859,8 @@ body .v32-search input:focus {
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
-  transition: height 320ms cubic-bezier(0.32, 0.72, 0, 1), max-height 320ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 240ms ease;
+  transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1), height 300ms cubic-bezier(0.32, 0.72, 0, 1), max-height 300ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 240ms ease;
+  will-change: transform, height;
 }
 #modal-root .modal.sheet11.loka-att-modal.is-expanded {
   max-width: 100% !important;
@@ -4386,6 +4541,12 @@ body .v32-search input:focus {
   display: grid;
   place-items: center;
   cursor: pointer;
+}
+.wa-srch-seg button svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex: none;
 }
 .wa-srch-seg button.on {
   background: #2C313D;

@@ -43,7 +43,7 @@
   GLYPHS.forEach(([chars, d]) => Array.from(chars).forEach((c) => ICONS.set(c, d)));
   const RX = /(?![©®™#*0-9])[\p{Extended_Pictographic}►▶◀❚‖▦✓✔✕✖✦═♪♫☰⌄›‹➤→←♡♥★☆＋◎◔][️‍\u{1F3FB}-\u{1F3FF}]*/gu;
   const has = (s) => { RX.lastIndex = 0; return RX.test(s); };
-  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v255-line,.v25-nreply,.v23-snap,#picker .pk-grid.emo,[contenteditable],textarea,svg,script,style";
+  const USER = ".m-bubble,.m-text,.bubble,.cm-text,.tx,.v25-cap,.v255-line,.v25-nreply,.v23-snap,#picker .pk-grid.emo,.pk-mood-chip,.pk-mood-emo,[contenteditable],textarea,svg,script,style";
   const CHROME = "button,.btn,.menu,.att-menu,#toast-root,.tabs,h1,h2,h3,h4,label,header,.reacts,.mctx-pill,.mctx-menu,.v17-nheart,.liker,.v18-pav,.nb-trk,.v13-note,.muted";
   function cleanText(node) {
     const el = node.parentElement, text = node.nodeValue;
@@ -98,12 +98,6 @@
     batch.text.forEach((n) => { if (n.isConnected && !isInOptSheet(n)) scrub(n); });
   });
   if (Bus) Bus.mute(() => scrub(document.body)); else scrub(document.body);
-  // without a GIPHY key the GIF drawer only holds emoji stickers, so its buttons are hidden
-  if (!(window.LOKA_CONFIG || {}).GIPHY_KEY) {
-    const css = document.createElement("style");
-    css.textContent = '[data-action="pick-gif"]{display:none!important}';
-    document.head.appendChild(css);
-  }
 
   // ============================================================ 2. bottom sheets: never above the open point, swipe down anywhere
   const isSheet = (el) => el.classList.contains("sheet11") || window.matchMedia("(max-width: 767px)").matches;
@@ -122,6 +116,8 @@
     el.insertBefore(grab, el.firstChild);
     const isExp = el.classList.contains("loka-att-modal") || el.dataset.expandable === "1";
     const setExpanded = (on) => {
+      el.style.transition = "transform 300ms cubic-bezier(0.32,0.72,0,1), height 300ms cubic-bezier(0.32,0.72,0,1), max-height 300ms cubic-bezier(0.32,0.72,0,1), border-radius 240ms ease";
+      void el.offsetHeight;
       el.classList.toggle("is-expanded", !!on);
       el.style.height = "";
       el.style.maxHeight = "";
@@ -131,7 +127,7 @@
     };
     el._setExpanded = setExpanded;
     let y0 = null, x0 = 0, t0 = 0, dy = 0, live = false, baseH = 0;
-    const atTop = (node) => { for (; node && node !== el.parentElement; node = node.parentElement) if (node.scrollTop > 0) return false; return true; };
+    const atTop = (node) => { for (; node && node !== el.parentElement; node = node.parentElement) if (node.scrollTop > 1) return false; return true; };
     const start = (x, y, target) => {
       if (target.closest("input[type=range], .wave, [data-nosheet]") || !atTop(target)) { y0 = null; return; }
       x0 = x; y0 = y; t0 = performance.now(); dy = 0; live = false;
@@ -170,8 +166,8 @@
       y0 = null; if (!live) return;
       const dir = live;
       live = false;
-      const fast = Math.abs(dy) > 30 && Math.abs(dy) / Math.max(1, performance.now() - t0) > 0.55;
-      el.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1), height 320ms cubic-bezier(0.32,0.72,0,1), max-height 320ms cubic-bezier(0.32,0.72,0,1)";   // v31.4: iOS/YouTube spring
+      const fast = Math.abs(dy) > 28 && Math.abs(dy) / Math.max(1, performance.now() - t0) > 0.5;
+      el.style.transition = "transform 300ms cubic-bezier(0.32,0.72,0,1), height 300ms cubic-bezier(0.32,0.72,0,1), max-height 300ms cubic-bezier(0.32,0.72,0,1), border-radius 240ms ease";
       // v28.3: swallow only the click that trails a real drag; never leave it armed for the next tap
       if (Math.abs(dy) > 10) {
         const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
@@ -184,11 +180,11 @@
         return;
       }
       if (isExp && el.classList.contains("is-expanded")) {
-        if (dy > 110 || fast) setExpanded(false);
+        if (dy > 95 || fast) setExpanded(false);
         else { el.style.transform = ""; morph(grab, 0); }
         return;
       }
-      if (dy > 110 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 300); }
+      if (dy > 95 || fast) { el.style.transform = "translate3d(0,100%,0)"; setTimeout(() => App.actions["close-modal"](el), 280); }
       else { el.style.transform = ""; morph(grab, 0); }
     };
     el.addEventListener("touchstart", (e) => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
@@ -1079,84 +1075,84 @@
   function seedSeasonParticles(season, w, h) {
     const items = [], streams = [];
     if (season === "winter") {
-      const count = Math.min(54, Math.max(28, Math.round((w * h) / 11000)));
+      const count = Math.min(40, Math.max(18, Math.round((w * h) / 16000)));
       for (let i = 0; i < count; i++) {
         const depth = 0.35 + Math.random() * 0.65;
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: 1.1 + depth * 2.4,
-          vy: (20 + Math.random() * 28) * depth,
-          vx: (Math.random() - 0.5) * 14,
-          swayAmp: 10 + Math.random() * 16,
-          swayFreq: 0.6 + Math.random() * 0.9,
+          r: 0.6 + depth * 1.1,
+          vy: (15 + Math.random() * 20) * depth,
+          vx: (Math.random() - 0.5) * 10,
+          swayAmp: 7 + Math.random() * 11,
+          swayFreq: 0.5 + Math.random() * 0.7,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.25 + depth * 0.55,
+          alpha: 0.14 + depth * 0.28,
         });
       }
     } else if (season === "monsoon") {
-      const count = Math.min(68, Math.max(36, Math.round((w * h) / 9000)));
+      const count = Math.min(48, Math.max(24, Math.round((w * h) / 14000)));
       for (let i = 0; i < count; i++) {
-        const depth = 0.45 + Math.random() * 0.55;
+        const depth = 0.4 + Math.random() * 0.6;
         items.push({
-          x: Math.random() * (w + 120),
+          x: Math.random() * (w + 100),
           y: Math.random() * h,
-          len: 12 + depth * 15,
-          vy: (320 + Math.random() * 200) * depth,
-          vx: (-68 - Math.random() * 34) * depth,
-          lw: 0.7 + depth * 0.65,
-          alpha: 0.14 + depth * 0.26,
+          len: 6 + depth * 8,
+          vy: (260 + Math.random() * 150) * depth,
+          vx: (-48 - Math.random() * 24) * depth,
+          lw: 0.45 + depth * 0.35,
+          alpha: 0.09 + depth * 0.16,
         });
       }
     } else if (season === "autumn") {
       const palette = ["#F59E0B", "#D97706", "#EA580C", "#C2410C", "#B45309"];
-      const count = Math.min(28, Math.max(16, Math.round((w * h) / 22000)));
+      const count = Math.min(20, Math.max(10, Math.round((w * h) / 32000)));
+      for (let i = 0; i < count; i++) {
+        const depth = 0.45 + Math.random() * 0.55;
+        items.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 2.5 + depth * 2.5,
+          vy: (18 + Math.random() * 18) * depth,
+          vx: (Math.random() - 0.42) * 15,
+          swayAmp: 12 + Math.random() * 14,
+          swayFreq: 0.7 + Math.random() * 0.7,
+          phase: Math.random() * Math.PI * 2,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 1.2,
+          col: palette[i % palette.length],
+          alpha: 0.22 + depth * 0.26,
+        });
+      }
+    } else if (season === "spring") {
+      const palette = ["#86EFAC", "#A7F3D0", "#6EE7B7", "#FBCFE8", "#F9A8D4"];
+      const count = Math.min(14, Math.max(7, Math.round((w * h) / 48000)));
       for (let i = 0; i < count; i++) {
         const depth = 0.5 + Math.random() * 0.5;
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          size: 5 + depth * 5.5,
-          vy: (24 + Math.random() * 26) * depth,
-          vx: (Math.random() - 0.42) * 22,
-          swayAmp: 18 + Math.random() * 22,
-          swayFreq: 0.8 + Math.random() * 0.9,
+          size: 2.1 + depth * 2.0,
+          vx: (32 + Math.random() * 32) * depth,
+          vy: (6 + Math.random() * 10) * depth,
+          swayAmp: 7 + Math.random() * 10,
+          swayFreq: 0.85 + Math.random() * 0.7,
           phase: Math.random() * Math.PI * 2,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 1.6,
+          vrot: (Math.random() - 0.5) * 1.0,
           col: palette[i % palette.length],
-          alpha: 0.38 + depth * 0.44,
+          alpha: 0.18 + depth * 0.26,
         });
       }
-    } else if (season === "spring") {
-      const palette = ["#86EFAC", "#A7F3D0", "#6EE7B7", "#FBCFE8", "#F9A8D4"];
-      const count = Math.min(18, Math.max(10, Math.round((w * h) / 36000)));
-      for (let i = 0; i < count; i++) {
-        const depth = 0.55 + Math.random() * 0.45;
-        items.push({
-          x: Math.random() * w,
-          y: Math.random() * h,
-          size: 4 + depth * 4.2,
-          vx: (44 + Math.random() * 44) * depth,
-          vy: (8 + Math.random() * 14) * depth,
-          swayAmp: 10 + Math.random() * 14,
-          swayFreq: 1.0 + Math.random() * 0.9,
-          phase: Math.random() * Math.PI * 2,
-          rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 1.3,
-          col: palette[i % palette.length],
-          alpha: 0.32 + depth * 0.42,
-        });
-      }
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 4; i++) {
         streams.push({
           x: Math.random() * w,
-          y: (0.12 + (i / 6) * 0.78) * h + (Math.random() - 0.5) * 30,
-          len: 70 + Math.random() * 90,
-          vx: 75 + Math.random() * 55,
-          amp: 6 + Math.random() * 8,
+          y: (0.14 + (i / 4) * 0.72) * h + (Math.random() - 0.5) * 24,
+          len: 50 + Math.random() * 65,
+          vx: 58 + Math.random() * 40,
+          amp: 4 + Math.random() * 6,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.05 + Math.random() * 0.06,
+          alpha: 0.03 + Math.random() * 0.04,
         });
       }
     }
@@ -1262,7 +1258,7 @@
         ctx.lineWidth = p.lw;
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - 4.2, p.y + p.len);
+        ctx.lineTo(p.x - 2.2, p.y + p.len);
         ctx.stroke();
       }
     } else if (season === "autumn") {
@@ -1282,7 +1278,7 @@
     } else if (season === "spring") {
       const streams = seasonFxState.streams;
       ctx.strokeStyle = "#D1FAE5";
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 0.75;
       ctx.lineCap = "round";
       for (let i = 0; i < streams.length; i++) {
         const s = streams[i];
@@ -2362,6 +2358,24 @@
           }
         },
         refresh: () => (App.pullRefreshReels ? App.pullRefreshReels() : Promise.resolve()),
+      };
+    }
+    if (r === "you") {
+      const page = $('[data-pane="you"] > .page');
+      if (!page) return null;
+      return {
+        route: "you",
+        maxPull: 92,
+        threshold: 54,
+        restPull: 52,
+        canStart: (target) => !target.closest(".hscroll, input, textarea, select") && getHomeScrollY() <= 1,
+        targets: () => [page],
+        slot: () => ensurePtrSlot(page, page.firstElementChild, "loka-ptr-you", false),
+        layoutSlot: (slot, y) => {
+          slot.style.height = y > 0 ? y + "px" : "0px";
+          slot.style.marginBottom = y > 0 ? "-" + y + "px" : "0px";
+        },
+        refresh: () => (App.pullRefreshYou ? App.pullRefreshYou() : Promise.resolve()),
       };
     }
     return null;

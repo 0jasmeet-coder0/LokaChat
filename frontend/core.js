@@ -129,21 +129,92 @@
   };
   App.fail = (e, prefix) => { if (e && e.message !== "__silent") App.toast((prefix ? prefix + ": " : "") + App.errText(e), "err"); };
 
-  // ---------- cache: stale-while-revalidate ----------
+  // ---------- cache: stale-while-revalidate + persistent window.__LokaPageCache ----------
   const sessionFetched = new Set();
+  const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me"];
+  const shouldPersistKey = (k) => PERSIST_PREFIXES.some((p) => k === p || k.startsWith(p));
+  const pageUid = () => (App.S && App.S.user && App.S.user.id) || "";
+  const pageLsKey = (k) => {
+    const uid = pageUid();
+    return uid ? `loka_pcache:${uid}:${k}` : "";
+  };
+  const pageCache = window.__LokaPageCache || (window.__LokaPageCache = {
+    mem: Object.create(null),
+    get(k) {
+      const uid = pageUid();
+      const mk = uid ? `${uid}:${k}` : k;
+      if (this.mem[mk]) return this.mem[mk];
+      const lk = pageLsKey(k);
+      if (!lk || !shouldPersistKey(k)) return null;
+      try {
+        const raw = localStorage.getItem(lk);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && "data" in parsed) {
+          if (Array.isArray(parsed.data) && (k.startsWith("feed:") || k.startsWith("mine:"))) App.remember(parsed.data);
+          this.mem[mk] = parsed;
+          return parsed;
+        }
+      } catch (e) { /* storage disabled or corrupt */ }
+      return null;
+    },
+    set(k, data) {
+      const uid = pageUid();
+      const mk = uid ? `${uid}:${k}` : k;
+      const entry = { data, at: Date.now() };
+      this.mem[mk] = entry;
+      const lk = pageLsKey(k);
+      if (!lk || !shouldPersistKey(k)) return;
+      try {
+        const slim = Array.isArray(data) && data.length > 40 ? data.slice(0, 40) : data;
+        localStorage.setItem(lk, JSON.stringify({ data: slim, at: entry.at }));
+      } catch (e) { /* quota exceeded */ }
+    },
+    drop(...prefixes) {
+      Object.keys(this.mem).forEach((mk) => {
+        const rawK = mk.includes(":") && pageUid() && mk.startsWith(pageUid() + ":") ? mk.slice(pageUid().length + 1) : mk;
+        if (prefixes.some((p) => rawK.startsWith(p))) delete this.mem[mk];
+      });
+      const uid = pageUid();
+      if (uid) {
+        try {
+          const pref = `loka_pcache:${uid}:`;
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const lk = localStorage.key(i);
+            if (lk && lk.startsWith(pref) && prefixes.some((p) => lk.slice(pref.length).startsWith(p))) {
+              localStorage.removeItem(lk);
+            }
+          }
+        } catch (e) { /* ignore */ }
+      }
+    },
+    clearMem() { this.mem = Object.create(null); },
+  });
+  App.pageCache = pageCache;
+  App.swrIsFresh = (key, maxAge = Infinity) => {
+    const hit = App.S.cache[key] || pageCache.get(key);
+    if (!hit) return false;
+    return maxAge === Infinity ? sessionFetched.has(key) : (Date.now() - hit.at < maxAge);
+  };
   /** Render the cached copy immediately, refresh at most once per session unless forced. */
   App.swr = async (key, fetcher, render, opts) => {
     opts = opts || {};
-    const cache = App.S.cache, hit = cache[key];
+    const cache = App.S.cache;
+    let hit = cache[key];
+    if (!hit) {
+      const pHit = pageCache.get(key);
+      if (pHit) { cache[key] = pHit; hit = pHit; }
+    }
     if (hit) render(hit.data, true);
     const maxAge = opts.fresh == null ? 20000 : opts.fresh;
-    const isFresh = maxAge === Infinity ? sessionFetched.has(key) : (Date.now() - hit.at < maxAge);
+    const isFresh = maxAge === Infinity ? sessionFetched.has(key) : (!!hit && Date.now() - hit.at < maxAge);
     if (hit && !opts.force && isFresh) return hit.data;
     try {
       const data = await fetcher();
       sessionFetched.add(key);
       const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(data);
       cache[key] = { data, at: Date.now() };
+      pageCache.set(key, data);
       if (changed) render(data, false);
       return data;
     } catch (e) {
@@ -151,13 +222,22 @@
       return hit.data;
     }
   };
-  App.cacheGet = (key) => (App.S.cache[key] ? App.S.cache[key].data : undefined);
-  App.cacheSet = (key, data) => { App.S.cache[key] = { data, at: Date.now() }; };
+  App.cacheGet = (key) => {
+    if (App.S.cache[key]) return App.S.cache[key].data;
+    const pHit = pageCache.get(key);
+    if (pHit) { App.S.cache[key] = pHit; return pHit.data; }
+    return undefined;
+  };
+  App.cacheSet = (key, data) => {
+    App.S.cache[key] = { data, at: Date.now() };
+    pageCache.set(key, data);
+  };
   App.cacheDrop = (...prefixes) => {
     Object.keys(App.S.cache).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) delete App.S.cache[k]; });
     Array.from(sessionFetched).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) sessionFetched.delete(k); });
+    pageCache.drop(...prefixes);
   };
-  App.resetSessionCaches = () => { sessionFetched.clear(); };
+  App.resetSessionCaches = () => { sessionFetched.clear(); pageCache.clearMem(); };
   /** Keep ONE canonical object per post so optimistic like/save updates show up everywhere. */
   App.remember = (posts) => posts.map((p) => {
     const old = App.S.postCache.get(p.id);

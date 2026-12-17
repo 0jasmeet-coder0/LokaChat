@@ -86,6 +86,8 @@
     chevDown: mkSvg('<path d="m6 9 6 6 6-6"/>', { w: 18 }),
     multiSelect: mkSvg('<rect x="7" y="7" width="13" height="13" rx="2.5"/><path d="M4 16V6a2 2 0 0 1 2-2h10"/>', { w: 22 }),
     waCam: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="m16 10 6-3v10l-6-3z"/></svg>',
+    volOff: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>',
+    volOn: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     close: mkSvg('<path d="M5 5l14 14M19 5 5 19"/>', { w: 22 }),
     arrowLeft: mkSvg('<path d="M20 12H5M11 6l-6 6 6 6"/>', { w: 22 }),
     moodHi: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-2-2z"/></svg>',
@@ -448,6 +450,9 @@
     } catch (e) { /* storage full: skip */ }
   }
   async function loadChats(force) {
+    if (!force && S.chats.length && App.swrIsFresh && App.swrIsFresh("chats", Infinity) && S.chats.every((c) => previews.has(c.id))) {
+      return S.chats;
+    }
     const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: Infinity });
     S.chats = chats;
     seedPreviews();
@@ -657,7 +662,7 @@
     }, { passive: true });
   }
   App.prefetchMessages = (n) => Promise.allSettled((S.chats || []).slice(0, n).map((c) => loadMessages(c)));
-  App.loadNotes = () => App.swr("notes", async () => (await api.get("/notes")).notes, () => {}, { fresh: 30000 });
+  App.loadNotes = (force) => App.swr("notes", async () => (await api.get("/notes")).notes, () => {}, { force, fresh: Infinity });
 
   // ---------- layout ----------
   App.routes.messages = {
@@ -2066,7 +2071,7 @@
     </div>`;
   }
 
-  const isStickerPayload = (pl) => !!(pl && (pl.k === "svg_sticker" || pl.k === "sticker" || (pl.k === "gif" && (pl.stk || /\/stickers\/|stipop/i.test(pl.u || "")))));
+  const isStickerPayload = (pl) => !!(pl && (pl.k === "svg_sticker" || pl.k === "sticker" || (pl.k === "gif" && (pl.stk || /\/stickers\/|stipop|klipy.*sticker/i.test(pl.u || "")))));
   const resolveItemUrl = (item, m) => (item && (item._localUrl || (item.p ? (attCache.get(item.p) || (!m.encrypted ? api.publicUrl(item.p) : "")) : (item.u || "")))) || "";
   const mediaTag = (k, url, pl, opts) => {
     const o = opts || {};
@@ -2087,16 +2092,23 @@
     const o = opts || {};
     const kind = item.k === "video" ? "video" : item.k === "gif" ? "gif" : "image";
     const url = resolveItemUrl(item, m);
+    const hasAudio = kind === "gif" && !!(item.has_audio && item.mp4_url);
     const inner = url
       ? (kind === "gif"
-        ? `<img class="att-img gif" src="${esc(url)}" alt="${esc(item.t || "GIF")}" loading="lazy">`
+        ? (hasAudio
+          ? `<video class="att-img gif wa-gif-vid" src="${esc(item.mp4_url)}" autoplay loop muted playsinline preload="metadata"></video>`
+          : `<img class="att-img gif" src="${esc(url)}" alt="${esc(item.t || "GIF")}" loading="lazy">`)
         : mediaTag(kind, url, item, { inFrame: true }))
       : `<div class="att wa-att-box" data-path="${esc(item.p || "")}" data-kind="${esc(kind)}" data-frame="1"><span class="att-load">${icon(kind === "video" ? "play" : "image")}</span></div>`;
+    const isHdMedia = kind === "video" || !!(item.hd || item.quality === "hd");
+    const hdFoot = isHdMedia
+      ? `<div class="wa-media-bl"><span class="wa-hd-pill">HD</span>${kind === "video" && item.d ? `<span class="wa-dur-pill">${esc(App.dur(item.d))}</span>` : ""}</div>`
+      : "";
     const badge = kind === "video"
-      ? `<span class="wa-play-circle" aria-hidden="true">${SVGI.waPlay}</span><span class="wa-hd-pill">HD${item.d ? " · " + esc(App.dur(item.d)) : ""}</span>`
+      ? `<span class="wa-play-circle" aria-hidden="true">${SVGI.waPlay}</span>${hdFoot}`
       : kind === "gif"
-        ? `<span class="wa-play-circle wa-gif-play" aria-hidden="true">${SVGI.waPlay}</span><span class="wa-hd-pill">HD · GIF</span>`
-        : "";
+        ? `<div class="wa-gif-tr">${hasAudio ? `<button type="button" class="wa-gif-audio" data-action="wa-gif-audio" aria-label="Toggle sound">${SVGI.volOff}</button>` : ""}<span class="wa-gif-tag">GIF</span></div>`
+        : hdFoot;
     return `<div class="wa-media-frame wa-${kind}-frame" data-action="wa-media-open" data-mid="${esc(m.id)}" data-idx="${o.idx || 0}">
       ${inner}${badge}
       ${o.moreCount ? `<span class="wa-alb-more">+ ${o.moreCount}</span>` : ""}
@@ -2164,7 +2176,7 @@
     const isFirst = !!(opts && opts.isFirst);
     const who = !mine && chat.type === "group" ? chat.members.find((x) => x.id === m.sender_id) : null;
     const stampBody = m.failedSend ? `Not sent · <button class="link-btn small" data-action="m-retry" data-mid="${esc(m.id)}">Retry</button>`
-      : `<span class="wa-ts">${esc(App.clock(m.created_at))}</span>${mine ? (m.pending ? SVGI.waCheckSingle : SVGI.waChecks) : ""}`;
+      : `<span class="wa-ts">${esc(App.clock(m.created_at))}</span>`;
     const stampFull = `${m.edited_at ? "edited · " : ""}${stampBody}`;
 
     const isStk = !m.locked && !m.failed && isStickerPayload(pl);
@@ -2763,7 +2775,18 @@
     const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
     if (chat && m && !m.id.startsWith("tmp-")) forwardPicker(m);
   };
+  App.actions["wa-gif-audio"] = (el, ev) => {
+    if (ev) ev.stopPropagation();
+    const frame = el.closest(".wa-media-frame");
+    const vid = frame && $("video", frame);
+    if (!vid) return;
+    vid.muted = !vid.muted;
+    if (!vid.muted) vid.play().catch(() => {});
+    el.classList.toggle("on", !vid.muted);
+    el.innerHTML = vid.muted ? SVGI.volOff : SVGI.volOn;
+  };
   App.actions["wa-media-open"] = async (el, ev) => {
+    if (ev && ev.target && ev.target.closest("[data-action='wa-gif-audio']")) return;
     if (ev) ev.stopPropagation();
     const chat = find(openId), m = (msgStore.get(openId) || []).find((x) => x.id === (el && el.dataset && el.dataset.mid));
     if (!chat || !m || !m.payload) return;
@@ -2850,52 +2873,147 @@
     paintPicker();
   };
   const PICKER_MOODS = [
-    ["hi", "Hi", SVGI.moodHi],
-    ["haha", "Haha", SVGI.moodHaha],
-    ["love", "Love", SVGI.moodLove],
-    ["sad", "Sad", SVGI.moodSad],
-    ["wow", "Wow", SVGI.moodWow],
+    ["hi", "Hi", "👋"],
+    ["haha", "Haha", "😂"],
+    ["love", "Love", "❤️"],
+    ["sad", "Sad", "😢"],
+    ["wow", "Wow", "😮"],
   ];
+  const pkState = { page: 1, hasNext: false, loading: false, seq: 0, cat: "", mood: "" };
+
+  function wirePickerSwipe(p) {
+    if (!p || p.dataset.pkSwipe) return;
+    p.dataset.pkSwipe = "1";
+    let y0 = null, x0 = 0, t0 = 0, dy = 0, dragging = false;
+    p.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (e.target.closest(".hscroll, input, textarea")) return;
+      const grid = $("#pk-grid", p);
+      if (grid && grid.contains(e.target) && grid.scrollTop > 2) return;
+      x0 = t.clientX; y0 = t.clientY; t0 = performance.now(); dy = 0; dragging = false;
+    }, { passive: true });
+    p.addEventListener("touchmove", (e) => {
+      if (y0 === null) return;
+      const t = e.touches[0], d = t.clientY - y0;
+      if (!dragging) {
+        if (Math.abs(t.clientX - x0) > Math.abs(d) + 8 || d < -6) { y0 = null; return; }
+        if (d < 8) return;
+        dragging = true;
+        p.style.transition = "none";
+      }
+      if (e.cancelable) e.preventDefault();
+      dy = Math.max(0, d);
+      p.style.transform = `translate3d(0,${dy}px,0)`;
+    }, { passive: false });
+    const end = () => {
+      if (y0 === null) return;
+      y0 = null;
+      if (!dragging) return;
+      dragging = false;
+      const fast = dy > 24 && dy / Math.max(1, performance.now() - t0) > 0.45;
+      p.style.transition = "transform 260ms cubic-bezier(0.32, 0.72, 0, 1)";
+      if (dy > 85 || fast) {
+        p.style.transform = "translate3d(0,100%,0)";
+        setTimeout(() => { p.hidden = true; p.style.transition = ""; p.style.transform = ""; }, 260);
+      } else {
+        p.style.transform = "translate3d(0,0,0)";
+        setTimeout(() => { if (!p.hidden) { p.style.transition = ""; p.style.transform = ""; } }, 270);
+      }
+    };
+    p.addEventListener("touchend", end, { passive: true });
+    p.addEventListener("touchcancel", end, { passive: true });
+  }
+
   function paintPicker(query) {
     const p = $("#picker"); if (!p) return;
+    wirePickerSwipe(p);
+    p.style.transform = "";
+    p.style.transition = "";
     const tab = p.dataset.tab || "sticker", q = (query || "").toLowerCase();
+    const isKlipyTab = tab === "gif" || tab === "klipy-stk";
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
-    const curMood = (stkApi && typeof stkApi.getMood === "function" && stkApi.getMood()) || "";
-    p.classList.toggle("pk-searching", !!query);
+    const curMood = tab === "klipy-stk" ? pkState.mood : ((stkApi && typeof stkApi.getMood === "function" && stkApi.getMood()) || "");
+    if (!query) pkState.cat = "";
+    p.classList.toggle("pk-searching", !!(query || isKlipyTab));
     p.classList.remove("is-editing");
     p.innerHTML = `<div class="pk-grab" aria-hidden="true"></div>
       <div class="pk-tabs">
         <button type="button" class="pk-search-btn" data-action="pk-search-toggle" aria-label="Search">${SVGI.search}</button>
         <div class="pk-seg" role="tablist">
-          <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}" aria-label="Emoji">${SVGI.smile}</button>
-          <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIFs">GIF</button>
-          <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Stickers">${SVGI.waStickerTab}</button>
+          <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}" aria-label="Emoji" title="Emoji">${SVGI.smile}</button>
+          <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIFs" title="GIFs (KLIPY)">GIF</button>
+          <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Sticker Packs" title="Sticker Packs">Packs</button>
+          <button type="button" data-action="pk-tab" data-tab="klipy-stk" class="${tab === "klipy-stk" ? "on" : ""}" aria-label="Discover Stickers" title="Stickers (KLIPY)">${SVGI.waStickerTab}</button>
         </div>
         <button type="button" class="pk-manage-btn" data-action="pk-manage" ${tab === "sticker" ? "" : "style=\"visibility:hidden\""}>Manage</button>
       </div>
-      ${tab === "sticker" ? `<div class="pk-moods hscroll" role="group" aria-label="Mood filters">${PICKER_MOODS.map(([id, lbl, ic]) =>
-        `<button type="button" class="pk-mood-chip ${curMood === id ? "on" : ""}" data-action="pk-mood" data-mood="${id}">${ic}<span>${lbl}</span></button>`
+      ${(tab === "sticker" || tab === "klipy-stk") ? `<div class="pk-moods hscroll" role="group" aria-label="Mood filters">${PICKER_MOODS.map(([id, lbl, ic]) =>
+        `<button type="button" class="pk-mood-chip ${curMood === id ? "on" : ""}" data-action="pk-mood" data-mood="${id}"><span class="pk-mood-emo" aria-hidden="true">${ic}</span><span>${lbl}</span></button>`
       ).join("")}</div>` : ""}
-      <div class="pk-q-bar" ${query ? "" : "hidden"}>
+      ${isKlipyTab ? `<div class="pk-cats hscroll" id="pk-cats" hidden role="group" aria-label="Categories"></div>` : ""}
+      <div class="pk-q-bar" ${(query || isKlipyTab) ? "" : "hidden"}>
         ${SVGI.search}
-        <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
+        <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "KLIPY GIFs" : tab === "klipy-stk" ? "KLIPY stickers" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
         <button type="button" class="icon-btn sm" data-action="pk-search-close" aria-label="Close search">${icon("close")}</button>
       </div>
-      <div class="pk-grid" id="pk-grid"></div>`;
+      <div class="pk-grid" id="pk-grid"></div>
+      ${isKlipyTab ? `<div class="klipy-attr">Powered by KLIPY</div>` : ""}`;
     const input = $("#pk-q", p);
-    if (input) input.addEventListener("input", App.debounce(() => paintPickerGrid(input.value), 200));
+    if (input) input.addEventListener("input", App.debounce(() => {
+      pkState.cat = "";
+      if (tab === "klipy-stk") pkState.mood = "";
+      $$("#pk-cats .pk-cat-pill, #picker .pk-mood-chip", p).forEach((b) => b.classList.remove("on"));
+      paintPickerGrid(input.value);
+    }, isKlipyTab ? 350 : 200));
+    const gridEl = $("#pk-grid", p);
+    if (gridEl && isKlipyTab) {
+      gridEl.addEventListener("scroll", () => {
+        if (!pkState.loading && pkState.hasNext && gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 160) {
+          paintPickerGrid(input ? input.value : "", { append: true });
+        }
+      }, { passive: true });
+    }
     paintPickerGrid(query || "");
     if (App.isDesktop() && q && input) input.focus();
   }
-  async function paintPickerGrid(q) {
+  async function loadPickerCats(kind, p, grid) {
+    const catsEl = $("#pk-cats", p);
+    const klipy = window.LokaUploader && window.LokaUploader.klipy;
+    if (!catsEl || !klipy || catsEl.dataset.loaded === kind) return;
+    const cats = kind === "stickers" ? await klipy.stickersCategories() : await klipy.gifsCategories();
+    if (!catsEl.isConnected || !grid.isConnected) return;
+    catsEl.dataset.loaded = kind;
+    if (!cats || !cats.length) { catsEl.hidden = true; return; }
+    catsEl.hidden = false;
+    catsEl.innerHTML = cats.slice(0, 14).map((c) => {
+      const name = c.name || c.query || "";
+      const qVal = c.query || name;
+      return `<button type="button" class="pk-cat-pill${pkState.cat === qVal ? " on" : ""}" data-action="pk-cat" data-cat="${esc(qVal)}">${esc(name)}</button>`;
+    }).join("");
+  }
+  function klipyGifBtnHtml(g, term) {
+    const thumb = g.preview_url || g.sm_url || g.xs_url || g.url || "";
+    const send = g.url || g.md_url || g.hd_url || thumb;
+    return `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(send)}" data-t="${esc(g.title || "GIF")}" data-slug="${esc(g.slug || "")}" data-mp4="${esc(g.mp4_url || "")}" data-has-audio="${g.has_audio ? "1" : ""}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(g.title || "GIF")}" loading="lazy"></button>`;
+  }
+  function klipyStkBtnHtml(s, term) {
+    const thumb = s.preview_url || s.sm_url || s.xs_url || s.url || "";
+    const send = s.url || s.md_url || s.hd_url || thumb;
+    return `<button type="button" class="v31-stk-cell klipy-stk-cutout" data-action="pk-gif" data-stk="1" data-u="${esc(send)}" data-t="${esc(s.title || "Sticker")}" data-slug="${esc(s.slug || "")}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(s.title || "Sticker")}" loading="lazy"></button>`;
+  }
+  async function paintPickerGrid(q, opts) {
     const p = $("#picker"), grid = $("#pk-grid"); if (!p || !grid) return;
-    q = (q || "").toLowerCase();
-    if (p.dataset.tab === "emoji") {
+    const tab = p.dataset.tab || "sticker";
+    const append = !!(opts && opts.append);
+    q = (q || "").trim();
+    if (tab === "emoji") {
+      const ql = q.toLowerCase();
       grid.className = "pk-grid emo";
-      grid.innerHTML = EMOJI.filter(([, k]) => !q || k.includes(q)).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
+      grid.innerHTML = EMOJI.filter(([, k]) => !ql || k.includes(ql)).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
       return;
     }
-    if (p.dataset.tab === "sticker") {
+    if (tab === "sticker") {
       grid.className = "pk-grid v31-stk-grid";
       if (window.LokaUploader && typeof window.LokaUploader.renderStickerGrid === "function") {
         await window.LokaUploader.renderStickerGrid(q);
@@ -2904,20 +3022,75 @@
       }
       return;
     }
-    const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
-    if (!key) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = '<p class="muted small" style="grid-column:1/-1;padding:12px">No GIFs available.</p>'; return; }
-    grid.className = "pk-grid gifgrid"; grid.innerHTML = '<div class="spinner"></div>';
+    const klipy = window.LokaUploader && window.LokaUploader.klipy;
+    const isKlipyStk = tab === "klipy-stk";
+    const kind = isKlipyStk ? "stickers" : "gifs";
+    const term = q || pkState.cat || (isKlipyStk && pkState.mood ? (PICKER_MOODS.find((x) => x[0] === pkState.mood)?.[1] || pkState.mood) : "");
+    if (!append) {
+      pkState.seq += 1;
+      pkState.page = 1;
+      pkState.hasNext = false;
+      grid.className = isKlipyStk ? "pk-grid v31-stk-grid klipy-stk-grid" : "pk-grid gifgrid";
+      grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
+      loadPickerCats(kind, p, grid);
+    } else if (pkState.loading || !pkState.hasNext) {
+      return;
+    }
+    const mySeq = pkState.seq;
+    const reqPage = append ? pkState.page + 1 : 1;
+    pkState.loading = true;
     try {
-      const url = `https://api.giphy.com/v1/gifs/${q ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${q ? "&q=" + encodeURIComponent(q) : ""}`;
-      const res = await fetch(url); if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
-      const { data } = await res.json();
-      if ($("#pk-grid") !== grid) return;
-      grid.innerHTML = data.map((g) => `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(g.images.fixed_height.url)}" data-t="${esc(g.title || "GIF")}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
-    } catch (e) { grid.className = "pk-grid v31-stk-grid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`; }
+      if (klipy) {
+        const res = isKlipyStk
+          ? await klipy.stickersSearch(term, reqPage, 24)
+          : await klipy.gifsSearch(term, reqPage, 24);
+        if ($("#pk-grid") !== grid || mySeq !== pkState.seq || (p.dataset.tab || "") !== tab) return;
+        const items = (res && res.items) || [];
+        pkState.page = reqPage;
+        pkState.hasNext = !!(res && res.has_next);
+        const html = items.map((it) => isKlipyStk ? klipyStkBtnHtml(it, term) : klipyGifBtnHtml(it, term)).join("");
+        if (append) {
+          if (html) grid.insertAdjacentHTML("beforeend", html);
+        } else if (html) {
+          grid.innerHTML = html;
+        } else {
+          const notCfg = res && res.configured === false;
+          grid.className = "pk-grid v31-stk-grid";
+          grid.innerHTML = `<p class="muted small" style="grid-column:1/-1;padding:14px;text-align:center">${notCfg ? "Add KLIPY_API_KEY in backend/.env to enable KLIPY search." : `No ${isKlipyStk ? "stickers" : "GIFs"} found.`}</p>`;
+        }
+        return;
+      }
+    } catch (e) {
+      if (!append && $("#pk-grid") === grid) {
+        grid.className = "pk-grid v31-stk-grid";
+        grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`;
+      }
+    } finally {
+      pkState.loading = false;
+    }
   }
-  App.actions["pk-tab"] = (el) => { const p = $("#picker"); if (p) { p.dataset.tab = el.dataset.tab; paintPicker(); } };
+  App.actions["pk-tab"] = (el) => {
+    const p = $("#picker");
+    if (p) {
+      p.dataset.tab = el.dataset.tab;
+      pkState.cat = "";
+      pkState.mood = "";
+      paintPicker();
+    }
+  };
   App.actions["pk-mood"] = (el) => {
+    const p = $("#picker");
     const mood = el && el.dataset && el.dataset.mood;
+    if (p && p.dataset.tab === "klipy-stk") {
+      pkState.mood = pkState.mood === mood ? "" : (mood || "");
+      pkState.cat = "";
+      $$("#picker .pk-mood-chip").forEach((b) => b.classList.toggle("on", b.dataset.mood === pkState.mood));
+      $$("#pk-cats .pk-cat-pill").forEach((b) => b.classList.remove("on"));
+      const inp = $("#pk-q", p);
+      if (inp) inp.value = "";
+      paintPickerGrid("");
+      return;
+    }
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
     if (stkApi && typeof stkApi.setMood === "function") {
       const next = stkApi.setMood(mood);
@@ -2925,6 +3098,17 @@
       return;
     }
     paintPickerGrid(mood || "");
+  };
+  App.actions["pk-cat"] = (el) => {
+    const p = $("#picker");
+    const cat = (el && el.dataset && el.dataset.cat) || "";
+    pkState.cat = pkState.cat === cat ? "" : cat;
+    pkState.mood = "";
+    $$("#pk-cats .pk-cat-pill").forEach((b) => b.classList.toggle("on", b.dataset.cat === pkState.cat));
+    $$("#picker .pk-mood-chip").forEach((b) => b.classList.remove("on"));
+    const inp = $("#pk-q", p);
+    if (inp) inp.value = "";
+    paintPickerGrid("");
   };
   App.actions["pk-search-toggle"] = () => {
     const p = $("#picker"); if (!p) return;
@@ -2941,10 +3125,18 @@
   };
   App.actions["pk-search-close"] = () => {
     const p = $("#picker"); if (!p) return;
+    const tab = p.dataset.tab || "sticker";
+    const isKlipyTab = tab === "gif" || tab === "klipy-stk";
     const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
-    p.classList.remove("pk-searching");
-    if (bar) bar.hidden = true;
+    pkState.cat = "";
+    pkState.mood = "";
+    $$("#pk-cats .pk-cat-pill, #picker .pk-mood-chip", p).forEach((b) => b.classList.remove("on"));
+    if (!isKlipyTab) {
+      p.classList.remove("pk-searching");
+      if (bar) bar.hidden = true;
+    }
     if (inp && inp.value) { inp.value = ""; paintPickerGrid(""); }
+    else if (isKlipyTab) paintPickerGrid("");
   };
   App.actions["pk-manage"] = () => {
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
@@ -2970,7 +3162,29 @@
       inp.focus();
     }
   };
-  App.actions["pk-gif"] = (el) => { const chat = find(openId); if (chat) { $("#picker").hidden = true; sendPayload(chat, { k: "gif", u: el.dataset.u, t: el.dataset.t, ...(el.dataset.stk ? { stk: 1 } : {}) }); } };
+  App.actions["pk-gif"] = (el) => {
+    const chat = find(openId);
+    if (!chat) return;
+    const ds = el.dataset || {};
+    const isStk = !!ds.stk;
+    const slug = ds.slug || "";
+    const klipy = window.LokaUploader && window.LokaUploader.klipy;
+    if (slug && klipy) {
+      if (isStk) klipy.stickersShare(slug, ds.q || "");
+      else klipy.gifsShare(slug, ds.q || "");
+    }
+    const p = $("#picker");
+    if (p) p.hidden = true;
+    sendPayload(chat, {
+      k: "gif",
+      u: ds.u,
+      t: ds.t,
+      ...(isStk ? { stk: 1 } : {}),
+      ...(slug ? { slug, src: "klipy" } : {}),
+      ...(ds.mp4 ? { mp4_url: ds.mp4 } : {}),
+      ...(ds.hasAudio === "1" ? { has_audio: 1 } : {}),
+    });
+  };
 
   // ---------- expandable attachment bottom sheet -> Recents v full-screen gallery picker ----------
   const ATT_GRID_ITEMS = [
@@ -3064,7 +3278,7 @@
     };
 
     const m = modal(`<div class="loka-att-sheet">
-      <div class="wa-gal-head" data-nosheet>
+      <div class="wa-gal-head">
         <button type="button" class="wa-gal-x" data-gal-close aria-label="Close">${SVGI.close}</button>
         <div class="wa-gal-folder-wrap">
           <button type="button" class="wa-gal-folder-btn" data-gal-folder-btn aria-haspopup="listbox" aria-expanded="false">

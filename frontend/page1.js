@@ -108,9 +108,10 @@
       <div class="p1-acts">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button>
         ${App.saveBtn(p)}<button class="chip-btn" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="More">${icon("more")}</button></div></div></article>`;
 
+  const V_DOTS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>';
   const reelCard = (p) => `<div class="p1-reel" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata"></video>`}
-    <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${icon("more")}</button>
-    <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b>${eyeViews(p.views)}</div></div>`;
+    <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${V_DOTS}</button>
+    <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b></div></div>`;
 
   /** Takes up to `want` reels (4 on the Home shelf) off the list. */
   function reelShelf(list, want = 4) {

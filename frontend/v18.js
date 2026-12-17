@@ -161,7 +161,7 @@
   // ============================================================ 3. shared bits
   const myId = () => S.user.id;
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
-  const swr = (key, fetcher, render) => App.swr(key, fetcher, () => render(), { fresh: 15000 }).then(render).catch(() => {});
+  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, () => render(), { force, fresh: Infinity }).then(render).catch(() => {});
   const cardThumb = (p) => {
     const t = App.postThumb(p);
     if (t) return img(t);
@@ -217,7 +217,7 @@
 
   // ---------- history helpers ----------
   const history_ = () => (App.cacheGet("history") || []).filter((i) => i.post.type !== "story");
-  const loadHistory = (render) => swr("history", async () => (await api.get("/history?limit=200")).items, () => { history_().forEach((i) => App.remember([i.post])); render(); });
+  const loadHistory = (render, force) => swr("history", async () => (await api.get("/history?limit=200")).items, () => { history_().forEach((i) => App.remember([i.post])); render(); }, force);
   const progressOf = (i) => (i.duration ? Math.min(100, (i.position / i.duration) * 100) : 0);
   const hubCard = (i, count) => `<div class="v18-card" data-action="open-post" data-id="${esc(i.post.id)}"><div class="th">${img(App.postThumb(i.post))}${progressOf(i) && !count ? `<i style="width:${progressOf(i)}%"></i>` : ""}</div>
     <b>${count ? `Reels · ${count} watched` : esc(titleOf(i.post))}</b><small>${esc((i.post.author && i.post.author.display_name) || "")}</small></div>`;
@@ -363,18 +363,33 @@
     _v18: true,
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; hydrateYouCache(); },
     show() {
-      S.youTab = "posts"; S.scrollTo = null;
+      S.youTab = S.youTab || "posts"; S.scrollTo = null;
       hydrateYouCache();
       paintYou();
       const syncAndPaint = () => { saveYouCache(); paintYou(); };
-      api.get("/auth/me").then((u) => { if (S.user) { S.user = { ...S.user, ...u }; syncAndPaint(); } }).catch(() => {});
+      App.swr("auth:me", () => api.get("/auth/me"), (u) => { if (S.user && u) { S.user = { ...S.user, ...u }; syncAndPaint(); } }, { fresh: Infinity }).catch(() => {});
       loadHistory(syncAndPaint);
       swr("mine:all", () => feed("mine"), syncAndPaint);
       swr("feed:saved", () => feed("saved"), syncAndPaint);
       swr("feed:liked", () => feed("liked"), syncAndPaint);
       swr("feed:liked_reels", () => feed("liked_reels"), syncAndPaint);
-      App.loadAudios().then(syncAndPaint).catch(() => {});
+      if (!App.swrIsFresh || !App.swrIsFresh("audios", Infinity)) {
+        App.swr("audios", () => App.loadAudios(), syncAndPaint, { fresh: Infinity }).catch(() => {});
+      }
     },
+  };
+  App.pullRefreshYou = async () => {
+    const syncAndPaint = () => { saveYouCache(); paintYou(); };
+    await Promise.allSettled([
+      App.swr("auth:me", () => api.get("/auth/me"), (u) => { if (S.user && u) { S.user = { ...S.user, ...u }; } }, { force: true, fresh: Infinity }),
+      loadHistory(() => {}, true),
+      App.swr("mine:all", () => feed("mine"), () => {}, { force: true, fresh: Infinity }),
+      App.swr("feed:saved", () => feed("saved"), () => {}, { force: true, fresh: Infinity }),
+      App.swr("feed:liked", () => feed("liked"), () => {}, { force: true, fresh: Infinity }),
+      App.swr("feed:liked_reels", () => feed("liked_reels"), () => {}, { force: true, fresh: Infinity }),
+      App.swr("audios", () => App.loadAudios(true), () => {}, { force: true, fresh: Infinity }),
+    ]);
+    syncAndPaint();
   };
   App.refreshYou = () => { if (S.route === "you") { saveYouCache(); paintYou(); } };
   App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); };

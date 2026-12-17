@@ -45,23 +45,21 @@
   const groupSeen = (g) => g.items.every((s) => viewed.has(s.id));
   App.groupSeen = groupSeen;
 
-  /** Stories (own + people you follow), grouped per author - own first, unseen before seen. Cached once per session. */
+  /** Stories (own + people you follow), grouped per author - own first, unseen before seen. Cached persistently via __LokaPageCache. */
   App.loadStories = async (force) => {
-    const hit = S.cache.stories;
-    if (!force && hit) return hit.data;
-    const { posts } = await api.get("/posts/feed?tab=stories");
-    App.remember(posts);
-    const map = new Map();
-    posts.slice().reverse().forEach((p) => {
-      if (!map.has(p.author.id)) map.set(p.author.id, { author: p.author, items: [] });
-      map.get(p.author.id).items.push(p);
-    });
-    const groups = Array.from(map.values()).sort((a, b) => {
-      const mine = (g) => (g.author.id === S.user.id ? 0 : 1);
-      return mine(a) - mine(b) || groupSeen(a) - groupSeen(b);
-    });
-    App.cacheSet("stories", groups);
-    return groups;
+    return App.swr("stories", async () => {
+      const { posts } = await api.get("/posts/feed?tab=stories");
+      App.remember(posts);
+      const map = new Map();
+      posts.slice().reverse().forEach((p) => {
+        if (!map.has(p.author.id)) map.set(p.author.id, { author: p.author, items: [] });
+        map.get(p.author.id).items.push(p);
+      });
+      return Array.from(map.values()).sort((a, b) => {
+        const mine = (g) => (g.author.id === S.user.id ? 0 : 1);
+        return mine(a) - mine(b) || groupSeen(a) - groupSeen(b);
+      });
+    }, () => {}, { force, fresh: Infinity });
   };
 
   const STORY_PLUS_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
@@ -69,27 +67,25 @@
   const FOLLOW_CHECK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
   App.loadSuggestedUsers = async (force) => {
-    const hit = S.cache["people:suggested"];
-    if (!force && hit) return hit.data;
-    let users = [];
-    try {
-      const res = await api.get("/people/suggested");
-      users = Array.isArray(res && res.users) ? res.users : [];
-    } catch (e) { users = []; }
-    if (!users.length) {
-      const pool = (App.cacheGet("explore") || App.cacheGet("feed:recommended") || []);
-      const seenU = new Set([S.user && S.user.username].filter(Boolean));
-      pool.forEach((p) => {
-        const a = p && p.author;
-        if (a && a.username && a.id !== S.user.id && !seenU.has(a.username) && !S.following.has(a.username)) {
-          seenU.add(a.username);
-          users.push(a);
-        }
-      });
-    }
-    const clean = users.filter((u) => u && u.id !== S.user.id && u.username && !S.following.has(u.username));
-    App.cacheSet("people:suggested", clean);
-    return clean;
+    return App.swr("people:suggested", async () => {
+      let users = [];
+      try {
+        const res = await api.get("/people/suggested");
+        users = Array.isArray(res && res.users) ? res.users : [];
+      } catch (e) { users = []; }
+      if (!users.length) {
+        const pool = (App.cacheGet("explore") || App.cacheGet("feed:recommended") || []);
+        const seenU = new Set([S.user && S.user.username].filter(Boolean));
+        pool.forEach((p) => {
+          const a = p && p.author;
+          if (a && a.username && a.id !== S.user.id && !seenU.has(a.username) && !S.following.has(a.username)) {
+            seenU.add(a.username);
+            users.push(a);
+          }
+        });
+      }
+      return users.filter((u) => u && u.id !== S.user.id && u.username && !S.following.has(u.username));
+    }, () => {}, { force, fresh: Infinity });
   };
 
   App.actions["story-follow"] = async (el, ev) => {

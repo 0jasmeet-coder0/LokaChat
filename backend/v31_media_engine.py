@@ -594,6 +594,182 @@ def build_router(h) -> APIRouter:
     def _tenor_key() -> str:
         return os.getenv("TENOR_API_KEY", "").strip()
 
+    def _klipy_key() -> str:
+        return os.getenv("KLIPY_API_KEY", "").strip()
+
+    def _klipy_tier_url(file_map: dict, tier: str, fmt: str) -> str:
+        node = (file_map or {}).get(tier) or {}
+        if not isinstance(node, dict):
+            return ""
+        item = node.get(fmt)
+        if isinstance(item, dict):
+            return str(item.get("url") or "").strip()
+        if isinstance(item, str):
+            return item.strip()
+        return ""
+
+    def _klipy_norm_item(raw: dict, kind: str) -> Optional[dict]:
+        if not isinstance(raw, dict):
+            return None
+        file_map = raw.get("file") if isinstance(raw.get("file"), dict) else {}
+        is_stk = kind == "stickers"
+
+        xs_webp = _klipy_tier_url(file_map, "xs", "webp")
+        sm_webp = _klipy_tier_url(file_map, "sm", "webp")
+        md_webp = _klipy_tier_url(file_map, "md", "webp")
+        hd_webp = _klipy_tier_url(file_map, "hd", "webp")
+        xs_gif = _klipy_tier_url(file_map, "xs", "gif")
+        sm_gif = _klipy_tier_url(file_map, "sm", "gif")
+        md_gif = _klipy_tier_url(file_map, "md", "gif")
+        hd_gif = _klipy_tier_url(file_map, "hd", "gif")
+        md_mp4 = _klipy_tier_url(file_map, "md", "mp4") or _klipy_tier_url(file_map, "hd", "mp4") or _klipy_tier_url(file_map, "sm", "mp4")
+
+        if is_stk:
+            preview_url = sm_webp or xs_webp or sm_gif or xs_gif or md_webp or md_gif or str(raw.get("preview_url") or "")
+            send_url = md_webp or hd_webp or md_gif or hd_gif or sm_webp or xs_webp or preview_url
+        else:
+            preview_url = sm_webp or sm_gif or xs_webp or xs_gif or md_webp or md_gif or str(raw.get("preview_url") or "")
+            send_url = md_gif or hd_gif or md_webp or hd_webp or sm_gif or sm_webp or preview_url
+
+        if not (preview_url or send_url):
+            return None
+
+        dim_box = (
+            ((file_map.get("md") or {}).get("webp" if is_stk else "gif"))
+            or ((file_map.get("sm") or {}).get("webp" if is_stk else "gif"))
+            or ((file_map.get("hd") or {}).get("webp" if is_stk else "gif"))
+            or {}
+        )
+        width = int(dim_box.get("width") or raw.get("width") or 0) if isinstance(dim_box, dict) else 0
+        height = int(dim_box.get("height") or raw.get("height") or 0) if isinstance(dim_box, dict) else 0
+        slug = str(raw.get("slug") or raw.get("id") or "").strip()
+        return {
+            "id": str(raw.get("id") or slug or "")[:80],
+            "slug": slug[:160],
+            "title": str(raw.get("title") or "").strip()[:120],
+            "kind": "sticker" if is_stk else "gif",
+            "preview_url": preview_url or send_url,
+            "url": send_url or preview_url,
+            "sm_url": sm_webp or sm_gif or "",
+            "xs_url": xs_webp or xs_gif or "",
+            "md_url": md_webp if is_stk else (md_gif or md_webp or ""),
+            "hd_url": hd_webp if is_stk else (hd_gif or hd_webp or ""),
+            "webp_url": md_webp or hd_webp or sm_webp or xs_webp or "",
+            "mp4_url": md_mp4,
+            "has_audio": bool(raw.get("has_audio") or raw.get("audio") or raw.get("type") == "clip"),
+            "width": width,
+            "height": height,
+            "source": "klipy",
+        }
+
+    def _klipy_extract_list(body: Any) -> tuple[list[dict], bool, int]:
+        if not isinstance(body, dict):
+            return [], False, 1
+        data = body.get("data")
+        if isinstance(data, list):
+            return data, False, 1
+        if isinstance(data, dict):
+            rows = data.get("data") if isinstance(data.get("data"), list) else (data.get("items") or [])
+            has_next = bool(data.get("has_next"))
+            cur_page = int(data.get("current_page") or 1)
+            return rows, has_next, cur_page
+        return [], False, 1
+
+    def _klipy_fetch(kind: str, action: str, viewer_id: str, q: str = "", page: int = 1, per_page: int = 24) -> dict:
+        key = _klipy_key()
+        page_num = max(1, int(page or 1))
+        per = max(1, min(48, int(per_page or 24)))
+        if not key or httpx is None:
+            return {"items": [], "categories": [], "page": page_num, "per_page": per, "has_next": False, "configured": bool(key)}
+
+        uid = str(viewer_id or "lokachat")
+        term = (q or "").strip()[:120]
+        base = f"https://api.klipy.com/api/v1/{key}/{kind}"
+
+        if action == "categories":
+            ck = f"klipy:{kind}:cats"
+            cached = _stk_cache_get(ck)
+            if cached is not None:
+                return cached
+            try:
+                res = httpx.get(f"{base}/categories", params={"customer_id": uid, "content_filter": "medium"}, timeout=5.0)
+                if res.status_code != 200:
+                    return {"categories": [], "configured": True}
+                body = res.json() or {}
+                raw_cats = body.get("data") or []
+                if isinstance(raw_cats, dict):
+                    raw_cats = raw_cats.get("categories") or raw_cats.get("data") or []
+                cats = []
+                for c in (raw_cats if isinstance(raw_cats, list) else []):
+                    if isinstance(c, str) and c.strip():
+                        cats.append({"name": c.strip(), "query": c.strip(), "preview_url": ""})
+                    elif isinstance(c, dict):
+                        name = str(c.get("category") or c.get("name") or c.get("query") or "").strip()
+                        query = str(c.get("query") or name).strip()
+                        if name:
+                            cats.append({"name": name, "query": query, "preview_url": str(c.get("preview_url") or "")})
+                payload = {"categories": cats[:30], "configured": True}
+                if cats:
+                    _stk_cache_set(ck, payload)
+                return payload
+            except Exception:
+                log.warning("KLIPY categories fetch failed", exc_info=True)
+                return {"categories": [], "configured": True}
+
+        if action == "recent":
+            params = {"customer_id": uid, "page": page_num, "per_page": per, "content_filter": "medium"}
+            try:
+                res = httpx.get(f"{base}/recent/{uid}", params=params, timeout=5.0)
+                if res.status_code == 404:
+                    res = httpx.get(f"{base}/recent", params=params, timeout=5.0)
+                if res.status_code != 200:
+                    return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
+                raw_rows, has_next, cur_page = _klipy_extract_list(res.json() or {})
+                items = [x for x in (_klipy_norm_item(r0, kind) for r0 in raw_rows) if x]
+                return {"items": items, "page": cur_page or page_num, "per_page": per, "has_next": has_next, "configured": True}
+            except Exception:
+                log.warning("KLIPY recent fetch failed", exc_info=True)
+                return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
+
+        endpoint = f"{base}/search" if (action == "search" and term) else f"{base}/trending"
+        ck = f"klipy:{kind}:{action}:{term}:{page_num}:{per}:{uid if action == 'trending' else 'all'}"
+        cached = _stk_cache_get(ck)
+        if cached is not None:
+            return cached
+
+        params = {"customer_id": uid, "page": page_num, "per_page": per, "content_filter": "medium"}
+        if term:
+            params["q"] = term
+        try:
+            res = httpx.get(endpoint, params=params, timeout=5.5)
+            if res.status_code != 200:
+                return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
+            raw_rows, has_next, cur_page = _klipy_extract_list(res.json() or {})
+            items = [x for x in (_klipy_norm_item(r0, kind) for r0 in raw_rows) if x]
+            payload = {"items": items, "page": cur_page or page_num, "per_page": per, "has_next": has_next, "configured": True}
+            if items:
+                _stk_cache_set(ck, payload)
+            return payload
+        except Exception:
+            log.warning("KLIPY %s %s failed", kind, action, exc_info=True)
+            return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
+
+    def _klipy_share(kind: str, slug: str, viewer_id: str, q: str = "") -> dict:
+        key = _klipy_key()
+        clean_slug = re.sub(r"[^a-zA-Z0-9_.-]+", "", (slug or "").strip())[:160]
+        if not key or httpx is None or not clean_slug:
+            return {"ok": False, "slug": clean_slug, "configured": bool(key)}
+        uid = str(viewer_id or "lokachat")
+        url = f"https://api.klipy.com/api/v1/{key}/{kind}/share/{clean_slug}"
+        body = {"customer_id": uid}
+        if q:
+            body["q"] = q.strip()[:120]
+        try:
+            res = httpx.post(url, json=body, timeout=4.0)
+            return {"ok": res.status_code < 400, "slug": clean_slug, "configured": True}
+        except Exception:
+            return {"ok": False, "slug": clean_slug, "configured": True}
+
     def _stipop_search_stickers(q: str, viewer_id: str, limit: int = 24, page: int = 1) -> list[dict]:
         api_key = _stipop_key()
         if not api_key or httpx is None:
@@ -1107,5 +1283,45 @@ def build_router(h) -> APIRouter:
             "install_count": cur_count,
             "pack": _hydrate_packs([fresh_pack], uid)[0],
         }
+
+    @r.get("/klipy/gifs/trending")
+    def klipy_gifs_trending(page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("gifs", "trending", user["id"], page=page, per_page=per_page)
+
+    @r.get("/klipy/gifs/search")
+    def klipy_gifs_search(q: str = "", page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("gifs", "search", user["id"], q=q, page=page, per_page=per_page)
+
+    @r.get("/klipy/gifs/categories")
+    def klipy_gifs_categories(user: dict = me):
+        return _klipy_fetch("gifs", "categories", user["id"])
+
+    @r.get("/klipy/gifs/recent")
+    def klipy_gifs_recent(page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("gifs", "recent", user["id"], page=page, per_page=per_page)
+
+    @r.post("/klipy/gifs/share/{slug}")
+    def klipy_gifs_share(slug: str, q: str = "", user: dict = me):
+        return _klipy_share("gifs", slug, user["id"], q=q)
+
+    @r.get("/klipy/stickers/trending")
+    def klipy_stickers_trending(page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("stickers", "trending", user["id"], page=page, per_page=per_page)
+
+    @r.get("/klipy/stickers/search")
+    def klipy_stickers_search(q: str = "", page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("stickers", "search", user["id"], q=q, page=page, per_page=per_page)
+
+    @r.get("/klipy/stickers/categories")
+    def klipy_stickers_categories(user: dict = me):
+        return _klipy_fetch("stickers", "categories", user["id"])
+
+    @r.get("/klipy/stickers/recent")
+    def klipy_stickers_recent(page: int = 1, per_page: int = 24, user: dict = me):
+        return _klipy_fetch("stickers", "recent", user["id"], page=page, per_page=per_page)
+
+    @r.post("/klipy/stickers/share/{slug}")
+    def klipy_stickers_share(slug: str, q: str = "", user: dict = me):
+        return _klipy_share("stickers", slug, user["id"], q=q)
 
     return r

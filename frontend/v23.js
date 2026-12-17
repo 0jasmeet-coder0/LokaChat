@@ -125,7 +125,7 @@
     player.muted = false; player.preload = "auto"; player.src = url; player.load();
   }
   function preview(t, node) {
-    const url = t && t.preview_url;
+    const url = t && (t.preview_url || t.url);
     if (!url || !safeUrl(url)) return;
     const from = trimOf(t), key = url + "|" + from;
     if (playKey === key) {
@@ -463,14 +463,25 @@
     el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".v23-pill")) { e.preventDefault(); e.target.click(); } });
 
     let sending = false;
-    function submit() {
+    async function submit() {
       if (sending || (!st.text.trim() && !st.track)) return;
       if (st.aud === "custom_list" && !st.custom.size) { toast("Pick at least one follower", "err"); open("aud"); return; }
       sending = true;
       saveCfg({ aud: st.aud, custom: Array.from(st.custom) });
-      const resolvedSync = syncData && syncData.hasLyrics ? syncData : (st.track ? lyricCached(null, st.track) : null);
-      const rawSynced = resolvedSync && resolvedSync.hasLyrics && resolvedSync.rawSynced ? resolvedSync.rawSynced : "";
-      const rawPlain = resolvedSync && resolvedSync.hasLyrics && (resolvedSync.rawPlain || resolvedSync.rawSynced) ? (resolvedSync.rawPlain || resolvedSync.rawSynced) : "";
+      let resolvedSync = syncData && syncData.hasLyrics ? syncData : (st.track ? lyricCached(null, st.track) : null);
+      if (st.track && (!resolvedSync || !resolvedSync.hasLyrics)) {
+        try {
+          const waited = await Promise.race([
+            lyricsFor(null, st.track),
+            new Promise((r) => setTimeout(() => r(null), 500)),
+          ]);
+          if (waited && waited.hasLyrics) resolvedSync = waited;
+        } catch (e) { /* keep submitting */ }
+      }
+      const rawSynced = resolvedSync && resolvedSync.hasLyrics && resolvedSync.rawSynced ? resolvedSync.rawSynced : (st.track && st.track.synced_lyrics ? String(st.track.synced_lyrics) : "");
+      const rawPlain = resolvedSync && resolvedSync.hasLyrics && (resolvedSync.rawPlain || resolvedSync.rawSynced)
+        ? (resolvedSync.rawPlain || resolvedSync.rawSynced)
+        : (st.track && st.track.lyrics ? String(st.track.lyrics) : "");
       if (st.track) {
         if (st.lyricOffsetSec != null) st.track.lyric_offset_sec = st.lyricOffsetSec;
         if (rawSynced) st.track.synced_lyrics = rawSynced;
@@ -660,8 +671,16 @@
   const NO_LYRICS = Object.freeze({ hasLyrics: false, isPlain: false, lines: [], t: [], p: "", d: 0, chorus: 0 });
   const savedNoteLyrics = (n, t) => {
     const trackDur = Number(t && t.dur) || 0;
-    const syncedRaw = (n && (n.synced_lyrics || n.lyrics)) || (t && (t.synced_lyrics || t.lyrics)) || "";
-    const plainRaw = (n && n.lyrics) || (t && t.lyrics) || "";
+    const syncedRaw = (n && (n.synced_lyrics || n.lyrics))
+      || (t && (t.synced_lyrics || t.lyrics))
+      || (n && n.music_track && (n.music_track.synced_lyrics || n.music_track.lyrics))
+      || (n && n.track && (n.track.synced_lyrics || n.track.lyrics))
+      || "";
+    const plainRaw = (n && n.lyrics)
+      || (t && t.lyrics)
+      || (n && n.music_track && n.music_track.lyrics)
+      || (n && n.track && n.track.lyrics)
+      || "";
     if (Array.isArray(syncedRaw) && syncedRaw.length) {
       const lines = syncedRaw
         .map((x) => Array.isArray(x) ? { t: Number(x[0]) || 0, text: String(x[1] || "").trim() } : { t: Number(x && x.t) || 0, text: String((x && x.text) || "").trim() })
@@ -822,7 +841,9 @@
       track.innerHTML = "";
       box.hidden = false;
       box.removeAttribute("hidden");
-      box.style.removeProperty("display");
+      box.style.display = "grid";
+      box.style.minHeight = "44px";
+      box.style.opacity = "1";
       box.classList.add("has-lyrics");
     };
     const hideBox = () => {
@@ -832,6 +853,8 @@
       box.hidden = true;
       box.setAttribute("hidden", "");
       box.style.display = "none";
+      box.style.removeProperty("min-height");
+      box.style.removeProperty("opacity");
     };
     const fill = (pct) => { const v = pct.toFixed(1) + "%"; if (fillEl && v !== lastPct) { lastPct = v; fillEl.style.setProperty("--lyric-pct", v); } };
     const show = (i, instant) => {                         // i = -1: intro, nothing on stage yet
@@ -845,11 +868,12 @@
       if (!text) return;
       const el = document.createElement("div");
       el.className = "v313-l " + (instant ? "is-active" : "is-in");
-      el.innerHTML = `<i class="v313-k" style="--lyric-pct:0.0%">${esc(text)}</i>`;
+      const initPct = (audio.paused || !isTrackActive()) ? "100.0%" : "0.0%";
+      el.innerHTML = `<i class="v313-k" style="--lyric-pct:${initPct}">${esc(text)}</i>`;
       track.appendChild(el);
       if (!instant) { void el.offsetWidth; el.classList.remove("is-in"); el.classList.add("is-active"); }   // incoming: glide up into centre
       fillEl = el.firstElementChild;
-      lastPct = "0.0%";
+      lastPct = initPct;
     };
     // lyrics are line-timed only: sweep until the next line, capped so instrumental gaps don't crawl
     const sweep = (i, sec) => {
@@ -862,7 +886,7 @@
       const sec = currentSec(), rawIdx = at(sec), i = rawIdx >= 0 ? rawIdx : 0;
       if (instant || i !== cur) show(i, !!instant);
       if (rawIdx >= 0) sweep(rawIdx, sec);
-      else fill(0);
+      else fill(audio.paused ? 100 : 0);
     };
     const frame = () => {
       raf = 0;
@@ -987,7 +1011,7 @@
     let unfollow = () => {};
     const m = modal(`<div class="v23-view">${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => { unfollow(); stopPreview(); } });
     if (t) unfollow = followLyrics(n, t, m.el, player);          // v26: own notes get the same synced lyrics as someone else's
-    if (t && t.preview_url) setTimeout(() => preview(t, $(".v254-song", m.el)), 80);
+    if (t && (t.preview_url || t.url)) preview(t, $(".v254-song", m.el));
     const form = $("form", m.el);
     const send = async (text) => {
       if (!text || replying) return;
