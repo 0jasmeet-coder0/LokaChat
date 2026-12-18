@@ -129,7 +129,7 @@
     let y0 = null, x0 = 0, t0 = 0, dy = 0, live = false, baseH = 0;
     const atTop = (node) => { for (; node && node !== el.parentElement; node = node.parentElement) if (node.scrollTop > 1) return false; return true; };
     const start = (x, y, target) => {
-      if (target.closest("input[type=range], .wave, [data-nosheet]") || !atTop(target)) { y0 = null; return; }
+      if (target.closest("input[type=range], .wave, [data-nosheet], [data-drag-handle], .v34-drag-handle") || !atTop(target)) { y0 = null; return; }
       x0 = x; y0 = y; t0 = performance.now(); dy = 0; live = false;
       baseH = el.getBoundingClientRect().height || 0;
     };
@@ -2083,13 +2083,26 @@
     homeTopHidden = !!on;
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
   };
-  const getHomeScrollY = () => Math.max(
-    window.scrollY || 0,
-    document.documentElement ? document.documentElement.scrollTop || 0 : 0,
-    document.body ? document.body.scrollTop || 0 : 0,
-    ($("#view") && $("#view").scrollTop) || 0,
-    ($("#main") && $("#main").scrollTop) || 0
-  );
+  const getHomeScrollY = () => {
+    const youPg = $('[data-pane="you"] > .page');
+    const homePg = $('[data-pane="home"] > .page');
+    return Math.max(
+      window.scrollY || 0,
+      document.scrollingElement ? document.scrollingElement.scrollTop || 0 : 0,
+      document.documentElement ? document.documentElement.scrollTop || 0 : 0,
+      document.body ? document.body.scrollTop || 0 : 0,
+      ($("#view") && $("#view").scrollTop) || 0,
+      ($("#main") && $("#main").scrollTop) || 0,
+      (homePg && homePg.scrollTop) || 0,
+      (youPg && youPg.scrollTop) || 0
+    );
+  };
+  const hasScrolledAncestor = (target) => {
+    for (let n = target && target.nodeType === 1 ? target : target && target.parentElement; n && n !== document.body; n = n.parentElement) {
+      if (n.scrollTop > 1) return true;
+    }
+    return false;
+  };
   function syncHomeChrome() {
     if (document.body.dataset.route !== "home" || !window.matchMedia("(max-width: 767px)").matches) {
       homeLastY = 0; homeAcc = 0;
@@ -2313,7 +2326,7 @@
         maxPull: 92,
         threshold: 54,
         restPull: 52,
-        canStart: (target) => !target.closest("#story-bar, .sticky-tabs, .hscroll, input, textarea, select") && getHomeScrollY() <= 1,
+        canStart: (target) => !target.closest("#story-bar, .sticky-tabs, .hscroll, input, textarea, select, [data-drag-handle], .v34-drag-handle, .drawer, .modal") && !hasScrolledAncestor(target) && getHomeScrollY() <= 1,
         targets: () => [$("#feed", page)],
         slot: () => ensurePtrSlot(page, tabs, "loka-ptr-home", false),
         layoutSlot: (slot, y) => {
@@ -2380,7 +2393,7 @@
         maxPull: 92,
         threshold: 54,
         restPull: 52,
-        canStart: (target) => !target.closest(".hscroll, input, textarea, select") && getHomeScrollY() <= 1,
+        canStart: (target) => !target.closest(".hscroll, input, textarea, select, [data-drag-handle], .v34-drag-handle, .drawer, .modal") && !hasScrolledAncestor(target) && getHomeScrollY() <= 1,
         targets: () => [page],
         slot: () => ensurePtrSlot(page, page.firstElementChild, "loka-ptr-you", false),
         layoutSlot: (slot, y) => {
@@ -2433,14 +2446,17 @@
   let ptrId = null;
   document.addEventListener("touchstart", (e) => {
     if (ptrState.busy || !e.touches || e.touches.length !== 1) return;
+    if (e.target && e.target.closest && e.target.closest("[data-drag-handle], .v34-drag-handle, .v34-drag-lift")) return;
     const cfg = getPtrConfig();
     if (!cfg || !cfg.canStart(e.target)) return;
-    ptrId = e.touches[0].identifier;
+    const t = e.touches[0];
+    if (cfg.route === "home" && t.clientX <= 36) return;
+    ptrId = t.identifier;
     ptrState.cfg = cfg;
     ptrState.route = cfg.route;
     ptrState.active = false;
-    ptrState.startX = e.touches[0].clientX;
-    ptrState.startY = e.touches[0].clientY;
+    ptrState.startX = t.clientX;
+    ptrState.startY = t.clientY;
     ptrState.pullY = 0;
   }, { passive: true });
 
@@ -2451,13 +2467,14 @@
     const dx = t.clientX - ptrState.startX;
     const dy = t.clientY - ptrState.startY;
     if (!ptrState.active) {
-      if (dy < -5 || Math.abs(dx) > Math.abs(dy) * 1.15) { ptrId = null; ptrState.cfg = null; return; }
-      if (dy < 8) return;
+      if (ptrState.route === "home" && ptrState.startX <= 36) { ptrId = null; ptrState.cfg = null; return; }
+      if (dy < -4 || Math.abs(dx) > Math.abs(dy) * 0.9) { ptrId = null; ptrState.cfg = null; return; }
+      if (dy < 10) return;
       if (!ptrState.cfg.canStart(e.target)) { ptrId = null; ptrState.cfg = null; return; }
       ptrState.active = true;
     }
     if (e.cancelable) e.preventDefault();
-    const raw = Math.max(0, dy - 8);
+    const raw = Math.max(0, dy - 10);
     const max = ptrState.cfg.maxPull;
     ptrState.pullY = max * (1 - Math.exp(-raw / (max * 1.55)));
     applyPtrVisual(ptrState.cfg, ptrState.pullY, false, ptrState.pullY >= ptrState.cfg.threshold);

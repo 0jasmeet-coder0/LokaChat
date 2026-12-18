@@ -102,10 +102,10 @@
     write(CK(), o);
   }
   /** Paint cached data at once, refresh in the background, repaint after it lands. */
-  function load(ck, tab, cb) {
+  function load(ck, tab, cb, force) {
     hydrate();
     try {
-      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { cb(); if (!fromCache) persist(); }, { fresh: 20000 });
+      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { cb(); if (!fromCache) persist(); }, { force: !!force, fresh: Infinity });
       if (r && r.catch) r.catch(() => {});
     } catch (e) { /* ignore */ }
   }
@@ -714,7 +714,7 @@
       if (kind === "liked") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); }
       else if (kind === "downloads") {
         downloads().filter((i) => !pcache().has(i)).forEach((i) => api.get("/posts/" + encodeURIComponent(i)).then((r) => { App.remember([r.post || r]); paintNow(); }).catch(() => {}));
-        if (!recommended().length) api.get("/posts/feed?tab=recommended&limit=20").then((r) => { App.cacheSet("feed:recommended", App.remember(r.posts)); paintNow(); }).catch(() => {});
+        if (!recommended().length) App.swr("feed:recommended", () => api.get("/posts/feed?tab=recommended&limit=20").then((r) => App.remember(r.posts)), paintNow, { fresh: Infinity }).catch(() => {});
       } else load("feed:saved", "saved", paintNow);
     },
   };

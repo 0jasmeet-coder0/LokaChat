@@ -131,7 +131,7 @@
 
   // ---------- cache: stale-while-revalidate + persistent window.__LokaPageCache ----------
   const sessionFetched = new Set();
-  const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me"];
+  const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me", "channels:discover", "follow-requests", "user_posts:", "profile:", "explore"];
   const shouldPersistKey = (k) => PERSIST_PREFIXES.some((p) => k === p || k.startsWith(p));
   const pageUid = () => (App.S && App.S.user && App.S.user.id) || "";
   const pageLsKey = (k) => {
@@ -151,7 +151,7 @@
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && "data" in parsed) {
-          if (Array.isArray(parsed.data) && (k.startsWith("feed:") || k.startsWith("mine:"))) App.remember(parsed.data);
+          if (Array.isArray(parsed.data) && (k.startsWith("feed:") || k.startsWith("mine:") || k === "explore" || k.startsWith("user_posts:"))) App.remember(parsed.data);
           this.mem[mk] = parsed;
           return parsed;
         }

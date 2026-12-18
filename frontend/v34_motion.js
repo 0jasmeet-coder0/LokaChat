@@ -263,7 +263,7 @@
   // =====================================================================
   // 4. Tap Pill Glide on Segmented Tab Bars
   // =====================================================================
-  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs, .v17-mh";
+  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
   const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v18-chips:not(.v29-tabs .v18-chips), .v32-chips:not(.icons), .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs, .v34-dial";
   const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
   const tabRects = new Map();
@@ -517,24 +517,43 @@
     setTimeout(() => h.remove(), 780);
   }
 
+  function isVisibleRect(r) {
+    return r && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  }
+
   function findHeartTarget(originEl) {
+    const id = originEl && originEl.dataset && originEl.dataset.id;
+    const isLikeSelector = '[data-like], .like-btn, [data-action="like"]';
+    const pickHeartIcon = (btn) => (btn && (btn.querySelector("svg, .ic") || btn)) || null;
+
+    // 1. Prefer the post/reel/video's own visible Like heart icon
+    const sec = originEl && originEl.closest && originEl.closest(".reel, .ccard, .x-comm, .p1-card, .vcard, .watch, article");
+    if (sec) {
+      const candidates = $$(isLikeSelector, sec);
+      for (const btn of candidates) {
+        if (!id || !btn.dataset.id || btn.dataset.id === id) {
+          const r = btn.getBoundingClientRect();
+          if (isVisibleRect(r)) return pickHeartIcon(btn);
+        }
+      }
+    }
+    if (id) {
+      const byId = $$(`[data-like="${CSS.escape(id)}"], .like-btn[data-id="${CSS.escape(id)}"], [data-action="like"][data-id="${CSS.escape(id)}"]`);
+      for (const btn of byId) {
+        const r = btn.getBoundingClientRect();
+        if (isVisibleRect(r)) return pickHeartIcon(btn);
+      }
+    }
+
+    // 2. Fallback only when no Like icon is visible (e.g. offscreen card controls)
     const tb = $("#topbar");
     const notif = $("#topbar .notif-btn");
     if (tb && notif && getComputedStyle(tb).display !== "none" && getComputedStyle(notif).display !== "none") {
       const r = notif.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.bottom > 0) return notif;
+      if (isVisibleRect(r)) return notif;
     }
     const navYou = $('#bottomnav a[data-route="you"], #rail a[data-route="you"]');
-    if (navYou) {
-      const r = navYou.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return navYou;
-    }
-    const sec = originEl && originEl.closest && originEl.closest(".reel, .ccard, .x-comm, .watch");
-    const like = sec && sec.querySelector('[data-like], .like-btn, [data-action="like"]');
-    if (like) {
-      const r = like.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return like;
-    }
+    if (navYou && isVisibleRect(navYou.getBoundingClientRect())) return navYou;
     return null;
   }
 
@@ -597,20 +616,19 @@
     const origDblLike = App.dbl["like-post"];
     App.dbl["like-post"] = function (el, pt) {
       try {
+        const r = el ? el.getBoundingClientRect() : null;
+        const x = pt ? pt.x : (r ? r.left + r.width / 2 : window.innerWidth / 2);
+        const y = pt ? pt.y : (r ? r.top + r.height / 2 : window.innerHeight / 2);
         if (el && el.classList && el.classList.contains("reel-stage")) {
           if (App.cancelReelTap) App.cancelReelTap(el);
           spawnLiquidBurst(el, pt);
-          const r = el.getBoundingClientRect();
-          const x = pt ? pt.x : r.left + r.width / 2;
-          const y = pt ? pt.y : r.top + r.height / 2;
-          launchArcHeart(x, y, findHeartTarget(el));
           App.toggleLike(el.dataset.id, "on");
+          setTimeout(() => launchArcHeart(x, y, findHeartTarget(el)), 160);
           return;
         }
         const res = origDblLike.apply(this, arguments);
         if (el) {
-          const r = el.getBoundingClientRect();
-          launchArcHeart(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.top + r.height / 2, findHeartTarget(el));
+          setTimeout(() => launchArcHeart(x, y, findHeartTarget(el)), 160);
         }
         return res;
       } catch (e) {
@@ -619,21 +637,15 @@
     };
   }
 
-  // Pop + liquid heart + arc when tapping Like / Note Heart buttons
+  // Snappy lightweight bump on single-tap Like / Note Heart buttons (no big liquid flight)
   document.addEventListener("click", (e) => {
     safeCall(() => {
       const likeBtn = e.target.closest('[data-like], .like-btn, [data-action="like"], [data-action="note-heart"], .v254-heart, .s-heart');
       if (!likeBtn) return;
-      const willLike = !likeBtn.classList.contains("liked") && !likeBtn.classList.contains("on");
       likeBtn.classList.remove("v34-like-pop");
       void likeBtn.offsetWidth;
       likeBtn.classList.add("v34-like-pop");
-      setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 350);
-      if (willLike) {
-        const pt = pointFrom(likeBtn, e);
-        spawnMiniLiquidBurst(pt);
-        launchArcHeart(pt.x, pt.y, findHeartTarget(likeBtn));
-      }
+      setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 320);
     });
   }, { capture: true, passive: true });
 
@@ -1043,6 +1055,30 @@
   // =====================================================================
   const MAX_TOASTS = 3;
   const activeToasts = [];
+  const WARN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.1A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
+
+  function applyHeartOrigin(el, root) {
+    const tb = $("#topbar");
+    const notif = $("#topbar .notif-btn");
+    const rr = root.getBoundingClientRect();
+    let fromX = 110;
+    let fromY = -12;
+    let originPct = 82;
+    if (tb && notif && getComputedStyle(tb).display !== "none" && getComputedStyle(notif).display !== "none") {
+      const hr = notif.getBoundingClientRect();
+      if (hr.width > 0 && hr.height > 0 && rr.width > 0) {
+        const hx = hr.left + hr.width / 2;
+        const hy = hr.top + hr.height / 2;
+        const rx = rr.left + rr.width / 2;
+        fromX = Math.round(hx - rx);
+        fromY = Math.round(hy - (rr.top + 24));
+        originPct = Math.max(8, Math.min(92, Math.round(((hx - rr.left) / rr.width) * 100)));
+      }
+    }
+    el.style.setProperty("--v34-from-x", `${fromX}px`);
+    el.style.setProperty("--v34-from-y", `${fromY}px`);
+    el.style.transformOrigin = `${originPct}% top`;
+  }
 
   function layoutToastStack() {
     activeToasts.forEach((item, i) => {
@@ -1065,19 +1101,26 @@
     if (!root) return null;
     const el = document.createElement("div");
     el.className = "v34-toast-item v34-toast-enter" + (opts.err ? " err" : "");
-    el.setAttribute("role", "status");
+    el.setAttribute("role", opts.err ? "alert" : "status");
 
-    const thumb = opts.thumbHtml ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>` : `<span class="v34-toast-dot" aria-hidden="true"></span>`;
+    const lead = opts.thumbHtml
+      ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>`
+      : opts.err
+        ? `<span class="v34-toast-err-ic" aria-hidden="true">${WARN_SVG}</span>`
+        : `<span class="v34-toast-dot" aria-hidden="true"></span>`;
     const act = opts.actionLabel ? `<button type="button" class="v34-toast-btn">${esc(opts.actionLabel)}</button>` : "";
-    el.innerHTML = `${thumb}<span class="v34-toast-msg">${esc(opts.msg || "")}</span>${act}`;
+    const msgText = String(opts.msg || "").trim();
+    el.innerHTML = `${lead}<span class="v34-toast-msg">${esc(msgText)}</span>${act}`;
 
     const item = { el, timer: 0 };
     if (activeToasts.length >= MAX_TOASTS) {
       dismissToast(activeToasts[activeToasts.length - 1]);
     }
     activeToasts.unshift(item);
+    applyHeartOrigin(el, root);
     root.prepend(el);
     layoutToastStack();
+    void el.offsetWidth;
     requestAnimationFrame(() => el.classList.remove("v34-toast-enter"));
 
     const dur = opts.duration || (opts.err ? 5600 : opts.actionLabel ? 4400 : 2800);
@@ -1578,10 +1621,15 @@
     inp.addEventListener("blur", () => setTimeout(() => { menu.hidden = true; }, 160));
   };
 
-  // ---- Drag-Lift Reordering ----
+  // ---- Drag-Lift Reordering (touch-action: none strictly on [data-drag-handle]) ----
   function wireDragList(listEl, onReorder) {
     if (!listEl || listEl._v34Drag) return;
     listEl._v34Drag = true;
+    listEl.addEventListener("touchstart", (e) => {
+      if (e.target.closest && e.target.closest("[data-drag-handle]")) {
+        e.stopPropagation();
+      }
+    }, { passive: true });
     listEl.addEventListener("pointerdown", (e) => {
       const handle = e.target.closest("[data-drag-handle]");
       if (!handle) return;
@@ -1596,8 +1644,11 @@
       Array.from(listEl.children).forEach((c) => c.classList.add("v34-drag-row"));
 
       let lastSwapY = startY;
+      let moved = false;
+      const scroller = listEl.closest(".v32-page, #view, #main");
+
       const onMove = (ev) => {
-        const dy = ev.clientY - lastSwapY;
+        if (Math.abs(ev.clientY - startY) > 4) moved = true;
         const rows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
         const idx = rows.indexOf(row);
         if (idx < 0) return;
@@ -1611,7 +1662,6 @@
             lastSwapY = ev.clientY;
           }
         }
-        const curIdx = Array.from(listEl.children).indexOf(row);
         const updatedRows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
         const uIdx = updatedRows.indexOf(row);
         if (uIdx >= 0 && uIdx < updatedRows.length - 1) {
@@ -1622,20 +1672,38 @@
             lastSwapY = ev.clientY;
           }
         }
+        if (scroller) {
+          if (ev.clientY < 88) scroller.scrollTop -= 8;
+          else if (ev.clientY > window.innerHeight - 88) scroller.scrollTop += 8;
+        } else {
+          if (ev.clientY < 88) window.scrollBy(0, -8);
+          else if (ev.clientY > window.innerHeight - 88) window.scrollBy(0, 8);
+        }
         const offset = ev.clientY - lastSwapY;
         row.style.transform = `translate3d(0, ${Math.max(-24, Math.min(24, offset)).toFixed(1)}px, 0) scale(1.02)`;
       };
 
       const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
         handle.removeEventListener("pointermove", onMove);
         handle.removeEventListener("pointerup", onUp);
         handle.removeEventListener("pointercancel", onUp);
         row.classList.remove("v34-drag-lift");
         row.style.transform = "";
+        if (moved) {
+          const eatClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+          row.addEventListener("click", eatClick, { capture: true, once: true });
+          setTimeout(() => row.removeEventListener("click", eatClick, true), 260);
+        }
         const ids = Array.from(listEl.children).map((c) => c.dataset && c.dataset.id).filter(Boolean);
         if (typeof onReorder === "function") onReorder(ids, listEl);
       };
 
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
       handle.addEventListener("pointermove", onMove);
       handle.addEventListener("pointerup", onUp);
       handle.addEventListener("pointercancel", onUp);
@@ -1686,24 +1754,32 @@
       if (typeof o.onDelete === "function") o.onDelete(host);
     });
 
-    let sx = 0, sy = 0, active = false, baseX = 0, curX = 0;
+    let sx = 0, sy = 0, active = false, lockedOut = false, baseX = 0, curX = 0;
     host.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-swipe-act")) return;
+      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-drag-handle, .v34-swipe-act")) {
+        lockedOut = true;
+        return;
+      }
+      if (document.body.dataset.route === "home" && e.touches[0].clientX <= 36) {
+        lockedOut = true;
+        return;
+      }
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
       active = false;
+      lockedOut = false;
       baseX = host.classList.contains("v34-swipe-open") ? -84 : 0;
       curX = baseX;
     }, { passive: true });
 
     host.addEventListener("touchmove", (e) => {
-      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle]")) return;
+      if (lockedOut || e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-drag-handle")) return;
       const dx = e.touches[0].clientX - sx;
       const dy = e.touches[0].clientY - sy;
       if (!active) {
-        if (Math.abs(dy) > Math.abs(dx) + 4) return;
+        if (Math.abs(dy) > Math.abs(dx) + 4) { lockedOut = true; return; }
         if (dx > -10 && baseX === 0) return;
-        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dx) < 10) return;
         active = true;
         closeOpenSwipe(host);
         host.classList.add("v34-swiping");
@@ -1713,6 +1789,7 @@
     }, { passive: true });
 
     const endTouch = () => {
+      lockedOut = false;
       if (!active) return;
       active = false;
       host.classList.remove("v34-swiping");

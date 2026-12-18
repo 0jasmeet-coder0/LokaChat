@@ -103,14 +103,23 @@
   100% { opacity: 0; transform: scale(1.16) translateZ(0); }
 }
 
-/* Async spinner reveals in < 100ms (continuous spin remains steady) */
+/* GPU spinner rotation (0.75s linear infinite) + opacity-only reveal so transform is never overridden */
+@keyframes lokaSpin {
+  to { transform: rotate(360deg); }
+}
 .spinner,
 .v32-load {
-  animation: spin 0.8s linear infinite, v34SpinReveal 90ms var(--v34-ease-enter) both;
+  animation: lokaSpin 0.75s linear infinite, v34SpinReveal 90ms var(--v34-ease-enter) both;
+  will-change: transform;
+}
+.loka-ptr-slot.spinning .loka-ptr-spin,
+.loka-older-row .loka-ptr-spin {
+  animation: lokaSpin 0.75s linear infinite !important;
+  will-change: transform;
 }
 @keyframes v34SpinReveal {
-  from { opacity: 0; transform: scale(0.88); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Elevated surfaces: dual layered shadow + 1px alpha border */
@@ -299,16 +308,16 @@
    ===================================================================== */
 
 .v34-fade-r {
-  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
-          mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, rgba(0, 0, 0, 0.88) calc(100% - 22px), rgba(0, 0, 0, 0.38) calc(100% - 9px), transparent 100%);
+          mask-image: linear-gradient(to right, #000 0%, rgba(0, 0, 0, 0.88) calc(100% - 22px), rgba(0, 0, 0, 0.38) calc(100% - 9px), transparent 100%);
 }
 .v34-fade-l {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
-          mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.38) 9px, rgba(0, 0, 0, 0.88) 22px, #000 100%);
+          mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.38) 9px, rgba(0, 0, 0, 0.88) 22px, #000 100%);
 }
 .v34-fade-both {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
-          mask-image: linear-gradient(to right, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.38) 9px, #000 22px, #000 calc(100% - 22px), rgba(0, 0, 0, 0.38) calc(100% - 9px), transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.38) 9px, #000 22px, #000 calc(100% - 22px), rgba(0, 0, 0, 0.38) calc(100% - 9px), transparent 100%);
 }
 
 .hscroll,
@@ -317,6 +326,54 @@
 .msgs,
 .d-body {
   overscroll-behavior: contain;
+}
+
+/* Native smooth vertical touch scrolling on all primary scroll containers */
+html,
+body {
+  height: auto;
+  min-height: 100%;
+  touch-action: pan-y;
+}
+#main,
+#view,
+.drawer,
+.modal,
+.v32-page,
+#v17-list,
+#msgs,
+#chat-scroll,
+.d-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+body[data-route="reels"] #view,
+body[data-route="messages"]:not(.in-chat) #view,
+body[data-route="chats"]:not(.in-chat) #view {
+  overflow-y: hidden;
+}
+.hscroll,
+#story-bar,
+.v18-chips,
+.v32-chips,
+.v18-strip,
+.pills,
+.tabs,
+.subtabs,
+.v32-tblw,
+.v32-feats {
+  touch-action: pan-x pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+/* Zero underline beneath Messages and Channels tab labels */
+.v17-mh button,
+.v17-mh button.on {
+  border-bottom: 0 !important;
+  text-decoration: none !important;
+}
+.v17-mh .v34-line-ind {
+  display: none !important;
 }
 
 .v34-tilt-strip > * {
@@ -466,10 +523,11 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
   animation: v34LiquidFill 440ms var(--v34-ease-enter) forwards;
 }
 @keyframes v34BurstPop {
-  0% { opacity: 0; transform: scale(0.45) translate3d(0, 6px, 0); }
-  25% { opacity: 1; transform: scale(1.14) translate3d(0, -4px, 0); }
-  65% { opacity: 1; transform: scale(1) translate3d(0, -10px, 0); }
-  100% { opacity: 0; transform: scale(1.18) translate3d(0, -24px, 0); }
+  0%   { opacity: 0; transform: scale(0.45) translate3d(0, 6px, 0); }
+  16%  { opacity: 1; transform: scale(0.85) translate3d(0, 0, 0); }
+  36%  { opacity: 1; transform: scale(1.15) translate3d(0, -6px, 0); }
+  70%  { opacity: 1; transform: scale(1) translate3d(0, -10px, 0); }
+  100% { opacity: 0; transform: scale(0.92) translate3d(0, -18px, 0); }
 }
 @keyframes v34LiquidFill {
   0% { transform: translateY(24px); }
@@ -700,12 +758,10 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
   min-height: 48px;
   padding: 9px 12px 9px 14px;
   border-radius: 16px;
-  background: rgba(24, 27, 36, 0.92);
+  background: #161922;
   color: #F8FAFC;
-  border: var(--v34-alpha-border);
-  box-shadow: var(--v34-shadow-elev);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.55), 0 14px 34px rgba(2, 6, 23, 0.72);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
@@ -714,40 +770,48 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
   transform-origin: center top;
   transition:
     transform 240ms var(--v34-ease-enter),
-    opacity 200ms var(--v34-ease-move);
+    opacity 200ms var(--v34-ease-move),
+    background-color 180ms var(--v34-ease-move);
   will-change: transform, opacity;
 }
 
 #toast-root .v34-toast-item.err {
-  background: rgba(48, 16, 24, 0.94);
-  border-color: rgba(248, 113, 113, 0.36);
+  background: #2A1219;
+  border-color: rgba(248, 113, 113, 0.45);
+  box-shadow: 0 4px 12px rgba(127, 29, 29, 0.4), 0 14px 34px rgba(2, 6, 23, 0.72);
   color: #FECACA;
 }
 
 #toast-root .v34-toast-item[data-slot="0"] {
   z-index: 3;
   opacity: 1;
+  background: #161922;
   transform: translate3d(0, 0, 0) scale(1);
 }
 #toast-root .v34-toast-item[data-slot="1"] {
   z-index: 2;
-  opacity: 0.92;
-  transform: translate3d(0, 10px, 0) scale(0.95);
+  opacity: 1;
+  background: #13161F;
+  transform: translate3d(0, 6px, 0) scale(0.94);
   pointer-events: none;
 }
 #toast-root .v34-toast-item[data-slot="2"] {
   z-index: 1;
-  opacity: 0.8;
-  transform: translate3d(0, 20px, 0) scale(0.9);
+  opacity: 1;
+  background: #10131B;
+  transform: translate3d(0, 12px, 0) scale(0.88);
   pointer-events: none;
 }
+#toast-root .v34-toast-item.err[data-slot="0"] { background: #2A1219; }
+#toast-root .v34-toast-item.err[data-slot="1"] { background: #230F15; }
+#toast-root .v34-toast-item.err[data-slot="2"] { background: #1C0C11; }
 #toast-root .v34-toast-item.v34-toast-enter {
   opacity: 0 !important;
-  transform: translate3d(0, -18px, 0) scale(0.95) !important;
+  transform: translate3d(var(--v34-from-x, 110px), var(--v34-from-y, -12px), 0) scale(0.32) !important;
 }
 #toast-root .v34-toast-item.v34-toast-exit {
   opacity: 0 !important;
-  transform: translate3d(0, -14px, 0) scale(0.94) !important;
+  transform: translate3d(var(--v34-from-x, 110px), -14px, 0) scale(0.92) !important;
   pointer-events: none !important;
   transition:
     transform var(--v34-t-exit) var(--v34-ease-exit),
@@ -760,6 +824,16 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
   height: 8px;
   border-radius: 50%;
   background: var(--loka-cyan, #38BDF8);
+}
+.v34-toast-err-ic {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(248, 113, 113, 0.16);
+  color: #FCA5A5;
+  display: inline-grid;
+  place-items: center;
 }
 .v34-toast-item.err .v34-toast-dot {
   background: #F87171;
@@ -1061,14 +1135,20 @@ html[data-theme="light"] .watch .w-card {
 }
 
 html[data-theme="light"] #toast-root .v34-toast-item {
-  background: rgba(255, 255, 255, 0.94);
-  color: #0F172A;
-  border-color: rgba(15, 23, 42, 0.1);
+  background: #161922;
+  color: #F8FAFC;
+  border-color: rgba(148, 163, 184, 0.16);
+}
+html[data-theme="light"] #toast-root .v34-toast-item[data-slot="1"] {
+  background: #13161F;
+}
+html[data-theme="light"] #toast-root .v34-toast-item[data-slot="2"] {
+  background: #10131B;
 }
 html[data-theme="light"] #toast-root .v34-toast-item.err {
-  background: rgba(254, 226, 226, 0.96);
-  color: #991B1B;
-  border-color: rgba(220, 38, 38, 0.25);
+  background: #2A1219;
+  color: #FECACA;
+  border-color: rgba(248, 113, 113, 0.45);
 }
 
 /* Keep media viewports dark in Light mode */
@@ -1090,6 +1170,7 @@ html[data-theme="light"] .p1-pills button {
 /* =====================================================================
    8. Drag-Lift Reordering, Swipe-Left Delete Collapse & Undo
    ===================================================================== */
+[data-drag-handle],
 .v34-drag-handle {
   flex: none;
   width: 36px;
@@ -1098,24 +1179,26 @@ html[data-theme="light"] .p1-pills button {
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #8E95A5;
+  color: #94A3B8;
   display: inline-grid;
   place-items: center;
   cursor: grab;
-  touch-action: none;
+  touch-action: none !important;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: color 140ms var(--v34-ease-move), background-color 140ms var(--v34-ease-move);
 }
+[data-drag-handle]:hover,
 .v34-drag-handle:hover {
   color: #FFFFFF;
   background: rgba(255, 255, 255, 0.06);
 }
 .v34-drag-row {
   transition: transform 160ms var(--v34-ease-enter), box-shadow 160ms var(--v34-ease-move), background-color 160ms var(--v34-ease-move);
-  will-change: transform;
 }
 .v34-drag-lift {
+  will-change: transform;
   transform: scale(1.02) translateZ(0);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(56, 189, 248, 0.38) !important;
   background: rgba(21, 30, 48, 0.96) !important;
@@ -1140,6 +1223,13 @@ html[data-theme="light"] .p1-pills button {
   overflow: visible !important;
 }
 
+.v32-vr,
+.v18-row,
+.v32-row,
+.v34-swipe-host,
+.v34-swipe-body {
+  touch-action: pan-y;
+}
 .v34-swipe-host {
   position: relative;
   flex-shrink: 0;
@@ -1645,4 +1735,206 @@ body.v32-reduce .msgs .mrow.v34-msg-enter,
 body.v32-reduce .v34-collapse {
   animation: none !important;
   transition: none !important;
+}
+
+/* =====================================================================
+   14. App-Wide 17 Design Polish Rules
+   ===================================================================== */
+
+/* Rule 4 & 10: Harmonized cool arctic-slate gray palette + design system tokens */
+:root {
+  --slate-950: #090C14;
+  --slate-900: #0F172A;
+  --slate-850: #151E30;
+  --slate-800: #1E293B;
+  --slate-700: #334155;
+  --slate-600: #475569;
+  --slate-500: #64748B;
+  --slate-400: #94A3B8;
+  --slate-300: #CBD5E1;
+  --slate-200: #E2E8F0;
+  --text-muted: var(--slate-400);
+  --ring-seen: var(--slate-700);
+}
+:where(.muted, .small, .v32-rl small, .v32-vm small, .v32-note, .v32-plmeta, .v18-row small, .v18-card small, .v17-row .sub, .v17-line, .sugg-row span) {
+  color: var(--text-muted);
+}
+
+/* Rule 1: Fewer alignment lines — align headers & rows on shared horizontal/vertical axes */
+:where(.page-head, .chat-head, .v18-bar, .v32-head, .v17-mh) {
+  align-items: center;
+}
+
+/* Rule 3: Smooth 60fps compositor-only state motion (no heavy bounce or layout animation) */
+:where(.btn, .v18-pill, .v32-row, .v32-mini, .chip-btn, .v34-try-chip, .rail-item, .nav-btn) {
+  transition-property: transform, opacity, background-color, border-color, color;
+}
+
+/* Rule 5: Keep all buttons, filter chips, and pills on a single line */
+:where(
+  .btn,
+  .chip-btn,
+  .create-btn,
+  .v18-pill,
+  .v18-mini button,
+  .v18-chips button,
+  .v32-chips button,
+  .v32-mini,
+  .v32-cta,
+  .v32-playall,
+  .v32-sort,
+  .tabs button,
+  .subtabs button,
+  .pills button,
+  .v17-mh button,
+  .v17-req,
+  .v17-pill,
+  .seg-b,
+  .pill-follow,
+  .v34-try-chip,
+  .v34-toast-btn,
+  .toast-act-btn,
+  .v31-acts .v31-pill
+) {
+  white-space: nowrap;
+}
+
+/* Rule 6: Eased multi-stop scrim gradients on reels/video/story/playlist overlays */
+.vplayer.mini .mini-ctl {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.52) 0%, rgba(0, 0, 0, 0.14) 35%, rgba(0, 0, 0, 0.16) 70%, rgba(0, 0, 0, 0.48) 100%) !important;
+}
+.ex-tile::after {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.16) 35%, rgba(0, 0, 0, 0.4) 70%, rgba(0, 0, 0, 0.62) 100%) !important;
+}
+.v32-plbg {
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.72) 35%, rgba(0, 0, 0, 0.25) 70%, transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.72) 35%, rgba(0, 0, 0, 0.25) 70%, transparent 100%) !important;
+}
+
+/* Rule 7: Slashed zeros + tabular numbers in codes, OTPs, timers, and numeric IDs */
+:where(
+  .otp-input,
+  .ig-otp-input,
+  input[autocomplete="one-time-code"],
+  code,
+  .key-fp,
+  .vp-time,
+  .cam-rec-pill,
+  .dur,
+  .p1-dur,
+  .v32-dur,
+  .v31-aud-dur,
+  .v31-call-dur,
+  .v32-stat b,
+  .v34-odo
+) {
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
+/* Rule 8: Isolate overlapping avatars & stacked elements so fades blend as one group */
+:where(.pill-avs, .av-stack, .v30-rbub, .presence-avatar, .v32-pres-host, .v18-pav, .v30-split, .v30-col, #story-bar .ring) {
+  isolation: isolate;
+}
+
+/* Rule 9: Active/hover menu & nav highlights extend horizontally past text alignment */
+:where(.menu button, .mctx-menu button) {
+  margin-inline: -4px;
+  padding-inline: 16px;
+}
+:where(.set-row) {
+  margin-inline: -8px;
+  width: calc(100% + 16px);
+  padding-inline: 18px;
+}
+:where(.sw-row, .v32-opt) {
+  margin-inline: -8px;
+  padding-inline: 18px;
+}
+#rail .rail-item {
+  margin-inline: -4px;
+  width: calc(100% + 8px);
+  padding-inline: 16px;
+}
+
+/* Rule 11: Preserve clear keyboard focus rings everywhere (:focus-visible) */
+:where(button, a, summary, [tabindex], [role="button"], [role="switch"], input, textarea, select):focus-visible {
+  outline: 2px solid var(--brand-ice, #38BDF8) !important;
+  outline-offset: 2px !important;
+}
+:where(button, a, summary, [tabindex], [role="button"], [role="switch"]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Rule 12: Prevent horizontal page wiggle from long URLs, handles, bios & messages */
+:where(.c-text, .bio, .v18-bio, .v18-links2, .v18-links2 a, .bubble .txt, .w-desc, .p1-desc, .v32-note, .v32-faq p, .cm-b, .v34-toast-msg, .m-share, .sugg-row, .v32-rl) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Rule 13: Prevent thin (200/300) strokes on small text <= 14px (preserve bold inheritance in buttons/headings) */
+:where(html, body, p, small, .small, .muted, .v32-rl small, .v32-vm small, .v32-note, input, textarea, select, li) {
+  font-weight: 400;
+}
+:where(b, strong, h1, h2, h3, .btn, .v18-pill, .v32-cta, .v32-playall) {
+  font-weight: 700;
+}
+
+/* Rule 14: Pair critical/error/destructive states with words + warning SVG icons */
+.notice.err,
+.v34-field-msg.err:not(:empty) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.notice.err::before,
+.v34-field-msg.err:not(:empty)::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18.1A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18.1A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Rule 15: Full-screen viewports use 100svh (with 100dvh fallback) to avoid address-bar jumps */
+#splash,
+#auth,
+#setup,
+.screen,
+#loka-cam,
+.story-view,
+.story-stage,
+.modal.v17-full,
+.modal.note9 {
+  min-height: 100dvh;
+  min-height: 100svh;
+}
+#loka-cam,
+.story-view,
+.modal.v17-full,
+.modal.note9 {
+  height: 100dvh;
+  height: 100svh;
+}
+.v32-page {
+  min-height: 100dvh;
+  min-height: 100svh;
+}
+
+/* Rule 16: Hue-tinted shadows on colored buttons and cards */
+:where(.btn.primary, .v32-cta, .v17-pill.primary, .v18-send.show, .ad-cta, .v25-fab, .toast-act-btn) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 22px rgba(14, 165, 233, 0.32) !important;
+}
+:where(.v32-hero, .v32-plan.on) {
+  box-shadow: 0 10px 28px rgba(14, 165, 233, 0.14);
+}
+:where(.v34-swipe-act, .btn.danger) {
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.28);
+}
+
+/* Rule 17: Hang quote marks outside quote & bio blocks for crisp left text alignment */
+:where(.bio, .v18-bio, .c-text, .w-desc p, .p1-desc, .cm-b, .bubble .txt, blockquote, .v32-faq p, .v32-hero p) {
+  hanging-punctuation: first allow-end;
 }

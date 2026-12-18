@@ -1630,7 +1630,7 @@ body.v31-fs-open .v31-ambient { display: none !important; }
   padding: 6px 10px !important;
   gap: 8px !important;
   align-items: center;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.28) 62%, transparent 100%) !important;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.76) 0%, rgba(0, 0, 0, 0.52) 35%, rgba(0, 0, 0, 0.22) 70%, rgba(0, 0, 0, 0) 100%) !important;
   transition: opacity 240ms var(--v31-spring) !important;
 }
 .vplayer:is(.v31-fs-16x9, .v31-fs-9x16, :fullscreen, :-webkit-full-screen) .vp-top {
@@ -1715,7 +1715,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 
 .vplayer:is(.v31-fs-16x9, .v31-fs-9x16) .vp-bar {
   padding: 34px 16px calc(env(safe-area-inset-bottom, 0px) + 14px) !important;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.88)) !important;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.24) 35%, rgba(0, 0, 0, 0.62) 70%, rgba(0, 0, 0, 0.88) 100%) !important;
 }
 .vplayer.v31-fs-rot .vp-bar {
   padding: 34px calc(env(safe-area-inset-bottom, 0px) + 16px) 14px calc(env(safe-area-inset-top, 0px) + 16px) !important;
@@ -1746,7 +1746,8 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 .vplayer.mini .v31-fit-btn { display: none !important; }
 
 /* ---------- v31.7: true edge-to-edge watch stage, flush bottom red scrubber, lockstep miniplayer ---------- */
-html, body, #app { width: 100%; max-width: 100%; position: relative; overflow-x: clip !important; }
+html, body { width: 100%; max-width: 100%; position: relative; overflow-x: hidden !important; }
+#app { width: 100%; max-width: 100%; position: relative; overflow-x: clip; }
 body[data-route="watch"] { overscroll-behavior-y: none; }
 html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
 
@@ -1802,7 +1803,7 @@ html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
   right: 0 !important;
   bottom: 0 !important;
   padding: 28px 0 0 !important;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72)) !important;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.18) 35%, rgba(0, 0, 0, 0.48) 70%, rgba(0, 0, 0, 0.72) 100%) !important;
 }
 .vplayer:not(.mini):not(.v31-fs-16x9):not(.v31-fs-9x16) .vp-row {
   order: 1 !important;
@@ -1870,7 +1871,9 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
    v32 - scrollbars, flat bubbles, presence badges, late spinner
    ===================================================================== */
 /* 1. no double horizontal scrollbars, no visible scrollbars anywhere. */
-html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
+html, body { max-width: 100%; overflow-x: hidden !important; }
+#app { max-width: 100%; overflow-x: clip; }
+#main, #view { max-width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
 * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
 *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
@@ -1910,8 +1913,8 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
 .v32-dnd-pill { font-size: 12px; font-weight: 700; color: #9CA3AF; margin-right: 8px; letter-spacing: 0.03em; }
 [aria-checked="true"] .v32-dnd-pill { color: #F23F43; }
 
-/* 2. never flash a spinner for a chat that paints from cache within ~0.4s */
-#msgs > .spinner:only-child { opacity: 0; animation: v32SpinLate 0s linear .45s forwards; }
+/* 2. never flash a spinner for a chat that paints from cache within ~0.4s (keep lokaSpin running) */
+#msgs > .spinner:only-child { opacity: 0; animation: lokaSpin 0.75s linear infinite, v32SpinLate 0s linear .45s forwards; }
 @keyframes v32SpinLate { to { opacity: 1; } }
 
 /* v32: call history bubbles keep the sided chat-bubble look */
@@ -2524,6 +2527,7 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
    ===================================================================== */
 #auth.screen.ig-auth-screen {
   min-height: 100dvh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2749,6 +2753,7 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
    ===================================================================== */
 
 /* ---- Pull-to-Refresh & Older Chat Messages Spinner ---- */
+@keyframes lokaSpin { to { transform: rotate(360deg); } }
 @keyframes lokaPtrSpin { to { transform: rotate(360deg); } }
 .loka-ptr-spin {
   width: 24px;
@@ -2759,10 +2764,11 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
   box-sizing: border-box;
   display: block;
   flex: none;
+  will-change: transform;
 }
 .loka-ptr-slot.spinning .loka-ptr-spin,
 .loka-older-row .loka-ptr-spin {
-  animation: lokaPtrSpin 0.72s linear infinite !important;
+  animation: lokaSpin 0.75s linear infinite !important;
 }
 .loka-ptr-home,
 .loka-ptr-chats {
@@ -3310,7 +3316,7 @@ body .v32-search input:focus {
   right: 0;
   bottom: 0;
   height: 40px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.62));
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.16) 35%, rgba(0, 0, 0, 0.42) 70%, rgba(0, 0, 0, 0.64) 100%);
   pointer-events: none;
   z-index: 1;
 }
@@ -3718,7 +3724,7 @@ body .v32-search input:focus {
 }
 .p1-shelf .p1-reel-meta {
   padding: 28px 8px 8px !important;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)) !important;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.22) 35%, rgba(0, 0, 0, 0.58) 70%, rgba(0, 0, 0, 0.85) 100%) !important;
 }
 .p1-shelf .p1-reel-meta b {
   display: -webkit-box !important;
@@ -4475,7 +4481,7 @@ body .v32-search input:focus {
   display: grid;
   place-items: center;
   cursor: pointer;
-  touch-action: none;
+  touch-action: manipulation;
 }
 .wa-brw-ybtn:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.06); }
 .wa-brw-ybtn svg { width: 20px; height: 20px; }

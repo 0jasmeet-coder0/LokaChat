@@ -110,20 +110,27 @@
   const dismissKey = () => "loka_v17_dismiss:" + S.user.id;
   const dismissed = () => read(dismissKey(), []);
   const visibleSugg = () => (sugg || []).filter((u) => !dismissed().includes(u.username));
-  function loadSugg() {
-    if (sugg) return Promise.resolve(sugg);
-    if (suggFlight) return suggFlight;
-    suggFlight = (async () => {
+  function loadSugg(force) {
+    if (!force && sugg) return Promise.resolve(sugg);
+    if (!force && suggFlight) return suggFlight;
+    const p = App.swr("people:suggested", async () => {
       let users = [];
       try { users = (await api.get("/people/suggested")).users; } catch (e) { /* backend not updated yet */ }
       if (!users.length) {
-        const posts = (await api.get("/posts/feed?tab=explore&limit=40")).posts, seen = new Set([S.user.username]);
-        posts.forEach((p) => { const a = p.author; if (a && !seen.has(a.username) && !S.following.has(a.username)) { seen.add(a.username); users.push(a); } });
+        const explorePosts = App.cacheGet("explore") || App.remember((await api.get("/posts/feed?tab=explore&limit=40")).posts);
+        const seen = new Set([S.user.username]);
+        explorePosts.forEach((pItem) => { const a = pItem && pItem.author; if (a && !seen.has(a.username) && !S.following.has(a.username)) { seen.add(a.username); users.push(a); } });
       }
-      sugg = users;
       return users;
-    })().finally(() => { suggFlight = null; });
-    return suggFlight;
+    }, (users) => {
+      sugg = Array.isArray(users) ? users : [];
+      sync();
+    }, { force, fresh: Infinity }).then((users) => {
+      sugg = Array.isArray(users) ? users : [];
+      return sugg;
+    }).finally(() => { if (suggFlight === p) suggFlight = null; });
+    suggFlight = p;
+    return p;
   }
 
   // ============================================================ 3.1 Messages list
@@ -173,7 +180,8 @@
     link.classList.toggle("on", chats && view === "requests");
     if (!chats) return;
     if (view === "requests") {
-      list.innerHTML = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
+      const reqHtml = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
+      if (list._v17Html !== reqHtml) { list._v17Html = reqHtml; list.innerHTML = reqHtml; }
       return;
     }
     const q = ($("#chat-q").value || "").trim();
@@ -183,9 +191,10 @@
     if (q) {
       const people = $("#chat-people", src);
       html += people ? people.innerHTML : "";
-      list.innerHTML = html || (App.emptyTeach
+      const out = html || (App.emptyTeach
         ? App.emptyTeach({ icon: "chat", title: `No chats matched "${q}"`, text: "Search ignores case, punctuation, and small typos.", ctaLabel: "Clear search", ctaAction: "v34-chat-clr", target: "#chat-q" })
         : '<div class="v17-empty">No results.</div>');
+      if (list._v17Html !== out) { list._v17Html = out; list.innerHTML = out; }
       return;
     }
     if (!active.length) html = App.emptyTeach
@@ -202,7 +211,7 @@
         + people.slice(0, allSugg ? 30 : 5).map((u) => `${personRow(u, u.mutuals ? u.mutuals + " mutual" + (u.mutuals > 1 ? "s" : "") : "")}
           ${App.followBtn(u)}<button type="button" class="v17-x" data-action="v17-dismiss" data-user="${esc(u.username)}" aria-label="Dismiss">${icon("close")}</button></div>`).join("");
     }
-    list.innerHTML = html;
+    if (list._v17Html !== html) { list._v17Html = html; list.innerHTML = html; }
   }
   function decorateNotes() {
     const notes = App.cacheGet("notes") || [];
@@ -227,10 +236,15 @@
     new MutationObserver(decorateNotes).observe(notes, { childList: true });
     $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
   };
+  App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs) => {
+    followReqs = reqs || [];
+    sync();
+  }, { force, fresh: Infinity }).catch(() => {});
+  App.loadMessagesSugg = loadSugg;
   const show1 = msgs.show;
   msgs.show = function (ctx) {
-    api.get("/follow-requests").then((r) => { followReqs = r.requests; sync(); }).catch(() => {});
-    loadSugg().then(sync).catch(() => {});
+    App.loadFollowRequests(false);
+    loadSugg(false).catch(() => {});
     sync();   // v32: paint the list from what is already cached before anything is fetched
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();

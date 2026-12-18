@@ -162,7 +162,7 @@
   // ============================================================ 3. shared bits
   const myId = () => S.user.id;
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
-  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, () => render(), { force, fresh: Infinity }).then(render).catch(() => {});
+  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, () => render(), { force, fresh: Infinity }).catch(() => {});
   const cardThumb = (p) => {
     const t = App.postThumb(p);
     if (t) return img(t);
@@ -386,7 +386,19 @@
     if (fgEl && fgEl.textContent !== String(followingCount)) fgEl.textContent = String(followingCount);
     const histBox = $("[data-you-hist]", box), chipsBox = $("[data-you-chips]", box), libBox = $("[data-you-lib]", box);
     if (histBox && box._histHtml !== histHtml) { box._histHtml = histHtml; histBox.innerHTML = histHtml; }
-    if (chipsBox && box._chipsHtml !== chipsHtml) { box._chipsHtml = chipsHtml; chipsBox.innerHTML = chipsHtml; }
+    if (chipsBox) {
+      if (!chipsBox.children.length) {
+        box._chipsHtml = chipsHtml;
+        chipsBox.innerHTML = chipsHtml;
+      } else {
+        $$("button[data-k]", chipsBox).forEach((b) => {
+          const on = b.dataset.k === libFilter;
+          b.classList.toggle("on", on);
+          b.classList.toggle("active", on);
+          b.setAttribute("aria-selected", String(on));
+        });
+      }
+    }
     if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; }
     wireYouPlaylists();
   }
@@ -433,7 +445,6 @@
 
   // ---------- one library folder ----------
   App.routes.lib = {
-    fresh: true,
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-lib"><div class="spinner"></div></div>'; },
     async show(ctx) {
       hydrateYouCache();
@@ -447,7 +458,10 @@
       const reorderable = kind === "later" || kind === "pl" || kind === "reels";
       const renderList = (list) => {
         if (ctx.stale()) return;
-        box.innerHTML = backBar(title) + rows(list, reorderable);
+        const nextHtml = backBar(title) + rows(list, reorderable);
+        if (box._v18LibHtml === nextHtml) return;
+        box._v18LibHtml = nextHtml;
+        box.innerHTML = nextHtml;
         const listWrap = $(".v18-lib-rows", box);
         if (listWrap && window.LokaMotion) {
           if (reorderable && window.LokaMotion.wireDragList) {
@@ -488,17 +502,23 @@
         }
       };
       if (kind === "liked") {
-        const orders = readPlOrders();
-        const cLiked = applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked);
-        if (cLiked.length) renderList(cLiked);
-        const list = applyOrder((await feed("liked")).concat(await feed("liked_reels")), readPlOrders().liked);
-        saveYouCache();
-        renderList(list);
+        const paintLiked = () => {
+          const orders = readPlOrders();
+          renderList(applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked));
+        };
+        if (App.cacheGet("feed:liked") || App.cacheGet("feed:liked_reels")) paintLiked();
+        swr("feed:liked", () => feed("liked"), () => { saveYouCache(); paintLiked(); });
+        swr("feed:liked_reels", () => feed("liked_reels"), () => { saveYouCache(); paintLiked(); });
       } else if (kind === "downloads") {
         const cDls = downloads().map((id) => S.postCache.get(id)).filter(Boolean);
         if (cDls.length) renderList(cDls);
-        const list = (await Promise.all(downloads().map((id) => getPost(id).catch(() => null)))).filter(Boolean);
-        renderList(list);
+        const missing = downloads().filter((id) => !S.postCache.has(id));
+        if (missing.length) {
+          await Promise.all(missing.map((id) => getPost(id).catch(() => null)));
+          renderList(downloads().map((id) => S.postCache.get(id)).filter(Boolean));
+        } else if (!cDls.length) {
+          renderList([]);
+        }
       } else {
         const dm = defMeta();
         const extract = (saved) => {
@@ -513,9 +533,7 @@
         };
         const cachedSaved = App.cacheGet("feed:saved");
         if (Array.isArray(cachedSaved)) renderList(extract(cachedSaved));
-        const saved = await feed("saved");
-        saveYouCache();
-        renderList(extract(saved));
+        swr("feed:saved", () => feed("saved"), () => { saveYouCache(); renderList(extract(App.cacheGet("feed:saved") || [])); });
       }
     },
   };
@@ -732,21 +750,25 @@
     renderTabBodyLazy(body, other.tab, other.posts, false);
   }
   App.routes.u = {
-    fresh: true,
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-user"><div class="spinner"></div></div>'; },
     async show(ctx) {
       const name = ctx.args[0];
       if (!name) { App.go("/home"); return; }
       if (name === S.user.username) { App.go("/you"); return; }
+      const cachedProf = App.cacheGet("profile:" + name);
       const cachedPosts = App.cacheGet("user_posts:" + name);
-      if (other.name !== name) other = { name, u: null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
-      else if (!other.posts.length && Array.isArray(cachedPosts)) other.posts = cachedPosts;
-      await App.swr("profile:" + name, () => api.get("/users/" + encodeURIComponent(name)), (u) => { if (!ctx.stale()) { other.u = u; paintOther(); } }, { fresh: 20000 });
-      if (!other.u || other.u.locked) return;
+      if (other.name !== name) other = { name, u: cachedProf || null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
+      else {
+        if (!other.u && cachedProf) other.u = cachedProf;
+        if (!other.posts.length && Array.isArray(cachedPosts)) other.posts = cachedPosts;
+      }
+      if (other.u) paintOther();
+      await App.swr("profile:" + name, () => api.get("/users/" + encodeURIComponent(name)), (u) => { if (!ctx.stale()) { other.u = u; paintOther(); } }, { fresh: Infinity });
+      if (!other.u || other.u.locked || ctx.stale()) return;
       try {
-        const posts = listable(await feed("user", "&username=" + encodeURIComponent(name)));
-        App.cacheSet("user_posts:" + name, posts);
-        if (!ctx.stale()) { other.posts = posts; paintOther(); }
+        await App.swr("user_posts:" + name, async () => listable(await feed("user", "&username=" + encodeURIComponent(name))), (posts) => {
+          if (!ctx.stale()) { other.posts = Array.isArray(posts) ? posts : []; paintOther(); }
+        }, { fresh: Infinity });
       } catch (e) { if (!other.posts.length) fail(e, "Couldn't load posts"); }
     },
   };

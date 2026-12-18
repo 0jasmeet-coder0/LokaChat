@@ -1145,7 +1145,7 @@
       }
       if (p.type === "community") { App.go("/home"); App.openComments(p.id); return; }
       paintWatch(ctx.pane, p);
-      if (!App.cacheGet("feed:recommended")) App.swr("feed:recommended", async () => App.remember((await api.get("/posts/feed?limit=40&tab=recommended")).posts), () => { const n = $(".w-next", ctx.pane); if (n && !ctx.stale()) n.innerHTML = "<h3>Up next</h3>" + upNext(p); }).catch(() => {});
+      if (!App.cacheGet("feed:recommended")) App.swr("feed:recommended", async () => App.remember((await api.get("/posts/feed?limit=40&tab=recommended")).posts), () => { const n = $(".w-next", ctx.pane); if (n && !ctx.stale()) n.innerHTML = "<h3>Up next</h3>" + upNext(p); }, { fresh: Infinity }).catch(() => {});
       // refresh counts (likes / comments) in the background
       api.get("/posts/" + encodeURIComponent(id)).then((fresh) => { if (!ctx.stale()) { const [q] = App.remember([fresh]); App.paintLike(q); } }).catch(() => {});
     },

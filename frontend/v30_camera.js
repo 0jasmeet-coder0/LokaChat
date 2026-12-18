@@ -1176,19 +1176,21 @@
     if (prevCreateType) return prevCreateType.apply(this, arguments);
   };
 
-  // Swipe left-to-right from far left edge (<24px) ONLY on the main Home sub-tab
+  // Swipe left-to-right from far left edge (<=36px, matching v6.js) ONLY on the main Home sub-tab
   const canSwipeCamera = () => {
     if (!S.user || activeCam || S.route !== "home") return false;
     if ((S.homeTab || "recommended") !== "recommended") return false;
     const b = document.body;
     if (b.dataset.route && b.dataset.route !== "home") return false;
     if (b.classList.contains("in-chat") || b.classList.contains("v31-fs-open")) return false;
-    if (document.querySelector(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.call-ov,.live-ov,#loka-cam,.v27-scrim,.v25-full,.v25-pfp")) return false;
+    if (document.querySelector(".modal-back:not(.v34-closing),.drawer-back:not(.v34-closing),.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.call-ov,.live-ov,#loka-cam,.v27-scrim,.v25-full,.v25-pfp")) return false;
     if (document.querySelector(".vplayer.dragging,.vplayer.v31-dragging")) return false;
     return true;
   };
-  const isInHScroll = (target) => {
+  const isInHScroll = (target, x0) => {
     if (!target || !target.closest) return false;
+    const sb = target.closest(".story-bar,.v25-stories");
+    if (sb && x0 <= 28 && sb.scrollLeft <= 2) return false;
     if (target.closest(".hscroll,.story-bar,.v25-stories,#v23-tray,.x-carousel,.x-reels")) return true;
     for (let el = target.nodeType === 1 ? target : target.parentElement; el && el !== document.body; el = el.parentElement) {
       const ox = getComputedStyle(el).overflowX;
@@ -1200,10 +1202,10 @@
   document.addEventListener("touchstart", (e) => {
     homeEdgeSwipe = null;
     if (!canSwipeCamera() || e.touches.length !== 1) return;
-    if (isInHScroll(e.target)) return;
-    if (e.target.closest(".modal-back,.drawer-back,.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.vplayer.mini,.vplayer.v9-float,.vplayer.dragging,.reel-stage,.v25-vprog,.v27-scrim,input,textarea,select,[data-noswipe]")) return;
     const t = e.touches[0];
-    if (t.clientX >= 24) return;
+    if (t.clientX > 36) return;
+    if (isInHScroll(e.target, t.clientX)) return;
+    if (e.target.closest(".modal-back:not(.v34-closing),.drawer-back:not(.v34-closing),.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.vplayer.mini,.vplayer.v9-float,.vplayer.dragging,.reel-stage,.v25-vprog,.v27-scrim,input,textarea,select,[data-noswipe]")) return;
     homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now(), tab: S.homeTab || "recommended" };
   }, { passive: true });
   document.addEventListener("touchcancel", () => { homeEdgeSwipe = null; }, { passive: true });
@@ -1211,7 +1213,7 @@
     if (!homeEdgeSwipe) return;
     const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t, startTab = homeEdgeSwipe.tab;
     homeEdgeSwipe = null;
-    if (startTab === "recommended" && dx > 65 && Math.abs(dx) > Math.abs(dy) * 1.4 && dt < 700 && canSwipeCamera()) {
+    if (startTab === "recommended" && dx > 55 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 750 && canSwipeCamera()) {
       App.openCamera("STORY");
     }
   }, { passive: true });

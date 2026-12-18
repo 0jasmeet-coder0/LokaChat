@@ -466,7 +466,11 @@
   App.pullRefreshChats = async () => {
     await Promise.allSettled([
       loadChats(true),
+      loadDiscover(true),
       App.loadNotes ? App.loadNotes(true) : Promise.resolve(),
+      App.loadStories ? App.loadStories(true) : Promise.resolve(),
+      App.loadFollowRequests ? App.loadFollowRequests(true) : Promise.resolve(),
+      App.loadMessagesSugg ? App.loadMessagesSugg(true) : Promise.resolve(),
     ]);
   };
 
@@ -574,7 +578,7 @@
         const merged = await mergeDeltaMessages(chat, fresh);
         if (openId === chat.id) paintMessages(chat, merged);
       },
-      { force, fresh: 6000 }
+      { force, fresh: Infinity }
     );
     if (Array.isArray(messages) && messages.length < PAGE) {
       getHistoryState(chat.id).hasMoreHistory = false;
@@ -1788,7 +1792,9 @@
       if (q.length >= 2) searchPeople(q); else if (changed) loadSuggested();
     } else if (S.msgTab === "channels") {
       const mine = S.chats.filter((c) => c.type === "channel");
-      if (setHtml(box, (mine.length ? mine.map(row).join("") : "") + `<div class="muted small" style="padding:14px 10px 6px">Discover channels</div><div id="discover"><div class="spinner"></div></div>`)) loadDiscover();
+      const cachedDisc = App.cacheGet("channels:discover");
+      setHtml(box, (mine.length ? mine.map(row).join("") : "") + `<div class="muted small" style="padding:14px 10px 6px">Discover channels</div><div id="discover">${channelsDiscoverHtml(cachedDisc)}</div>`);
+      if (!App.swrIsFresh || !App.swrIsFresh("channels:discover", Infinity)) loadDiscover();
     } else {
       const groups = App.cacheGet("stories");
       setHtml(box, groups && groups.length ? `<div class="story-grid" style="padding:10px">${App.storyItemsHtml(groups, true)}</div>`
@@ -1826,15 +1832,18 @@
     try { const r = await api.get("/posts/feed?tab=explore&limit=40"); App.remember(r.posts); suggLoaded = true; paint(r.posts); }
     catch (e) { if (!cached) host.innerHTML = ""; }
   }
-  async function loadDiscover() {
-    try {
-      const { channels } = await api.get("/channels/discover");
-      const box = $("#discover"); if (!box) return;
-      box.innerHTML = channels.length ? channels.map((c) => `<div class="chat-item"><span class="avatar av-m">${icon("hash")}</span>
-        <div class="grow"><b class="ellipsis" style="display:block">${esc(c.title)}</b><div class="muted small ellipsis">${esc(c.description || (c.owner ? "by " + c.owner.display_name : ""))}</div></div>
-        ${c.joined ? `<button class="btn sm" data-action="open-chat" data-id="${esc(c.id)}">Open</button>` : `<button class="btn sm primary" data-action="join-channel" data-id="${esc(c.id)}">Join</button>`}</div>`).join("")
-        : '<div class="muted small" style="padding:6px 10px">No channels yet - create the first with the new-message button.</div>';
-    } catch (e) { fail(e); }
+  function channelsDiscoverHtml(channels) {
+    if (!Array.isArray(channels)) return '<div class="spinner"></div>';
+    return channels.length ? channels.map((c) => `<div class="chat-item"><span class="avatar av-m">${icon("hash")}</span>
+      <div class="grow"><b class="ellipsis" style="display:block">${esc(c.title)}</b><div class="muted small ellipsis">${esc(c.description || (c.owner ? "by " + c.owner.display_name : ""))}</div></div>
+      ${c.joined ? `<button class="btn sm" data-action="open-chat" data-id="${esc(c.id)}">Open</button>` : `<button class="btn sm primary" data-action="join-channel" data-id="${esc(c.id)}">Join</button>`}</div>`).join("")
+      : '<div class="muted small" style="padding:6px 10px">No channels yet - create the first with the new-message button.</div>';
+  }
+  function loadDiscover(force) {
+    return App.swr("channels:discover", async () => (await api.get("/channels/discover")).channels || [], (channels) => {
+      const box = $("#discover");
+      if (box) setHtml(box, channelsDiscoverHtml(channels));
+    }, { force, fresh: Infinity }).catch((e) => { if (force) fail(e); });
   }
 
   // ---------- conversation ----------
@@ -4131,7 +4140,8 @@
   App.actions["open-chat"] = (el) => { App.closeDrawers(); App.closeMenus(); App.go("/messages/" + el.dataset.id); };
   App.actions["join-channel"] = async (el) => App.busy(el, async () => {
     await api.post(`/chats/${el.dataset.id}/join`, {});
-    await loadChats(true);
+    App.cacheDrop("channels:discover");
+    await Promise.all([loadChats(true), loadDiscover(true)]);
     if (App.channelMeta) await App.channelMeta.refresh().catch(() => {});
     toast("Followed channel"); App.go("/messages/" + el.dataset.id);
   });
