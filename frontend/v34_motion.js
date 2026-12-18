@@ -17,6 +17,7 @@
   const THEME_KEY = "loka_theme_mode";
   const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
     || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const safeCall = (fn) => { try { return fn(); } catch (e) { return undefined; } };
 
   // =====================================================================
   // 0. Last Trigger Coordinates (Origin-Aware Popups & Ink Wipe)
@@ -76,34 +77,44 @@
   const origToggleMenu = App.actions["toggle-menu"];
   const origCloseMenus = App.closeMenus;
   App.closeMenus = () => {
-    $$(".menu.open").forEach((m) => {
-      closeWithExit(m, () => m.classList.remove("open"));
-    });
+    try {
+      $$(".menu.open").forEach((m) => {
+        closeWithExit(m, () => m.classList.remove("open"));
+      });
+    } catch (e) {
+      if (origCloseMenus) origCloseMenus();
+    }
   };
   App.actions["toggle-menu"] = function (el, ev) {
-    const target = el && el.dataset && $("#" + el.dataset.target);
-    const wasOpen = target && target.classList.contains("open") && !target.classList.contains("v34-closing");
-    if (wasOpen) {
-      App.closeMenus();
-      return;
-    }
-    if (target) cancelClosing(target);
-    if (origToggleMenu) origToggleMenu.apply(this, arguments);
-    else if (origCloseMenus) origCloseMenus();
-    if (target && target.classList.contains("open")) {
-      applyOrigin(target, pointFrom(el, ev));
+    try {
+      const target = el && el.dataset && $("#" + el.dataset.target);
+      const wasOpen = target && target.classList.contains("open") && !target.classList.contains("v34-closing");
+      if (wasOpen) {
+        App.closeMenus();
+        return;
+      }
+      if (target) cancelClosing(target);
+      if (origToggleMenu) origToggleMenu.apply(this, arguments);
+      else if (origCloseMenus) origCloseMenus();
+      if (target && target.classList.contains("open")) {
+        applyOrigin(target, pointFrom(el, ev));
+      }
+    } catch (e) {
+      if (origToggleMenu) origToggleMenu.apply(this, arguments);
     }
   };
 
   // Origin on attachment menu, player menu, messages pill popover & DM context menus
   document.addEventListener("click", (e) => {
-    const trigger = e.target.closest('[data-action="att-toggle"], [data-p="menu"], [data-action="pill-toggle"], .vp-pop button');
-    if (!trigger) return;
-    const pt = pointFrom(trigger, e);
-    requestAnimationFrame(() => {
-      $$(".att-menu.open, .vp-pop.open .vp-menu, #pill-pop.open").forEach((pop) => {
-        cancelClosing(pop);
-        applyOrigin(pop, pt);
+    safeCall(() => {
+      const trigger = e.target.closest('[data-action="att-toggle"], [data-p="menu"], [data-action="pill-toggle"], .vp-pop button, [data-action="ci-options"], [data-action="v30-more"], [data-action="v18-more"]');
+      if (!trigger) return;
+      const pt = pointFrom(trigger, e);
+      requestAnimationFrame(() => {
+        $$(".att-menu.open, .vp-pop.open .vp-menu, #pill-pop.open, .modal .v25-opt-sheet, .modal .v25-opts-sheet").forEach((pop) => {
+          cancelClosing(pop);
+          applyOrigin(pop, pt);
+        });
       });
     });
   }, { passive: true });
@@ -113,58 +124,50 @@
     if (!App.closeCtx || App.closeCtx._v34) return;
     const orig = App.closeCtx;
     const wrapped = function () {
-      const els = $$(".mctx-back, .mctx-pill, .mctx-menu, .mctx-more, .mctx-clone");
-      if (!els.length || reducedMotion()) return orig.apply(this, arguments);
-      els.forEach((n) => {
-        n.classList.add("v34-closing");
-        n.style.pointerEvents = "none";
-      });
-      setTimeout(() => orig.apply(this, arguments), EXIT_MS);
+      try {
+        const els = $$(".mctx-back, .mctx-pill, .mctx-menu, .mctx-more, .mctx-clone");
+        if (!els.length || reducedMotion()) return orig.apply(this, arguments);
+        els.forEach((n) => {
+          n.classList.add("v34-closing");
+          n.style.pointerEvents = "none";
+        });
+        setTimeout(() => { try { orig.apply(this, arguments); } catch (e) {} }, EXIT_MS);
+      } catch (e) {
+        return orig.apply(this, arguments);
+      }
     };
     wrapped._v34 = true;
     App.closeCtx = wrapped;
   }
   hookCloseCtx();
 
-  // Wrap App.modal & App.drawer for origin-aware popups & 175ms shorter exits
-  if (typeof App.modal === "function" && !App.modal._v34) {
-    const origModal = App.modal;
-    App.modal = function (html, opts) {
-      const m = origModal.call(this, html, opts);
-      if (m && m.el) {
-        const pt = { x: lastPtr.x, y: lastPtr.y };
-        if (!m.el.classList.contains("sheet11")) applyOrigin(m.el, pt);
-        const origClose = m.close.bind(m);
-        let closed = false;
-        m.close = function () {
-          if (closed) return;
-          closed = true;
-          if (reducedMotion() || !m.back || !m.back.isConnected) { origClose(); return; }
-          const back = m.back;
-          const parent = back.parentNode;
-          const next = back.nextSibling;
-          // Run original close for stack bookkeeping & onClose, then re-attach briefly for exit animation
-          origClose();
-          if (parent && parent.isConnected) {
-            back.classList.add("v34-closing");
-            parent.insertBefore(back, next && next.parentNode === parent ? next : null);
-            setTimeout(() => back.remove(), EXIT_MS);
-          }
-        };
-      }
-      return m;
-    };
-    App.modal._v34 = true;
+  // Origin-aware popups via #modal-root observer (covers both App.modal and destructured modal() closures, without ever delaying or trapping close)
+  function applyModalOrigin(root) {
+    if (!root) return;
+    const pt = { x: lastPtr.x, y: lastPtr.y };
+    $$(".modal:not(.sheet11), .v25-opt-sheet, .v25-opts-sheet", root).forEach((el) => applyOrigin(el, pt));
+  }
+  const modalRootEl = $("#modal-root");
+  if (modalRootEl && typeof MutationObserver === "function") {
+    try {
+      new MutationObserver((list) => {
+        for (const m of list) {
+          m.addedNodes.forEach((n) => {
+            if (n.nodeType === 1) requestAnimationFrame(() => safeCall(() => applyModalOrigin(n)));
+          });
+        }
+      }).observe(modalRootEl, { childList: true });
+    } catch (e) { /* ignore */ }
   }
 
   if (typeof App.drawer === "function" && !App.drawer._v34) {
     const origDrawer = App.drawer;
     App.drawer = function (html, opts) {
       const d = origDrawer.call(this, html, opts);
-      if (d && d.back) {
+      if (d && d.back && typeof d.close === "function") {
         const origClose = d.close.bind(d);
         d.close = function () {
-          if (d.back) d.back.classList.add("v34-closing");
+          try { if (d.back) d.back.classList.add("v34-closing"); } catch (e) {}
           return origClose();
         };
       }
@@ -198,43 +201,86 @@
   }, { passive: true });
 
   // =====================================================================
-  // 3. Toggle Squash on All On/Off Switches
+  // 3. Toggle Squash on All On/Off Switches (survives innerHTML re-renders)
   // =====================================================================
+  let pendingSquash = null;
+
+  function switchKey(sw) {
+    if (!sw) return "";
+    const d = sw.dataset || {};
+    return d.k || d.srv || d.pref || d.optMute || d.p1 || d.v32Dnd || d.action || (sw.textContent || "").trim().slice(0, 48);
+  }
+
   function triggerSquash(sw) {
     if (!sw || reducedMotion()) return;
     sw.classList.remove("v34-squash");
     void sw.offsetWidth;
     sw.classList.add("v34-squash");
     clearTimeout(sw._v34SqT);
-    sw._v34SqT = setTimeout(() => sw.classList.remove("v34-squash"), 280);
+    sw._v34SqT = setTimeout(() => sw.classList.remove("v34-squash"), 290);
+  }
+
+  function applyPendingSquash() {
+    if (!pendingSquash || performance.now() > pendingSquash.until) {
+      pendingSquash = null;
+      return;
+    }
+    const targetKey = pendingSquash.key;
+    const match = $$('[role="switch"], .p1-auto, .v25-sw, .v32-sw').find((el) => {
+      const host = el.closest('[role="switch"]') || el;
+      return !host.classList.contains("v34-squash") && switchKey(host) === targetKey;
+    });
+    if (match) {
+      pendingSquash = null;
+      triggerSquash(match.closest('[role="switch"]') || match);
+    }
   }
 
   document.addEventListener("click", (e) => {
-    const sw = e.target.closest('[role="switch"], .p1-auto');
-    if (sw) triggerSquash(sw);
-  }, { capture: true, passive: true });
+    safeCall(() => {
+      const sw = e.target.closest('[role="switch"], .p1-auto, .v25-sw, .v32-sw');
+      if (!sw) return;
+      const host = sw.closest('[role="switch"]') || sw;
+      const key = switchKey(host);
+      triggerSquash(host);
+      if (key) {
+        pendingSquash = { key, until: performance.now() + 300 };
+        requestAnimationFrame(applyPendingSquash);
+      }
+    });
+  }, { passive: true });
 
   document.addEventListener("change", (e) => {
-    const inp = e.target;
-    if (inp && inp.matches && inp.matches('.switch input[type="checkbox"]')) {
-      triggerSquash(inp.closest(".switch"));
-    }
-  }, { capture: true, passive: true });
+    safeCall(() => {
+      const inp = e.target;
+      if (!inp || !inp.matches) return;
+      if (inp.matches('.switch input[type="checkbox"], input[type="checkbox"].sw, input[type="checkbox"][role="switch"]')) {
+        triggerSquash(inp.closest(".switch") || inp);
+      }
+    });
+  }, { passive: true });
 
   // =====================================================================
   // 4. Tap Pill Glide on Segmented Tab Bars
   // =====================================================================
-  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
-  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .v18-chips:not(.v29-tabs .v18-chips), .v32-chips:not(.icons), .v17-mh, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v34-dial";
+  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs, .v17-mh";
+  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v18-chips:not(.v29-tabs .v18-chips), .v32-chips:not(.icons), .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs, .v34-dial";
   const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
   const tabRects = new Map();
 
   function barKey(bar) {
     if (bar.id) return "#" + bar.id;
     if (bar.dataset.v34Bar) return bar.dataset.v34Bar;
+    if (bar.classList.contains("pk-seg") && bar.closest("#picker")) return "#picker .pk-seg";
+    if (bar.classList.contains("v30-lib-chips") && bar.closest("#v18-you")) return "#v18-you .v30-lib-chips";
+    if (bar.classList.contains("v18-chips") && bar.closest("#v18-you")) return "#v18-you .v18-chips";
+    if (bar.classList.contains("v18-chips") && bar.closest("#v18-hist")) return "#v18-hist .v18-chips";
+    if (bar.classList.contains("loka-info-tabs")) return ".loka-info-tabs";
+    if (bar.classList.contains("loka-media-chips")) return ".loka-media-chips";
+    if (bar.classList.contains("v34-dial")) return ".v34-dial";
     const pane = bar.closest("[data-pane]");
     const pKey = pane ? pane.dataset.pane : (bar.closest(".modal, .drawer") ? "overlay" : "doc");
-    const actBtn = bar.querySelector("button[data-action], [data-cr-tab], [data-v17tab], [data-v34-dial], [data-tab10], [data-f]");
+    const actBtn = bar.querySelector("button[data-action], [data-cr-tab], [data-v17tab], [data-v34-dial], [data-tab10], [data-f], [data-pfp-tab], [data-lk-kind]");
     const sig = actBtn ? (actBtn.dataset.action || actBtn.dataset.tab10 || actBtn.dataset.f || Object.keys(actBtn.dataset)[0] || "") : "";
     return `${pKey}|${bar.className.replace(/\bv34-\S+/g, "").trim()}|${sig}`;
   }
@@ -280,15 +326,25 @@
       const cs = getComputedStyle(btn);
       const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage : cs.backgroundColor;
       const rad = cs.borderRadius;
-      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") ind.style.background = bg;
-      else ind.style.background = "var(--text-main, #FFFFFF)";
+      if (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent") {
+        ind.style.display = "none";
+        return;
+      }
+      ind.style.display = "";
+      ind.style.background = bg;
       if (rad) ind.style.borderRadius = rad;
       bar.classList.add("v34-pill-active");
     } else {
       bar.classList.add("v34-line-active");
-      const cs = getComputedStyle(btn);
-      if (cs.borderBottomColor && cs.borderBottomColor !== "rgba(0, 0, 0, 0)" && cs.borderBottomColor !== "transparent") {
-        ind.style.background = cs.borderBottomColor;
+      if (bar.id === "home-tabs") {
+        ind.style.background = "var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%))";
+      } else {
+        const cs = getComputedStyle(btn);
+        if (cs.borderBottomColor && cs.borderBottomColor !== "rgba(0, 0, 0, 0)" && cs.borderBottomColor !== "transparent") {
+          ind.style.background = cs.borderBottomColor;
+        } else {
+          ind.style.background = "var(--loka-cyan, #38BDF8)";
+        }
       }
     }
 
@@ -318,34 +374,39 @@
   }
 
   function syncAllTabs() {
-    $$(ALL_BARS).forEach((b) => syncTabBar(b, true));
+    $$(ALL_BARS).forEach((b) => safeCall(() => syncTabBar(b, true)));
   }
 
   // Snapshot current active tab rect right before any click triggers a re-render
   document.addEventListener("pointerdown", (e) => {
-    const btn = e.target.closest("button, [role='tab']");
-    const bar = btn && btn.closest(ALL_BARS);
-    if (!bar) return;
-    const active = activeTabBtn(bar);
-    if (active) {
-      const r = measureBtnInBar(bar, active);
-      if (r) tabRects.set(barKey(bar), r);
-    }
+    safeCall(() => {
+      const btn = e.target.closest("button, [role='tab']");
+      const bar = btn && btn.closest(ALL_BARS);
+      if (!bar) return;
+      const active = activeTabBtn(bar);
+      if (active) {
+        const r = measureBtnInBar(bar, active);
+        if (r) tabRects.set(barKey(bar), r);
+      }
+    });
   }, { capture: true, passive: true });
 
   document.addEventListener("click", (e) => {
-    const btn = e.target.closest("button, [role='tab']");
-    const bar = btn && btn.closest(ALL_BARS);
-    if (bar) {
-      requestAnimationFrame(() => syncTabBar(bar, true));
-      setTimeout(() => syncTabBar(bar, true), 40);
-    }
+    safeCall(() => {
+      const btn = e.target.closest("button, [role='tab']");
+      const bar = btn && btn.closest(ALL_BARS);
+      if (bar) {
+        // Re-scan live bars too so innerHTML-replaced bars (#picker, #/you, #v18-hist, v32) glide from snapshotted prev rect
+        requestAnimationFrame(() => { if (bar.isConnected) syncTabBar(bar, true); else syncAllTabs(); });
+        setTimeout(() => { if (bar.isConnected) syncTabBar(bar, true); else syncAllTabs(); }, 45);
+      }
+    });
   }, { passive: true });
 
-  window.addEventListener("resize", () => requestAnimationFrame(() => $$(ALL_BARS).forEach((b) => syncTabBar(b, false))), { passive: true });
+  window.addEventListener("resize", () => requestAnimationFrame(() => $$(ALL_BARS).forEach((b) => safeCall(() => syncTabBar(b, false)))), { passive: true });
 
   // =====================================================================
-  // 5. Masked Scroll Edges, Velocity Tilt (±2.5deg) & Rubber-Band Overscroll
+  // 5. Masked Scroll Edges & Velocity Tilt (±2.5deg)
   // =====================================================================
   const HSCROLL_SEL = ".hscroll, #story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, .loka-media-chips, #v23-tray, .v18-strip, .v32-colrows, .v32-feats, .pills, .subtabs, .tabs, .lib-chips";
   const TILT_SEL = "#story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, #v23-tray, .v18-strip, .pills";
@@ -365,94 +426,45 @@
   }
 
   function scanScrollMasks() {
-    $$(HSCROLL_SEL).forEach(updateFadeMask);
+    $$(HSCROLL_SEL).forEach((el) => safeCall(() => updateFadeMask(el)));
   }
 
   const tiltState = new WeakMap();
   document.addEventListener("scroll", (e) => {
-    const el = e.target;
-    if (!el || el.nodeType !== 1 || !el.matches) return;
-    if (el.matches(HSCROLL_SEL)) updateFadeMask(el);
-    if (reducedMotion() || !el.matches(TILT_SEL)) return;
+    safeCall(() => {
+      const el = e.target;
+      if (!el || el.nodeType !== 1 || !el.matches) return;
+      if (el.matches(HSCROLL_SEL)) updateFadeMask(el);
+      if (reducedMotion() || !el.matches(TILT_SEL)) return;
 
-    const now = performance.now();
-    const x = el.scrollLeft;
-    let st = tiltState.get(el);
-    if (!st) {
-      st = { x, t: now, timer: 0, raf: 0 };
-      tiltState.set(el, st);
-      el.classList.add("v34-tilt-strip");
-      return;
-    }
-    const dt = Math.max(8, now - st.t);
-    const vx = (x - st.x) / dt; // px / ms
-    st.x = x;
-    st.t = now;
-    const deg = Math.max(-2.5, Math.min(2.5, -vx * 1.15));
-    if (!st.raf) {
-      st.raf = requestAnimationFrame(() => {
-        st.raf = 0;
-        el.classList.add("v34-tilting");
-        el.style.setProperty("--v34-skew", deg.toFixed(2) + "deg");
-      });
-    }
-    clearTimeout(st.timer);
-    st.timer = setTimeout(() => {
-      el.classList.remove("v34-tilting");
-      el.style.setProperty("--v34-skew", "0deg");
-    }, 95);
+      const now = performance.now();
+      const x = el.scrollLeft;
+      let st = tiltState.get(el);
+      if (!st) {
+        st = { x, t: now, timer: 0, raf: 0 };
+        tiltState.set(el, st);
+        el.classList.add("v34-tilt-strip");
+        return;
+      }
+      const dt = Math.max(8, now - st.t);
+      const vx = (x - st.x) / dt; // px / ms
+      st.x = x;
+      st.t = now;
+      const deg = Math.max(-2.5, Math.min(2.5, -vx * 1.15));
+      if (!st.raf) {
+        st.raf = requestAnimationFrame(() => {
+          st.raf = 0;
+          el.classList.add("v34-tilting");
+          el.style.setProperty("--v34-skew", deg.toFixed(2) + "deg");
+        });
+      }
+      clearTimeout(st.timer);
+      st.timer = setTimeout(() => {
+        el.classList.remove("v34-tilting");
+        el.style.setProperty("--v34-skew", "0deg");
+      }, 95);
+    });
   }, { capture: true, passive: true });
-
-  // Rubber-band overscroll resistance at list boundaries
-  const RUBBER_SEL = ".v32-page, .chat-scroll, .msgs, .d-body, #v18-lib, #v18-hist, #v18-you, .hscroll";
-  let rb = null;
-  document.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 1 || reducedMotion()) return;
-    if (e.target.closest(".v25-sheet, .p1-bs, #reels, .v30-rb-btn, .wave, input[type=range]")) return;
-    const sc = e.target.closest(RUBBER_SEL);
-    if (!sc) return;
-    const horiz = sc.matches(".hscroll") && sc.scrollWidth > sc.clientWidth + 2;
-    rb = { sc, x0: e.touches[0].clientX, y0: e.touches[0].clientY, horiz, pull: 0 };
-    sc.classList.remove("v34-rubber-snap");
-  }, { passive: true });
-
-  document.addEventListener("touchmove", (e) => {
-    if (!rb || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    const sc = rb.sc;
-    if (rb.horiz) {
-      const dx = t.clientX - rb.x0;
-      const atL = sc.scrollLeft <= 1 && dx > 0;
-      const atR = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 1 && dx < 0;
-      if ((atL || atR) && Math.abs(dx) > Math.abs(t.clientY - rb.y0)) {
-        const resist = Math.sign(dx) * Math.min(18, Math.pow(Math.abs(dx), 0.58));
-        rb.pull = resist;
-        sc.style.transform = `translate3d(${resist.toFixed(1)}px, 0, 0)`;
-      }
-    } else if (sc.scrollHeight > sc.clientHeight + 2) {
-      const dy = t.clientY - rb.y0;
-      const atTop = sc.scrollTop <= 1 && dy > 0;
-      const atBot = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1 && dy < 0;
-      if ((atTop || atBot) && Math.abs(dy) > Math.abs(t.clientX - rb.x0)) {
-        const resist = Math.sign(dy) * Math.min(18, Math.pow(Math.abs(dy), 0.58));
-        rb.pull = resist;
-        sc.style.transform = `translate3d(0, ${resist.toFixed(1)}px, 0)`;
-      }
-    }
-  }, { passive: true });
-
-  const endRubber = () => {
-    if (!rb) return;
-    const { sc, pull } = rb;
-    rb = null;
-    if (pull) {
-      sc.classList.add("v34-rubber-snap");
-      sc.style.transform = "";
-      setTimeout(() => sc.classList.remove("v34-rubber-snap"), 260);
-    }
-  };
-  document.addEventListener("touchend", endRubber, { passive: true });
-  document.addEventListener("touchcancel", endRubber, { passive: true });
 
   // =====================================================================
   // 6. Liquid Heart SVG Burst & Quadratic Bézier Curved Arcs
@@ -480,8 +492,9 @@
   }
 
   function spawnLiquidBurst(box, point) {
-    if (!box) return;
-    const r = box.getBoundingClientRect();
+    if (!box || reducedMotion()) return;
+    const host = box.tagName === "IMG" ? (box.parentElement || document.body) : box;
+    const r = host.getBoundingClientRect();
     const x = point ? point.x - r.left : r.width / 2;
     const y = point ? point.y - r.top : r.height / 2;
     const h = document.createElement("div");
@@ -489,18 +502,35 @@
     h.style.left = x + "px";
     h.style.top = y + "px";
     h.innerHTML = liquidHeartSvg(96, 96, "v34hb");
-    box.appendChild(h);
+    host.appendChild(h);
     setTimeout(() => h.remove(), 800);
   }
 
+  function spawnMiniLiquidBurst(pt) {
+    if (!pt || reducedMotion()) return;
+    const h = document.createElement("div");
+    h.className = "v34-liquid-burst mini";
+    h.style.left = pt.x + "px";
+    h.style.top = pt.y + "px";
+    h.innerHTML = liquidHeartSvg(52, 52, "v34hm");
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 780);
+  }
+
   function findHeartTarget(originEl) {
+    const tb = $("#topbar");
     const notif = $("#topbar .notif-btn");
-    if (notif && notif.offsetParent !== null) {
+    if (tb && notif && getComputedStyle(tb).display !== "none" && getComputedStyle(notif).display !== "none") {
       const r = notif.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.top >= 0) return notif;
+      if (r.width > 0 && r.height > 0 && r.bottom > 0) return notif;
+    }
+    const navYou = $('#bottomnav a[data-route="you"], #rail a[data-route="you"]');
+    if (navYou) {
+      const r = navYou.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return navYou;
     }
     const sec = originEl && originEl.closest && originEl.closest(".reel, .ccard, .x-comm, .watch");
-    const like = sec && sec.querySelector('[data-like], [data-action="like"]');
+    const like = sec && sec.querySelector('[data-like], .like-btn, [data-action="like"]');
     if (like) {
       const r = like.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return like;
@@ -510,8 +540,8 @@
 
   function launchArcHeart(x0, y0, targetEl) {
     if (reducedMotion()) return;
-    let x2 = window.innerWidth - 44;
-    let y2 = 28;
+    let x2 = window.innerWidth - 38;
+    let y2 = 30;
     if (targetEl && targetEl.getBoundingClientRect) {
       const tr = targetEl.getBoundingClientRect();
       if (tr.width && tr.height) {
@@ -526,9 +556,10 @@
     const cx = (x0 + x2) * 0.5 + side * Math.min(110, Math.max(54, Math.abs(x2 - x0) * 0.38));
     const cy = Math.min(y0, y2) - Math.min(120, Math.max(56, Math.abs(y2 - y0) * 0.32));
 
+    const gid = "v34ag_" + (++liquidSeq);
     const el = document.createElement("div");
     el.className = "v34-arc-heart";
-    el.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="v34ag_${++liquidSeq}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#FF3B6B"/></linearGradient></defs><path fill="url(#v34ag_${liquidSeq})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#FF3B6B"/></linearGradient></defs><path fill="url(#${gid})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
     document.body.appendChild(el);
 
     const dur = 520;
@@ -565,47 +596,51 @@
   if (App.dbl["like-post"]) {
     const origDblLike = App.dbl["like-post"];
     App.dbl["like-post"] = function (el, pt) {
-      if (el && el.classList && el.classList.contains("reel-stage")) {
-        if (App.cancelReelTap) App.cancelReelTap(el);
-        spawnLiquidBurst(el, pt);
-        const r = el.getBoundingClientRect();
-        const x = pt ? pt.x : r.left + r.width / 2;
-        const y = pt ? pt.y : r.top + r.height / 2;
-        launchArcHeart(x, y, findHeartTarget(el));
-        App.toggleLike(el.dataset.id, "on");
-        return;
+      try {
+        if (el && el.classList && el.classList.contains("reel-stage")) {
+          if (App.cancelReelTap) App.cancelReelTap(el);
+          spawnLiquidBurst(el, pt);
+          const r = el.getBoundingClientRect();
+          const x = pt ? pt.x : r.left + r.width / 2;
+          const y = pt ? pt.y : r.top + r.height / 2;
+          launchArcHeart(x, y, findHeartTarget(el));
+          App.toggleLike(el.dataset.id, "on");
+          return;
+        }
+        const res = origDblLike.apply(this, arguments);
+        if (el) {
+          const r = el.getBoundingClientRect();
+          launchArcHeart(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.top + r.height / 2, findHeartTarget(el));
+        }
+        return res;
+      } catch (e) {
+        return origDblLike.apply(this, arguments);
       }
-      const res = origDblLike.apply(this, arguments);
-      if (el) {
-        const r = el.getBoundingClientRect();
-        launchArcHeart(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.top + r.height / 2, findHeartTarget(el));
-      }
-      return res;
     };
   }
 
-  // Pop + arc when tapping Like / Note Heart buttons
+  // Pop + liquid heart + arc when tapping Like / Note Heart buttons
   document.addEventListener("click", (e) => {
-    const likeBtn = e.target.closest('[data-action="like"], [data-action="note-heart"], .v254-heart, .s-heart');
-    if (!likeBtn) return;
-    const willLike = !likeBtn.classList.contains("liked") && !likeBtn.classList.contains("on");
-    likeBtn.classList.remove("v34-like-pop");
-    void likeBtn.offsetWidth;
-    likeBtn.classList.add("v34-like-pop");
-    setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 350);
-    if (willLike) {
-      const pt = pointFrom(likeBtn, e);
-      const notif = $("#topbar .notif-btn");
-      if (notif && notif.offsetParent !== null && !notif.contains(likeBtn)) {
-        launchArcHeart(pt.x, pt.y, notif);
+    safeCall(() => {
+      const likeBtn = e.target.closest('[data-like], .like-btn, [data-action="like"], [data-action="note-heart"], .v254-heart, .s-heart');
+      if (!likeBtn) return;
+      const willLike = !likeBtn.classList.contains("liked") && !likeBtn.classList.contains("on");
+      likeBtn.classList.remove("v34-like-pop");
+      void likeBtn.offsetWidth;
+      likeBtn.classList.add("v34-like-pop");
+      setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 350);
+      if (willLike) {
+        const pt = pointFrom(likeBtn, e);
+        spawnMiniLiquidBurst(pt);
+        launchArcHeart(pt.x, pt.y, findHeartTarget(likeBtn));
       }
-    }
+    });
   }, { capture: true, passive: true });
 
   // =====================================================================
   // 7. Number Odometer on Live Counters
   // =====================================================================
-  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b";
+  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], .p1-cprev-n, #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b, .p1-stats b, .v12-an-b b";
 
   function parseCompact(str) {
     const s = String(str || "").trim();
@@ -624,7 +659,7 @@
       el._v34Val = next;
       return;
     }
-    if (prev === next || !next || el.hidden || reducedMotion() || el.querySelector(".v34-odo")) {
+    if (prev === next || !next || el.hidden || reducedMotion()) {
       el._v34Val = next;
       return;
     }
@@ -655,35 +690,55 @@
   }
 
   function scanCounters(animate) {
-    $$(COUNTER_SEL).forEach((el) => {
+    $$(COUNTER_SEL).forEach((el) => safeCall(() => {
       if (el.querySelector(".v34-odo")) return;
       const txt = el.textContent.trim();
       if (animate) animateOdometer(el, txt);
       else if (el._v34Val === undefined) el._v34Val = txt;
-    });
+    }));
   }
 
   if (App.paintLike) {
     const origPaintLike = App.paintLike;
     App.paintLike = function (p) {
+      let targets = [];
+      try {
+        if (p && p.id) {
+          const eid = CSS.escape(String(p.id));
+          targets = $$(`[data-likes="${eid}"], [data-like="${eid}"] .n`);
+          targets.forEach((el) => {
+            if (el._v34Val === undefined && !el.querySelector(".v34-odo")) {
+              el._v34Val = el.textContent.trim();
+            }
+          });
+        }
+      } catch (e) {}
       const r = origPaintLike.apply(this, arguments);
-      if (p && p.id) {
-        const eid = CSS.escape(p.id);
-        $$(`[data-likes="${eid}"], [data-like="${eid}"] .n`).forEach((el) => {
+      try {
+        targets.forEach((el) => {
           animateOdometer(el, el.textContent.trim());
         });
-      }
+      } catch (e) {}
       return r;
     };
   }
   if (App.updateBadge) {
     const origBadge = App.updateBadge;
     App.updateBadge = function () {
+      const sels = ["#badge-msg", "#badge-msg-m", "#pill-badge"];
+      try {
+        sels.forEach((sel) => {
+          const el = $(sel);
+          if (el && el._v34Val === undefined && !el.querySelector(".v34-odo")) el._v34Val = el.textContent.trim();
+        });
+      } catch (e) {}
       const r = origBadge.apply(this, arguments);
-      ["#badge-msg", "#badge-msg-m", "#pill-badge"].forEach((sel) => {
-        const el = $(sel);
-        if (el) animateOdometer(el, el.textContent.trim());
-      });
+      try {
+        sels.forEach((sel) => {
+          const el = $(sel);
+          if (el) animateOdometer(el, el.textContent.trim());
+        });
+      } catch (e) {}
       return r;
     };
   }
@@ -833,12 +888,14 @@
       img.classList.add("v34-img-loading");
       if (frame) frame.classList.add("v34-img-shimmer");
       const done = () => {
+        if (!img.isConnected) return;
         img.classList.remove("v34-img-loading");
         img.classList.add("v34-img-ready");
         if (frame) frame.classList.remove("v34-img-shimmer");
       };
       img.addEventListener("load", done, { once: true });
       img.addEventListener("error", done, { once: true });
+      setTimeout(done, 450);
     });
   }
 
@@ -934,43 +991,48 @@
     const origRoute = App.route;
     App.route = async function () {
       const prevHash = lastHashKey;
-      const prevName = lastRouteName || App.S.route || "";
-      captureScroll(prevHash);
+      const prevName = lastRouteName || (App.S && App.S.route) || "";
+      safeCall(() => captureScroll(prevHash));
 
       const nextHash = location.hash || "#/home";
-      const parsed = App.parseHash ? App.parseHash() : { name: "home" };
-      const nextName = App.routes[parsed.name] ? parsed.name : "home";
-      const dir = navDirection(prevName, nextName, prevHash, nextHash);
+      let nextName = "home", parsed = { name: "home", args: [] };
+      try {
+        parsed = App.parseHash ? App.parseHash() : { name: "home" };
+        nextName = App.routes[parsed.name] ? parsed.name : "home";
+      } catch (e) {}
+      const dir = safeCall(() => navDirection(prevName, nextName, prevHash, nextHash)) || "fwd";
 
       const r = await origRoute.apply(this, arguments);
 
-      lastRouteName = nextName;
-      lastHashKey = nextHash;
+      try {
+        lastRouteName = nextName;
+        lastHashKey = nextHash;
 
-      const pane = $(`#view > [data-pane="${nextName}"]`);
-      animatePaneDirection(pane, dir);
+        const pane = $(`#view > [data-pane="${nextName}"]`);
+        animatePaneDirection(pane, dir);
 
-      // Restore exact scroll pixel when returning to a saved route/back navigation
-      const isFreshDetail = nextName === "watch" || nextName === "u" || nextName === "post";
-      if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)) || (nextName === "settings" && scrollMap.has(nextHash)))) {
-        restoreScroll(nextHash);
-      }
-
-      if (nextName === "settings") {
-        const sub = (parsed.args || []).join("/");
-        if (sub !== lastSettingsKey) {
-          const v32 = $("#v32-set");
-          if (v32) animatePaneDirection(v32, dir);
-          lastSettingsKey = sub;
+        const isFreshDetail = nextName === "watch" || nextName === "u" || nextName === "post";
+        if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)) || (nextName === "settings" && scrollMap.has(nextHash)))) {
+          restoreScroll(nextHash);
         }
-      }
 
-      requestAnimationFrame(() => {
-        syncAllTabs();
-        scanScrollMasks();
-        wireMediaImages(pane || document);
-        scanCounters(false);
-      });
+        if (nextName === "settings") {
+          const sub = (parsed.args || []).join("/");
+          if (sub !== lastSettingsKey) {
+            const v32 = $("#v32-set");
+            if (v32) animatePaneDirection(v32, dir);
+            lastSettingsKey = sub;
+          }
+        }
+
+        requestAnimationFrame(() => safeCall(() => {
+          syncAllTabs();
+          scanScrollMasks();
+          wireMediaImages(pane || document);
+          scanCounters(false);
+          syncDialControls();
+        }));
+      } catch (e) { /* never block route completion */ }
       return r;
     };
     App.route._v34 = true;
@@ -1042,6 +1104,31 @@
   App.toast = (msg, type) => {
     pushTopToast({ msg, err: type === "err" });
   };
+
+  // Intercept raw .toast nodes created by scripts that cached `const { toast } = App` before v34 loaded
+  const toastRootEl = $("#toast-root");
+  if (toastRootEl && typeof MutationObserver === "function") {
+    try {
+      new MutationObserver((list) => {
+        for (const m of list) {
+          m.addedNodes.forEach((n) => {
+            if (n.nodeType !== 1 || n.classList.contains("v34-toast-item")) return;
+            if (!n.classList.contains("toast")) return;
+            const isAct = n.classList.contains("toast-act");
+            const err = n.classList.contains("err");
+            const actBtn = $(".toast-act-btn", n);
+            const msg = isAct ? ($("span", n)?.textContent || n.textContent || "") : (n.textContent || "");
+            n.remove();
+            if (isAct && actBtn) {
+              App.promptPremiumGif();
+            } else if (msg.trim()) {
+              pushTopToast({ msg: msg.trim(), err });
+            }
+          });
+        }
+      }).observe(toastRootEl, { childList: true });
+    } catch (e) { /* ignore */ }
+  }
 
   App.promptPremiumGif = () => {
     pushTopToast({
@@ -1126,16 +1213,23 @@
     const maxR = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
 
     if (!reducedMotion() && typeof document.startViewTransition === "function") {
+      let applied = false;
+      const ensureApplied = () => { if (!applied) { applied = true; applyResolvedTheme(nextTheme); } };
       try {
-        const vt = document.startViewTransition(() => applyResolvedTheme(nextTheme));
-        vt.ready.then(() => {
-          document.documentElement.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-            { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" }
-          );
-        }).catch(() => {});
+        const vt = document.startViewTransition(() => ensureApplied());
+        if (vt && vt.ready && typeof vt.ready.then === "function") {
+          vt.ready.then(() => {
+            try {
+              document.documentElement.animate(
+                { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+                { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" }
+              );
+            } catch (er) { /* ignore */ }
+          }).catch(() => ensureApplied());
+        }
+        setTimeout(ensureApplied, 80);
         return;
-      } catch (e) { /* fall back to radial clip-path wipe */ }
+      } catch (e) { ensureApplied(); /* fall back below if needed */ }
     }
 
     if (reducedMotion()) {
@@ -1143,23 +1237,41 @@
       return;
     }
 
-    const veil = document.createElement("div");
-    veil.className = "v34-ink-wipe";
-    veil.style.background = nextTheme === "light" ? "#F4F6FB" : "#0F0F0F";
-    veil.style.clipPath = `circle(0px at ${x}px ${y}px)`;
-    document.body.appendChild(veil);
-    const anim = veil.animate(
-      [
-        { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.96 },
-        { clipPath: `circle(${maxR}px at ${x}px ${y}px)`, opacity: 1 },
-      ],
-      { duration: 360, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" }
-    );
-    anim.onfinish = () => {
+    try {
+      const veil = document.createElement("div");
+      veil.className = "v34-ink-wipe";
+      veil.style.background = nextTheme === "light" ? "#F4F6FB" : "#0F0F0F";
+      veil.style.clipPath = `circle(0px at ${x}px ${y}px)`;
+      document.body.appendChild(veil);
+      let finished = false;
+      const cleanup = () => {
+        if (finished) return;
+        finished = true;
+        applyResolvedTheme(nextTheme);
+        if (veil.isConnected) veil.remove();
+      };
+      if (typeof veil.animate === "function") {
+        const anim = veil.animate(
+          [
+            { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.96 },
+            { clipPath: `circle(${maxR}px at ${x}px ${y}px)`, opacity: 1 },
+          ],
+          { duration: 340, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" }
+        );
+        anim.onfinish = () => {
+          applyResolvedTheme(nextTheme);
+          try {
+            const fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+            fade.onfinish = cleanup;
+          } catch (e) { cleanup(); }
+        };
+        setTimeout(cleanup, 600);
+      } else {
+        cleanup();
+      }
+    } catch (e) {
       applyResolvedTheme(nextTheme);
-      const fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
-      fade.onfinish = () => veil.remove();
-    };
+    }
   }
 
   function setThemeMode(mode, ev, btn) {
@@ -1626,14 +1738,16 @@
   // 14. Shared LokaBus DOM Observer Wiring (Zero Extra Observers)
   // =====================================================================
   function onDomBatch() {
-    hookCloseCtx();
-    interceptLegacySaveToast();
-    syncAllTabs();
-    scanScrollMasks();
-    wireMediaImages(document);
-    checkSkeletonHandoffs();
-    scanCounters(true);
-    if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+    safeCall(hookCloseCtx);
+    safeCall(interceptLegacySaveToast);
+    safeCall(applyPendingSquash);
+    safeCall(syncAllTabs);
+    safeCall(scanScrollMasks);
+    safeCall(() => wireMediaImages(document));
+    safeCall(checkSkeletonHandoffs);
+    safeCall(() => scanCounters(true));
+    safeCall(syncDialControls);
+    safeCall(() => { if (typeof App.wireV34Lists === "function") App.wireV34Lists(); });
   }
 
   if (Bus && typeof Bus.onDomChange === "function") {
@@ -1641,17 +1755,18 @@
   }
   if (Bus && typeof Bus.onRoute === "function") {
     Bus.onRoute(() => {
-      requestAnimationFrame(() => {
+      requestAnimationFrame(() => safeCall(() => {
         syncAllTabs();
         scanScrollMasks();
         wireMediaImages(document);
         scanCounters(false);
+        syncDialControls();
         if (typeof App.wireV34Lists === "function") App.wireV34Lists();
-      });
+      }));
     });
   }
 
-  window.addEventListener("DOMContentLoaded", () => {
+  window.addEventListener("DOMContentLoaded", () => safeCall(() => {
     applyResolvedTheme(resolveTheme(getThemeMode()));
     syncAllTabs();
     scanScrollMasks();
@@ -1659,7 +1774,7 @@
     scanCounters(false);
     syncDialControls();
     if (typeof App.wireV34Lists === "function") App.wireV34Lists();
-  }, { once: true });
+  }), { once: true });
 
   window.LokaMotion = {
     setThemeMode,

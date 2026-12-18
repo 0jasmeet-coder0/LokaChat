@@ -178,7 +178,9 @@
 .pill-pop,
 .mctx-menu,
 .mctx-pill,
-.mctx-more {
+.mctx-more,
+.v25-opt-sheet,
+.v25-opts-sheet {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   transform-origin: var(--v34-ox, 50%) var(--v34-oy, 0%);
@@ -189,13 +191,15 @@
 .att-menu.open,
 .vp-pop.open .vp-menu,
 .pill-pop.open {
-  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter) both;
+  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter);
 }
 
 .mctx-menu,
 .mctx-pill,
-.mctx-more {
-  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter) both;
+.mctx-more,
+.modal .v25-opt-sheet,
+.modal .v25-opts-sheet {
+  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter);
 }
 
 .menu.v34-closing,
@@ -222,47 +226,47 @@
   to { opacity: 0; transform: scale(0.95) translate3d(0, 2px, 0); }
 }
 
-/* Modals, sheets & drawers: 240-250ms ease-enter, 175ms shorter exit */
+/* Modals, sheets & drawers: 240-250ms ease-enter, never lock inline drag transform with !important or forwards */
 .modal-back {
-  animation: v34FadeIn 220ms var(--v34-ease-enter) both !important;
+  animation: v34FadeIn 220ms var(--v34-ease-enter);
 }
 .modal-back > .modal:not(.sheet11) {
   transform-origin: var(--v34-ox, 50%) var(--v34-oy, 50%);
-  animation: v34ModalIn var(--v34-t-enter) var(--v34-ease-enter) both !important;
+  animation: v34ModalIn var(--v34-t-enter) var(--v34-ease-enter);
 }
 #modal-root .modal.sheet11 {
-  animation: v34SheetUp 250ms var(--v34-ease-enter) both !important;
+  animation: v34SheetUp 250ms var(--v34-ease-enter);
 }
 .modal-back.v34-closing {
   pointer-events: none !important;
-  animation: v34FadeOut var(--v34-t-exit) var(--v34-ease-exit) both !important;
+  animation: v34FadeOut var(--v34-t-exit) var(--v34-ease-exit) forwards;
 }
 .modal-back.v34-closing > .modal:not(.sheet11) {
-  animation: v34ModalOut var(--v34-t-exit) var(--v34-ease-exit) both !important;
+  animation: v34ModalOut var(--v34-t-exit) var(--v34-ease-exit) forwards;
 }
 .modal-back.v34-closing > .modal.sheet11 {
-  animation: v34SheetDown var(--v34-t-exit) var(--v34-ease-exit) both !important;
+  animation: v34SheetDown var(--v34-t-exit) var(--v34-ease-exit) forwards;
 }
 
 .drawer-back {
-  transition: background-color 230ms var(--v34-ease-enter) !important;
+  transition: background-color 230ms var(--v34-ease-enter);
 }
 .drawer-back.v34-closing {
   pointer-events: none !important;
-  transition: background-color var(--v34-t-exit) var(--v34-ease-exit) !important;
+  transition: background-color var(--v34-t-exit) var(--v34-ease-exit);
 }
 .drawer {
-  transition: transform 250ms var(--v34-ease-enter) !important;
+  transition: transform 250ms var(--v34-ease-enter);
 }
 .drawer-back.v34-closing .drawer {
-  transition: transform var(--v34-t-exit) var(--v34-ease-exit) !important;
+  transition: transform var(--v34-t-exit) var(--v34-ease-exit);
 }
 
 .p1-bs {
-  transition: transform 250ms var(--v34-ease-enter) !important;
+  transition: transform 250ms var(--v34-ease-enter);
 }
 .p1-bs:not(.open) {
-  transition: transform var(--v34-t-exit) var(--v34-ease-exit) !important;
+  transition: transform var(--v34-t-exit) var(--v34-ease-exit);
 }
 
 @keyframes v34FadeIn {
@@ -274,20 +278,20 @@
   to { opacity: 0; }
 }
 @keyframes v34ModalIn {
-  from { opacity: 0; transform: scale(0.95) translate3d(0, 6px, 0); }
-  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  from { opacity: 0; scale: 0.95; translate: 0 6px; }
+  to { opacity: 1; scale: 1; translate: 0 0; }
 }
 @keyframes v34ModalOut {
-  from { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
-  to { opacity: 0; transform: scale(0.95) translate3d(0, 4px, 0); }
+  from { opacity: 1; scale: 1; translate: 0 0; }
+  to { opacity: 0; scale: 0.95; translate: 0 4px; }
 }
 @keyframes v34SheetUp {
-  from { opacity: 0.7; transform: translate3d(0, 100%, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0.7; translate: 0 100%; }
+  to { opacity: 1; translate: 0 0; }
 }
 @keyframes v34SheetDown {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0.5; transform: translate3d(0, 100%, 0); }
+  from { opacity: 1; translate: 0 0; }
+  to { opacity: 0.5; translate: 0 100%; }
 }
 
 /* =====================================================================
@@ -332,11 +336,28 @@
    4. Toggle Squash, Tap Pill Glide, Liquid Heart & Odometer
    ===================================================================== */
 
+.v34-squash .v32-sw,
+.v34-squash .v25-sw,
+.v32-sw.v34-squash,
+.v25-sw.v34-squash,
+.switch.v34-squash i,
+input[type="checkbox"].sw.v34-squash,
+.p1-auto.v34-squash {
+  animation: v34ToggleSquashTrack 260ms var(--v34-ease-enter);
+}
 .v34-squash .v32-sw::after,
 .v34-squash .v25-sw::after,
+.v32-sw.v34-squash::after,
+.v25-sw.v34-squash::after,
 .switch.v34-squash i::after,
 .p1-auto.v34-squash i {
   animation: v34ToggleSquash 260ms var(--v34-ease-enter);
+}
+@keyframes v34ToggleSquashTrack {
+  0% { transform: scaleX(1) scaleY(1); }
+  36% { transform: scaleX(1.12) scaleY(0.88); }
+  72% { transform: scaleX(0.96) scaleY(1.04); }
+  100% { transform: scaleX(1) scaleY(1); }
 }
 @keyframes v34ToggleSquash {
   0% { scale: 1 1; }
@@ -371,7 +392,20 @@
 .v34-tabhost.v34-pill-active > button.on,
 .v34-tabhost.v34-pill-active > button.active,
 .v34-tabhost.v34-pill-active > [role="tab"].on,
-.v34-tabhost.v34-pill-active > [aria-selected="true"] {
+.v34-tabhost.v34-pill-active > [aria-selected="true"],
+#picker .pk-seg.v34-pill-active > button[data-action="pk-tab"].on,
+#v18-you .v18-chips.v34-pill-active > button.on,
+#v18-you .v18-chips.v34-pill-active > button.active,
+#v18-you .v18-chips.v34-pill-active > button[aria-selected="true"],
+#v18-you .v30-lib-chips.v34-pill-active > button.on,
+#v18-you .v30-lib-chips.v34-pill-active > button.active,
+#v18-you .v30-lib-chips.v34-pill-active > button[aria-selected="true"],
+#v18-hist .v18-chips.v34-pill-active > button.on,
+html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
+.v32-chips.v34-pill-active > button.on,
+#ex-filters.v34-pill-active > button.on,
+.cm-sort.v34-pill-active > button.on,
+.loka-media-chips.v34-pill-active > button.on {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
@@ -392,7 +426,10 @@
   will-change: transform, width;
 }
 .v34-tabhost.v34-line-active > button.on,
-.v34-tabhost.v34-line-active > button.active {
+.v34-tabhost.v34-line-active > button.active,
+.loka-info-tabs.v34-line-active > button.on,
+.v29-tabs .v18-chips.v34-line-active > button.on,
+#home-tabs.v34-line-active > button.on {
   border-bottom-color: transparent !important;
 }
 /* Hide v9's un-animated fallback underline if our gliding indicator is active */
@@ -410,6 +447,13 @@
   z-index: 12;
   animation: v34BurstPop 780ms var(--v34-ease-enter) forwards;
   filter: drop-shadow(0 6px 20px rgba(255, 59, 107, 0.55));
+}
+.v34-liquid-burst.mini {
+  position: fixed;
+  z-index: 360;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
 }
 .v34-liquid-burst svg {
   width: 100%;
@@ -593,36 +637,38 @@
   100% { background-position: -100% 0; }
 }
 .v34-img-loading {
-  opacity: 0 !important;
+  opacity: 0.01;
 }
 .v34-img-ready {
-  opacity: 1 !important;
-  transition: opacity 200ms var(--v34-ease-enter) !important;
+  opacity: 1;
+  transition: opacity 200ms var(--v34-ease-enter);
 }
 .v34-skel-fade {
-  animation: v34SkelFade 200ms var(--v34-ease-enter) both;
+  animation: v34SkelFade 200ms var(--v34-ease-enter);
 }
 @keyframes v34SkelFade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-/* Directional Page Follow-Through */
+/* Directional Page Follow-Through (opacity-only on .pane so fixed children like #conv & #reels never trap) */
 .pane.v34-nav-fwd,
-.v32-page.v34-nav-fwd {
-  animation: v34SlideFwd 240ms var(--v34-ease-enter) both;
+.pane.v34-nav-back {
+  animation: v34SkelFade 180ms var(--v34-ease-enter);
 }
-.pane.v34-nav-back,
+.v32-page.v34-nav-fwd {
+  animation: v34SlideFwd 240ms var(--v34-ease-enter);
+}
 .v32-page.v34-nav-back {
-  animation: v34SlideBack 240ms var(--v34-ease-enter) both;
+  animation: v34SlideBack 240ms var(--v34-ease-enter);
 }
 @keyframes v34SlideFwd {
-  from { opacity: 0.35; transform: translate3d(24px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0.35; translate: 24px 0; }
+  to { opacity: 1; translate: 0 0; }
 }
 @keyframes v34SlideBack {
-  from { opacity: 0.35; transform: translate3d(-24px, 0, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0.35; translate: -24px 0; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 /* =====================================================================
@@ -1084,13 +1130,22 @@ html[data-theme="light"] .p1-pills button {
   cursor: grabbing;
 }
 
+/* EMERGENCY UN-CRUSH: chat messages in .msgs flex column must never collapse to 1px */
+#msgs > :not(.v34-collapse),
+.msgs > .mrow:not(.v34-collapse) {
+  flex-shrink: 0 !important;
+  min-height: auto !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
 .v34-swipe-host {
   position: relative;
-  overflow: hidden;
+  flex-shrink: 0;
+  overflow-x: clip;
+  overflow-y: visible;
   border-radius: 12px;
-}
-.v34-swipe-host.mrow {
-  border-radius: 16px;
 }
 .v34-swipe-body {
   position: relative;
@@ -1115,17 +1170,6 @@ html[data-theme="light"] .p1-pills button {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.mrow.v34-swipe-host {
-  overflow: hidden;
-}
-.mrow.v34-swipe-host > .v34-swipe-body {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.mrow.mine.v34-swipe-host > .v34-swipe-body {
-  justify-content: flex-end;
 }
 .v32-gi.v34-swipe-host > .v34-swipe-body {
   display: block;
@@ -1546,12 +1590,12 @@ html[data-theme="light"] .v34-try-chip {
    12. Incoming Message Entry Anticipation (180ms strong ease-out)
    ===================================================================== */
 .msgs .mrow.v34-msg-enter {
-  animation: v34MsgEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: v34MsgEnter 180ms cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
 @keyframes v34MsgEnter {
-  from { opacity: 0; transform: translate3d(0, 8px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 /* =====================================================================
@@ -1566,8 +1610,17 @@ html[data-theme="light"] .v34-try-chip {
   .pane.v34-nav-back,
   .v32-page.v34-nav-fwd,
   .v32-page.v34-nav-back,
+  .v34-squash .v32-sw,
+  .v34-squash .v25-sw,
+  .v32-sw.v34-squash,
+  .v25-sw.v34-squash,
+  .switch.v34-squash i,
+  input[type="checkbox"].sw.v34-squash,
+  .p1-auto.v34-squash,
   .v34-squash .v32-sw::after,
   .v34-squash .v25-sw::after,
+  .v32-sw.v34-squash::after,
+  .v25-sw.v34-squash::after,
   .switch.v34-squash i::after,
   .p1-auto.v34-squash i,
   .v34-odo-old,

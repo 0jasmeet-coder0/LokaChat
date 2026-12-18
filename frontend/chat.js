@@ -2339,51 +2339,6 @@
       });
     } catch (e) { return []; }
   }
-  function wireMsgSwipeRows(chat, scope) {
-    if (!window.LokaMotion || !window.LokaMotion.wireSwipeHost) return;
-    $$(".mrow[data-mid]", scope || $("#msgs")).forEach((row) => {
-      const mid = row.dataset.mid || "";
-      if (mid.startsWith("tmp-")) return;
-      const isMine = row.classList.contains("mine");
-      window.LokaMotion.wireSwipeHost(row, {
-        label: isMine && !row.dataset.callcard ? "Delete" : "Hide",
-        onDelete: (host) => {
-          const id = host.dataset.mid, ccId = host.dataset.callcard;
-          if (ccId) {
-            const key = "loka_callcards:" + chat.id;
-            let prev = [];
-            try { prev = JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { prev = []; }
-            try { localStorage.setItem(key, JSON.stringify(prev.filter((x) => x && x.id !== ccId))); } catch (e) {}
-            const done = () => { const b = $("#msgs"); if (b) b._html = null; };
-            if (App.collapseAndRemove) App.collapseAndRemove(host, done); else { host.remove(); done(); }
-            if (App.toastUndo) {
-              App.toastUndo("Call log removed", () => {
-                try { localStorage.setItem(key, JSON.stringify(prev)); } catch (e) {}
-                if (openId === chat.id) paintMessages(chat, msgStore.get(chat.id) || []);
-              });
-            }
-            return;
-          }
-          const list = msgStore.get(chat.id) || [];
-          const m = list.find((x) => x.id === id);
-          if (m && m.sender_id === S.user.id) {
-            unsendMsg(chat, m, host);
-          } else if (m) {
-            const prevHidden = getHiddenMsgs();
-            if (!prevHidden.includes(id)) setHiddenMsgs(prevHidden.concat(id));
-            const done = () => { const b = $("#msgs"); if (b) b._html = null; };
-            if (App.collapseAndRemove) App.collapseAndRemove(host, done); else { host.remove(); done(); }
-            if (App.toastUndo) {
-              App.toastUndo("Message hidden", () => {
-                setHiddenMsgs(getHiddenMsgs().filter((x) => x !== id));
-                if (openId === chat.id) paintMessages(chat, msgStore.get(chat.id) || []);
-              });
-            }
-          }
-        },
-      });
-    });
-  }
   function paintMessages(chat, list, opts) {
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
     const isCh = chat.type === "channel";
@@ -2424,14 +2379,12 @@
       }
     }
     hydrate(chat);
-    wireMsgSwipeRows(chat, box);
   }
   function repaintMsg(chat, m) {
     const row = $(`.mrow[data-mid="${m.__oldId || m.id}"]`); if (!row) return;
     row.outerHTML = msgHtml(chat, m, { isFirst: row.classList.contains("grp-first") });
     $("#msgs")._html = null;
     hydrate(chat, $("#msgs"));
-    wireMsgSwipeRows(chat, $("#msgs"));
   }
   function appendMessage(chat, m) {
     if (isMsgExpired(m) || !mineOnly(chat.id, [m]).length) return false;
@@ -2460,7 +2413,6 @@
     const isFirst = dayChanged || !prev || prev.sender_id !== m.sender_id || isStickerPayload(prev.payload) || isStk;
     box.insertAdjacentHTML("beforeend", msgHtml(chat, m, { isFirst, enter: m.sender_id !== S.user.id || !m.pending }));
     hydrate(chat, box);
-    wireMsgSwipeRows(chat, box);
     if (near) box.scrollTop = box.scrollHeight;
     return true;
   }
