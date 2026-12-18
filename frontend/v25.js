@@ -1074,46 +1074,47 @@
 
   function seedSeasonParticles(season, w, h) {
     const items = [], streams = [];
+    const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     if (season === "winter") {
       const count = Math.min(40, Math.max(18, Math.round((w * h) / 16000)));
       for (let i = 0; i < count; i++) {
-        const depth = 0.35 + Math.random() * 0.65;
+        const depth = Math.random();
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: 0.6 + depth * 1.1,
-          vy: (15 + Math.random() * 20) * depth,
+          r: clampNum(1.5 + depth * 1.7, 1.5, 3.2),
+          vy: 14 + depth * 18,
           vx: (Math.random() - 0.5) * 10,
           swayAmp: 7 + Math.random() * 11,
           swayFreq: 0.5 + Math.random() * 0.7,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.14 + depth * 0.28,
+          alpha: 0.16 + depth * 0.28,
         });
       }
     } else if (season === "monsoon") {
       const count = Math.min(48, Math.max(24, Math.round((w * h) / 14000)));
       for (let i = 0; i < count; i++) {
-        const depth = 0.4 + Math.random() * 0.6;
+        const depth = Math.random();
         items.push({
           x: Math.random() * (w + 100),
           y: Math.random() * h,
-          len: 6 + depth * 8,
-          vy: (260 + Math.random() * 150) * depth,
-          vx: (-48 - Math.random() * 24) * depth,
-          lw: 0.45 + depth * 0.35,
-          alpha: 0.09 + depth * 0.16,
+          len: clampNum(10 + depth * 6, 10, 16),
+          vy: 230 + depth * 140,
+          vx: -36 - depth * 22,
+          lw: 1,
+          alpha: 0.11 + depth * 0.16,
         });
       }
     } else if (season === "autumn") {
       const palette = ["#F59E0B", "#D97706", "#EA580C", "#C2410C", "#B45309"];
       const count = Math.min(20, Math.max(10, Math.round((w * h) / 32000)));
       for (let i = 0; i < count; i++) {
-        const depth = 0.45 + Math.random() * 0.55;
+        const depth = Math.random();
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          size: 2.5 + depth * 2.5,
-          vy: (18 + Math.random() * 18) * depth,
+          size: clampNum(5 + depth * 4, 5, 9),
+          vy: 16 + depth * 16,
           vx: (Math.random() - 0.42) * 15,
           swayAmp: 12 + Math.random() * 14,
           swayFreq: 0.7 + Math.random() * 0.7,
@@ -1128,13 +1129,13 @@
       const palette = ["#86EFAC", "#A7F3D0", "#6EE7B7", "#FBCFE8", "#F9A8D4"];
       const count = Math.min(14, Math.max(7, Math.round((w * h) / 48000)));
       for (let i = 0; i < count; i++) {
-        const depth = 0.5 + Math.random() * 0.5;
+        const depth = Math.random();
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          size: 2.1 + depth * 2.0,
-          vx: (32 + Math.random() * 32) * depth,
-          vy: (6 + Math.random() * 10) * depth,
+          size: clampNum(5 + depth * 4, 5, 9),
+          vx: 28 + depth * 28,
+          vy: 6 + depth * 10,
           swayAmp: 7 + Math.random() * 10,
           swayFreq: 0.85 + Math.random() * 0.7,
           phase: Math.random() * Math.PI * 2,
@@ -1161,14 +1162,15 @@
   }
 
   function drawLeaf(ctx, size, col, alpha, rot) {
+    const half = size * 0.5;
     ctx.save();
     ctx.rotate(rot);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(0, -size);
-    ctx.bezierCurveTo(size * 0.85, -size * 0.45, size * 0.85, size * 0.45, 0, size);
-    ctx.bezierCurveTo(-size * 0.85, size * 0.45, -size * 0.85, -size * 0.45, 0, -size);
+    ctx.moveTo(0, -half);
+    ctx.bezierCurveTo(half * 0.85, -half * 0.45, half * 0.85, half * 0.45, 0, half);
+    ctx.bezierCurveTo(-half * 0.85, half * 0.45, -half * 0.85, -half * 0.45, 0, -half);
     ctx.fill();
     ctx.restore();
   }
@@ -1188,35 +1190,44 @@
     seasonFxState.canvas = null;
     seasonFxState.ctx = null;
     seasonFxState.season = "none";
+    seasonFxState.w = 0;
+    seasonFxState.h = 0;
+    seasonFxState.dpr = 1;
     seasonFxState.items = [];
     seasonFxState.streams = [];
   }
 
   function resizeSeasonCanvas(conv, canvas) {
-    const rect = conv.getBoundingClientRect();
-    const w = Math.max(0, Math.round(rect.width));
-    const h = Math.max(0, Math.round(rect.height));
+    const cRect = canvas.getBoundingClientRect();
+    const pRect = conv.getBoundingClientRect();
+    const rawW = cRect.width > 0 ? cRect.width : pRect.width;
+    const rawH = cRect.height > 0 ? cRect.height : pRect.height;
+    const w = Math.max(0, Math.round(rawW));
+    const h = Math.max(0, Math.round(rawH));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (w !== seasonFxState.w || h !== seasonFxState.h || dpr !== seasonFxState.dpr) {
+    const targetW = Math.max(1, Math.round(rawW * dpr));
+    const targetH = Math.max(1, Math.round(rawH * dpr));
+    if (canvas.width !== targetW || canvas.height !== targetH || w !== seasonFxState.w || h !== seasonFxState.h || dpr !== seasonFxState.dpr) {
       seasonFxState.w = w;
       seasonFxState.h = h;
       seasonFxState.dpr = dpr;
-      canvas.width = Math.max(1, Math.round(w * dpr));
-      canvas.height = Math.max(1, Math.round(h * dpr));
+      canvas.width = targetW;
+      canvas.height = targetH;
       if (w > 0 && h > 0) seedSeasonParticles(seasonFxState.season, w, h);
     }
   }
 
   function stepSeasonFx(ts) {
     seasonFxState.raf = 0;
-    const { canvas, ctx, season, w, h, dpr } = seasonFxState;
+    const { canvas, ctx, season } = seasonFxState;
     if (!canvas || !canvas.isConnected || !ctx || season === "none" || document.visibilityState === "hidden" || document.body.dataset.route !== "messages") {
       return;
     }
     const conv = canvas.parentNode;
     if (!conv || conv.offsetParent === null || !$("#msgs", conv)) return;
+    resizeSeasonCanvas(conv, canvas);
+    const { w, h, dpr } = seasonFxState;
     if (w <= 0 || h <= 0) {
-      resizeSeasonCanvas(conv, canvas);
       seasonFxState.raf = requestAnimationFrame(stepSeasonFx);
       return;
     }
@@ -2182,6 +2193,7 @@
       const c = callInfo(el, text);
       row.className = "mrow" + (c.mine ? " mine" : "");
       row.dataset.v31Call = "dressed";
+      if (el.dataset.ts) row.dataset.ts = el.dataset.ts;
       row.innerHTML = callBubbleHtml(c);
       el.dataset.v31Call = "src";
       el.style.setProperty("display", "none", "important");

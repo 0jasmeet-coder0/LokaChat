@@ -22,19 +22,23 @@
   }
   function renderAuth(error) {
     const body = $("#auth-body");
-    const err = error ? `<div class="notice err">${esc(error)}</div>` : "";
+    const errText = error && App.humanAuthError ? App.humanAuthError(error) : error;
+    const err = errText ? `<div class="notice err">${esc(errText)}</div>` : "";
     if (App.authStages && App.authStages[auth.stage]) { body.innerHTML = App.authStages[auth.stage](auth, err); return; }   // v7 (auth.js): Google onboarding
     if (auth.stage === "otp") {
       const c = auth.ctx;
-      body.innerHTML = `<h2 style="margin-top:18px">Enter your code</h2>
+      const stepHtml = c.kind === "signup" && App.authStepBar ? App.authStepBar(3, 3, "Verify your contact") : "";
+      body.innerHTML = `${stepHtml}<h2 style="margin-top:12px">Enter your code</h2>
         <p class="muted small">We sent a 6-digit code to <b>${esc(c.destination || "your contact")}</b>. It expires in ${Math.round((c.expires_in || 600) / 60)} minutes.</p>
         ${c.dev_otp ? `<div class="notice dev">Dev mode: your code is <b>${esc(c.dev_otp)}</b> (shown because the server has OTP_DEV_MODE on)</div>` : ""}
         ${err}<form data-form="otp"><input class="otp-input" name="code" inputmode="numeric" pattern="\\d{6}" maxlength="6" placeholder="------" autocomplete="one-time-code" required autofocus>
+        <span class="v34-field-hint">Enter the 6-digit verification code from your inbox or SMS</span>
         <button class="btn primary block" type="submit">Verify</button></form>
         <p class="small muted" style="margin-top:14px"><button class="link-btn" data-action="auth-resend">Send a new code</button> · <button class="link-btn" data-action="auth-back">Back</button></p>`;
     } else if (auth.stage === "totp") {
       body.innerHTML = `<h2 style="margin-top:18px">Two-factor code</h2><p class="muted small">Open your authenticator app and enter the 6-digit code for Aurora.</p>
         ${err}<form data-form="totp"><input class="otp-input" name="code" inputmode="numeric" pattern="\\d{6}" maxlength="6" placeholder="------" autocomplete="one-time-code" required autofocus>
+        <span class="v34-field-hint">6 digits from Google Authenticator, Authy, or your Aurora Vault</span>
         <button class="btn primary block" type="submit">Verify</button></form>
         <p class="small muted" style="margin-top:14px"><button class="link-btn" data-action="auth-back">Back</button></p>`;
     } else if (auth.tab === "in") {
@@ -56,7 +60,7 @@
   App.actions["auth-back"] = () => { auth = { tab: auth.tab, stage: "form", ctx: {}, pw: null }; renderAuth(); };
 
   const gotoOtp = (res, extra) => { auth.stage = "otp"; auth.ctx = { ...extra, destination: res.destination, expires_in: res.expires_in, dev_otp: res.dev_otp }; renderAuth(); };
-  const fail = (e) => renderAuth(e.message || "Something went wrong");
+  const fail = (e) => renderAuth((App.humanAuthError ? App.humanAuthError(e && e.message) : (e && e.message)) || "Something went wrong — please check your details and try again.");
   // v7: hooks used by auth.js (Google sign-in, onboarding stage, account switcher)
   App.auth = { get state() { return auth; }, setStage(stage, ctx) { auth = { tab: auth.tab, stage, ctx: ctx || {}, pw: null }; renderAuth(); }, render: renderAuth, show };
 

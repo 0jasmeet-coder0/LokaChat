@@ -1425,7 +1425,8 @@
       loadingMore = false;
       const rawQ = (qInp.value || "").trim();
       if (clrBtn) clrBtn.hidden = !rawQ && !srchCat && !srchMood;
-      const term = rawQ || srchCat || (MOODS.find((x) => x.id === srchMood)?.label || srchMood);
+      const rawTerm = rawQ || srchCat || (MOODS.find((x) => x.id === srchMood)?.label || srchMood);
+      const term = App.normQuery ? App.normQuery(rawTerm) : String(rawTerm || "").trim();
 
       if (mode === "gif") {
         bodyEl.innerHTML = '<div class="spinner"></div>';
@@ -1435,7 +1436,7 @@
         hasMore = !!res.has_next;
         bodyEl.innerHTML = gifs.length
           ? `<div class="wa-srch-gif-grid">${gifs.map(gifTileHtml).join("")}</div>`
-          : `<p class="muted small" style="padding:24px;text-align:center">No GIFs found${term ? ` for "${esc(term)}"` : ""}.</p>`;
+          : (App.emptyTeach ? App.emptyTeach({ icon: "gif", title: term ? `No GIFs matched "${String(rawTerm).trim()}"` : "No GIFs found", text: "Try one of these reaction searches:", chips: ["Happy", "Love", "Funny", "Wow", "Dance"], target: "#wa-srch-q" }) : `<p class="muted small" style="padding:24px;text-align:center">No GIFs found${term ? ` for "${esc(term)}"` : ""}.</p>`);
         return;
       }
 
@@ -1496,7 +1497,7 @@
         const title = (pt || s.pack_title || "").toLowerCase();
         const match = srchMood && !rawQ
           ? stickerMatchesMood(s, pt, srchMood)
-          : (tag.includes(lower) || title.includes(lower));
+          : (App.fuzzyMatch ? App.fuzzyMatch(`${tag} ${title}`, rawTerm) : (tag.includes(lower) || title.includes(lower)));
         if (match) {
           seen.add(s.image_url);
           myHits.push({ ...s, pack_title: pt || s.pack_title || "My stickers" });
@@ -1534,7 +1535,7 @@
           moreHtml += `<button type="button" class="wa-srch-stk" data-srch-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || "Sticker")}" data-pt="${esc(s.pack_title || "Stickers")}"><img src="${esc(s.image_url)}" alt="" loading="lazy"></button>`;
         });
         moreEl.innerHTML = moreHtml
-          || (myHits.length ? "" : `<p class="muted small" style="grid-column:1/-1;padding:18px;text-align:center">No stickers found for "${esc(term)}".</p>`);
+          || (myHits.length ? "" : (App.emptyTeach ? `<div style="grid-column:1/-1">${App.emptyTeach({ icon: "sticker", title: `No stickers matched "${String(rawTerm).trim()}"`, text: "Search ignores punctuation and handles typos. Try:", chips: ["Happy", "Love", "Haha", "Sad", "Wow"], target: "#wa-srch-q" })}</div>` : `<p class="muted small" style="grid-column:1/-1;padding:18px;text-align:center">No stickers found for "${esc(term)}".</p>`));
       }
     };
 
@@ -1916,7 +1917,8 @@
     // Mood filter or text query active
     if (activeMood || q) {
       const seqId = ++searchSeq;
-      const term = q || (MOODS.find((m) => m.id === activeMood)?.label || activeMood);
+      const rawTerm = q || (MOODS.find((m) => m.id === activeMood)?.label || activeMood);
+      const term = App.normQuery ? App.normQuery(rawTerm) : String(rawTerm || "").trim();
       const localMatches = [];
       const seen = new Set();
       const lower = term.toLowerCase();
@@ -1924,7 +1926,7 @@
         if (!s || !s.image_url || seen.has(s.image_url)) return;
         const ok = activeMood && !q
           ? stickerMatchesMood(s, pt, activeMood)
-          : ((s.emoji_tag || "").toLowerCase().includes(lower) || (pt || s.pack_title || "").toLowerCase().includes(lower));
+          : (App.fuzzyMatch ? App.fuzzyMatch(`${s.emoji_tag || ""} ${pt || s.pack_title || ""}`, rawTerm) : ((s.emoji_tag || "").toLowerCase().includes(lower) || (pt || s.pack_title || "").toLowerCase().includes(lower)));
         if (ok) {
           seen.add(s.image_url);
           localMatches.push({ image_url: s.image_url, emoji_tag: s.emoji_tag || "", pack_title: pt || s.pack_title || "Sticker" });
@@ -1941,7 +1943,7 @@
         grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
       }
 
-      const res = await stickerApi.search(term, 35);
+      const res = await stickerApi.search(term || rawTerm, 35);
       if (seqId !== searchSeq || !p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
       const combined = localMatches.slice();
       (res.stickers || []).forEach((s) => {
@@ -1950,7 +1952,12 @@
           combined.push(s);
         }
       });
-      renderStickerCells(grid, combined, `No stickers found for "${term}".`, { includeCreate: false });
+      if (!combined.length && App.emptyTeach) {
+        grid.className = "pk-grid v31-stk-grid";
+        grid.innerHTML = App.emptyTeach({ icon: "sticker", title: `No stickers matched "${String(rawTerm || "").trim()}"`, text: "Try a mood or emotion keyword:", chips: ["Happy", "Love", "Haha", "Wow", "Sad"], target: "#pk-q" });
+        return;
+      }
+      renderStickerCells(grid, combined, `No stickers found for "${term || rawTerm}".`, { includeCreate: false });
       return;
     }
 

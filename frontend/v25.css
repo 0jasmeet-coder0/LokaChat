@@ -413,9 +413,9 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
 }
 #story-bar .story-item .ring > .avatar img { border-radius: 50% !important; }
 
-/* v32.8: Free Seasonal Chat Backgrounds (ABOVE wallpaper, STRICTLY BEHIND message bubbles) */
+/* v32.8 + v34: Free Seasonal Chat Backgrounds (ABOVE wallpaper, STRICTLY BEHIND message bubbles, locked 1:1 viewport size) */
 .conv { position: relative; isolation: isolate; }
-.conv > .v25-season-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; display: block; }
+.conv > .v25-season-fx { position: absolute; inset: 0; left: 0; top: 0; width: 100% !important; height: 100% !important; max-width: 100% !important; max-height: 100% !important; box-sizing: border-box; pointer-events: none; z-index: 1; display: block; }
 .conv > .msgs, .conv > #msgs { position: relative; z-index: 2; }
 .conv > .conv-head, .conv > #reply-bar, .conv > #picker, .conv > .composer, .conv > #composer { position: relative; z-index: 3; }
 

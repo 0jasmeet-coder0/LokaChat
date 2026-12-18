@@ -112,16 +112,17 @@
     const people = new Map(), picked = new Set();
     S.chats.filter((c) => c.type === "direct").forEach((c) => { const o = c.members.find((u) => u.id !== S.user.id); if (o) people.set(o.username, o); });
     const paint = () => {
-      const term = q.value.trim().toLowerCase();
-      const list = Array.from(people.values()).filter((u) => !term || `${u.username} ${u.display_name}`.toLowerCase().includes(term));
+      const rawTerm = q.value, norm = App.normQuery ? App.normQuery(rawTerm) : rawTerm.trim().toLowerCase();
+      const list = Array.from(people.values()).filter((u) => !norm || (App.fuzzyMatch ? App.fuzzyMatch(`${u.username} ${u.display_name || ""}`, rawTerm) : `${u.username} ${u.display_name}`.toLowerCase().includes(norm)));
       grid.innerHTML = list.map((u) => `<button type="button" class="v18-person ${picked.has(u.username) ? "on" : ""}" data-u="${esc(u.username)}" aria-pressed="${picked.has(u.username)}">
-        <span class="v18-pav">${avatar(u, "l")}<i>✓</i></span><span class="ellipsis">${esc(u.display_name)}</span></button>`).join("") || '<p class="muted small">No people found.</p>';
+        <span class="v18-pav">${avatar(u, "l")}<i>✓</i></span><span class="ellipsis">${esc(u.display_name)}</span></button>`).join("")
+        || (App.emptyTeach ? App.emptyTeach({ icon: "users", title: norm ? `No one matched "${rawTerm.trim()}"` : "No contacts yet", text: norm ? "Try a shorter name or check the spelling." : "Follow friends or search by @username to share directly.", target: ".v18-sq" }) : '<p class="muted small">No people found.</p>');
       send.classList.toggle("show", picked.size > 0);
       send.textContent = picked.size > 1 ? `Send (${picked.size})` : "Send";
     };
     q.addEventListener("input", App.debounce(async () => {
       paint();
-      const term = q.value.trim();
+      const term = App.normQuery ? App.normQuery(q.value) : q.value.trim();
       if (term.length < 2) return;
       try { (await api.get("/users/search?q=" + encodeURIComponent(term))).users.forEach((u) => { if (!u.is_me) people.set(u.username, u); }); paint(); } catch (e) { /* keep local matches */ }
     }, 250));
@@ -180,10 +181,19 @@
     }
     return icon(isReel(p) ? "clips" : "play");
   };
-  const row = (p, progress) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
-    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
+  const plOrderKey = () => "loka_pl_order:" + myId();
+  const readPlOrders = () => read(plOrderKey(), {});
+  const writePlOrder = (kind, ids) => { const m = readPlOrders(); m[kind] = ids; write(plOrderKey(), m); };
+  const applyOrder = (list, orderIds) => {
+    if (!Array.isArray(orderIds) || !orderIds.length) return list;
+    const rank = new Map(orderIds.map((id, i) => [id, i]));
+    return list.slice().sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e9) - (rank.has(b.id) ? rank.get(b.id) : 1e9));
+  };
+  const DRAG_EQ = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
+  const row = (p, progress, reorderable) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
+    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div>${reorderable ? `<button type="button" class="v34-drag-handle" data-drag-handle aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}</div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
-  const rows = (list) => (list.length ? `<div class="v18-lib-rows">${list.map((p) => row(p)).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
+  const rows = (list, reorderable) => (list.length ? `<div class="v18-lib-rows">${list.map((p) => row(p, 0, reorderable)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "Nothing here yet", text: "Save videos or add them to this list to see them here.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">Nothing here yet.</p>'));
   const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on active" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
   const backBar = (title, right) => `<div class="v18-bar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><b class="grow ellipsis">${esc(title)}</b>${right || ""}</div>`;
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
@@ -297,12 +307,13 @@
       const cover = o.split && thumbs.length > 1 ? `<span class="v30-split">${thumbs.slice(0, 2).map((s) => img(s)).join("")}</span>` : img(thumbs[0]);
       const main = `<button type="button" class="v18-folder" data-action="v18-go" data-to="${esc(to)}">
         <span class="th">${cover || icon(o.ic)}${o.center ? `<em class="v30-center">${o.center}</em>` : ""}${o.badge ? `<em class="v30-badge">${o.badge}</em>` : ""}</span><span class="grow"><b>${esc(name)}</b>${o.sub ? `<small>${o.sub}</small>` : ""}</span></button>`;
-      return `<div class="v29-plrow">${main}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options">${DV}</button></div>`;
+      return `<div class="v29-plrow" data-pl-to="${esc(to)}" data-pl-name="${esc(name)}">${main}<button type="button" class="v29-more" data-action="v29-pl" data-to="${esc(to)}" data-name="${esc(name)}" aria-label="Options">${DV}</button></div>`;
     };
     const dlPosts = dls.map((id) => S.postCache.get(id)).filter(Boolean);
     const dm = defMeta();
     const lists = read("loka_collections:" + myId(), []).map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id) || S.postCache.get(id)).filter(Boolean), { sub: "Private · Playlist", badge: G.list, menu: true, ic: "bookmark" })).join("");
-    const watchLater = saved.filter((p) => inLater(p, dm)), savedReels = saved.filter((p) => inReels(p, dm));
+    const orders = readPlOrders();
+    const watchLater = applyOrder(saved.filter((p) => inLater(p, dm)), orders.later), savedReels = applyOrder(saved.filter((p) => inReels(p, dm)), orders.reels);
     const dlRow = folder("/lib/downloads", "Downloads", dlPosts, { sub: "Private", center: G.down, ic: "download" });
     const base = folder("/lib/later", "Watch later", watchLater, { sub: "Private", badge: G.clock, menu: true, ic: "clock" })
       + folder("/channel", "Your videos", mine, { sub: mine.length + (mine.length === 1 ? " video" : " videos"), center: G.play, ic: "play" })
@@ -326,6 +337,24 @@
     const followingCount = App.num(u.following || 0);
     const avKey = `${u.avatar_url || ""}|${u.display_name || ""}|${u.username || ""}`;
 
+    const wireYouPlaylists = () => {
+      if (!window.LokaMotion || !window.LokaMotion.wireSwipeHost) return;
+      $$(".v29-plrow[data-pl-to^='/lib/pl/']", box).forEach((plRow) => {
+        window.LokaMotion.wireSwipeHost(plRow, {
+          label: "Delete",
+          onDelete: (host) => {
+            const to = host.dataset.plTo || "", pid = to.slice(8), pname = host.dataset.plName || "Playlist";
+            const prev = playlists();
+            write("loka_collections:" + myId(), prev.filter((c) => c.id !== pid));
+            const finish = () => { box._libHtml = ""; paintYou(); };
+            if (App.collapseAndRemove) App.collapseAndRemove(host, finish); else finish();
+            if (App.toastUndo) {
+              App.toastUndo(`Deleted "${pname}"`, () => { write("loka_collections:" + myId(), prev); box._libHtml = ""; paintYou(); });
+            }
+          },
+        });
+      });
+    };
     if (box.dataset.youReady !== "1" || box.dataset.youUid !== u.id) {
       box.dataset.youReady = "1";
       box.dataset.youUid = u.id;
@@ -342,6 +371,7 @@
         <div class="v18-h"><b>Library</b></div>
         <div data-you-chips>${chipsHtml}</div>
         <div class="v18-folders" data-you-lib>${library}</div>`;
+      wireYouPlaylists();
       return;
     }
 
@@ -358,6 +388,7 @@
     if (histBox && box._histHtml !== histHtml) { box._histHtml = histHtml; histBox.innerHTML = histHtml; }
     if (chipsBox && box._chipsHtml !== chipsHtml) { box._chipsHtml = chipsHtml; chipsBox.innerHTML = chipsHtml; }
     if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; }
+    wireYouPlaylists();
   }
   App.routes.you = {
     _v18: true,
@@ -413,13 +444,54 @@
         : kind === "later" ? "Watch later"
         : kind === "reels" ? "Saved Reels"
         : pl ? pl.name : "Library";
+      const reorderable = kind === "later" || kind === "pl" || kind === "reels";
       const renderList = (list) => {
-        if (!ctx.stale()) box.innerHTML = backBar(title) + rows(list);
+        if (ctx.stale()) return;
+        box.innerHTML = backBar(title) + rows(list, reorderable);
+        const listWrap = $(".v18-lib-rows", box);
+        if (listWrap && window.LokaMotion) {
+          if (reorderable && window.LokaMotion.wireDragList) {
+            window.LokaMotion.wireDragList(listWrap, (orderedIds) => {
+              if (kind === "pl" && pl) {
+                write("loka_collections:" + myId(), playlists().map((c) => (c.id === pl.id ? { ...c, ids: orderedIds } : c)));
+              } else {
+                writePlOrder(kind, orderedIds);
+              }
+            });
+          }
+          if (window.LokaMotion.wireSwipeHost) {
+            $$(".v18-row[data-id]", listWrap).forEach((rEl) => {
+              window.LokaMotion.wireSwipeHost(rEl, {
+                label: "Remove",
+                onDelete: (host) => {
+                  const pid = host.dataset.id;
+                  if (kind === "pl" && pl) {
+                    const prev = playlists();
+                    write("loka_collections:" + myId(), prev.map((c) => (c.id === pl.id ? { ...c, ids: c.ids.filter((x) => x !== pid) } : c)));
+                    const done = () => { renderList(list.filter((x) => x.id !== pid)); paintYou(); };
+                    if (App.collapseAndRemove) App.collapseAndRemove(host, done); else done();
+                    if (App.toastUndo) App.toastUndo("Removed from playlist", () => { write("loka_collections:" + myId(), prev); renderList(list); paintYou(); });
+                  } else if (kind === "later" || kind === "reels") {
+                    const prevDm = defMeta();
+                    const nextDm = { laterAdd: (prevDm.laterAdd || []).slice(), laterHide: (prevDm.laterHide || []).slice(), reelsAdd: (prevDm.reelsAdd || []).slice(), reelsHide: (prevDm.reelsHide || []).slice() };
+                    if (kind === "later") { nextDm.laterAdd = nextDm.laterAdd.filter((x) => x !== pid); if (!nextDm.laterHide.includes(pid)) nextDm.laterHide.push(pid); }
+                    else { nextDm.reelsAdd = nextDm.reelsAdd.filter((x) => x !== pid); if (!nextDm.reelsHide.includes(pid)) nextDm.reelsHide.push(pid); }
+                    write("loka_save_defaults:" + myId(), nextDm);
+                    const done = () => { renderList(list.filter((x) => x.id !== pid)); paintYou(); };
+                    if (App.collapseAndRemove) App.collapseAndRemove(host, done); else done();
+                    if (App.toastUndo) App.toastUndo("Removed from " + title, () => { write("loka_save_defaults:" + myId(), prevDm); renderList(list); paintYou(); });
+                  }
+                },
+              });
+            });
+          }
+        }
       };
       if (kind === "liked") {
-        const cLiked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
+        const orders = readPlOrders();
+        const cLiked = applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked);
         if (cLiked.length) renderList(cLiked);
-        const list = (await feed("liked")).concat(await feed("liked_reels"));
+        const list = applyOrder((await feed("liked")).concat(await feed("liked_reels")), readPlOrders().liked);
         saveYouCache();
         renderList(list);
       } else if (kind === "downloads") {
@@ -430,8 +502,9 @@
       } else {
         const dm = defMeta();
         const extract = (saved) => {
-          if (kind === "later") return saved.filter((p) => inLater(p, dm));
-          if (kind === "reels") return saved.filter((p) => inReels(p, dm));
+          const orders = readPlOrders();
+          if (kind === "later") return applyOrder(saved.filter((p) => inLater(p, dm)), orders.later);
+          if (kind === "reels") return applyOrder(saved.filter((p) => inReels(p, dm)), orders.reels);
           if (pl) {
             const byId = new Map(saved.map((p) => [p.id, p]));
             return pl.ids.map((id) => byId.get(id) || S.postCache.get(id)).filter(Boolean);
@@ -449,8 +522,38 @@
 
   // ============================================================ full History
   let histFilter = "all", histQuery = "";
-  const searchHistory = () => $$('#v18-hist [data-action="open-post"]').forEach((el) => { el.hidden = !el.textContent.toLowerCase().includes(histQuery); });
-  document.addEventListener("input", (e) => { if (e.target.matches(".v29-hq")) { histQuery = e.target.value.trim().toLowerCase(); searchHistory(); } });
+  const searchHistory = () => {
+    const box = $("#v18-hist"); if (!box) return;
+    const raw = histQuery;
+    const norm = App.normQuery ? App.normQuery(raw) : raw.trim().toLowerCase();
+    let visibleCount = 0;
+    $$('[data-action="open-post"]', box).forEach((el) => {
+      const hit = !norm || (App.fuzzyMatch ? App.fuzzyMatch(el.textContent, raw) : el.textContent.toLowerCase().includes(norm));
+      el.hidden = !hit;
+      if (hit) visibleCount++;
+    });
+    $$(".v18-day", box).forEach((h) => {
+      let any = false;
+      for (let n = h.nextElementSibling; n && !n.classList.contains("v18-day") && !n.classList.contains("v34-hist-empty"); n = n.nextElementSibling) {
+        if (n.matches('[data-action="open-post"]') && !n.hidden) { any = true; break; }
+        if (n.classList.contains("v18-strip") && $$('[data-action="open-post"]:not([hidden])', n).length) { any = true; break; }
+      }
+      h.hidden = !any;
+    });
+    const oldEmpty = $(".v34-hist-empty", box);
+    if (norm && visibleCount === 0) {
+      const samples = Array.from(new Set(history_().slice(0, 8).map((i) => (i.post && i.post.author && i.post.author.display_name) || titleOf(i.post).split(" ")[0]).filter((s) => s && s.length >= 3))).slice(0, 3);
+      const html = `<div class="v34-hist-empty">${App.emptyTeach
+        ? App.emptyTeach({ icon: "history", title: `No history matched "${raw.trim()}"`, text: "Search ignores punctuation and small typos. Try a creator name or clear the search:", chips: samples.length ? samples : ["Music", "Reels"], ctaLabel: "Clear search", ctaAction: "v34-hist-clr", target: ".v29-hq" })
+        : '<p class="muted small v18-pad">No matching history.</p>'}</div>`;
+      if (oldEmpty) oldEmpty.outerHTML = html;
+      else box.insertAdjacentHTML("beforeend", html);
+    } else if (oldEmpty) {
+      oldEmpty.remove();
+    }
+  };
+  App.actions["v34-hist-clr"] = () => { histQuery = ""; const inp = $(".v29-hq"); if (inp) inp.value = ""; searchHistory(); };
+  document.addEventListener("input", (e) => { if (e.target.matches(".v29-hq")) { histQuery = e.target.value; searchHistory(); } });
   const dayLabel = (d) => {
     const mid = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((mid(new Date()) - mid(d)) / 86400000);
@@ -467,7 +570,7 @@
       + (Array.from(days).map(([day, list]) => {
         const reels = list.filter((i) => isReel(i.post)), videos = list.filter((i) => !isReel(i.post));
         return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map(reelCard).join("")}</div>` : ""}${videos.map(videoRow).join("")}`;
-      }).join("") || '<p class="muted small v18-pad">No history here yet.</p>');
+      }).join("") || (App.emptyTeach ? App.emptyTeach({ icon: "history", title: "No watch history yet", text: "Videos and Reels you watch appear here so you can jump back in anytime.", ctaLabel: "Explore videos", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">No history here yet.</p>'));
     searchHistory();
   }
   App.routes.history = {
@@ -726,7 +829,8 @@
 
     const loadGifs = async (append = false) => {
       const key = (window.LOKA_CONFIG || {}).GIPHY_KEY;
-      const term = (qInp.value || "").trim();
+      const rawTerm = qInp.value || "";
+      const term = App.normQuery ? App.normQuery(rawTerm) : rawTerm.trim();
       const my = append ? seq : ++seq;
       if (!key) {
         grid.innerHTML = '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">GIF search is unavailable right now.</p>';
@@ -773,7 +877,9 @@
           if (old) old.remove();
           if (cardsHtml) grid.insertAdjacentHTML("beforeend", cardsHtml);
         } else {
-          grid.innerHTML = cardsHtml || '<p class="muted small center" style="grid-column:1/-1;padding:18px 0">No GIFs found</p>';
+          grid.innerHTML = cardsHtml || `<div style="grid-column:1/-1">${App.emptyTeach
+            ? App.emptyTeach({ icon: "gif", title: term ? `No GIFs matched "${rawTerm.trim()}"` : "No GIFs found", text: "Try a broader mood or reaction:", chips: ["Happy", "Dance", "Sparkle", "Anime"], target: "[data-pfp-q]" })
+            : '<p class="muted small center" style="padding:18px 0">No GIFs found</p>'}</div>`;
         }
         syncMoreBtn();
       } catch (err) {
@@ -850,16 +956,20 @@
   };
 
   const channelUrl = () => location.origin + location.pathname + "#/u/" + encodeURIComponent(S.user.username);
+  const locKey = () => "loka_user_loc:" + (S.user ? S.user.id : "");
   function editChannel() {
     const u = S.user, key = "loka_channel_prefs:" + u.id, prefs = read(key, {});
+    let savedLoc = "";
+    try { savedLoc = u.location || localStorage.getItem(locKey()) || ""; } catch (e) { /* ignore */ }
     const sw = (k, label) => `<button type="button" class="set-row" role="switch" data-pref="${k}" aria-checked="${!!prefs[k]}"><span class="grow">${label}</span><span class="v25-sw"></span></button>`;
-    const m = modal(`<h3>Edit channel</h3><form data-form="v29-edit">
+    const m = modal(`<h3>Edit channel</h3><form data-form="v29-edit" novalidate>
       <button type="button" class="v29-pfp" data-v18-pfp-pick aria-label="Change photo">${avatar(u, "xl")}<i>${line('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>')}</i></button>
-      <div class="field"><label>Name</label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}"></div>
-      <div class="field"><label>Handle</label><input readonly value="@${esc(u.username)}"></div>
+      <div class="field v34-fwrap"><label class="v34-flbl"><span>Display name</span></label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}" autocomplete="name"><span class="v34-field-hint">1–40 characters · visible on your profile and chats</span><span class="v34-field-msg" data-v34-err="display_name"></span></div>
+      <div class="field"><label>Handle</label><input readonly value="@${esc(u.username)}"><span class="v34-field-hint">Your unique @handle cannot be changed here</span></div>
       <div class="field"><label>Channel URL</label><div class="v29-url"><input readonly value="${esc(channelUrl())}"><button type="button" data-copy aria-label="Copy channel URL">${line('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>')}</button></div></div>
-      <div class="field"><label>Description</label><textarea name="bio" maxlength="160">${esc(u.bio || "")}</textarea></div>
-      <div class="field"><label>Cosmetics</label>
+      <div class="field v34-fwrap"><label class="v34-flbl"><span>Description</span><span class="v34-opt-lbl">(Optional)</span></label><textarea name="bio" maxlength="160" placeholder="Tell people what you share">${esc(u.bio || "")}</textarea><span class="v34-field-hint">Up to 160 characters · https:// links become clickable</span><span class="v34-field-msg" data-v34-err="bio"></span></div>
+      <div class="field v34-fwrap"><label class="v34-flbl"><span>Location</span><span class="v34-opt-lbl">(Optional)</span></label><input name="location" maxlength="80" placeholder="City or region (e.g. Mumbai, India)" value="${esc(savedLoc)}" autocomplete="off"><span class="v34-field-hint">Start typing a city or address for suggestions</span></div>
+      <div class="field"><label class="v34-flbl"><span>Cosmetics</span><span class="v34-opt-lbl">(Optional)</span></label>
         <div class="v27-edit-cosmetics">
           <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
             ${line('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="10" r="2.6"/><path d="M7.5 17.5a5.5 5.5 0 0 1 9 0"/>')}<span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">None</small>${line('<path d="M9 6l6 6-6 6"/>')}
@@ -874,6 +984,23 @@
       <button class="btn primary block" type="submit">Save</button></form>`, { cls: "sheet11 v29-edit", noFocus: true });
     if (App.syncCosmeticLabels) App.syncCosmeticLabels();
     if (App.refreshCosmetics) App.refreshCosmetics();
+    const locInp = $('input[name="location"]', m.el);
+    if (locInp && App.wireLocationInput) App.wireLocationInput(locInp);
+    const dnInp = $('input[name="display_name"]', m.el), bioInp = $('textarea[name="bio"]', m.el);
+    const dnErr = $('[data-v34-err="display_name"]', m.el), bioErr = $('[data-v34-err="bio"]', m.el);
+    const valName = () => {
+      const v = dnInp ? dnInp.value.trim() : "";
+      if (!v) { if (dnErr) { dnErr.textContent = "Enter a display name (at least 1 character) so friends recognize you."; dnErr.className = "v34-field-msg err"; } return false; }
+      if (dnErr) { dnErr.textContent = "Looks good"; dnErr.className = "v34-field-msg ok"; }
+      return true;
+    };
+    const valBio = () => {
+      const len = bioInp ? bioInp.value.length : 0;
+      if (bioErr) { bioErr.textContent = `${len}/160 characters`; bioErr.className = "v34-field-msg " + (len > 160 ? "err" : ""); }
+      return len <= 160;
+    };
+    if (dnInp) dnInp.addEventListener("input", valName);
+    if (bioInp) bioInp.addEventListener("input", valBio);
     $("[data-v18-pfp-pick]", m.el).addEventListener("click", () => App.openAvatarPicker({ prefix: "avatar" }));
     m.el.addEventListener("click", (e) => {
       const s = e.target.closest("[data-pref]");
@@ -885,7 +1012,15 @@
   App.actions["edit-profile"] = editChannel;
   window.addEventListener("load", () => { App.actions["edit-profile"] = editChannel; });   // after later layers
   App.forms["v29-edit"] = async (form, data) => {
-    S.user = { ...S.user, ...(await api.patch("/users/me", { display_name: data.display_name.trim(), bio: (data.bio || "").trim() })) };
+    const name = (data.display_name || "").trim();
+    if (!name) {
+      const dnErr = $('[data-v34-err="display_name"]', form);
+      if (dnErr) { dnErr.textContent = "Enter a display name (1–40 characters) before saving."; dnErr.className = "v34-field-msg err"; }
+      throw new Error("Please enter a display name before saving");
+    }
+    const loc = (data.location || "").trim();
+    try { loc ? localStorage.setItem(locKey(), loc) : localStorage.removeItem(locKey()); } catch (e) { /* ignore */ }
+    S.user = { ...S.user, ...(await api.patch("/users/me", { display_name: name, bio: (data.bio || "").trim() })), location: loc };
     App.closeAllModals(); saveYouCache(); paintChannel(); paintYou(); toast("Channel updated");
   };
 
@@ -903,7 +1038,20 @@
       const b = e.target.closest("[data-o]"); if (!b) return;
       const o = b.dataset.o;
       if (o === "rename") { const name = $("input", m.el).value.trim(); if (name) save(playlists().map((c) => (c.id === id ? { ...c, name } : c))); return; }
-      if (o === "delete") { if (await App.confirm("Delete playlist?", "Saved videos stay saved.", "Delete", true)) save(playlists().filter((c) => c.id !== id)); return; }
+      if (o === "delete") {
+        const prev = playlists(), pname = (pl && pl.name) || el.dataset.name || "playlist";
+        const rowEl = el.closest(".v29-plrow");
+        write("loka_collections:" + myId(), prev.filter((c) => c.id !== id));
+        m.close();
+        const done = () => paintYou();
+        if (App.collapseAndRemove && rowEl) App.collapseAndRemove(rowEl, done); else done();
+        if (App.toastUndo) {
+          App.toastUndo(`Deleted "${pname}"`, () => { write("loka_collections:" + myId(), prev); paintYou(); });
+        } else {
+          toast("Playlist deleted");
+        }
+        return;
+      }
       if (!list.length) { toast("Nothing in this playlist yet"); return; }
       m.close();
       if (o === "play") { App.openPost(list[0].id); return; }

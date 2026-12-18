@@ -83,9 +83,13 @@
   };
   App.actions["v17-saved-back"] = () => { if (savedOpen) { savedOpen = ""; paintSaved(); } else if (history.length > 1) history.back(); else App.go("/search"); };
   App.actions["v17-coll-open"] = (el) => { savedOpen = el.dataset.id; paintSaved(); };
-  App.actions["v17-coll-del"] = async () => {
-    if (!(await App.confirm("Delete collection?", "Your saved posts stay in All posts.", "Delete", true))) return;
-    write(collKey(), colls().filter((c) => c.id !== savedOpen)); savedOpen = ""; paintSaved();
+  App.actions["v17-coll-del"] = () => {
+    const prev = colls(), removed = prev.find((c) => c.id === savedOpen);
+    const prevId = savedOpen;
+    write(collKey(), prev.filter((c) => c.id !== savedOpen)); savedOpen = ""; paintSaved();
+    if (App.toastUndo && removed) {
+      App.toastUndo(`Deleted "${removed.name || "collection"}"`, () => { write(collKey(), prev); savedOpen = prevId; paintSaved(); });
+    }
   };
   App.actions["v17-coll-new"] = () => {
     const posts = App.cacheGet("feed:saved") || [];
@@ -179,10 +183,14 @@
     if (q) {
       const people = $("#chat-people", src);
       html += people ? people.innerHTML : "";
-      list.innerHTML = html || '<div class="v17-empty">No results.</div>';
+      list.innerHTML = html || (App.emptyTeach
+        ? App.emptyTeach({ icon: "chat", title: `No chats matched "${q}"`, text: "Search ignores case, punctuation, and small typos.", ctaLabel: "Clear search", ctaAction: "v34-chat-clr", target: "#chat-q" })
+        : '<div class="v17-empty">No results.</div>');
       return;
     }
-    if (!active.length) html = '<div class="v17-empty">No messages yet.</div>';
+    if (!active.length) html = App.emptyTeach
+      ? App.emptyTeach({ icon: "chat", title: "No messages yet", text: "Start an encrypted conversation with friends or join a channel.", ctaLabel: "New message", ctaAction: "new-chat" })
+      : '<div class="v17-empty">No messages yet.</div>';
     if (followReqs.length) {
       html += `<div class="v17-sec">Follow Requests</div>` + followReqs.map((r) => `${personRow(r.user)}
         <button type="button" class="v17-pill primary" data-action="v17-fr" data-user="${esc(r.user.username)}" data-ok="1">Confirm</button>
@@ -301,7 +309,8 @@
           || '<div class="v17-empty">No people found.</div>');
     };
     $("[data-to]", m.el).addEventListener("input", App.debounce(async (e) => {
-      query = e.target.value.trim(); const my = ++seq;
+      const raw = e.target.value;
+      query = App.normQuery ? App.normQuery(raw) : raw.trim(); const my = ++seq;
       if (query.length < 2) { query = ""; paint(); return; }
       try { const r = await api.get("/users/search?q=" + encodeURIComponent(query)); if (my !== seq) return; found = r.users.filter((u) => !u.is_me); paint(); }
       catch (er) { fail(er); }

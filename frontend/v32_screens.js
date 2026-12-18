@@ -224,7 +224,7 @@
     content: () => ({ title: "Content preferences", body: sec("", [C("sensitive", "Sensitive content", [["less", "Less"], ["standard", "Standard"], ["more", "More"]], "standard"), T("suggest", "Suggested posts", "Show posts from accounts you don't follow", true), T("autoplay", "Autoplay on Home", "Play videos in your feed", true)].map(rowHtml).join("")) + note("Saved on this device.") }),
     counts: () => ({ title: "Like and share counts", body: sec("", [T("hide_counts", "Hide like and share counts", "Only you will see the totals on your posts", false), T("hide_counts_others", "Hide counts on other posts", "", false)].map(rowHtml).join("")) + note("Saved on this device.") }),
     downloading: () => ({ title: "Archiving and downloading", body: sec("", [T("dl_wifi", "Download over Wi-Fi only", "", false), C("dl_quality", "Download quality", [["auto", "Auto"], ["720", "720p"], ["480", "480p"]], "auto"), T("save_orig", "Keep a copy of stories in your archive", "", true)].map(rowHtml).join("")) + sec("", rowHtml(N("Downloads", "/lib/downloads", "Videos saved on this device", "download"))) }),
-    access: () => ({ title: "Accessibility", body: sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
+    access: () => ({ title: "Accessibility", body: sec("Appearance", window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
     language: () => ({ title: "Language and translations", body: sec("", [C("lang", "App language", [["en", "English"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"]], "en"), T("auto_translate", "Translate comments", "Show a translate option on comments", true)].map(rowHtml).join("")) + note("The app is shown in English for now. Your choice is saved on this device.") }),
     data: () => ({ title: "Data usage and media quality", body: sec("", [C("media_q", "Media quality", [["auto", "Auto"], ["high", "High"], ["saver", "Data saver"]], "auto"), T("upload_hq", "Upload at the highest quality", "", true), T("data_calls", "Use less data for calls", "", false)].map(rowHtml).join("")) + sec("Storage", rowHtml(A("Clear cached data", "v32-clear", "Frees up space. You stay signed in.", "", "trash"))) }),
     notifications: () => ({ title: "Notifications", body:
@@ -243,13 +243,16 @@
   App.actions["v32-ppl-rm"] = (el) => { setP("ppl_" + el.dataset.key, people(el.dataset.key).filter((x) => x.username !== el.dataset.u)); paintNow(); };
   const deb = App.debounce || ((f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; });
   const psearch = deb(async (inp) => {
-    const key = inp.dataset.v32Ps, q = inp.value.trim(), box = $("[data-v32-res]", $("#v32-set"));
+    const key = inp.dataset.v32Ps, rawQ = inp.value, q = (App.normQuery ? App.normQuery(rawQ) : rawQ.trim()), box = $("[data-v32-res]", $("#v32-set"));
     if (!box) return;
     if (q.length < 2) { box.innerHTML = ""; return; }
     try {
       const r = await api.get("/users/search?q=" + encodeURIComponent(q)), have = new Set(people(key).map((u) => u.username));
       LASTRES = {}; (r.users || []).filter((u) => !u.is_me).forEach((u) => { LASTRES[u.username] = u; });
-      box.innerHTML = sec("Results", Object.values(LASTRES).map((u) => `<div class="v32-row static"><span class="v32-ri">${avatar(u, "s")}</span><span class="v32-rl"><b>${esc(u.display_name || u.username)}</b><small>@${esc(u.username)}</small></span>${have.has(u.username) ? '<small class="v32-done">Added</small>' : `<button type="button" class="v32-mini on" data-action="v32-ppl-add" data-key="${key}" data-u="${esc(u.username)}">Add</button>`}</div>`).join("") || empty("search", "No results", "Try a different name."));
+      const hits = Object.values(LASTRES);
+      box.innerHTML = hits.length
+        ? sec("Results", hits.map((u) => `<div class="v32-row static"><span class="v32-ri">${avatar(u, "s")}</span><span class="v32-rl"><b>${esc(u.display_name || u.username)}</b><small>@${esc(u.username)}</small></span>${have.has(u.username) ? '<small class="v32-done">Added</small>' : `<button type="button" class="v32-mini on" data-action="v32-ppl-add" data-key="${key}" data-u="${esc(u.username)}">Add</button>`}</div>`).join(""))
+        : (App.emptyTeach ? App.emptyTeach({ icon: "users", title: `No one matched "${rawQ.trim()}"`, text: "Check spelling or try searching by first name or @handle.", target: `[data-v32-ps="${key}"]` }) : empty("search", "No results", "Try a different name."));
     } catch (e) { box.innerHTML = ""; }
   }, 280);
 
@@ -368,13 +371,36 @@
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
-      + sec("Your app and media", [R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
+      + sec("Your app and media", (window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + [R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
       + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Encryption keys, AI tools & restricted accounts", "shield")))
       + sec("Login", rowHtml(A("Add account", "open-switcher", "", "", "userplus")) + rowHtml(A("Log out", "logout", "", "", "logout", "danger")));
   }
   function filterHub(q) {
-    hubQ = q; const t = q.trim().toLowerCase(), box = $("#v32-set"); if (!box) return;
-    $$(".v32-sec", box).forEach((s) => { let any = false; $$(".v32-row", s).forEach((r) => { const hit = !t || r.textContent.toLowerCase().includes(t); r.hidden = !hit; if (hit) any = true; }); s.hidden = !any; });
+    hubQ = q;
+    const norm = App.normQuery ? App.normQuery(q) : q.trim().toLowerCase();
+    const box = $("#v32-set"); if (!box) return;
+    let totalHits = 0;
+    $$(".v32-sec", box).forEach((s) => {
+      let any = false;
+      $$(".v32-row", s).forEach((r) => {
+        const hit = !norm || (App.fuzzyMatch ? App.fuzzyMatch(r.textContent, q) : r.textContent.toLowerCase().includes(norm));
+        r.hidden = !hit;
+        if (hit) { any = true; totalHits++; }
+      });
+      s.hidden = !any;
+    });
+    const body = $(".v32-body", box);
+    if (!body) return;
+    const oldEmpty = $(".v34-hub-empty", body);
+    if (norm && totalHits === 0) {
+      const html = `<div class="v34-hub-empty">${App.emptyTeach
+        ? App.emptyTeach({ icon: "search", title: `No settings matched "${q.trim()}"`, text: "Try searching by feature or pick one of these common topics:", chips: ["Privacy", "Saved", "Notifications", "Day Dial"], target: "[data-v32-q]" })
+        : empty("search", "No matching settings", "Try another keyword.")}</div>`;
+      if (oldEmpty) oldEmpty.outerHTML = html;
+      else body.insertAdjacentHTML("beforeend", html);
+    } else if (oldEmpty) {
+      oldEmpty.remove();
+    }
   }
   document.addEventListener("input", (e) => {
     const t = e.target; if (!t || !t.matches) return;
@@ -408,6 +434,50 @@
       if (keep) { const n = $(`[data-v32-ps="${keep.dataset.v32Ps}"]`, box); if (n) { n.value = keep.value; n.focus(); } }
     }
     if (sc.hub && hubQ) filterHub(hubQ);
+    wireSavedSwipe(box);
+  }
+  const pendingUnsave = new Map();
+  function wireSavedSwipe(box) {
+    if (!box || cur.args[0] !== "saved" || !window.LokaMotion || !window.LokaMotion.wireSwipeHost) return;
+    $$(".v32-gi[data-id]", box).forEach((tile) => {
+      window.LokaMotion.wireSwipeHost(tile, {
+        label: "Remove",
+        onDelete: (host) => {
+          const pid = host.dataset.id;
+          const saved = cached("feed:saved").slice();
+          const idx = saved.findIndex((p) => p && p.id === pid);
+          if (idx < 0) return;
+          const removed = saved[idx];
+          const next = saved.filter((p) => p && p.id !== pid);
+          App.cacheSet("feed:saved", next);
+          persist();
+          if (removed) removed.saved = false;
+          if (pendingUnsave.has(pid)) clearTimeout(pendingUnsave.get(pid));
+          const commitTimer = setTimeout(() => {
+            pendingUnsave.delete(pid);
+            api.post("/posts/save", { post_id: pid }).catch(() => {});
+          }, 5000);
+          pendingUnsave.set(pid, commitTimer);
+          const finish = () => { lastHtml = ""; paintSettings(); };
+          if (App.collapseAndRemove) App.collapseAndRemove(host, finish);
+          else finish();
+          if (App.toastUndo) {
+            App.toastUndo("Removed from Saved", () => {
+              if (pendingUnsave.has(pid)) { clearTimeout(pendingUnsave.get(pid)); pendingUnsave.delete(pid); }
+              const curList = cached("feed:saved").slice();
+              if (!curList.some((p) => p && p.id === pid)) {
+                curList.splice(Math.min(idx, curList.length), 0, removed);
+                if (removed) removed.saved = true;
+                App.cacheSet("feed:saved", curList);
+                persist();
+              }
+              lastHtml = "";
+              paintSettings();
+            });
+          }
+        },
+      });
+    });
   }
   const paintNow = () => { const r = route(); if (r === "settings") paintSettings(); else if (r === "lib") paintLib(); else if (r === "premium") paintPremium(); };
   const legacy = App.routes.settings;
@@ -433,7 +503,10 @@
   const PR = { plan: "individual" };
   function premiumBody() {
     const prem = !!(S.user && (S.user.is_platform_premium || S.user.is_premium || S.user.is_admin || (App.isPremium && App.isPremium()))), plan = PLANS.find((p) => p[0] === PR.plan);
-    const cell = (v) => v ? `<td class="y">${ic("check", 18)}</td>` : '<td class="n">&ndash;</td>';
+    const activeCol = PR.plan === "lite" ? 2 : 3;
+    const cell = (v, colIdx) => v
+      ? `<td class="y${colIdx === activeCol ? " v34-col-on" : ""}" aria-label="Included">${ic("check", 18)}</td>`
+      : `<td class="n${colIdx === activeCol ? " v34-col-on" : ""}" aria-label="Not included">&ndash;</td>`;
     return head("Get Aurora Premium") + `<div class="v32-body v32-prem">
       <section class="v32-hero"><h2>Watch, create and chat without limits.</h2><p>Aurora Premium removes ads, plays in the background and unlocks the full creator toolkit.</p>
         <button type="button" class="v32-cta" data-action="v32-getprem">${prem ? "You're subscribed" : "Get Aurora Premium"}</button><small>${esc(plan[1])} plan from ${esc(plan[2])} a month</small></section>
@@ -441,7 +514,7 @@
       <div class="v32-sh"><h2>Everything you get</h2></div>
       <div class="v32-feats hscroll" data-noswipe>${FEATS.map(([i, t, d], n) => `<article class="v32-feat f${n}"><span>${ic(i, 26)}</span><b>${esc(t)}</b><p>${esc(d)}</p></article>`).join("")}</div>
       <div class="v32-sh"><h2>Compare memberships</h2></div>
-      <div class="v32-tblw"><table class="v32-tbl"><thead><tr><th></th><th>Free</th><th>Lite</th><th>Premium</th></tr></thead><tbody>${CMP.map(([l, a, b, c]) => `<tr><th scope="row">${esc(l)}</th>${cell(a)}${cell(b)}${cell(c)}</tr>`).join("")}</tbody></table></div>
+      <div class="v32-tblw" role="region" aria-label="Membership comparison table"><table class="v32-tbl"><thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col" class="${activeCol === 2 ? "v34-col-on" : ""}">Lite</th><th scope="col" class="${activeCol === 3 ? "v34-col-on" : ""}">Premium</th></tr></thead><tbody>${CMP.map(([l, a, b, c]) => `<tr><th scope="row">${esc(l)}</th>${cell(a, 1)}${cell(b, 2)}${cell(c, 3)}</tr>`).join("")}</tbody></table></div>
       <div class="v32-sh"><h2>Your questions, answered</h2></div>
       <div class="v32-faqs">${FAQ.map(([q, a]) => `<details class="v32-faq"><summary>${esc(q)}${ic("down", 20)}</summary><p>${esc(a)}</p></details>`).join("")}</div>
       <p class="v32-note">Aurora is part of ${MORVEX}.</p></div>`;
@@ -467,11 +540,31 @@
 
   // ============================================================ Playlist and Downloads
   const PL = { sort: "manual", filter: "all" };
+  const plOrderKey = () => "loka_pl_order:" + uid();
+  const readPlOrders = () => read(plOrderKey(), {});
+  const writePlOrder = (kind, ids) => {
+    const map = readPlOrders();
+    map[kind] = ids;
+    write(plOrderKey(), map);
+  };
+  const applyOrder = (list, orderIds) => {
+    if (!Array.isArray(orderIds) || !orderIds.length) return list;
+    const rank = new Map(orderIds.map((id, idx) => [id, idx]));
+    return list.slice().sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : 1e9;
+      const rb = rank.has(b.id) ? rank.get(b.id) : 1e9;
+      return ra - rb;
+    });
+  };
+  const DRAG_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
+  const dragHandleBtn = () => `<button type="button" class="v34-drag-handle" data-drag-handle aria-label="Drag to reorder">${DRAG_SVG}</button>`;
+
   function plData(kind, id) {
     const saved = cached("feed:saved"), dm = defMeta(), pl = kind === "pl" ? playlists().find((c) => c.id === id) : null;
-    if (kind === "liked") return { title: "Liked videos", list: cached("feed:liked").concat(cached("feed:liked_reels")) };
-    if (kind === "later") return { title: "Watch later", list: saved.filter((p) => inLater(p, dm)) };
-    if (kind === "reels") return { title: "Saved Reels", list: saved.filter((p) => inReels(p, dm)) };
+    const orders = readPlOrders();
+    if (kind === "liked") return { title: "Liked videos", list: applyOrder(cached("feed:liked").concat(cached("feed:liked_reels")), orders.liked) };
+    if (kind === "later") return { title: "Watch later", list: applyOrder(saved.filter((p) => inLater(p, dm)), orders.later) };
+    if (kind === "reels") return { title: "Saved Reels", list: applyOrder(saved.filter((p) => inReels(p, dm)), orders.reels) };
     if (pl) { const by = new Map(saved.map((p) => [p.id, p])); return { title: pl.name, list: pl.ids.map((i) => by.get(i) || pcache().get(i)).filter(Boolean), pl }; }
     return { title: "Library", list: [] };
   }
@@ -482,6 +575,7 @@
     if (PL.sort === "newest") list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); else if (PL.sort === "views") list.sort((a, b) => (b.views || 0) - (a.views || 0));
     const views = d.list.reduce((a, p) => a + (p.views || 0), 0), cover = d.list.map((p) => (App.postThumb ? App.postThumb(p) : "")).find(Boolean) || "";
     const sortLab = { manual: "Manual", newest: "Newest", views: "Most viewed" }[PL.sort];
+    const reorderable = kind === "later" || kind === "pl" || kind === "reels";
     return `<div class="v32-plbg" style="${cover ? `background-image:url('${esc(cover)}')` : ""}"></div>
       <header class="v32-head clear"><button type="button" class="v32-hb" data-action="v32-back" aria-label="Back">${ic("back", 24)}</button><span class="grow"></span><button type="button" class="v32-hb" data-action="v32-go" data-to="/search" aria-label="Search">${ic("search", 22)}</button></header>
       <div class="v32-body v32-plbody"><div class="v32-cover">${cover ? `<img src="${esc(cover)}" alt="">` : ic("play", 40)}</div>
@@ -491,17 +585,104 @@
         <button type="button" class="v32-circ" data-action="v32-pl-add" aria-label="Add videos">${ic("plus", 22)}</button><button type="button" class="v32-circ" data-action="v32-pl-dl" aria-label="Download all">${ic("download", 22)}</button></div>
       <div class="v32-plbar"><button type="button" class="v32-sort" data-action="v32-pl-sort">${sortLab}${ic("down", 16)}</button></div>
       ${chipRow("v32-pl-filter", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"]], PL.filter)}
-      ${list.length ? `<div class="v32-vrs">${list.map((p) => vrow(p)).join("")}</div>` : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here.")}</div>`;
+      ${list.length ? `<div class="v32-vrs" data-v34-pl-list="${esc(kind)}" data-v34-pl-id="${esc(id || "")}">${list.map((p) => vrow(p, reorderable ? dragHandleBtn() : undefined)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: d.list.length ? "No matches for this filter" : `${d.title} is empty`, text: d.list.length ? "Try switching back to All to see every saved video." : "Save videos from your feed or tap + above to add them here.", ctaLabel: d.list.length ? "Show all" : "Explore videos", ctaAction: d.list.length ? "v32-pl-resetf" : "v32-go", ctaTo: d.list.length ? "" : "/home" }) : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here."))}</div>`;
   }
+  App.actions["v32-pl-resetf"] = () => { PL.filter = "all"; paintLib(); };
   const dlBtn = (p, done) => `<button type="button" class="v32-dlb ${done ? "done" : ""}" ${done ? `data-action="v32-dl-rm" data-id="${esc(p.id)}" aria-label="Remove download"` : `data-action="download-post" data-id="${esc(p.id)}" aria-label="Download"`}>${ic(done ? "check" : "download", 20)}</button>`;
   function recommended() { const r = App.cacheGet("feed:recommended"); return Array.isArray(r) ? r : (r && (r.posts || r.data)) || []; }
   function downloadsBody() {
     const ids = downloads(), mine = ids.map((i) => pcache().get(i)).filter(Boolean), have = new Set(ids);
     const rec = recommended().filter((p) => !isReel(p) && p.allow_download !== false && !have.has(p.id) && p.media_url).slice(0, 12);
     return head("Downloads") + `<div class="v32-body"><div class="v32-sh"><h2>Your downloads</h2></div>
-      ${mine.length ? `<div class="v32-vrs">${mine.map((p) => vrow(p, dlBtn(p, true))).join("")}</div>` : empty("download", "No downloads yet", "Videos you download are saved on this device.")}
+      ${mine.length ? `<div class="v32-vrs" data-v34-pl-list="downloads">${mine.map((p) => vrow(p, dlBtn(p, true))).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "No downloads yet", text: "Videos you download stay available here on this device.", ctaLabel: "Browse Home", ctaAction: "v32-go", ctaTo: "/home" }) : empty("download", "No downloads yet", "Videos you download are saved on this device."))}
       <div class="v32-sh"><h2>Recommended downloads</h2></div>
       ${rec.length ? `<div class="v32-vrs">${rec.map((p) => vrow(p, dlBtn(p, false))).join("")}</div>` : empty("sparkle", "Nothing to suggest yet", "Watch a few videos and picks show up here.")}</div>`;
+  }
+  function persistPlaylistOrder(kind, plId, visibleIds) {
+    PL.sort = "manual";
+    if (kind === "pl" && plId) {
+      const cols = playlists();
+      const target = cols.find((c) => c.id === plId);
+      if (!target) return;
+      const visSet = new Set(visibleIds);
+      const hiddenTail = target.ids.filter((id) => !visSet.has(id));
+      write("loka_collections:" + uid(), cols.map((c) => (c.id === plId ? { ...c, ids: visibleIds.concat(hiddenTail) } : c)));
+    } else {
+      const fullIds = plData(kind, plId).list.map((p) => p.id);
+      const visSet = new Set(visibleIds);
+      const hiddenTail = fullIds.filter((id) => !visSet.has(id));
+      writePlOrder(kind, visibleIds.concat(hiddenTail));
+    }
+    const sortBtn = $('[data-action="v32-pl-sort"]');
+    if (sortBtn) sortBtn.innerHTML = `Manual${ic("down", 16)}`;
+    if (App.refreshYou) App.refreshYou();
+  }
+  function removeLibRowWithUndo(kind, plId, postId, rowEl) {
+    if (kind === "downloads") {
+      const prevDls = downloads();
+      write("loka_downloads:" + uid(), prevDls.filter((x) => x !== postId));
+      const finish = () => { libHtml = ""; paintLib(); };
+      if (App.collapseAndRemove && rowEl) App.collapseAndRemove(rowEl, finish); else finish();
+      if (App.toastUndo) {
+        App.toastUndo("Removed from Downloads", () => { write("loka_downloads:" + uid(), prevDls); libHtml = ""; paintLib(); });
+      }
+      return;
+    }
+    if (kind === "pl" && plId) {
+      const prevCols = playlists();
+      write("loka_collections:" + uid(), prevCols.map((c) => (c.id === plId ? { ...c, ids: c.ids.filter((x) => x !== postId) } : c)));
+      const finish = () => { libHtml = ""; paintLib(); if (App.refreshYou) App.refreshYou(); };
+      if (App.collapseAndRemove && rowEl) App.collapseAndRemove(rowEl, finish); else finish();
+      if (App.toastUndo) {
+        App.toastUndo("Removed from playlist", () => { write("loka_collections:" + uid(), prevCols); libHtml = ""; paintLib(); if (App.refreshYou) App.refreshYou(); });
+      }
+      return;
+    }
+    if (kind === "later" || kind === "reels") {
+      const prevDm = defMeta();
+      const nextDm = {
+        laterAdd: (prevDm.laterAdd || []).slice(),
+        laterHide: (prevDm.laterHide || []).slice(),
+        reelsAdd: (prevDm.reelsAdd || []).slice(),
+        reelsHide: (prevDm.reelsHide || []).slice(),
+      };
+      if (kind === "later") {
+        nextDm.laterAdd = nextDm.laterAdd.filter((x) => x !== postId);
+        if (!nextDm.laterHide.includes(postId)) nextDm.laterHide.push(postId);
+      } else {
+        nextDm.reelsAdd = nextDm.reelsAdd.filter((x) => x !== postId);
+        if (!nextDm.reelsHide.includes(postId)) nextDm.reelsHide.push(postId);
+      }
+      write("loka_save_defaults:" + uid(), nextDm);
+      const finish = () => { libHtml = ""; paintLib(); if (App.refreshYou) App.refreshYou(); };
+      if (App.collapseAndRemove && rowEl) App.collapseAndRemove(rowEl, finish); else finish();
+      if (App.toastUndo) {
+        App.toastUndo(`Removed from ${kind === "later" ? "Watch later" : "Saved Reels"}`, () => {
+          write("loka_save_defaults:" + uid(), prevDm);
+          libHtml = ""; paintLib();
+          if (App.refreshYou) App.refreshYou();
+        });
+      }
+      return;
+    }
+    if (kind === "liked") {
+      const prevLiked = cached("feed:liked").slice(), prevReels = cached("feed:liked_reels").slice();
+      App.cacheSet("feed:liked", prevLiked.filter((p) => p.id !== postId));
+      App.cacheSet("feed:liked_reels", prevReels.filter((p) => p.id !== postId));
+      persist();
+      let undone = false;
+      const t = setTimeout(() => { if (!undone && App.toggleLike) App.toggleLike(postId); }, 5000);
+      const finish = () => { libHtml = ""; paintLib(); };
+      if (App.collapseAndRemove && rowEl) App.collapseAndRemove(rowEl, finish); else finish();
+      if (App.toastUndo) {
+        App.toastUndo("Removed from Liked videos", () => {
+          undone = true; clearTimeout(t);
+          App.cacheSet("feed:liked", prevLiked);
+          App.cacheSet("feed:liked_reels", prevReels);
+          persist(); libHtml = ""; paintLib();
+        });
+      }
+    }
   }
   let libKey = "", libHtml = "", libArgs = [];
   function paintLib() {
@@ -510,6 +691,20 @@
     if (k !== libKey) { libKey = k; PL.sort = "manual"; PL.filter = "all"; box.classList.remove("v32-in"); void box.offsetWidth; box.classList.add("v32-in"); box.scrollTop = 0; libHtml = ""; }
     const html = kind === "downloads" ? downloadsBody() : playlistBody(kind, id);
     if (html !== libHtml) { const top = box.scrollTop; box.innerHTML = html; libHtml = html; box.scrollTop = top; }
+    const listWrap = $("[data-v34-pl-list]", box);
+    if (listWrap && window.LokaMotion) {
+      if ((kind === "later" || kind === "pl" || kind === "reels") && window.LokaMotion.wireDragList) {
+        window.LokaMotion.wireDragList(listWrap, (orderedIds) => persistPlaylistOrder(kind, id, orderedIds));
+      }
+      if (window.LokaMotion.wireSwipeHost) {
+        $$(".v32-vr[data-id]", listWrap).forEach((row) => {
+          window.LokaMotion.wireSwipeHost(row, {
+            label: "Remove",
+            onDelete: (host) => removeLibRowWithUndo(kind, id, host.dataset.id, host),
+          });
+        });
+      }
+    }
   }
   App.routes.lib = {
     mount(p) { p.innerHTML = '<div class="v32-page" id="v32-lib"></div>'; },
@@ -547,7 +742,10 @@
     }
     paintNow();
   };
-  App.actions["v32-dl-rm"] = (el) => { write("loka_downloads:" + uid(), downloads().filter((i) => i !== el.dataset.id)); toast("Removed from downloads"); paintLib(); };
+  App.actions["v32-dl-rm"] = (el) => {
+    const row = el && el.closest ? el.closest(".v32-vr") : null;
+    removeLibRowWithUndo("downloads", "", el.dataset.id, row);
+  };
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest('[data-action="download-post"]'); if (b && route() === "lib") { setTimeout(paintNow, 450); setTimeout(paintNow, 2500); } });
 
   // ============================================================ instant navigation

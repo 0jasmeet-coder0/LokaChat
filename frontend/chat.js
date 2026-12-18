@@ -554,7 +554,7 @@
       ? prev.filter((x) => !x.pending && !x.failedSend && !ids.has(x.id) && Date.parse(x.created_at) < Date.parse(list[0].created_at)) : [];
     // keep optimistic messages that aren't confirmed yet
     const pending = prev.filter((m) => (m.pending || m.failedSend) && !ids.has(m.id));
-    const merged = older.concat(list, pending);
+    const merged = older.concat(list, pending).sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
     msgStore.set(chat.id, merged);
     writeMsgCache(chat.id, merged);
     return merged;
@@ -1776,10 +1776,14 @@
     const row = (c) => `<div class="chat-item ${c.id === openId ? "on" : ""}" data-action="open-chat" data-id="${esc(c.id)}">${avatarOf(c)}
       <div class="grow"><b class="ellipsis" style="display:block">${esc(titleOf(c))}</b><div class="muted small ellipsis">${esc(previews.get(c.id) || "")}</div></div>
       ${S.unread[c.id] ? `<span class="unread">${S.unread[c.id]}</span>` : ""}</div>`;
-    const q = chatQuery.toLowerCase();
+    const qRaw = chatQuery;
+    const q = App.normQuery ? App.normQuery(qRaw) : qRaw.toLowerCase();
     if (S.msgTab === "chats") {
-      const chats = S.chats.filter((c) => c.type !== "channel" && (!q || titleOf(c).toLowerCase().includes(q) || (other(c).username || "").includes(q)));
-      const changed = setHtml(box, (chats.length ? chats.map(row).join("") : q ? "" : App.emptyBox("chat", "No messages yet", "Send a private message to someone you know.", `<button class="btn primary" data-action="new-chat">Send message</button>`))
+      const chats = S.chats.filter((c) => c.type !== "channel" && (!q || (App.fuzzyMatch ? App.fuzzyMatch(`${titleOf(c)} ${other(c).username || ""}`, qRaw) : (titleOf(c).toLowerCase().includes(q) || (other(c).username || "").includes(q)))));
+      const emptyChats = q
+        ? (App.emptyTeach ? App.emptyTeach({ icon: "chat", title: `No chats matched "${qRaw.trim()}"`, text: "Search ignores punctuation and small typos.", ctaLabel: "Clear search", ctaAction: "v34-chat-clr", target: "#chat-q" }) : "")
+        : (App.emptyTeach ? App.emptyTeach({ icon: "chat", title: "No messages yet", text: "Send a private encrypted message to someone you know.", ctaLabel: "Send message", ctaAction: "new-chat" }) : App.emptyBox("chat", "No messages yet", "Send a private message to someone you know.", `<button class="btn primary" data-action="new-chat">Send message</button>`));
+      const changed = setHtml(box, (chats.length ? chats.map(row).join("") : emptyChats)
         + (q.length >= 2 ? '<div id="chat-people"></div>' : '<div id="chat-suggest"></div>'));
       if (q.length >= 2) searchPeople(q); else if (changed) loadSuggested();
     } else if (S.msgTab === "channels") {
@@ -2245,9 +2249,11 @@
     const snap = pl.ns && App.noteSnapshot ? App.noteSnapshot(pl.ns) : "";
     const isMediaBub = isStk || isAlbum || isSingleMedia || pl.k === "share";
 
+    const tsMs = Date.parse(m.created_at) || 0;
+    const ccAttr = m._callcardId ? `data-callcard="${esc(m._callcardId)}"` : "";
     // Screenshot 3: Channel broadcast card with clean dark surface + quick Forward pill underneath
     if (isCh) {
-      return `<div class="mrow loka-ch-row ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
+      return `<div class="mrow loka-ch-row ${m.pending ? "pending" : ""} ${opts && opts.enter ? "v34-msg-enter" : ""}" data-mid="${esc(m.id)}" data-ts="${esc(String(tsMs))}" ${ccAttr}>
         <div class="m-unit loka-ch-unit">${reply}
           <div class="bubble loka-ch-card ${isMediaBub ? "media" : ""} ${bubbleExtraCls} ${m.failed ? "fail" : ""}" ${m.id.startsWith("tmp-") ? "" : `data-dbl="react-heart" data-mid="${esc(m.id)}"`}>
             ${pl.fw ? `<span class="muted small loka-fw-tag">${SVGI.forwardDbl}Forwarded</span>` : ""}${snap}${body}
@@ -2269,10 +2275,10 @@
       ? `<div class="wa-media-row ${mine ? "mine" : ""}">${mine ? fwdBtn + bubbleHtml : bubbleHtml + fwdBtn}</div>`
       : bubbleHtml;
 
-    return `<div class="mrow ${mine ? "mine" : ""} ${isFirst ? "grp-first" : ""} ${isStk ? "is-stk" : ""} ${m.pending ? "pending" : ""}" data-mid="${esc(m.id)}">
+    return `<div class="mrow ${mine ? "mine" : ""} ${isFirst ? "grp-first" : ""} ${isStk ? "is-stk" : ""} ${m.pending ? "pending" : ""} ${opts && opts.enter ? "v34-msg-enter" : ""}" data-mid="${esc(m.id)}" data-ts="${esc(String(tsMs))}" ${ccAttr}>
       ${!mine && chat.type === "group" ? `<span class="m-av" data-action="open-profile" data-user="${esc((who && who.username) || "")}">${avatar(who, "xs")}</span>` : ""}
       <div class="m-unit">${reply}${bubBlock}</div>
-      ${m.id.startsWith("tmp-") ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
+      ${m.id.startsWith("tmp-") || m._callcardId ? "" : `<button class="m-reply" data-action="m-reply" data-mid="${esc(m.id)}" aria-label="Reply">${icon("reply")}</button>`}</div>`;
   }
   function findItemByPath(chat, path) {
     const list = msgStore.get(chat.id) || [];
@@ -2309,11 +2315,85 @@
       } catch (e) { if (el.isConnected) el.innerHTML = `<span class="muted small">Couldn't load</span>`; }
     });
   }
+  const hiddenMsgKey = () => "loka_hidden_msgs:" + (S.user ? S.user.id : "");
+  const getHiddenMsgs = () => { try { const a = JSON.parse(localStorage.getItem(hiddenMsgKey()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const setHiddenMsgs = (a) => { try { localStorage.setItem(hiddenMsgKey(), JSON.stringify(a.slice(-400))); } catch (e) { /* ignore */ } };
+  const pendingMsgDeletes = new Map();
+  function readCallCardMsgs(cid) {
+    try {
+      const raw = JSON.parse(localStorage.getItem("loka_callcards:" + cid) || "[]");
+      if (!Array.isArray(raw)) return [];
+      return raw.filter((c) => c && c.id).map((c) => {
+        const mine = c.sender_id && S.user ? c.sender_id === S.user.id : !!c.mine;
+        const iso = c.created_at || c.ts || new Date(0).toISOString();
+        return {
+          id: "cc-" + c.id,
+          _callcardId: c.id,
+          conversation_id: cid,
+          sender_id: mine ? (S.user && S.user.id) : "__peer__",
+          created_at: iso,
+          encrypted: false,
+          reactions: [],
+          payload: { k: "call", video: !!c.video, missed: !!c.missed, d: c.dur || 0, t: c.video ? "Video call" : "Voice call" },
+        };
+      });
+    } catch (e) { return []; }
+  }
+  function wireMsgSwipeRows(chat, scope) {
+    if (!window.LokaMotion || !window.LokaMotion.wireSwipeHost) return;
+    $$(".mrow[data-mid]", scope || $("#msgs")).forEach((row) => {
+      const mid = row.dataset.mid || "";
+      if (mid.startsWith("tmp-")) return;
+      const isMine = row.classList.contains("mine");
+      window.LokaMotion.wireSwipeHost(row, {
+        label: isMine && !row.dataset.callcard ? "Delete" : "Hide",
+        onDelete: (host) => {
+          const id = host.dataset.mid, ccId = host.dataset.callcard;
+          if (ccId) {
+            const key = "loka_callcards:" + chat.id;
+            let prev = [];
+            try { prev = JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { prev = []; }
+            try { localStorage.setItem(key, JSON.stringify(prev.filter((x) => x && x.id !== ccId))); } catch (e) {}
+            const done = () => { const b = $("#msgs"); if (b) b._html = null; };
+            if (App.collapseAndRemove) App.collapseAndRemove(host, done); else { host.remove(); done(); }
+            if (App.toastUndo) {
+              App.toastUndo("Call log removed", () => {
+                try { localStorage.setItem(key, JSON.stringify(prev)); } catch (e) {}
+                if (openId === chat.id) paintMessages(chat, msgStore.get(chat.id) || []);
+              });
+            }
+            return;
+          }
+          const list = msgStore.get(chat.id) || [];
+          const m = list.find((x) => x.id === id);
+          if (m && m.sender_id === S.user.id) {
+            unsendMsg(chat, m, host);
+          } else if (m) {
+            const prevHidden = getHiddenMsgs();
+            if (!prevHidden.includes(id)) setHiddenMsgs(prevHidden.concat(id));
+            const done = () => { const b = $("#msgs"); if (b) b._html = null; };
+            if (App.collapseAndRemove) App.collapseAndRemove(host, done); else { host.remove(); done(); }
+            if (App.toastUndo) {
+              App.toastUndo("Message hidden", () => {
+                setHiddenMsgs(getHiddenMsgs().filter((x) => x !== id));
+                if (openId === chat.id) paintMessages(chat, msgStore.get(chat.id) || []);
+              });
+            }
+          }
+        },
+      });
+    });
+  }
   function paintMessages(chat, list, opts) {
     const box = $("#msgs"); if (!box || openId !== chat.id) return;
     const isCh = chat.type === "channel";
     const st = getChSettings(chat.id);
-    const visible = mineOnly(chat.id, list).filter((m) => !isMsgExpired(m));
+    const hiddenSet = new Set(getHiddenMsgs());
+    const callMsgs = readCallCardMsgs(chat.id);
+    const combined = (list || []).concat(callMsgs).filter((m) => m && !hiddenSet.has(m.id));
+    const visible = mineOnly(chat.id, combined)
+      .filter((m) => !isMsgExpired(m))
+      .sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
     const slice = visible.slice(-(shown.get(chat.id) || PAGE));
     const banner = isCh
       ? (st.profile_privacy !== false ? `<div class="loka-ch-privacy">${icon("shield")}<span>This channel has added privacy for your profile and phone number. Your details are only visible to you.</span></div>` : "")
@@ -2344,20 +2424,28 @@
       }
     }
     hydrate(chat);
+    wireMsgSwipeRows(chat, box);
   }
   function repaintMsg(chat, m) {
     const row = $(`.mrow[data-mid="${m.__oldId || m.id}"]`); if (!row) return;
     row.outerHTML = msgHtml(chat, m, { isFirst: row.classList.contains("grp-first") });
     $("#msgs")._html = null;
     hydrate(chat, $("#msgs"));
+    wireMsgSwipeRows(chat, $("#msgs"));
   }
   function appendMessage(chat, m) {
     if (isMsgExpired(m) || !mineOnly(chat.id, [m]).length) return false;
     const list = msgStore.get(chat.id) || [];
     if (list.some((x) => x.id === m.id)) return false;
-    list.push(m); msgStore.set(chat.id, list);
+    const prevLast = list.length ? list[list.length - 1] : null;
+    const newTs = Date.parse(m.created_at) || 0;
+    const outOfOrder = !!(prevLast && (Date.parse(prevLast.created_at) || 0) > newTs);
+    list.push(m);
+    if (outOfOrder) list.sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
+    msgStore.set(chat.id, list);
     if (openId !== chat.id) return true;
     if ((shown.get(chat.id) || PAGE) > PAGE) shown.set(chat.id, shown.get(chat.id) + 1);
+    if (outOfOrder) { paintMessages(chat, list); return true; }
     const box = $("#msgs"); if (!box) return true;
     box._html = null;
     const empty = box.querySelector(".conv-empty"); if (empty) empty.remove();
@@ -2370,8 +2458,9 @@
     }
     const isStk = isStickerPayload(m.payload);
     const isFirst = dayChanged || !prev || prev.sender_id !== m.sender_id || isStickerPayload(prev.payload) || isStk;
-    box.insertAdjacentHTML("beforeend", msgHtml(chat, m, { isFirst }));
+    box.insertAdjacentHTML("beforeend", msgHtml(chat, m, { isFirst, enter: m.sender_id !== S.user.id || !m.pending }));
     hydrate(chat, box);
+    wireMsgSwipeRows(chat, box);
     if (near) box.scrollTop = box.scrollHeight;
     return true;
   }
@@ -2700,13 +2789,64 @@
   }
   App.actions["m-unpin"] = (el, ev) => { if (ev) ev.stopPropagation(); const chat = find(openId); if (chat && chat.pinned_message_id) pinMsg(chat, { id: chat.pinned_message_id }, true); };
 
-  // ---- unsend (removes it for everyone)
-  async function unsendMsg(chat, m) {
-    if (!(await App.confirm("Unsend message?", "It will be removed for everyone in this chat.", "Unsend", true))) return;
+  // ---- unsend (removes it for everyone with 220ms collapse + 5s Undo)
+  function flushPendingDeletes() {
+    pendingMsgDeletes.forEach((entry, mid) => {
+      clearTimeout(entry.timer);
+      pendingMsgDeletes.delete(mid);
+      api.del("/chats/messages/" + mid).catch(() => {});
+    });
+  }
+  window.addEventListener("pagehide", flushPendingDeletes);
+  async function unsendMsg(chat, m, rowOverride) {
     const list = msgStore.get(chat.id) || [], i = list.indexOf(m); if (i < 0) return;
-    list.splice(i, 1); const row = $(`.mrow[data-mid="${m.id}"]`); if (row) row.remove();
-    try { await api.del("/chats/messages/" + m.id); App.cacheDrop("msgs:" + chat.id); if (chat.pinned_message_id === m.id) { chat.pinned_message_id = null; updatePinBar(chat); } }
-    catch (e) { list.splice(i, 0, m); if (openId === chat.id) paintMessages(chat, list); fail(e, "Couldn't unsend"); }
+    const row = rowOverride || $(`.mrow[data-mid="${m.id}"]`);
+    list.splice(i, 1);
+    writeMsgCache(chat.id, list);
+    const prevPinned = chat.pinned_message_id;
+    if (prevPinned === m.id) { chat.pinned_message_id = null; updatePinBar(chat); }
+    const finishCollapse = () => { const b = $("#msgs"); if (b) b._html = null; };
+    if (App.collapseAndRemove && row) App.collapseAndRemove(row, finishCollapse);
+    else if (row) { row.remove(); finishCollapse(); }
+
+    const commit = async () => {
+      pendingMsgDeletes.delete(m.id);
+      try {
+        await api.del("/chats/messages/" + m.id);
+        App.cacheDrop("msgs:" + chat.id);
+      } catch (e) {
+        const curList = msgStore.get(chat.id) || [];
+        if (!curList.some((x) => x.id === m.id)) {
+          curList.push(m);
+          curList.sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
+          msgStore.set(chat.id, curList);
+          writeMsgCache(chat.id, curList);
+        }
+        if (prevPinned === m.id) { chat.pinned_message_id = prevPinned; updatePinBar(chat); }
+        if (openId === chat.id) paintMessages(chat, curList);
+        fail(e, "Couldn't unsend");
+      }
+    };
+    const timer = setTimeout(commit, 5000);
+    pendingMsgDeletes.set(m.id, { timer });
+    if (App.toastUndo) {
+      App.toastUndo("Message deleted", () => {
+        const entry = pendingMsgDeletes.get(m.id);
+        if (entry) { clearTimeout(entry.timer); pendingMsgDeletes.delete(m.id); }
+        const curList = msgStore.get(chat.id) || [];
+        if (!curList.some((x) => x.id === m.id)) {
+          curList.push(m);
+          curList.sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
+          msgStore.set(chat.id, curList);
+          writeMsgCache(chat.id, curList);
+        }
+        if (prevPinned === m.id) { chat.pinned_message_id = prevPinned; updatePinBar(chat); }
+        if (openId === chat.id) paintMessages(chat, curList);
+      });
+    } else {
+      clearTimeout(timer);
+      commit();
+    }
   }
 
   // ---- translate (chats are E2EE, so the text goes to a third-party API only after the user confirms)
@@ -3006,11 +3146,12 @@
     const p = $("#picker"), grid = $("#pk-grid"); if (!p || !grid) return;
     const tab = p.dataset.tab || "sticker";
     const append = !!(opts && opts.append);
-    q = (q || "").trim();
+    q = App.normQuery ? App.normQuery(q || "") : (q || "").trim();
     if (tab === "emoji") {
       const ql = q.toLowerCase();
       grid.className = "pk-grid emo";
-      grid.innerHTML = EMOJI.filter(([, k]) => !ql || k.includes(ql)).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("") || '<p class="muted small">No emoji found</p>';
+      grid.innerHTML = EMOJI.filter(([, k]) => !ql || (App.fuzzyMatch ? App.fuzzyMatch(k, q) : k.includes(ql))).map(([e]) => `<button type="button" data-action="pk-emoji" data-e="${e}">${e}</button>`).join("")
+        || (App.emptyTeach ? `<div style="grid-column:1/-1">${App.emptyTeach({ icon: "sticker", title: `No emoji matched "${q}"`, text: "Try another emotion or object:", chips: ["smile", "heart", "fire", "star"], target: "#pk-q" })}</div>` : '<p class="muted small">No emoji found</p>');
       return;
     }
     if (tab === "sticker") {
@@ -3056,7 +3197,9 @@
         } else {
           const notCfg = res && res.configured === false;
           grid.className = "pk-grid v31-stk-grid";
-          grid.innerHTML = `<p class="muted small" style="grid-column:1/-1;padding:14px;text-align:center">${notCfg ? "Add KLIPY_API_KEY in backend/.env to enable KLIPY search." : `No ${isKlipyStk ? "stickers" : "GIFs"} found.`}</p>`;
+          grid.innerHTML = notCfg
+            ? `<p class="muted small" style="grid-column:1/-1;padding:14px;text-align:center">Add KLIPY_API_KEY in backend/.env to enable KLIPY search.</p>`
+            : (App.emptyTeach ? `<div style="grid-column:1/-1">${App.emptyTeach({ icon: isKlipyStk ? "sticker" : "gif", title: `No ${isKlipyStk ? "stickers" : "GIFs"} matched "${term || ""}"`, text: "Search ignores punctuation and typos. Try:", chips: ["Happy", "Love", "Haha", "Wow"], target: "#pk-q" })}</div>` : `<p class="muted small" style="grid-column:1/-1;padding:14px;text-align:center">No ${isKlipyStk ? "stickers" : "GIFs"} found.</p>`);
         }
         return;
       }
@@ -4133,8 +4276,9 @@
   App.actions["pill-open"] = () => { $("#pill-pop").classList.remove("open"); App.go("/messages"); };
   document.addEventListener("click", (e) => { const pop = $("#pill-pop"); if (pop && pop.classList.contains("open") && !e.target.closest("#msg-pill-wrap")) pop.classList.remove("open"); }, true);
 
+  App.actions["v34-chat-clr"] = () => { chatQuery = ""; const inp = $("#chat-q"); if (inp) inp.value = ""; paintList(); };
   /** Called on logout: forget keys and cached plaintext. */
-  App.resetChat = () => { if (rec) rec.cancel(); setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
+  App.resetChat = () => { flushPendingDeletes(); if (rec) rec.cancel(); setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
   App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
   /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */

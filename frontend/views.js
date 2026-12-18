@@ -746,7 +746,7 @@
       const input = $("#q", pane);
       let seq = 0;
       input.addEventListener("input", App.debounce(async () => {
-        const q = input.value.trim(), my = ++seq;
+        const rawQ = input.value, q = (App.normQuery ? App.normQuery(rawQ) : rawQ.trim()), my = ++seq;
         if (q.length < 2) return;
         try {
           const [u, p] = await Promise.all([api.get("/users/search?q=" + encodeURIComponent(q)), api.get("/posts/feed?tab=recommended&limit=24&q=" + encodeURIComponent(q))]);
@@ -755,7 +755,11 @@
           $("#results", pane).innerHTML = (u.users.length ? `<h3 style="margin-bottom:8px">People</h3><div class="list-card card">${u.users.map((x) =>
             `<div class="user-row" data-action="open-profile" data-user="${esc(x.username)}">${avatar(x, "m")}<div class="grow"><b>${esc(x.display_name)}</b><div class="muted small">@${esc(x.username)}</div></div>${App.followBtn(x)}</div>`).join("")}</div>` : "")
             + (p.posts.length ? `<h3 style="margin:20px 0 8px">Videos & posts</h3><div class="grid">${p.posts.map(vcard).join("")}</div>` : "");
-          if (!u.users.length && !p.posts.length) $("#results", pane).innerHTML = App.emptyBox("search", "No results", `Nothing matched "${q}".`);
+          if (!u.users.length && !p.posts.length) {
+            $("#results", pane).innerHTML = App.emptyTeach
+              ? App.emptyTeach({ icon: "search", title: `Nothing matched "${rawQ.trim()}"`, text: "Search ignores case and punctuation. Try one of these topics:", chips: ["Music", "Travel", "Trending", "Creators"], target: "#q" })
+              : App.emptyBox("search", "No results", `Nothing matched "${q}".`);
+          }
         } catch (e) { fail(e); }
       }, 300));
     },
@@ -776,13 +780,39 @@
   const notifText = (n) => n.type === "follow" ? "started following you"
     : n.type === "like" ? `liked your ${n.post.type === "photo" ? "photo" : n.post.type === "community" ? "post" : n.post.type === "clip" ? "reel" : "video"}${n.post.title ? ": " + esc(n.post.title) : ""}`
     : `commented${n.text ? ": " + esc(n.text) : ""}`;
+  const notifDismissKey = () => "loka_notif_dismissed:" + (S.user ? S.user.id : "");
+  const getDismissedNotifs = () => { try { const a = JSON.parse(localStorage.getItem(notifDismissKey()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const setDismissedNotifs = (arr) => { try { localStorage.setItem(notifDismissKey(), JSON.stringify(arr.slice(-200))); } catch (e) { /* ignore */ } };
+  const notifKey = (n) => `${n.type || ""}:${n.user && n.user.username || ""}:${n.post && n.post.id || ""}:${n.at || ""}`;
   App.actions["open-notifs"] = async () => {
     const draw = (r) => {
       const box = $("#notif-list"); if (!box) return;
-      box.innerHTML = r.items.length ? r.items.map((n) => `<div class="user-row" data-action="notif-open" data-type="${n.type}" data-user="${esc(n.user.username)}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type)}"` : ""}>
+      const hiddenKeys = new Set(getDismissedNotifs());
+      const items = (r.items || []).filter((n) => !hiddenKeys.has(notifKey(n)));
+      box.innerHTML = items.length ? items.map((n) => `<div class="user-row" data-action="notif-open" data-notif-key="${esc(notifKey(n))}" data-type="${n.type}" data-user="${esc(n.user.username)}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type)}"` : ""}>
         ${avatar(n.user, "m")}<div class="grow"><b>${esc(n.user.display_name)}</b> ${notifText(n)}<div class="muted small">${App.timeAgo(n.at)}</div></div>
         ${n.post && n.post.poster_url ? `<img class="n-thumb" src="${esc(n.post.poster_url)}" alt="">` : n.type === "follow" ? App.followBtn(n.user) : ""}</div>`).join("")
-        : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here.");
+        : (App.emptyTeach ? App.emptyTeach({ icon: "heart", title: "You're all caught up", text: "Likes, comments, and new followers appear here as people interact with your posts.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here."));
+      if (window.LokaMotion && window.LokaMotion.wireSwipeHost) {
+        $$(".user-row[data-notif-key]", box).forEach((row) => {
+          window.LokaMotion.wireSwipeHost(row, {
+            label: "Remove",
+            onDelete: (host) => {
+              const nk = host.dataset.notifKey;
+              const prev = getDismissedNotifs();
+              if (!prev.includes(nk)) setDismissedNotifs(prev.concat(nk));
+              const finish = () => { if (!box.querySelector(".user-row")) draw(r); };
+              if (App.collapseAndRemove) App.collapseAndRemove(host, finish); else { host.remove(); finish(); }
+              if (App.toastUndo) {
+                App.toastUndo("Notification removed", () => {
+                  setDismissedNotifs(getDismissedNotifs().filter((x) => x !== nk));
+                  if (box.isConnected) draw(r);
+                });
+              }
+            },
+          });
+        });
+      }
     };
     App.drawer(`<h3 class="d-title">Notifications</h3><div class="d-body" id="notif-list"><div class="spinner"></div></div>`, { cls: "notifs" });
     const cached = App.cacheGet("notifs"); if (cached) draw(cached);

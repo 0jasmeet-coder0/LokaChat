@@ -41,6 +41,14 @@
       accounts.save(user, api.getToken());
       returnTo = null;
       accounts.paint();
+      try {
+        const pendingLoc = localStorage.getItem("loka_pending_loc");
+        if (pendingLoc && user && user.id) {
+          localStorage.setItem("loka_user_loc:" + user.id, pendingLoc);
+          localStorage.removeItem("loka_pending_loc");
+          user.location = pendingLoc;
+        }
+      } catch (e) { /* ignore */ }
     },
     remove(id) { write(read().filter((a) => a.id !== id)); },
     /** Show "@username v" in the top bar. */
@@ -265,6 +273,91 @@
     } else App.auth.render("Google sign-in returned an unexpected reply from the server.");
   };
 
+  // ============================================================ smart auth helpers, step progress & validation
+  const CHK_MINI = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.5 3.5L13 4.5"/></svg>';
+  function detectSmartDefaults() {
+    let tz = "UTC";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { /* ignore */ }
+    const lang = (navigator.language || "en-US").toLowerCase();
+    let dial = "+1";
+    if (/kolkata|calcutta|india/i.test(tz) || lang.includes("-in")) dial = "+91";
+    else if (/london|europe\/london/i.test(tz) || lang.includes("-gb")) dial = "+44";
+    else if (/tokyo|asia\/tokyo/i.test(tz) || lang.includes("-jp")) dial = "+81";
+    else if (/sydney|melbourne|australia/i.test(tz) || lang.includes("-au")) dial = "+61";
+    else if (/dubai/i.test(tz)) dial = "+971";
+    return { tz, dial };
+  }
+  const SMART_DEF = detectSmartDefaults();
+  const signupDraft = { step: 1, contact: "", password: "", username: "", display_name: "", location: "", timezone: SMART_DEF.tz };
+
+  function humanAuthError(raw) {
+    const msg = String(raw || "").trim();
+    if (!msg) return "";
+    if (/invalid.*cred|wrong password|invalid login/i.test(msg)) return "Incorrect username/email or password. Double-check your spelling or create a new account.";
+    if (/username.*taken|already exists|already registered/i.test(msg)) return "That @username or contact is already in use. Try logging in or pick a different @username.";
+    if (/otp|code.*invalid|expired.*code/i.test(msg)) return "That 6-digit code didn't match or expired. Tap 'Send a new code' below to get a fresh one.";
+    if (/failed to fetch|network|timeout/i.test(msg)) return "Couldn't reach Aurora right now. Check your internet connection and try again.";
+    if (/password/i.test(msg) && /short|8/i.test(msg)) return "Your password needs at least 8 characters — add a number and symbol to make it stronger.";
+    return msg;
+  }
+  App.humanAuthError = humanAuthError;
+
+  function authStepBar(step, total, label) {
+    const segs = [];
+    for (let i = 1; i <= total; i++) {
+      segs.push(`<span class="v34-step-seg ${i < step ? "done" : i === step ? "on" : ""}"></span>`);
+    }
+    return `<div class="v34-steps" role="progressbar" aria-valuenow="${step}" aria-valuemin="1" aria-valuemax="${total}">
+      <div class="v34-step-top"><span>Step ${step} of ${total}</span><small>${esc(label || "")}</small></div>
+      <div class="v34-step-track ${total === 2 ? "two" : ""}">${segs.join("")}</div>
+    </div>`;
+  }
+  App.authStepBar = authStepBar;
+
+  function openLegalModal(kind) {
+    const isTerms = kind === "terms";
+    App.modal(`<h3>${isTerms ? "Terms &amp; Conditions" : "Privacy Policy"}</h3>
+      <div class="muted small" style="display:grid;gap:10px;line-height:1.5;max-height:55dvh;overflow-y:auto;padding-right:4px">
+        ${isTerms
+          ? `<p><b>1. Your Aurora Account:</b> Keep your credentials secure. You are responsible for content you post and messages you send.</p>
+             <p><b>2. Community Respect:</b> Do not share spam, harassment, impersonation, or unlawful content.</p>
+             <p><b>3. Subscriptions &amp; Tokens:</b> Optional Aurora Premium plans and cosmetics remain preview/account-scoped as shown in-app.</p>`
+          : `<p><b>1. What We Collect:</b> Your @username, display name, contact (email/phone) for verification, and posts you choose to publish.</p>
+             <p><b>2. Private Chats:</b> Direct and group chats are encrypted on your device; channels and public posts are visible to others.</p>
+             <p><b>3. Device Controls:</b> Optional location tags and preferences are stored only when you provide them.</p>`}
+      </div>
+      <div class="modal-actions"><button type="button" class="btn primary" data-action="close-modal">Got it</button></div>`, { cls: "sheet11", noFocus: true });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-v34-legal]");
+    if (b) { e.preventDefault(); openLegalModal(b.dataset.v34Legal); }
+  });
+
+  function pwChecks(v) {
+    const s = String(v || "");
+    return { len: s.length >= 8, num: /\d/.test(s), sym: /[^A-Za-z0-9\s]/.test(s) };
+  }
+  function validateContact(v) {
+    const s = String(v || "").trim();
+    if (!s) return { ok: false, msg: "" };
+    if (s.includes("@")) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)
+        ? { ok: true, msg: "Valid email address" }
+        : { ok: false, msg: "Enter a complete email like name@example.com" };
+    }
+    const digits = s.replace(/[\s\-().]/g, "");
+    return /^\+?\d{8,15}$/.test(digits)
+      ? { ok: true, msg: "Valid phone number" }
+      : { ok: false, msg: `Include your country code (e.g. ${SMART_DEF.dial}9876543210) or use an email` };
+  }
+  function validateUsername(v) {
+    const s = String(v || "").trim().replace(/^@/, "");
+    if (!s) return { ok: false, msg: "" };
+    if (s.length < 3) return { ok: false, msg: `Add ${3 - s.length} more character${3 - s.length === 1 ? "" : "s"} (min 3)` };
+    if (!/^[A-Za-z0-9_.]{3,20}$/.test(s)) return { ok: false, msg: "Use only letters, numbers, dots (.) or underscores (_)" };
+    return { ok: true, msg: "" };
+  }
+
   // ============================================================ sign-in screen extras
   const HERO_LOGO_SRC = "assets/icon-192.png";
   let authBodyObserved = false;
@@ -293,18 +386,7 @@
     }
   }
 
-  /** Redesign Sign in / Create account forms into sleek Instagram-style OLED screen + Google + Saved Accounts. */
-  App.authDecorate = (body, tab) => {
-    ensureAuthHero();
-    if (!authBodyObserved && window.MutationObserver) {
-      authBodyObserved = true;
-      new MutationObserver(() => {
-        if (!body.querySelector('form[data-form="login"], form[data-form="signup"]')) setAuthFooterSwitch(null);
-      }).observe(body, { childList: true });
-    }
-
-    const errEl = body.querySelector(".notice.err");
-    const errHtml = errEl ? errEl.outerHTML : "";
+  function paintAuthForm(body, tab, errHtml) {
     const googleHtml = googleOk()
       ? `<div class="auth-or ig-auth-or"><span>OR</span></div>
         <button class="btn block g-btn ig-auth-gbtn" type="button" data-action="auth-google">${G_LOGO}<span>Continue with Google</span></button>`
@@ -320,24 +402,252 @@
       : "";
 
     if (tab === "up") {
-      body.innerHTML = `${errHtml}
-        <form data-form="signup" class="ig-auth-form">
-          <input class="ig-auth-input" name="username" type="text" placeholder="Username" autocomplete="username" pattern="[A-Za-z0-9_.]{3,20}" title="3-20 letters, numbers, . or _" autofocus required>
-          <input class="ig-auth-input" name="contact" type="text" placeholder="Email or mobile" autocomplete="email" required>
-          <input class="ig-auth-input" name="display_name" type="text" placeholder="Display name" maxlength="40" autocomplete="name" required>
-          <input class="ig-auth-input" name="password" type="password" placeholder="Password (min 8 characters)" minlength="8" maxlength="72" autocomplete="new-password" required>
-          <button class="btn primary block ig-auth-cta" type="submit">Create account</button>
-          <p class="muted small center ig-auth-note">We'll send a 6-digit code to verify it's you.</p>
-        </form>${googleHtml}${cancelHtml}`;
+      const step = signupDraft.step === 2 ? 2 : 1;
+      if (step === 1) {
+        const pc = pwChecks(signupDraft.password);
+        body.innerHTML = `${authStepBar(1, 3, "Account credentials")}${errHtml}
+          <form data-form="signup-step1" class="ig-auth-form" novalidate>
+            <div class="v34-fwrap">
+              <label class="v34-flbl"><span>Email or mobile</span><button type="button" class="link-btn small" data-v34-dial-fill>${esc(SMART_DEF.dial)} quick fill</button></label>
+              <input class="ig-auth-input" name="contact" type="text" placeholder="you@example.com or ${esc(SMART_DEF.dial)}9876543210" autocomplete="email" value="${esc(signupDraft.contact)}" autofocus required>
+              <span class="v34-field-hint">We'll send a 6-digit verification code here</span>
+              <span class="v34-field-msg" data-v34-msg="contact"></span>
+            </div>
+            <div class="v34-fwrap">
+              <label class="v34-flbl"><span>Password</span></label>
+              <input class="ig-auth-input" name="password" type="password" placeholder="Create a strong password" minlength="8" maxlength="72" autocomplete="new-password" value="${esc(signupDraft.password)}" required>
+              <div class="v34-pw-rules" data-v34-pwrules>
+                <span class="v34-pw-rule ${pc.len ? "ok" : ""}" data-rule="len"><i>${CHK_MINI}</i>8+ chars</span>
+                <span class="v34-pw-rule ${pc.num ? "ok" : ""}" data-rule="num"><i>${CHK_MINI}</i>1 number</span>
+                <span class="v34-pw-rule ${pc.sym ? "ok" : ""}" data-rule="sym"><i>${CHK_MINI}</i>1 symbol</span>
+              </div>
+              <span class="v34-field-msg" data-v34-msg="password"></span>
+            </div>
+            <button class="btn primary block ig-auth-cta" type="submit">Continue to profile</button>
+            <p class="v34-legal">By continuing, you agree to Aurora's <button type="button" data-v34-legal="terms">Terms &amp; Conditions</button> and <button type="button" data-v34-legal="privacy">Privacy Policy</button>.</p>
+          </form>${googleHtml}${cancelHtml}`;
+        wireStep1(body);
+      } else {
+        body.innerHTML = `${authStepBar(2, 3, "Your Aurora profile")}${errHtml}
+          <form data-form="signup" class="ig-auth-form" novalidate>
+            <input type="hidden" name="contact" value="${esc(signupDraft.contact)}">
+            <input type="hidden" name="password" value="${esc(signupDraft.password)}">
+            <div class="v34-fwrap">
+              <label class="v34-flbl"><span>Username</span></label>
+              <div class="at-input ig-auth-at"><span>@</span>
+                <input id="su-username" name="username" type="text" placeholder="your_handle" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]{3,20}" value="${esc(signupDraft.username)}" autocapitalize="none" spellcheck="false" autofocus required>
+              </div>
+              <span class="v34-field-hint">Letters, numbers, dots, underscores · 3–20 chars</span>
+              <span class="v34-field-msg" data-v34-msg="username"></span>
+            </div>
+            <div class="v34-fwrap">
+              <label class="v34-flbl"><span>Display name</span></label>
+              <input class="ig-auth-input" name="display_name" type="text" placeholder="Alex Rivera" maxlength="40" autocomplete="name" value="${esc(signupDraft.display_name)}" required>
+              <span class="v34-field-hint">1–40 chars · how friends see you across chats &amp; reels</span>
+              <span class="v34-field-msg" data-v34-msg="display_name"></span>
+            </div>
+            <div class="v34-fwrap">
+              <label class="v34-flbl"><span>Location</span><span class="v34-opt-lbl">(Optional)</span></label>
+              <input class="ig-auth-input" name="location" type="text" placeholder="City or region (e.g. Mumbai, India)" maxlength="80" autocomplete="off" value="${esc(signupDraft.location)}">
+              <span class="v34-field-hint">Start typing for live city suggestions</span>
+            </div>
+            <div class="v34-tz-row">
+              <span>Timezone <span class="v34-opt-lbl">(Optional · auto-detected)</span></span>
+              <b>${esc(signupDraft.timezone || SMART_DEF.tz)}</b>
+            </div>
+            <div class="v34-auth-actions">
+              <button type="button" class="v34-auth-back" data-v34-su-back>Back</button>
+              <button class="btn primary block ig-auth-cta" type="submit" style="margin-top:0;flex:1">Create account</button>
+            </div>
+            <p class="v34-legal">By creating an account, you agree to Aurora's <button type="button" data-v34-legal="terms">Terms &amp; Conditions</button> and <button type="button" data-v34-legal="privacy">Privacy Policy</button>.</p>
+          </form>${cancelHtml}`;
+        wireStep2(body);
+      }
     } else {
+      signupDraft.step = 1;
       body.innerHTML = `${errHtml}
-        <form data-form="login" class="ig-auth-form">
-          <input class="ig-auth-input" name="identifier" type="text" placeholder="Username, email or mobile" autocomplete="username" autofocus required>
-          <input class="ig-auth-input" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <form data-form="login" class="ig-auth-form" novalidate>
+          <div class="v34-fwrap">
+            <input class="ig-auth-input" name="identifier" type="text" placeholder="Username, email or mobile" autocomplete="username" autofocus required>
+            <span class="v34-field-hint">Enter your @handle, email, or phone with country code</span>
+            <span class="v34-field-msg" data-v34-msg="identifier"></span>
+          </div>
+          <div class="v34-fwrap">
+            <input class="ig-auth-input" name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+            <span class="v34-field-msg" data-v34-msg="login_pw"></span>
+          </div>
           <button class="btn primary block ig-auth-cta" type="submit">Log in</button>
         </form>${googleHtml}${savedHtml}${cancelHtml}`;
+      wireLoginHints(body);
     }
     setAuthFooterSwitch(tab);
+  }
+
+  function setInlineState(inp, msgEl, res) {
+    if (!inp || !msgEl) return;
+    inp.classList.toggle("v34-in-ok", !!res.ok);
+    inp.classList.toggle("v34-in-err", !res.ok && !!res.msg);
+    msgEl.textContent = res.msg || "";
+    msgEl.className = "v34-field-msg " + (res.ok ? "ok" : res.msg ? "err" : "");
+  }
+
+  function wireLoginHints(body) {
+    const idInp = body.querySelector('input[name="identifier"]');
+    const pwInp = body.querySelector('input[name="password"]');
+    const idMsg = body.querySelector('[data-v34-msg="identifier"]');
+    const pwMsg = body.querySelector('[data-v34-msg="login_pw"]');
+    if (idInp && idMsg) {
+      idInp.addEventListener("blur", () => {
+        if (!idInp.value.trim()) setInlineState(idInp, idMsg, { ok: false, msg: "Enter your username, email, or phone number to log in." });
+        else setInlineState(idInp, idMsg, { ok: true, msg: "" });
+      });
+      idInp.addEventListener("input", () => { if (idInp.value.trim()) setInlineState(idInp, idMsg, { ok: false, msg: "" }); });
+    }
+    if (pwInp && pwMsg) {
+      pwInp.addEventListener("input", () => { if (pwInp.value) setInlineState(pwInp, pwMsg, { ok: false, msg: "" }); });
+    }
+  }
+
+  function wireStep1(body) {
+    const form = body.querySelector('form[data-form="signup-step1"]');
+    if (!form) return;
+    const cInp = form.querySelector('input[name="contact"]');
+    const pInp = form.querySelector('input[name="password"]');
+    const cMsg = form.querySelector('[data-v34-msg="contact"]');
+    const pMsg = form.querySelector('[data-v34-msg="password"]');
+    const dialBtn = form.querySelector("[data-v34-dial-fill]");
+    if (dialBtn && cInp) {
+      dialBtn.addEventListener("click", () => {
+        if (!cInp.value.startsWith("+")) cInp.value = SMART_DEF.dial + cInp.value.replace(/^0+/, "");
+        cInp.focus();
+        cInp.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    const updatePwRules = (val) => {
+      const pc = pwChecks(val);
+      const box = form.querySelector("[data-v34-pwrules]");
+      if (!box) return pc;
+      [["len", pc.len], ["num", pc.num], ["sym", pc.sym]].forEach(([k, on]) => {
+        const el = box.querySelector(`[data-rule="${k}"]`);
+        if (el) el.classList.toggle("ok", on);
+      });
+      return pc;
+    };
+    if (cInp) {
+      cInp.addEventListener("input", () => {
+        signupDraft.contact = cInp.value;
+        if (!cInp.value.trim()) { setInlineState(cInp, cMsg, { ok: false, msg: "" }); return; }
+        setInlineState(cInp, cMsg, validateContact(cInp.value));
+      });
+    }
+    if (pInp) {
+      pInp.addEventListener("input", () => {
+        signupDraft.password = pInp.value;
+        const pc = updatePwRules(pInp.value);
+        if (!pInp.value) { setInlineState(pInp, pMsg, { ok: false, msg: "" }); return; }
+        if (!pc.len) setInlineState(pInp, pMsg, { ok: false, msg: `Add ${8 - pInp.value.length} more character${8 - pInp.value.length === 1 ? "" : "s"} (minimum 8)` });
+        else if (!pc.num || !pc.sym) setInlineState(pInp, pMsg, { ok: false, msg: `Add ${!pc.num ? "a number" : ""}${!pc.num && !pc.sym ? " and " : ""}${!pc.sym ? "a symbol (like ! or @)" : ""} for a stronger password` });
+        else setInlineState(pInp, pMsg, { ok: true, msg: "Strong password" });
+      });
+    }
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const cv = validateContact(cInp ? cInp.value : "");
+      if (!cv.ok) {
+        setInlineState(cInp, cMsg, { ok: false, msg: cv.msg || "Enter your email or mobile number (with country code) to continue." });
+        if (cInp) cInp.focus();
+        return;
+      }
+      const pw = pInp ? pInp.value : "";
+      const pc = pwChecks(pw);
+      if (!pc.len) {
+        setInlineState(pInp, pMsg, { ok: false, msg: "Password must be at least 8 characters — add a few more characters." });
+        if (pInp) pInp.focus();
+        return;
+      }
+      signupDraft.contact = cInp.value.trim();
+      signupDraft.password = pw;
+      signupDraft.step = 2;
+      paintAuthForm(body, "up", "");
+    });
+  }
+
+  function wireStep2(body) {
+    const form = body.querySelector('form[data-form="signup"]');
+    if (!form) return;
+    const uInp = form.querySelector("#su-username");
+    const dInp = form.querySelector('input[name="display_name"]');
+    const lInp = form.querySelector('input[name="location"]');
+    const uMsg = form.querySelector('[data-v34-msg="username"]');
+    const dMsg = form.querySelector('[data-v34-msg="display_name"]');
+    const backBtn = form.querySelector("[data-v34-su-back]");
+    if (lInp && App.wireLocationInput) App.wireLocationInput(lInp);
+
+    const checkAvail = App.debounce(async (val) => {
+      if (!uInp || !uMsg || val.length < 3) return;
+      try {
+        const r = await api.get("/auth/username-available?username=" + encodeURIComponent(val));
+        if (uInp.value !== val) return;
+        setInlineState(uInp, uMsg, { ok: !!r.available, msg: r.available ? "@" + r.username + " is available" : (r.reason || "That @username is taken — try adding numbers or _") });
+      } catch (e) { /* offline */ }
+    }, 320);
+
+    if (uInp) {
+      uInp.addEventListener("input", () => {
+        const clean = uInp.value.toLowerCase().replace(/^@/, "").replace(/[^a-z0-9_.]/g, "");
+        if (clean !== uInp.value) uInp.value = clean;
+        signupDraft.username = uInp.value;
+        const vr = validateUsername(uInp.value);
+        setInlineState(uInp, uMsg, vr);
+        if (vr.ok) checkAvail(uInp.value);
+      });
+    }
+    if (dInp) {
+      dInp.addEventListener("input", () => {
+        signupDraft.display_name = dInp.value;
+        if (!dInp.value.trim()) setInlineState(dInp, dMsg, { ok: false, msg: "Enter your display name so friends can recognize you." });
+        else setInlineState(dInp, dMsg, { ok: true, msg: "" });
+      });
+    }
+    if (lInp) {
+      lInp.addEventListener("input", () => { signupDraft.location = lInp.value; });
+    }
+    if (backBtn) {
+      backBtn.addEventListener("click", () => { signupDraft.step = 1; paintAuthForm(body, "up", ""); });
+    }
+    form.addEventListener("submit", (e) => {
+      const vr = validateUsername(uInp ? uInp.value : "");
+      if (!vr.ok) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        setInlineState(uInp, uMsg, { ok: false, msg: vr.msg || "Choose a 3–20 character @username using letters, numbers, . or _." });
+        if (uInp) uInp.focus();
+        return;
+      }
+      if (!dInp || !dInp.value.trim()) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        setInlineState(dInp, dMsg, { ok: false, msg: "Enter a display name before creating your account." });
+        if (dInp) dInp.focus();
+        return;
+      }
+      if (lInp && lInp.value.trim()) {
+        try { localStorage.setItem("loka_pending_loc", lInp.value.trim()); } catch (er) { /* ignore */ }
+      }
+    }, true);
+  }
+
+  /** Redesign Sign in / Create account forms into sleek Instagram-style OLED screen + Google + Saved Accounts. */
+  App.authDecorate = (body, tab) => {
+    ensureAuthHero();
+    if (!authBodyObserved && window.MutationObserver) {
+      authBodyObserved = true;
+      new MutationObserver(() => {
+        if (!body.querySelector('form[data-form="login"], form[data-form="signup"], form[data-form="signup-step1"]')) setAuthFooterSwitch(null);
+      }).observe(body, { childList: true });
+    }
+
+    const errEl = body.querySelector(".notice.err");
+    const errHtml = errEl ? errEl.outerHTML : "";
+    paintAuthForm(body, tab, errHtml);
   };
 
   // ---------- onboarding stage for brand-new Google users ----------
@@ -346,24 +656,32 @@
       ensureAuthHero();
       setAuthFooterSwitch(null);
       const c = a.ctx;
-      return `<h2 class="ig-stage-title">Finish your profile</h2>
+      const html = `${authStepBar(2, 2, "Finish your profile")}
+        <h2 class="ig-stage-title">Finish your profile</h2>
         <p class="muted small">Signed in with Google as <b>${esc(c.destination)}</b>. Choose how people will find you on Aurora.</p>
         <div class="gs-av">${App.avatar({ avatar_url: c.avatar_url, display_name: c.display_name, username: c.username }, "m")}</div>${err}
         <form data-form="gsetup" class="ig-auth-form">
-          <div class="field"><label>Display name</label><input class="ig-auth-input" name="display_name" type="text" maxlength="40" value="${esc(c.display_name)}" autocomplete="name" required></div>
-          <div class="field"><label>Username</label><div class="at-input ig-auth-at"><span>@</span>
+          <div class="v34-fwrap"><label class="v34-flbl"><span>Display name</span></label><input class="ig-auth-input" name="display_name" type="text" maxlength="40" value="${esc(c.display_name)}" autocomplete="name" required><span class="v34-field-hint">1–40 chars · shown on your profile</span></div>
+          <div class="v34-fwrap"><label class="v34-flbl"><span>Username</span></label><div class="at-input ig-auth-at"><span>@</span>
             <input id="gs-username" name="username" type="text" value="${esc(c.username)}" minlength="3" maxlength="20" pattern="[a-z0-9_.]{3,20}" title="3-20 letters, numbers, . or _" autocapitalize="none" autocomplete="off" spellcheck="false" required></div>
+            <span class="v34-field-hint">Letters, numbers, dots, underscores · 3–20 chars</span>
             <small class="gs-hint" id="gs-hint"></small></div>
+          <div class="v34-fwrap"><label class="v34-flbl"><span>Location</span><span class="v34-opt-lbl">(Optional)</span></label><input id="gs-location" class="ig-auth-input" name="location" type="text" maxlength="80" placeholder="City or region (e.g. Mumbai, India)" autocomplete="off"><span class="v34-field-hint">Start typing for live city suggestions</span></div>
           <button class="btn primary block ig-auth-cta" type="submit">Continue</button></form>
         <p class="small muted ig-auth-cancel"><button class="link-btn" type="button" data-action="auth-back">Cancel</button></p>`;
+      setTimeout(() => { const li = $("#gs-location"); if (li && App.wireLocationInput) App.wireLocationInput(li); }, 0);
+      return html;
     },
   };
   App.forms.gsetup = async (form, data) => {
     const c = App.auth.state.ctx;
     c.username = data.username.trim(); c.display_name = data.display_name.trim();   // survive an error re-render
+    if (data.location && data.location.trim()) {
+      try { localStorage.setItem("loka_pending_loc", data.location.trim()); } catch (e) { /* ignore */ }
+    }
     try {
       await App.session.start(await api.post("/auth/google/complete", { setup_token: c.setup_token, username: c.username, display_name: c.display_name }, { auth: false }));
-    } catch (e) { App.auth.render(e.message || "Something went wrong"); }
+    } catch (e) { App.auth.render(humanAuthError(e.message) || "Something went wrong — check your @username and try again."); }
   };
 
   // live @username rules + availability
@@ -429,12 +747,15 @@
     }
   }
   App.actions["acct-switch"] = (el) => switchAction(el.dataset.id, el);
-  App.actions["acct-remove"] = async (el) => {
+  App.actions["acct-remove"] = (el) => {
     const a = accounts.get(el.dataset.id);
     if (!a) return;
-    if (!(await App.confirm("Remove account?", "@" + a.username + " will be removed from this device. You can sign in to it again any time.", "Remove", true))) return;
+    const prev = read();
     accounts.remove(a.id);
     App.closeAllModals(); openSwitcher();
+    if (App.toastUndo) {
+      App.toastUndo(`Removed @${a.username} from this device`, () => { write(prev); App.closeAllModals(); openSwitcher(); });
+    }
   };
   App.actions["acct-add"] = () => {
     if (accounts.all().length >= MAX) { toast("You can add up to " + MAX + " accounts on this device", "err"); return; }

@@ -1,0 +1,1678 @@
+/* =====================================================================
+   LokaChat / Aurora v34.0 - Hardware-Accelerated UI/UX Motion & Micro-Interactions
+   Enhances existing components only (zero invented widgets or layout rewrites).
+   Exposes window.LokaMotion.
+   ===================================================================== */
+(function () {
+  "use strict";
+  const App = window.App;
+  if (!App) return;
+
+  const $ = App.$ || ((s, r) => (r || document).querySelector(s));
+  const $$ = App.$$ || ((s, r) => Array.from((r || document).querySelectorAll(s)));
+  const esc = App.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const Bus = window.LokaBus;
+
+  const EXIT_MS = 175;
+  const THEME_KEY = "loka_theme_mode";
+  const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
+    || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  // =====================================================================
+  // 0. Last Trigger Coordinates (Origin-Aware Popups & Ink Wipe)
+  // =====================================================================
+  let lastPtr = { x: window.innerWidth / 2, y: window.innerHeight / 2, t: 0 };
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button && e.button !== 0) return;
+    lastPtr = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }, { capture: true, passive: true });
+
+  function pointFrom(el, ev) {
+    if (ev && typeof ev.clientX === "number" && (ev.clientX || ev.clientY)) {
+      return { x: ev.clientX, y: ev.clientY };
+    }
+    if (el && el.getBoundingClientRect) {
+      const r = el.getBoundingClientRect();
+      if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { x: lastPtr.x, y: lastPtr.y };
+  }
+
+  function applyOrigin(popup, pt) {
+    if (!popup || !popup.getBoundingClientRect) return;
+    const r = popup.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const ox = Math.max(0, Math.min(r.width, pt.x - r.left));
+    const oy = Math.max(0, Math.min(r.height, pt.y - r.top));
+    popup.style.setProperty("--v34-ox", Math.round(ox) + "px");
+    popup.style.setProperty("--v34-oy", Math.round(oy) + "px");
+  }
+
+  // =====================================================================
+  // 1. Origin-Aware Dropdowns, Popups & Shorter Exits (175ms)
+  // =====================================================================
+  const closeTimers = new WeakMap();
+
+  function cancelClosing(el) {
+    const t = closeTimers.get(el);
+    if (t) { clearTimeout(t); closeTimers.delete(el); }
+    el.classList.remove("v34-closing");
+  }
+
+  function closeWithExit(el, onDone) {
+    if (!el || !el.isConnected) return;
+    if (reducedMotion()) { onDone(); return; }
+    cancelClosing(el);
+    el.classList.add("v34-closing");
+    const t = setTimeout(() => {
+      closeTimers.delete(el);
+      el.classList.remove("v34-closing");
+      onDone();
+    }, EXIT_MS);
+    closeTimers.set(el, t);
+  }
+
+  // Dropdown menus (.menu)
+  const origToggleMenu = App.actions["toggle-menu"];
+  const origCloseMenus = App.closeMenus;
+  App.closeMenus = () => {
+    $$(".menu.open").forEach((m) => {
+      closeWithExit(m, () => m.classList.remove("open"));
+    });
+  };
+  App.actions["toggle-menu"] = function (el, ev) {
+    const target = el && el.dataset && $("#" + el.dataset.target);
+    const wasOpen = target && target.classList.contains("open") && !target.classList.contains("v34-closing");
+    if (wasOpen) {
+      App.closeMenus();
+      return;
+    }
+    if (target) cancelClosing(target);
+    if (origToggleMenu) origToggleMenu.apply(this, arguments);
+    else if (origCloseMenus) origCloseMenus();
+    if (target && target.classList.contains("open")) {
+      applyOrigin(target, pointFrom(el, ev));
+    }
+  };
+
+  // Origin on attachment menu, player menu, messages pill popover & DM context menus
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest('[data-action="att-toggle"], [data-p="menu"], [data-action="pill-toggle"], .vp-pop button');
+    if (!trigger) return;
+    const pt = pointFrom(trigger, e);
+    requestAnimationFrame(() => {
+      $$(".att-menu.open, .vp-pop.open .vp-menu, #pill-pop.open").forEach((pop) => {
+        cancelClosing(pop);
+        applyOrigin(pop, pt);
+      });
+    });
+  }, { passive: true });
+
+  // Wrap App.closeCtx for DM context menu shorter exit
+  function hookCloseCtx() {
+    if (!App.closeCtx || App.closeCtx._v34) return;
+    const orig = App.closeCtx;
+    const wrapped = function () {
+      const els = $$(".mctx-back, .mctx-pill, .mctx-menu, .mctx-more, .mctx-clone");
+      if (!els.length || reducedMotion()) return orig.apply(this, arguments);
+      els.forEach((n) => {
+        n.classList.add("v34-closing");
+        n.style.pointerEvents = "none";
+      });
+      setTimeout(() => orig.apply(this, arguments), EXIT_MS);
+    };
+    wrapped._v34 = true;
+    App.closeCtx = wrapped;
+  }
+  hookCloseCtx();
+
+  // Wrap App.modal & App.drawer for origin-aware popups & 175ms shorter exits
+  if (typeof App.modal === "function" && !App.modal._v34) {
+    const origModal = App.modal;
+    App.modal = function (html, opts) {
+      const m = origModal.call(this, html, opts);
+      if (m && m.el) {
+        const pt = { x: lastPtr.x, y: lastPtr.y };
+        if (!m.el.classList.contains("sheet11")) applyOrigin(m.el, pt);
+        const origClose = m.close.bind(m);
+        let closed = false;
+        m.close = function () {
+          if (closed) return;
+          closed = true;
+          if (reducedMotion() || !m.back || !m.back.isConnected) { origClose(); return; }
+          const back = m.back;
+          const parent = back.parentNode;
+          const next = back.nextSibling;
+          // Run original close for stack bookkeeping & onClose, then re-attach briefly for exit animation
+          origClose();
+          if (parent && parent.isConnected) {
+            back.classList.add("v34-closing");
+            parent.insertBefore(back, next && next.parentNode === parent ? next : null);
+            setTimeout(() => back.remove(), EXIT_MS);
+          }
+        };
+      }
+      return m;
+    };
+    App.modal._v34 = true;
+  }
+
+  if (typeof App.drawer === "function" && !App.drawer._v34) {
+    const origDrawer = App.drawer;
+    App.drawer = function (html, opts) {
+      const d = origDrawer.call(this, html, opts);
+      if (d && d.back) {
+        const origClose = d.close.bind(d);
+        d.close = function () {
+          if (d.back) d.back.classList.add("v34-closing");
+          return origClose();
+        };
+      }
+      return d;
+    };
+    App.drawer._v34 = true;
+  }
+
+  // =====================================================================
+  // 2. Pulse-to-Confirm on Final Confirmation Actions
+  // =====================================================================
+  function pulseConfirm(el) {
+    if (!el || !el.getBoundingClientRect || reducedMotion()) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const wave = document.createElement("div");
+    wave.className = "v34-pulse-wave";
+    wave.style.left = r.left + "px";
+    wave.style.top = r.top + "px";
+    wave.style.width = r.width + "px";
+    wave.style.height = r.height + "px";
+    document.body.appendChild(wave);
+    setTimeout(() => wave.remove(), 360);
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(
+      '[data-action="confirm-yes"], .btn.primary[type="submit"], .v32-cta, .v32-playall, [data-action="v32-getprem"], .v18-send, .v21-send, .v13-send, .v25-primary'
+    );
+    if (btn && !btn.disabled) pulseConfirm(btn);
+  }, { passive: true });
+
+  // =====================================================================
+  // 3. Toggle Squash on All On/Off Switches
+  // =====================================================================
+  function triggerSquash(sw) {
+    if (!sw || reducedMotion()) return;
+    sw.classList.remove("v34-squash");
+    void sw.offsetWidth;
+    sw.classList.add("v34-squash");
+    clearTimeout(sw._v34SqT);
+    sw._v34SqT = setTimeout(() => sw.classList.remove("v34-squash"), 280);
+  }
+
+  document.addEventListener("click", (e) => {
+    const sw = e.target.closest('[role="switch"], .p1-auto');
+    if (sw) triggerSquash(sw);
+  }, { capture: true, passive: true });
+
+  document.addEventListener("change", (e) => {
+    const inp = e.target;
+    if (inp && inp.matches && inp.matches('.switch input[type="checkbox"]')) {
+      triggerSquash(inp.closest(".switch"));
+    }
+  }, { capture: true, passive: true });
+
+  // =====================================================================
+  // 4. Tap Pill Glide on Segmented Tab Bars
+  // =====================================================================
+  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
+  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .v18-chips:not(.v29-tabs .v18-chips), .v32-chips:not(.icons), .v17-mh, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v34-dial";
+  const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
+  const tabRects = new Map();
+
+  function barKey(bar) {
+    if (bar.id) return "#" + bar.id;
+    if (bar.dataset.v34Bar) return bar.dataset.v34Bar;
+    const pane = bar.closest("[data-pane]");
+    const pKey = pane ? pane.dataset.pane : (bar.closest(".modal, .drawer") ? "overlay" : "doc");
+    const actBtn = bar.querySelector("button[data-action], [data-cr-tab], [data-v17tab], [data-v34-dial], [data-tab10], [data-f]");
+    const sig = actBtn ? (actBtn.dataset.action || actBtn.dataset.tab10 || actBtn.dataset.f || Object.keys(actBtn.dataset)[0] || "") : "";
+    return `${pKey}|${bar.className.replace(/\bv34-\S+/g, "").trim()}|${sig}`;
+  }
+
+  function activeTabBtn(bar) {
+    return bar.querySelector('button.on, button.active, [role="tab"].on, [role="tab"][aria-selected="true"], button[aria-selected="true"]');
+  }
+
+  function measureBtnInBar(bar, btn) {
+    const br = bar.getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return {
+      left: r.left - br.left + (bar.scrollLeft || 0),
+      top: r.top - br.top + (bar.scrollTop || 0),
+      width: r.width,
+      height: r.height,
+    };
+  }
+
+  function syncTabBar(bar, animate = true) {
+    if (!bar || !bar.isConnected) return;
+    const btn = activeTabBtn(bar);
+    if (!btn) return;
+    const isLine = bar.matches(LINE_BARS);
+    const key = barKey(bar);
+    const prev = tabRects.get(key);
+    const next = measureBtnInBar(bar, btn);
+    if (!next) return;
+
+    bar.classList.add("v34-tabhost");
+    let ind = bar.querySelector(isLine ? ":scope > .v34-line-ind" : ":scope > .v34-pill-ind");
+    if (!ind) {
+      ind = document.createElement("i");
+      ind.className = isLine ? "v34-line-ind" : "v34-pill-ind";
+      ind.setAttribute("aria-hidden", "true");
+      bar.prepend(ind);
+    }
+
+    if (!isLine) {
+      // Sample the button's active fill before making button background transparent
+      bar.classList.remove("v34-pill-active");
+      const cs = getComputedStyle(btn);
+      const bg = cs.backgroundImage && cs.backgroundImage !== "none" ? cs.backgroundImage : cs.backgroundColor;
+      const rad = cs.borderRadius;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") ind.style.background = bg;
+      else ind.style.background = "var(--text-main, #FFFFFF)";
+      if (rad) ind.style.borderRadius = rad;
+      bar.classList.add("v34-pill-active");
+    } else {
+      bar.classList.add("v34-line-active");
+      const cs = getComputedStyle(btn);
+      if (cs.borderBottomColor && cs.borderBottomColor !== "rgba(0, 0, 0, 0)" && cs.borderBottomColor !== "transparent") {
+        ind.style.background = cs.borderBottomColor;
+      }
+    }
+
+    const applyRect = (rect) => {
+      if (isLine) {
+        ind.style.width = Math.round(rect.width) + "px";
+        ind.style.transform = `translate3d(${Math.round(rect.left)}px, 0, 0)`;
+      } else {
+        ind.style.width = Math.round(rect.width) + "px";
+        ind.style.height = Math.round(rect.height) + "px";
+        ind.style.transform = `translate3d(${Math.round(rect.left)}px, ${Math.round(rect.top)}px, 0)`;
+      }
+    };
+
+    if (animate && !reducedMotion() && prev && (Math.abs(prev.left - next.left) > 1 || Math.abs(prev.width - next.width) > 1)) {
+      ind.style.transition = "none";
+      applyRect(prev);
+      void ind.offsetWidth;
+      ind.style.transition = "";
+      applyRect(next);
+    } else {
+      ind.style.transition = "none";
+      applyRect(next);
+      requestAnimationFrame(() => { if (ind.isConnected) ind.style.transition = ""; });
+    }
+    tabRects.set(key, next);
+  }
+
+  function syncAllTabs() {
+    $$(ALL_BARS).forEach((b) => syncTabBar(b, true));
+  }
+
+  // Snapshot current active tab rect right before any click triggers a re-render
+  document.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest("button, [role='tab']");
+    const bar = btn && btn.closest(ALL_BARS);
+    if (!bar) return;
+    const active = activeTabBtn(bar);
+    if (active) {
+      const r = measureBtnInBar(bar, active);
+      if (r) tabRects.set(barKey(bar), r);
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, [role='tab']");
+    const bar = btn && btn.closest(ALL_BARS);
+    if (bar) {
+      requestAnimationFrame(() => syncTabBar(bar, true));
+      setTimeout(() => syncTabBar(bar, true), 40);
+    }
+  }, { passive: true });
+
+  window.addEventListener("resize", () => requestAnimationFrame(() => $$(ALL_BARS).forEach((b) => syncTabBar(b, false))), { passive: true });
+
+  // =====================================================================
+  // 5. Masked Scroll Edges, Velocity Tilt (±2.5deg) & Rubber-Band Overscroll
+  // =====================================================================
+  const HSCROLL_SEL = ".hscroll, #story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, .loka-media-chips, #v23-tray, .v18-strip, .v32-colrows, .v32-feats, .pills, .subtabs, .tabs, .lib-chips";
+  const TILT_SEL = "#story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, #v23-tray, .v18-strip, .pills";
+
+  function updateFadeMask(el) {
+    if (!el || !el.isConnected) return;
+    const over = el.scrollWidth > el.clientWidth + 4;
+    if (!over) {
+      el.classList.remove("v34-fade-l", "v34-fade-r", "v34-fade-both");
+      return;
+    }
+    const atL = el.scrollLeft <= 2;
+    const atR = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    el.classList.toggle("v34-fade-both", !atL && !atR);
+    el.classList.toggle("v34-fade-r", atL && !atR);
+    el.classList.toggle("v34-fade-l", !atL && atR);
+  }
+
+  function scanScrollMasks() {
+    $$(HSCROLL_SEL).forEach(updateFadeMask);
+  }
+
+  const tiltState = new WeakMap();
+  document.addEventListener("scroll", (e) => {
+    const el = e.target;
+    if (!el || el.nodeType !== 1 || !el.matches) return;
+    if (el.matches(HSCROLL_SEL)) updateFadeMask(el);
+    if (reducedMotion() || !el.matches(TILT_SEL)) return;
+
+    const now = performance.now();
+    const x = el.scrollLeft;
+    let st = tiltState.get(el);
+    if (!st) {
+      st = { x, t: now, timer: 0, raf: 0 };
+      tiltState.set(el, st);
+      el.classList.add("v34-tilt-strip");
+      return;
+    }
+    const dt = Math.max(8, now - st.t);
+    const vx = (x - st.x) / dt; // px / ms
+    st.x = x;
+    st.t = now;
+    const deg = Math.max(-2.5, Math.min(2.5, -vx * 1.15));
+    if (!st.raf) {
+      st.raf = requestAnimationFrame(() => {
+        st.raf = 0;
+        el.classList.add("v34-tilting");
+        el.style.setProperty("--v34-skew", deg.toFixed(2) + "deg");
+      });
+    }
+    clearTimeout(st.timer);
+    st.timer = setTimeout(() => {
+      el.classList.remove("v34-tilting");
+      el.style.setProperty("--v34-skew", "0deg");
+    }, 95);
+  }, { capture: true, passive: true });
+
+  // Rubber-band overscroll resistance at list boundaries
+  const RUBBER_SEL = ".v32-page, .chat-scroll, .msgs, .d-body, #v18-lib, #v18-hist, #v18-you, .hscroll";
+  let rb = null;
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || reducedMotion()) return;
+    if (e.target.closest(".v25-sheet, .p1-bs, #reels, .v30-rb-btn, .wave, input[type=range]")) return;
+    const sc = e.target.closest(RUBBER_SEL);
+    if (!sc) return;
+    const horiz = sc.matches(".hscroll") && sc.scrollWidth > sc.clientWidth + 2;
+    rb = { sc, x0: e.touches[0].clientX, y0: e.touches[0].clientY, horiz, pull: 0 };
+    sc.classList.remove("v34-rubber-snap");
+  }, { passive: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (!rb || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const sc = rb.sc;
+    if (rb.horiz) {
+      const dx = t.clientX - rb.x0;
+      const atL = sc.scrollLeft <= 1 && dx > 0;
+      const atR = sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 1 && dx < 0;
+      if ((atL || atR) && Math.abs(dx) > Math.abs(t.clientY - rb.y0)) {
+        const resist = Math.sign(dx) * Math.min(18, Math.pow(Math.abs(dx), 0.58));
+        rb.pull = resist;
+        sc.style.transform = `translate3d(${resist.toFixed(1)}px, 0, 0)`;
+      }
+    } else if (sc.scrollHeight > sc.clientHeight + 2) {
+      const dy = t.clientY - rb.y0;
+      const atTop = sc.scrollTop <= 1 && dy > 0;
+      const atBot = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1 && dy < 0;
+      if ((atTop || atBot) && Math.abs(dy) > Math.abs(t.clientX - rb.x0)) {
+        const resist = Math.sign(dy) * Math.min(18, Math.pow(Math.abs(dy), 0.58));
+        rb.pull = resist;
+        sc.style.transform = `translate3d(0, ${resist.toFixed(1)}px, 0)`;
+      }
+    }
+  }, { passive: true });
+
+  const endRubber = () => {
+    if (!rb) return;
+    const { sc, pull } = rb;
+    rb = null;
+    if (pull) {
+      sc.classList.add("v34-rubber-snap");
+      sc.style.transform = "";
+      setTimeout(() => sc.classList.remove("v34-rubber-snap"), 260);
+    }
+  };
+  document.addEventListener("touchend", endRubber, { passive: true });
+  document.addEventListener("touchcancel", endRubber, { passive: true });
+
+  // =====================================================================
+  // 6. Liquid Heart SVG Burst & Quadratic Bézier Curved Arcs
+  // =====================================================================
+  let liquidSeq = 0;
+
+  function liquidHeartSvg(w, h, idPrefix) {
+    const uid = `${idPrefix}_${++liquidSeq}`;
+    return `<svg viewBox="0 0 24 24" width="${w}" height="${h}" aria-hidden="true">
+      <defs>
+        <linearGradient id="${uid}_g" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stop-color="#38BDF8"/>
+          <stop offset="55%" stop-color="#A833FF"/>
+          <stop offset="100%" stop-color="#FF3B6B"/>
+        </linearGradient>
+        <clipPath id="${uid}_c">
+          <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>
+        </clipPath>
+      </defs>
+      <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.7)" stroke-width="1.4"/>
+      <g clip-path="url(#${uid}_c)">
+        <path class="v34-liquid-wave" fill="url(#${uid}_g)" d="M0 3 Q 6 0 12 3 T 24 3 L 24 26 L 0 26 Z"/>
+      </g>
+    </svg>`;
+  }
+
+  function spawnLiquidBurst(box, point) {
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    const x = point ? point.x - r.left : r.width / 2;
+    const y = point ? point.y - r.top : r.height / 2;
+    const h = document.createElement("div");
+    h.className = "v34-liquid-burst";
+    h.style.left = x + "px";
+    h.style.top = y + "px";
+    h.innerHTML = liquidHeartSvg(96, 96, "v34hb");
+    box.appendChild(h);
+    setTimeout(() => h.remove(), 800);
+  }
+
+  function findHeartTarget(originEl) {
+    const notif = $("#topbar .notif-btn");
+    if (notif && notif.offsetParent !== null) {
+      const r = notif.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.top >= 0) return notif;
+    }
+    const sec = originEl && originEl.closest && originEl.closest(".reel, .ccard, .x-comm, .watch");
+    const like = sec && sec.querySelector('[data-like], [data-action="like"]');
+    if (like) {
+      const r = like.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return like;
+    }
+    return null;
+  }
+
+  function launchArcHeart(x0, y0, targetEl) {
+    if (reducedMotion()) return;
+    let x2 = window.innerWidth - 44;
+    let y2 = 28;
+    if (targetEl && targetEl.getBoundingClientRect) {
+      const tr = targetEl.getBoundingClientRect();
+      if (tr.width && tr.height) {
+        x2 = tr.left + tr.width / 2;
+        y2 = tr.top + tr.height / 2;
+      }
+    }
+    if (Math.hypot(x2 - x0, y2 - y0) < 24) return;
+
+    // Quadratic Bézier control point with natural lateral arc (never a straight line)
+    const side = x0 <= x2 ? -1 : 1;
+    const cx = (x0 + x2) * 0.5 + side * Math.min(110, Math.max(54, Math.abs(x2 - x0) * 0.38));
+    const cy = Math.min(y0, y2) - Math.min(120, Math.max(56, Math.abs(y2 - y0) * 0.32));
+
+    const el = document.createElement("div");
+    el.className = "v34-arc-heart";
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="v34ag_${++liquidSeq}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#FF3B6B"/></linearGradient></defs><path fill="url(#v34ag_${liquidSeq})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
+    document.body.appendChild(el);
+
+    const dur = 520;
+    const start = performance.now();
+    const step = (now) => {
+      const raw = Math.min(1, (now - start) / dur);
+      const t = 1 - Math.pow(1 - raw, 2.2); // smooth ease-out curve along the quadratic Bézier
+      const inv = 1 - t;
+      const x = inv * inv * x0 + 2 * inv * t * cx + t * t * x2;
+      const y = inv * inv * y0 + 2 * inv * t * cy + t * t * y2;
+      const sc = 1.15 - 0.45 * t;
+      const rot = (side * 16) * (1 - t);
+      const op = raw > 0.82 ? Math.max(0, 1 - (raw - 0.82) / 0.18) : 1;
+      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${sc.toFixed(2)}) rotate(${rot.toFixed(1)}deg)`;
+      el.style.opacity = op.toFixed(2);
+      if (raw < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.remove();
+        if (targetEl && targetEl.isConnected) {
+          targetEl.classList.remove("v34-target-pulse");
+          void targetEl.offsetWidth;
+          targetEl.classList.add("v34-target-pulse");
+          setTimeout(() => targetEl.classList.remove("v34-target-pulse"), 320);
+        }
+      }
+    };
+    requestAnimationFrame(step);
+  }
+
+  // Upgrade App.burst & double-tap heart handlers
+  App.burst = spawnLiquidBurst;
+
+  if (App.dbl["like-post"]) {
+    const origDblLike = App.dbl["like-post"];
+    App.dbl["like-post"] = function (el, pt) {
+      if (el && el.classList && el.classList.contains("reel-stage")) {
+        if (App.cancelReelTap) App.cancelReelTap(el);
+        spawnLiquidBurst(el, pt);
+        const r = el.getBoundingClientRect();
+        const x = pt ? pt.x : r.left + r.width / 2;
+        const y = pt ? pt.y : r.top + r.height / 2;
+        launchArcHeart(x, y, findHeartTarget(el));
+        App.toggleLike(el.dataset.id, "on");
+        return;
+      }
+      const res = origDblLike.apply(this, arguments);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        launchArcHeart(pt ? pt.x : r.left + r.width / 2, pt ? pt.y : r.top + r.height / 2, findHeartTarget(el));
+      }
+      return res;
+    };
+  }
+
+  // Pop + arc when tapping Like / Note Heart buttons
+  document.addEventListener("click", (e) => {
+    const likeBtn = e.target.closest('[data-action="like"], [data-action="note-heart"], .v254-heart, .s-heart');
+    if (!likeBtn) return;
+    const willLike = !likeBtn.classList.contains("liked") && !likeBtn.classList.contains("on");
+    likeBtn.classList.remove("v34-like-pop");
+    void likeBtn.offsetWidth;
+    likeBtn.classList.add("v34-like-pop");
+    setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 350);
+    if (willLike) {
+      const pt = pointFrom(likeBtn, e);
+      const notif = $("#topbar .notif-btn");
+      if (notif && notif.offsetParent !== null && !notif.contains(likeBtn)) {
+        launchArcHeart(pt.x, pt.y, notif);
+      }
+    }
+  }, { capture: true, passive: true });
+
+  // =====================================================================
+  // 7. Number Odometer on Live Counters
+  // =====================================================================
+  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b";
+
+  function parseCompact(str) {
+    const s = String(str || "").trim();
+    const m = s.match(/^([\d.]+)\s*([KM])?(\+)?$/i);
+    if (!m) return NaN;
+    const v = parseFloat(m[1]);
+    const mult = m[2] ? (m[2].toUpperCase() === "M" ? 1e6 : 1e3) : 1;
+    return v * mult;
+  }
+
+  function animateOdometer(el, nextText) {
+    if (!el || !el.isConnected) return;
+    const next = String(nextText == null ? "" : nextText).trim();
+    const prev = el._v34Val;
+    if (prev === undefined) {
+      el._v34Val = next;
+      return;
+    }
+    if (prev === next || !next || el.hidden || reducedMotion() || el.querySelector(".v34-odo")) {
+      el._v34Val = next;
+      return;
+    }
+    el._v34Val = next;
+    const pNum = parseCompact(prev), nNum = parseCompact(next);
+    const dir = (!isNaN(pNum) && !isNaN(nNum) && nNum < pNum) ? "down" : "up";
+
+    const maxLen = Math.max(prev.length, next.length);
+    const pPad = prev.padStart(maxLen, " ");
+    const nPad = next.padStart(maxLen, " ");
+    const cols = [];
+    for (let i = 0; i < maxLen; i++) {
+      const oc = pPad[i], nc = nPad[i];
+      if (nc === " " && oc !== " ") continue;
+      if (oc === nc) {
+        cols.push(`<span>${esc(nc)}</span>`);
+      } else {
+        cols.push(`<span class="v34-odo-col"><span class="v34-odo-old">${esc(oc === " " ? "" : oc)}</span><span class="v34-odo-new">${esc(nc)}</span></span>`);
+      }
+    }
+    el.innerHTML = `<span class="v34-odo ${dir}">${cols.join("")}</span>`;
+    clearTimeout(el._v34OdoT);
+    el._v34OdoT = setTimeout(() => {
+      if (el.isConnected && el.querySelector(".v34-odo")) {
+        el.textContent = el._v34Val;
+      }
+    }, 240);
+  }
+
+  function scanCounters(animate) {
+    $$(COUNTER_SEL).forEach((el) => {
+      if (el.querySelector(".v34-odo")) return;
+      const txt = el.textContent.trim();
+      if (animate) animateOdometer(el, txt);
+      else if (el._v34Val === undefined) el._v34Val = txt;
+    });
+  }
+
+  if (App.paintLike) {
+    const origPaintLike = App.paintLike;
+    App.paintLike = function (p) {
+      const r = origPaintLike.apply(this, arguments);
+      if (p && p.id) {
+        const eid = CSS.escape(p.id);
+        $$(`[data-likes="${eid}"], [data-like="${eid}"] .n`).forEach((el) => {
+          animateOdometer(el, el.textContent.trim());
+        });
+      }
+      return r;
+    };
+  }
+  if (App.updateBadge) {
+    const origBadge = App.updateBadge;
+    App.updateBadge = function () {
+      const r = origBadge.apply(this, arguments);
+      ["#badge-msg", "#badge-msg-m", "#pill-badge"].forEach((sel) => {
+        const el = $(sel);
+        if (el) animateOdometer(el, el.textContent.trim());
+      });
+      return r;
+    };
+  }
+
+  // =====================================================================
+  // 8. Button-to-Progress & SVG Stroke-Dashoffset Checkmark Draw
+  // =====================================================================
+  const CHECK_SVG = '<span class="v34-chk-wrap"><svg class="v34-chk-svg" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+
+  function startBtnProgress(btn) {
+    if (!btn || !btn.isConnected || btn._v34Prog) return null;
+    btn._v34Prog = true;
+    const origHtml = btn.innerHTML;
+    const rect = btn.getBoundingClientRect();
+    const prevMinW = btn.style.minWidth;
+    const prevH = btn.style.height;
+    if (rect.width) btn.style.minWidth = Math.round(rect.width) + "px";
+    if (rect.height) btn.style.height = Math.round(rect.height) + "px";
+
+    btn.classList.add("v34-btn-prog");
+    const track = document.createElement("span");
+    track.className = "v34-prog-track";
+    track.innerHTML = '<span class="v34-prog-rail"><i class="v34-prog-fill"></i></span>';
+    btn.appendChild(track);
+    const fill = $(".v34-prog-fill", track);
+
+    let p = 0.18;
+    if (fill) fill.style.setProperty("--v34-p", String(p));
+    const trickle = setInterval(() => {
+      if (!btn.isConnected || !btn._v34Prog) { clearInterval(trickle); return; }
+      p = Math.min(0.88, p + (0.9 - p) * 0.18);
+      if (fill) fill.style.setProperty("--v34-p", p.toFixed(3));
+    }, 180);
+
+    const restore = () => {
+      clearInterval(trickle);
+      btn._v34Prog = false;
+      if (!btn.isConnected) return;
+      btn.classList.remove("v34-btn-prog", "v34-btn-done");
+      btn.innerHTML = origHtml;
+      btn.style.minWidth = prevMinW;
+      btn.style.height = prevH;
+    };
+
+    return {
+      setProgress(frac) {
+        p = Math.max(0.05, Math.min(1, frac));
+        if (fill) fill.style.setProperty("--v34-p", p.toFixed(3));
+      },
+      succeed() {
+        clearInterval(trickle);
+        if (!btn.isConnected) { btn._v34Prog = false; return; }
+        if (fill) fill.style.setProperty("--v34-p", "1");
+        setTimeout(() => {
+          if (!btn.isConnected) { btn._v34Prog = false; return; }
+          btn.classList.remove("v34-btn-prog");
+          btn.classList.add("v34-btn-done");
+          track.remove();
+          btn.insertAdjacentHTML("beforeend", CHECK_SVG);
+          setTimeout(restore, 680);
+        }, 120);
+      },
+      fail() {
+        restore();
+      },
+    };
+  }
+
+  function isActionMorphBtn(btn) {
+    if (!btn || btn.classList.contains("v32-row")) return false;
+    if (btn.matches('[data-action="download-post"], .v32-dlb, [data-action="save-post"], .v18-send, .v21-send')) return true;
+    if (btn.matches('form button[type="submit"], .btn.primary')) {
+      const t = (btn.textContent || "").trim();
+      return /^(publish|post|upload|save|create|send|download|update|submit)/i.test(t);
+    }
+    return false;
+  }
+
+  if (typeof App.busy === "function" && !App.busy._v34) {
+    const origBusy = App.busy;
+    App.busy = async function (btn, fn) {
+      if (!btn || !isActionMorphBtn(btn) || reducedMotion()) {
+        return origBusy.apply(this, arguments);
+      }
+      const ctrl = startBtnProgress(btn);
+      const form = btn.closest && btn.closest("form");
+      const crBar = form && $("#cr-prog b", form);
+      let obs = null;
+      if (crBar && ctrl) {
+        obs = new MutationObserver(() => {
+          const w = parseFloat(crBar.style.width);
+          if (!isNaN(w)) ctrl.setProgress(w / 100);
+        });
+        obs.observe(crBar, { attributes: true, attributeFilter: ["style"] });
+      }
+      let ok = true;
+      try {
+        btn.disabled = true;
+        return await fn();
+      } catch (e) {
+        ok = false;
+        App.fail(e);
+      } finally {
+        if (obs) obs.disconnect();
+        btn.disabled = false;
+        if (ctrl) { if (ok) ctrl.succeed(); else ctrl.fail(); }
+      }
+    };
+    App.busy._v34 = true;
+  }
+
+  if (App.actions["download-post"] && !App.actions["download-post"]._v34) {
+    const origDl = App.actions["download-post"];
+    const wrappedDl = async function (el) {
+      const canMorph = el && el.isConnected && !reducedMotion() && (el.matches(".v32-dlb, .chip-btn, .btn"));
+      const ctrl = canMorph ? startBtnProgress(el) : null;
+      try {
+        const res = await origDl.apply(this, arguments);
+        if (ctrl) ctrl.succeed();
+        return res;
+      } catch (e) {
+        if (ctrl) ctrl.fail();
+        throw e;
+      }
+    };
+    wrappedDl._v34 = true;
+    App.actions["download-post"] = wrappedDl;
+  }
+
+  // =====================================================================
+  // 9. Skeleton Handoff (200ms Crossfade from Shimmer to Loaded Media)
+  // =====================================================================
+  const MEDIA_IMG_SEL = ".thumb img, .p1-media img, .p1-reel img, .x-reel img, .v32-th img, .v32-gi img, .gtile img, .ex-tile img, .c-img, .v18-card .th img, .v18-row .th img";
+
+  function wireMediaImages(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    const imgs = scope.matches && scope.matches(MEDIA_IMG_SEL) ? [scope] : $$(MEDIA_IMG_SEL, scope);
+    imgs.forEach((img) => {
+      if (img._v34Img) return;
+      img._v34Img = true;
+      const frame = img.parentElement;
+      if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("v34-img-ready");
+        if (frame) frame.classList.remove("v34-img-shimmer");
+        return;
+      }
+      img.classList.add("v34-img-loading");
+      if (frame) frame.classList.add("v34-img-shimmer");
+      const done = () => {
+        img.classList.remove("v34-img-loading");
+        img.classList.add("v34-img-ready");
+        if (frame) frame.classList.remove("v34-img-shimmer");
+      };
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    });
+  }
+
+  const SKEL_HOSTS = "#feed, #v18-lib, #v17-list, #results, #notif-list, .cm-list";
+  const hadSpinner = new WeakMap();
+  function checkSkeletonHandoffs() {
+    $$(SKEL_HOSTS).forEach((host) => {
+      const spin = !!host.querySelector(".spinner, .v32-load");
+      const prev = hadSpinner.get(host);
+      if (prev && !spin && host.firstElementChild && !reducedMotion()) {
+        host.firstElementChild.classList.add("v34-skel-fade");
+      }
+      hadSpinner.set(host, spin);
+    });
+  }
+
+  // =====================================================================
+  // 10. Directional Page Follow-Through & Exact Scroll Preservation
+  // =====================================================================
+  const TOP_ORDER = { home: 0, reels: 1, search: 2, messages: 3, you: 4 };
+  const DEPTH = { home: 0, reels: 0, search: 0, messages: 0, you: 0, watch: 1, channel: 1, u: 1, history: 1, settings: 1, "settings-classic": 1, lib: 1, premium: 1, saved: 1, post: 1, admin: 1 };
+  const SCROLLER_SELS = ["#view", "#reels", "#chat-scroll", "#v17-list", "#msgs", ".v32-page", ".v18-page"];
+
+  const scrollMap = new Map();
+  let lastRouteName = "";
+  let lastHashKey = location.hash || "#/home";
+  let isPopNav = false;
+  let lastSettingsKey = "";
+
+  window.addEventListener("popstate", () => { isPopNav = true; setTimeout(() => { isPopNav = false; }, 120); }, { passive: true });
+
+  function captureScroll(hashKey) {
+    if (!hashKey) return;
+    const scrollers = [];
+    SCROLLER_SELS.forEach((sel) => {
+      const el = $(sel);
+      if (el && el.scrollTop > 0) scrollers.push({ sel, top: el.scrollTop });
+    });
+    scrollMap.set(hashKey, { winY: window.scrollY || window.pageYOffset || 0, scrollers });
+  }
+
+  function restoreScroll(hashKey) {
+    const snap = scrollMap.get(hashKey);
+    if (!snap) return;
+    const apply = () => {
+      if (location.hash && location.hash !== hashKey && hashKey !== "#/home") return;
+      window.scrollTo(0, snap.winY);
+      snap.scrollers.forEach(({ sel, top }) => {
+        const el = $(sel);
+        if (el) el.scrollTop = top;
+      });
+    };
+    apply();
+    requestAnimationFrame(apply);
+    setTimeout(apply, 60);
+  }
+
+  // Keep current route's scroll position updated continuously
+  let scrollSaveRaf = 0;
+  document.addEventListener("scroll", () => {
+    if (scrollSaveRaf) return;
+    scrollSaveRaf = requestAnimationFrame(() => {
+      scrollSaveRaf = 0;
+      captureScroll(location.hash || "#/home");
+    });
+  }, { capture: true, passive: true });
+
+  function navDirection(fromName, toName, fromHash, toHash) {
+    if (isPopNav) return "back";
+    if (!fromName || fromName === toName) {
+      return toHash.length < fromHash.length ? "back" : "fwd";
+    }
+    const d0 = DEPTH[fromName] ?? 1;
+    const d1 = DEPTH[toName] ?? 1;
+    if (d1 !== d0) return d1 > d0 ? "fwd" : "back";
+    if (fromName in TOP_ORDER && toName in TOP_ORDER) {
+      return TOP_ORDER[toName] >= TOP_ORDER[fromName] ? "fwd" : "back";
+    }
+    return "fwd";
+  }
+
+  function animatePaneDirection(pane, dir) {
+    if (!pane || reducedMotion()) return;
+    const cls = dir === "back" ? "v34-nav-back" : "v34-nav-fwd";
+    pane.classList.remove("v34-nav-fwd", "v34-nav-back");
+    void pane.offsetWidth;
+    pane.classList.add(cls);
+    clearTimeout(pane._v34NavT);
+    pane._v34NavT = setTimeout(() => pane.classList.remove("v34-nav-fwd", "v34-nav-back"), 260);
+  }
+
+  if (typeof App.route === "function" && !App.route._v34) {
+    const origRoute = App.route;
+    App.route = async function () {
+      const prevHash = lastHashKey;
+      const prevName = lastRouteName || App.S.route || "";
+      captureScroll(prevHash);
+
+      const nextHash = location.hash || "#/home";
+      const parsed = App.parseHash ? App.parseHash() : { name: "home" };
+      const nextName = App.routes[parsed.name] ? parsed.name : "home";
+      const dir = navDirection(prevName, nextName, prevHash, nextHash);
+
+      const r = await origRoute.apply(this, arguments);
+
+      lastRouteName = nextName;
+      lastHashKey = nextHash;
+
+      const pane = $(`#view > [data-pane="${nextName}"]`);
+      animatePaneDirection(pane, dir);
+
+      // Restore exact scroll pixel when returning to a saved route/back navigation
+      const isFreshDetail = nextName === "watch" || nextName === "u" || nextName === "post";
+      if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)) || (nextName === "settings" && scrollMap.has(nextHash)))) {
+        restoreScroll(nextHash);
+      }
+
+      if (nextName === "settings") {
+        const sub = (parsed.args || []).join("/");
+        if (sub !== lastSettingsKey) {
+          const v32 = $("#v32-set");
+          if (v32) animatePaneDirection(v32, dir);
+          lastSettingsKey = sub;
+        }
+      }
+
+      requestAnimationFrame(() => {
+        syncAllTabs();
+        scanScrollMasks();
+        wireMediaImages(pane || document);
+        scanCounters(false);
+      });
+      return r;
+    };
+    App.route._v34 = true;
+  }
+
+  // =====================================================================
+  // 11. Top Toast Stack (max 3 cards, depth scaling, Fitts's Law)
+  // =====================================================================
+  const MAX_TOASTS = 3;
+  const activeToasts = [];
+
+  function layoutToastStack() {
+    activeToasts.forEach((item, i) => {
+      item.el.setAttribute("data-slot", String(Math.min(i, MAX_TOASTS - 1)));
+    });
+  }
+
+  function dismissToast(item) {
+    const idx = activeToasts.indexOf(item);
+    if (idx < 0) return;
+    activeToasts.splice(idx, 1);
+    clearTimeout(item.timer);
+    item.el.classList.add("v34-toast-exit");
+    layoutToastStack();
+    setTimeout(() => item.el.remove(), EXIT_MS);
+  }
+
+  function pushTopToast(opts) {
+    const root = $("#toast-root");
+    if (!root) return null;
+    const el = document.createElement("div");
+    el.className = "v34-toast-item v34-toast-enter" + (opts.err ? " err" : "");
+    el.setAttribute("role", "status");
+
+    const thumb = opts.thumbHtml ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>` : `<span class="v34-toast-dot" aria-hidden="true"></span>`;
+    const act = opts.actionLabel ? `<button type="button" class="v34-toast-btn">${esc(opts.actionLabel)}</button>` : "";
+    el.innerHTML = `${thumb}<span class="v34-toast-msg">${esc(opts.msg || "")}</span>${act}`;
+
+    const item = { el, timer: 0 };
+    if (activeToasts.length >= MAX_TOASTS) {
+      dismissToast(activeToasts[activeToasts.length - 1]);
+    }
+    activeToasts.unshift(item);
+    root.prepend(el);
+    layoutToastStack();
+    requestAnimationFrame(() => el.classList.remove("v34-toast-enter"));
+
+    const dur = opts.duration || (opts.err ? 5600 : opts.actionLabel ? 4400 : 2800);
+    item.timer = setTimeout(() => dismissToast(item), dur);
+
+    if (opts.onAction) {
+      const btn = $(".v34-toast-btn", el);
+      if (btn) btn.addEventListener("click", (e) => { e.stopPropagation(); dismissToast(item); opts.onAction(); });
+    }
+    el.addEventListener("click", () => dismissToast(item));
+
+    // Swipe-up or swipe-right to dismiss
+    let sy = 0, sx = 0;
+    el.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - sx;
+      const dy = e.changedTouches[0].clientY - sy;
+      if (dy < -24 || Math.abs(dx) > 56) dismissToast(item);
+    }, { passive: true });
+
+    return item;
+  }
+
+  App.toast = (msg, type) => {
+    pushTopToast({ msg, err: type === "err" });
+  };
+
+  App.promptPremiumGif = () => {
+    pushTopToast({
+      msg: "Animated GIF avatars require Aurora Premium",
+      actionLabel: "Get Premium",
+      duration: 5500,
+      onAction: () => {
+        App.closeAllModals();
+        App.closeDrawers();
+        if (App.openPremium) App.openPremium();
+        else App.go("/premium");
+      },
+    });
+  };
+
+  // Unify views.js's #v29-save-toast into the top toast stack so saved alerts stack cleanly
+  function interceptLegacySaveToast() {
+    const legacy = $("#v29-save-toast");
+    if (!legacy || !legacy.classList.contains("on") || legacy._v34Seen) return;
+    legacy._v34Seen = true;
+    const th = $(".v29-st-th", legacy);
+    const txt = $(".v29-st-txt", legacy);
+    const btn = $(".v29-st-view", legacy);
+    const msg = txt ? txt.textContent : "Saved";
+    const thumbHtml = th ? th.innerHTML : "";
+    const reel = !!(th && th.classList.contains("reel"));
+    const onView = btn && btn.onclick;
+    legacy.classList.remove("on");
+    legacy.style.display = "none";
+    pushTopToast({
+      msg,
+      thumbHtml,
+      reel,
+      actionLabel: btn ? btn.textContent : "View",
+      onAction: () => { if (onView) onView({ stopPropagation() {} }); },
+    });
+    setTimeout(() => { if (legacy) legacy._v34Seen = false; }, 100);
+  }
+
+  // =====================================================================
+  // 12. Dark/Light Mode Ink Wipe + Automatic Day Dial (06:30 - 18:30)
+  // =====================================================================
+  function getThemeMode() {
+    try {
+      const m = localStorage.getItem(THEME_KEY);
+      return (m === "auto" || m === "dark" || m === "light") ? m : "dark";
+    } catch (e) { return "dark"; }
+  }
+
+  function resolveTheme(mode) {
+    if (mode === "light" || mode === "dark") return mode;
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    return (mins >= 390 && mins < 1110) ? "light" : "dark"; // 06:30 to 18:30
+  }
+
+  function applyResolvedTheme(theme) {
+    const html = document.documentElement;
+    html.dataset.theme = theme;
+    const tc = $('meta[name="theme-color"]');
+    if (tc) tc.setAttribute("content", theme === "light" ? "#F4F6FB" : "#0E1422");
+    const cs = $('meta[name="color-scheme"]');
+    if (cs) cs.setAttribute("content", theme);
+  }
+
+  function syncDialControls() {
+    const mode = getThemeMode();
+    $$("[data-v34-dial]").forEach((b) => {
+      const on = b.dataset.v34Dial === mode;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    $$(".v34-dial").forEach((bar) => syncTabBar(bar, true));
+    $$("[data-v34-theme-sub]").forEach((el) => {
+      el.textContent = mode === "auto" ? `Auto (${resolveTheme("auto") === "light" ? "Day · Light" : "Night · Dark"})` : mode === "light" ? "Light" : "Dark";
+    });
+  }
+
+  function runInkWipe(nextTheme, pt) {
+    const x = Math.round(pt.x);
+    const y = Math.round(pt.y);
+    const maxR = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
+
+    if (!reducedMotion() && typeof document.startViewTransition === "function") {
+      try {
+        const vt = document.startViewTransition(() => applyResolvedTheme(nextTheme));
+        vt.ready.then(() => {
+          document.documentElement.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+            { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" }
+          );
+        }).catch(() => {});
+        return;
+      } catch (e) { /* fall back to radial clip-path wipe */ }
+    }
+
+    if (reducedMotion()) {
+      applyResolvedTheme(nextTheme);
+      return;
+    }
+
+    const veil = document.createElement("div");
+    veil.className = "v34-ink-wipe";
+    veil.style.background = nextTheme === "light" ? "#F4F6FB" : "#0F0F0F";
+    veil.style.clipPath = `circle(0px at ${x}px ${y}px)`;
+    document.body.appendChild(veil);
+    const anim = veil.animate(
+      [
+        { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.96 },
+        { clipPath: `circle(${maxR}px at ${x}px ${y}px)`, opacity: 1 },
+      ],
+      { duration: 360, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" }
+    );
+    anim.onfinish = () => {
+      applyResolvedTheme(nextTheme);
+      const fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+      fade.onfinish = () => veil.remove();
+    };
+  }
+
+  function setThemeMode(mode, ev, btn) {
+    if (!["auto", "dark", "light"].includes(mode)) return;
+    try { localStorage.setItem(THEME_KEY, mode); } catch (e) { /* ignore */ }
+    const prev = document.documentElement.dataset.theme || "dark";
+    const next = resolveTheme(mode);
+    if (next !== prev) {
+      runInkWipe(next, pointFrom(btn, ev));
+    }
+    syncDialControls();
+  }
+
+  function dayDialHtml(compact) {
+    const mode = getThemeMode();
+    const cur = resolveTheme(mode);
+    const sub = mode === "auto"
+      ? `Auto (${cur === "light" ? "Day · Light" : "Night · Dark"} · 06:30–18:30)`
+      : mode === "light" ? "Always Light" : "Always Dark";
+    const sunSvg = '<svg class="v32-i" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
+    return `<div class="${compact ? "set-row" : "v32-row static"} v34-dial-row">
+      ${compact ? "" : `<span class="v32-ri">${sunSvg}</span>`}
+      <span class="${compact ? "grow" : "v32-rl"}"><b>Day Dial</b><small data-v34-theme-sub>${esc(sub)}</small></span>
+      <div class="v34-dial" role="group" aria-label="Theme Day Dial">
+        <button type="button" class="${mode === "auto" ? "on" : ""}" data-v34-dial="auto" aria-pressed="${mode === "auto"}">Auto</button>
+        <button type="button" class="${mode === "dark" ? "on" : ""}" data-v34-dial="dark" aria-pressed="${mode === "dark"}">Dark</button>
+        <button type="button" class="${mode === "light" ? "on" : ""}" data-v34-dial="light" aria-pressed="${mode === "light"}">Light</button>
+      </div>
+    </div>`;
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-v34-dial]");
+    if (!b) return;
+    e.stopPropagation();
+    setThemeMode(b.dataset.v34Dial, e, b);
+  });
+
+  // Also inject Day Dial into classic settings (v11/v12 #set-page) when rendered
+  if (typeof App.paintSettings11 === "function") {
+    const origSet11 = App.paintSettings11;
+    App.paintSettings11 = function (box) {
+      const r = origSet11.apply(this, arguments);
+      if (box && !$(".v34-dial", box)) {
+        const sec = document.createElement("div");
+        sec.className = "s11-sec";
+        sec.innerHTML = `<div class="set-sec">Appearance</div>${dayDialHtml(true)}`;
+        const firstSec = $(".s11-sec", box);
+        if (firstSec) firstSec.before(sec);
+        else box.appendChild(sec);
+        syncDialControls();
+      }
+      return r;
+    };
+  }
+
+  // Initial theme application & 60s Day Dial timer for Auto mode
+  applyResolvedTheme(resolveTheme(getThemeMode()));
+  setInterval(() => {
+    if (getThemeMode() !== "auto") return;
+    const next = resolveTheme("auto");
+    if (next !== document.documentElement.dataset.theme) {
+      applyResolvedTheme(next);
+      syncDialControls();
+    }
+  }, 60000);
+
+  // =====================================================================
+  // 13. Shared Undo Toast, Delete Collapse, Forgiving Search, Empty States,
+  //     Location Autocomplete, Drag-Lift Reorder & Swipe-Left Actions
+  // =====================================================================
+  App.toastUndo = (msg, onUndo, opts) => {
+    const o = opts || {};
+    let undone = false;
+    const t = pushTopToast({
+      msg,
+      actionLabel: o.actionLabel || "Undo",
+      duration: o.duration || 5000,
+      onAction: () => {
+        if (undone) return;
+        undone = true;
+        if (typeof onUndo === "function") onUndo();
+      },
+    });
+    return {
+      toast: t,
+      dismiss: () => { if (t) dismissToast(t); },
+      isUndone: () => undone,
+    };
+  };
+
+  App.collapseAndRemove = (el, onDone) => {
+    if (!el || !el.isConnected) { if (onDone) onDone(); return; }
+    if (reducedMotion()) {
+      el.remove();
+      if (onDone) onDone();
+      return;
+    }
+    const h = el.getBoundingClientRect().height;
+    el.style.height = h + "px";
+    el.style.boxSizing = "border-box";
+    void el.offsetHeight;
+    el.classList.add("v34-collapse");
+    setTimeout(() => {
+      if (el.isConnected) el.remove();
+      if (onDone) onDone();
+    }, 225);
+  };
+
+  // ---- Forgiving Search ----
+  function normQuery(str) {
+    return String(str == null ? "" : str)
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/^[@#]+/, "")
+      .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function editDistanceMax(a, b, maxDist) {
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > maxDist) return maxDist + 1;
+    if (a === b) return 0;
+    let prev = new Array(lb + 1);
+    let curr = new Array(lb + 1);
+    for (let j = 0; j <= lb; j++) prev[j] = j;
+    for (let i = 1; i <= la; i++) {
+      curr[0] = i;
+      let rowMin = curr[0];
+      const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= lb; j++) {
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+        curr[j] = val;
+        if (val < rowMin) rowMin = val;
+      }
+      if (rowMin > maxDist) return maxDist + 1;
+      const tmp = prev; prev = curr; curr = tmp;
+    }
+    return prev[lb];
+  }
+
+  function fuzzyScore(haystack, query) {
+    const q = normQuery(query);
+    if (!q) return 1;
+    const h = normQuery(haystack);
+    if (!h) return 0;
+    if (h === q) return 100;
+    if (h.includes(q)) return 80;
+    const qCompact = q.replace(/\s+/g, "");
+    const hCompact = h.replace(/\s+/g, "");
+    if (qCompact.length >= 2 && hCompact.includes(qCompact)) return 72;
+
+    const qTokens = q.split(" ").filter(Boolean);
+    const hWords = h.split(" ").filter(Boolean);
+    if (!qTokens.length || !hWords.length) return 0;
+
+    let total = 0;
+    for (let i = 0; i < qTokens.length; i++) {
+      const qt = qTokens[i];
+      let best = 0;
+      for (let j = 0; j < hWords.length; j++) {
+        const hw = hWords[j];
+        if (hw === qt) { best = 30; break; }
+        if (hw.startsWith(qt)) { best = Math.max(best, 24); continue; }
+        if (hw.includes(qt)) { best = Math.max(best, 18); continue; }
+        if (qt.length >= 4) {
+          const maxD = qt.length >= 7 ? 2 : 1;
+          const d = editDistanceMax(qt, hw.slice(0, Math.min(hw.length, qt.length + maxD)), maxD);
+          if (d <= maxD) best = Math.max(best, 14 - d * 3);
+        }
+      }
+      if (!best) return 0;
+      total += best;
+    }
+    return total;
+  }
+
+  App.normQuery = normQuery;
+  App.fuzzyScore = fuzzyScore;
+  App.fuzzyMatch = (haystack, query) => fuzzyScore(haystack, query) > 0;
+
+  // ---- Empty States That Teach ----
+  const EMPTY_ICONS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
+    sticker: '<path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/>',
+    gif: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10H8.5a1.5 1.5 0 0 0 0 4H10v-1.5H9M13 10v4M15.5 14v-4H18"/>',
+    history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>',
+    heart: '<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>',
+    play: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M10 9l5 3-5 3z"/>',
+    bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  };
+
+  App.emptyTeach = (opts) => {
+    const o = opts || {};
+    const icPath = EMPTY_ICONS[o.icon] || EMPTY_ICONS.search;
+    const chips = Array.isArray(o.chips) ? o.chips.filter(Boolean) : [];
+    const targetAttr = o.target ? ` data-v34-target="${esc(o.target)}"` : "";
+    const chipsHtml = chips.length
+      ? `<div class="v34-empty-chips">${chips.map((c) => `<button type="button" class="v34-try-chip" data-v34-try-q="${esc(c)}"${targetAttr}>${esc(c)}</button>`).join("")}</div>`
+      : "";
+    const ctaHtml = o.ctaLabel
+      ? `<button type="button" class="btn primary sm" ${o.ctaAction ? `data-action="${esc(o.ctaAction)}"` : ""} ${o.ctaTo ? `data-to="${esc(o.ctaTo)}"` : ""}>${esc(o.ctaLabel)}</button>`
+      : "";
+    return `<div class="v34-empty-teach">
+      <span class="v34-empty-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icPath}</svg></span>
+      <b>${esc(o.title || "Nothing here yet")}</b>
+      ${o.text ? `<p>${esc(o.text)}</p>` : ""}
+      ${chipsHtml}${ctaHtml}
+    </div>`;
+  };
+
+  document.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-v34-try-q]");
+    if (!chip) return;
+    const q = chip.dataset.v34TryQ || "";
+    const targetSel = chip.dataset.v34Target;
+    const scope = chip.closest(".modal, .drawer, .wa-stk-search, .pane, .v32-page, #view") || document;
+    const inp = (targetSel && ($(targetSel, scope) || $(targetSel)))
+      || scope.querySelector('input[type="search"], input[data-v32-q], input[data-v32-ps], .v29-hq, #chat-q, #q, #pk-q, #wa-srch-q, [data-pfp-q]');
+    if (!inp) return;
+    inp.value = q;
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
+  });
+
+  // ---- Location / Address Autocomplete ----
+  const LOC_PLACES = [
+    "Mumbai, Maharashtra, India", "New Delhi, Delhi, India", "Bengaluru, Karnataka, India",
+    "Hyderabad, Telangana, India", "Chennai, Tamil Nadu, India", "Pune, Maharashtra, India",
+    "Kolkata, West Bengal, India", "Ahmedabad, Gujarat, India", "Jaipur, Rajasthan, India",
+    "Chandigarh, India", "Kochi, Kerala, India", "Goa, India",
+    "New York, NY, USA", "Los Angeles, CA, USA", "San Francisco, CA, USA",
+    "Seattle, WA, USA", "Austin, TX, USA", "Chicago, IL, USA", "Boston, MA, USA",
+    "London, United Kingdom", "Manchester, United Kingdom", "Toronto, ON, Canada",
+    "Vancouver, BC, Canada", "Sydney, NSW, Australia", "Melbourne, VIC, Australia",
+    "Singapore", "Dubai, UAE", "Tokyo, Japan", "Seoul, South Korea",
+    "Berlin, Germany", "Paris, France", "Amsterdam, Netherlands", "Dublin, Ireland",
+  ];
+  const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+
+  App.wireLocationInput = (inp) => {
+    if (!inp || inp._v34Loc) return;
+    inp._v34Loc = true;
+    let wrap = inp.closest(".v34-loc-wrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "v34-loc-wrap";
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+    }
+    const menu = document.createElement("div");
+    menu.className = "v34-loc-menu";
+    menu.hidden = true;
+    wrap.appendChild(menu);
+
+    let seq = 0;
+    const renderOpts = (items) => {
+      if (!items.length) { menu.hidden = true; menu.innerHTML = ""; return; }
+      menu.innerHTML = items.slice(0, 6).map((label) =>
+        `<button type="button" class="v34-loc-opt" data-loc-val="${esc(label)}">${PIN_SVG}<span>${esc(label)}</span></button>`
+      ).join("");
+      menu.hidden = false;
+    };
+
+    const runLookup = async () => {
+      const q = inp.value.trim();
+      if (q.length < 2) { menu.hidden = true; return; }
+      const local = LOC_PLACES
+        .map((p) => ({ p, s: fuzzyScore(p, q) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .map((x) => x.p);
+      renderOpts(local);
+      if (q.length < 3 || typeof fetch !== "function") return;
+      const my = ++seq;
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } });
+        if (!res.ok || my !== seq || document.activeElement !== inp) return;
+        const rows = await res.json();
+        if (!Array.isArray(rows) || my !== seq || document.activeElement !== inp) return;
+        const remote = rows.map((r) => String(r.display_name || "").split(",").slice(0, 3).map((s) => s.trim()).filter(Boolean).join(", ")).filter(Boolean);
+        const merged = Array.from(new Set(local.concat(remote)));
+        renderOpts(merged);
+      } catch (e) { /* offline or blocked: local fuzzy matches already shown */ }
+    };
+
+    const debRun = App.debounce ? App.debounce(runLookup, 240) : runLookup;
+    inp.addEventListener("input", debRun);
+    inp.addEventListener("focus", () => { if (inp.value.trim().length >= 2) runLookup(); });
+    menu.addEventListener("pointerdown", (e) => {
+      const opt = e.target.closest("[data-loc-val]");
+      if (!opt) return;
+      e.preventDefault();
+      inp.value = opt.dataset.locVal;
+      menu.hidden = true;
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    inp.addEventListener("blur", () => setTimeout(() => { menu.hidden = true; }, 160));
+  };
+
+  // ---- Drag-Lift Reordering ----
+  function wireDragList(listEl, onReorder) {
+    if (!listEl || listEl._v34Drag) return;
+    listEl._v34Drag = true;
+    listEl.addEventListener("pointerdown", (e) => {
+      const handle = e.target.closest("[data-drag-handle]");
+      if (!handle) return;
+      const row = handle.closest(".v32-vr, .v18-row, [data-id]");
+      if (!row || row.parentElement !== listEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      try { handle.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      const startY = e.clientY;
+      row.classList.add("v34-drag-row", "v34-drag-lift");
+      Array.from(listEl.children).forEach((c) => c.classList.add("v34-drag-row"));
+
+      let lastSwapY = startY;
+      const onMove = (ev) => {
+        const dy = ev.clientY - lastSwapY;
+        const rows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
+        const idx = rows.indexOf(row);
+        if (idx < 0) return;
+
+        // Swap line-by-line when crossing midpoint of adjacent row
+        if (idx > 0) {
+          const prev = rows[idx - 1];
+          const pr = prev.getBoundingClientRect();
+          if (ev.clientY < pr.top + pr.height * 0.55) {
+            listEl.insertBefore(row, prev);
+            lastSwapY = ev.clientY;
+          }
+        }
+        const curIdx = Array.from(listEl.children).indexOf(row);
+        const updatedRows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
+        const uIdx = updatedRows.indexOf(row);
+        if (uIdx >= 0 && uIdx < updatedRows.length - 1) {
+          const next = updatedRows[uIdx + 1];
+          const nr = next.getBoundingClientRect();
+          if (ev.clientY > nr.top + nr.height * 0.45) {
+            listEl.insertBefore(next, row);
+            lastSwapY = ev.clientY;
+          }
+        }
+        const offset = ev.clientY - lastSwapY;
+        row.style.transform = `translate3d(0, ${Math.max(-24, Math.min(24, offset)).toFixed(1)}px, 0) scale(1.02)`;
+      };
+
+      const onUp = () => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onUp);
+        handle.removeEventListener("pointercancel", onUp);
+        row.classList.remove("v34-drag-lift");
+        row.style.transform = "";
+        const ids = Array.from(listEl.children).map((c) => c.dataset && c.dataset.id).filter(Boolean);
+        if (typeof onReorder === "function") onReorder(ids, listEl);
+      };
+
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onUp);
+      handle.addEventListener("pointercancel", onUp);
+    });
+  }
+
+  // ---- Swipe-Left Quick Action Reveal ----
+  const TRASH_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+  let openSwipeHost = null;
+
+  function closeOpenSwipe(except) {
+    if (openSwipeHost && openSwipeHost !== except && openSwipeHost.isConnected) {
+      openSwipeHost.classList.remove("v34-swipe-open");
+      const body = $(".v34-swipe-body", openSwipeHost);
+      if (body) body.style.transform = "";
+    }
+    if (!except || openSwipeHost !== except) openSwipeHost = null;
+  }
+
+  function wireSwipeHost(host, opts) {
+    if (!host || host._v34Swipe) return;
+    host._v34Swipe = true;
+    const o = opts || {};
+    host.classList.add("v34-swipe-host");
+
+    let body = $(".v34-swipe-body", host);
+    if (!body) {
+      body = document.createElement("div");
+      body.className = "v34-swipe-body";
+      if (o.bodyClass) body.className += " " + o.bodyClass;
+      while (host.firstChild) body.appendChild(host.firstChild);
+      host.appendChild(body);
+    }
+    let act = $(".v34-swipe-act", host);
+    if (!act) {
+      act = document.createElement("button");
+      act.type = "button";
+      act.className = "v34-swipe-act";
+      act.setAttribute("aria-label", o.label || "Remove");
+      act.innerHTML = `${TRASH_IC}<span>${esc(o.label || "Remove")}</span>`;
+      host.appendChild(act);
+    }
+
+    act.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeOpenSwipe();
+      if (typeof o.onDelete === "function") o.onDelete(host);
+    });
+
+    let sx = 0, sy = 0, active = false, baseX = 0, curX = 0;
+    host.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-swipe-act")) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      active = false;
+      baseX = host.classList.contains("v34-swipe-open") ? -84 : 0;
+      curX = baseX;
+    }, { passive: true });
+
+    host.addEventListener("touchmove", (e) => {
+      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle]")) return;
+      const dx = e.touches[0].clientX - sx;
+      const dy = e.touches[0].clientY - sy;
+      if (!active) {
+        if (Math.abs(dy) > Math.abs(dx) + 4) return;
+        if (dx > -10 && baseX === 0) return;
+        if (Math.abs(dx) < 8) return;
+        active = true;
+        closeOpenSwipe(host);
+        host.classList.add("v34-swiping");
+      }
+      curX = Math.max(-92, Math.min(0, baseX + dx));
+      body.style.transform = `translate3d(${curX.toFixed(1)}px, 0, 0)`;
+    }, { passive: true });
+
+    const endTouch = () => {
+      if (!active) return;
+      active = false;
+      host.classList.remove("v34-swiping");
+      const open = curX < -38;
+      host.classList.toggle("v34-swipe-open", open);
+      body.style.transform = open ? "translate3d(-84px, 0, 0)" : "";
+      openSwipeHost = open ? host : null;
+      if (open) {
+        const eatClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+        host.addEventListener("click", eatClick, { capture: true, once: true });
+        setTimeout(() => host.removeEventListener("click", eatClick, true), 260);
+      }
+    };
+    host.addEventListener("touchend", endTouch, { passive: true });
+    host.addEventListener("touchcancel", endTouch, { passive: true });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (openSwipeHost && !openSwipeHost.contains(e.target)) closeOpenSwipe();
+  }, { capture: true, passive: true });
+
+  // =====================================================================
+  // 14. Shared LokaBus DOM Observer Wiring (Zero Extra Observers)
+  // =====================================================================
+  function onDomBatch() {
+    hookCloseCtx();
+    interceptLegacySaveToast();
+    syncAllTabs();
+    scanScrollMasks();
+    wireMediaImages(document);
+    checkSkeletonHandoffs();
+    scanCounters(true);
+    if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+  }
+
+  if (Bus && typeof Bus.onDomChange === "function") {
+    Bus.onDomChange(onDomBatch);
+  }
+  if (Bus && typeof Bus.onRoute === "function") {
+    Bus.onRoute(() => {
+      requestAnimationFrame(() => {
+        syncAllTabs();
+        scanScrollMasks();
+        wireMediaImages(document);
+        scanCounters(false);
+        if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+      });
+    });
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    applyResolvedTheme(resolveTheme(getThemeMode()));
+    syncAllTabs();
+    scanScrollMasks();
+    wireMediaImages(document);
+    scanCounters(false);
+    syncDialControls();
+    if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+  }, { once: true });
+
+  window.LokaMotion = {
+    setThemeMode,
+    getThemeMode,
+    getResolvedTheme: () => resolveTheme(getThemeMode()),
+    dayDialHtml,
+    syncDialControls,
+    pulseConfirm,
+    launchArcHeart,
+    startBtnProgress,
+    syncAllTabs,
+    wireDragList,
+    wireSwipeHost,
+    closeOpenSwipe,
+  };
+})();

@@ -618,8 +618,8 @@
     const box = $("#results"); if (!box) return;
     $$("#ex-filters button").forEach((b) => b.classList.toggle("on", b.dataset.f === ex.f));
     if (ex.q.length < 2) {
-      if (ex.f === "users") { box.innerHTML = App.emptyBox("users", "Find people", "Type a name or @username to search."); return; }
-      if (ex.f === "audios") { box.innerHTML = App.emptyBox("music", "Find music", "Search songs and artists to preview and save them."); return; }
+      if (ex.f === "users") { box.innerHTML = App.emptyTeach ? App.emptyTeach({ icon: "users", title: "Find people", text: "Search by display name or @username — typos and punctuation are handled automatically.", chips: ["creator", "music", "art"], target: "#q" }) : App.emptyBox("users", "Find people", "Type a name or @username to search."); return; }
+      if (ex.f === "audios") { box.innerHTML = App.emptyTeach ? App.emptyTeach({ icon: "search", title: "Find music", text: "Search songs and artists to preview 30s clips and save them.", chips: ["Lofi", "Pop", "Chill", "Hindi"], target: "#q" }) : App.emptyBox("music", "Find music", "Search songs and artists to preview and save them."); return; }
       const posts = App.cacheGet("explore");
       if (!posts) { box.innerHTML = '<div class="spinner"></div>'; return; }
       const list = posts.filter((p) => p.type === "clip");   // v8: Search shows a Reels-only 9:16 grid
@@ -628,10 +628,16 @@
     }
     const parts = [];
     if ((ex.f === "all" || ex.f === "users") && ex.users.length) parts.push(`<h3 style="margin-bottom:8px">People</h3>${userRows(ex.users)}`);
-    const posts = filterPosts(ex.posts);
+    let posts = filterPosts(ex.posts);
+    if (!posts.length && App.fuzzyMatch) {
+      const cached = App.cacheGet("explore") || Array.from(S.postCache.values());
+      posts = filterPosts(cached.filter((p) => App.fuzzyMatch(`${p.title || ""} ${p.caption || ""} ${(p.author && (p.author.display_name || p.author.username)) || ""}`, ex.rawQ || ex.q)));
+    }
     if (["all", "reels", "videos"].includes(ex.f) && posts.length) parts.push(`<h3 style="margin:20px 0 8px">${ex.f === "reels" ? "Reels" : ex.f === "videos" ? "Videos" : "Reels & videos"}</h3><div class="explore">${posts.map(exTile).join("")}</div>`);
     if ((ex.f === "all" || ex.f === "audios") && ex.audios.length) parts.push(`<h3 style="margin:20px 0 8px">Audio</h3>${audioRows(ex.audios)}`);
-    box.innerHTML = parts.join("") || App.emptyBox("search", "No results", `Nothing matched "${ex.q}".`);
+    box.innerHTML = parts.join("") || (App.emptyTeach
+      ? App.emptyTeach({ icon: "search", title: `No results for "${(ex.rawQ || ex.q).trim()}"`, text: "Search ignores punctuation and handles small typos. Try one of these examples:", chips: ["Music", "Travel", "Trending", "Comedy"], target: "#q" })
+      : App.emptyBox("search", "No results", `Nothing matched "${ex.q}".`));
   }
   async function runSearch() {
     const q = ex.q, my = ++ex.seq;
@@ -655,7 +661,7 @@
         <input id="q" type="search" placeholder="Search people, reels, videos and audio" autocomplete="off">
         <div class="ex-filters hscroll" id="ex-filters">${[["all", "All"], ["users", "Users"], ["reels", "Reels"], ["audios", "Audio"]].map(([k, l]) => `<button data-action="ex-filter" data-f="${k}" class="${k === ex.f ? "on" : ""}">${l}</button>`).join("")}</div>
         <div id="results"></div></div>`;
-      $("#q", pane).addEventListener("input", App.debounce((e) => { ex.q = e.target.value.trim(); runSearch(); }, 280));
+      $("#q", pane).addEventListener("input", App.debounce((e) => { ex.rawQ = e.target.value; ex.q = App.normQuery ? App.normQuery(e.target.value) : e.target.value.trim(); runSearch(); }, 280));
     },
     show(ctx) {
       paintExplore();

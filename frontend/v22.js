@@ -267,7 +267,8 @@
     const key = "loka_callcards:" + chatId;
     const list = read(key, []);
     const senderId = mine && S.user ? S.user.id : "";
-    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, mine: !!mine, sender_id: senderId, ts: new Date().toISOString() });
+    const nowIso = new Date().toISOString();
+    list.push({ id: crypto.randomUUID(), video: !!video, dur: durSec || 0, missed: !!missed, mine: !!mine, sender_id: senderId, created_at: nowIso, ts: nowIso });
     write(key, list.slice(-20));
     paintCallCards();
   }
@@ -277,6 +278,8 @@
     const cid = info.dataset.id, list = read("loka_callcards:" + cid, []);
     list.forEach((c) => {
       if ($(`[data-callcard="${c.id}"]`, msgs)) return;
+      const iso = c.created_at || c.ts || "";
+      const callMs = Date.parse(iso) || 0;
       const mine = c.sender_id && S.user ? c.sender_id === S.user.id : !!c.mine;
       const kind = c.video ? "video" : "voice";
       const label = mine
@@ -286,12 +289,18 @@
           : (c.video ? "Video call" : "Audio call");
       const ic = !mine && c.missed ? CALL_IC_MISSED : (c.video ? CALL_IC_VIDEO : CALL_IC_VOICE);
       let when = "";
-      try { when = App.clock ? App.clock(c.ts) : new Date(c.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { /* no time */ }
+      try { when = App.clock ? App.clock(iso) : new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); } catch (e) { /* no time */ }
       const d = document.createElement("div");
       d.className = "mrow" + (mine ? " mine" : "");
       d.dataset.callcard = c.id;
+      d.dataset.ts = String(callMs);
+      d.dataset.created = iso;
       d.innerHTML = `<div class="m-unit"><div class="bubble loka-call-bub" role="button" tabindex="0" data-v31-callback="${kind}" aria-label="${esc(label)}. Tap to call back"><span class="txt loka-call-txt"><span class="loka-call-svg">${ic}</span><span>${esc(label)}</span></span>${when ? `<span class="t">${esc(when)}</span>` : ""}</div></div>`;
-      msgs.appendChild(d);
+      // Insert strictly in chronological order by created_at timestamp instead of appending at bottom
+      const rows = $$(':scope > .mrow[data-ts]', msgs);
+      const before = callMs ? rows.find((r) => (Number(r.dataset.ts) || 0) > callMs) : null;
+      if (before) msgs.insertBefore(d, before);
+      else msgs.appendChild(d);
     });
   }
 
