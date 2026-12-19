@@ -454,3 +454,148 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 .v23-muse { flex: 0 0 auto; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.14); color: inherit; cursor: pointer; }
 .v23-mrow.cur .v23-muse { background: #38bdf8; color: #0b1120; }
 .v23-mempty { padding: 28px 12px; text-align: center; opacity: 0.65; font-size: 13px; }
+
+/* Note colors shared by the tray, composer and viewer. */
+.v23-bub.vb-classic, .v23-bub.t-default:not([class*="vb-"]) { background: #22252E; }
+.v23-bub.vb-chill, .v23-view.vb-chill, .v23-snap.vb-chill {
+  background: linear-gradient(135deg, #2A1F5D, #192B59);
+  box-shadow: 0 0 14px rgba(129,140,248,.34);
+}
+.v23-bub.vb-heart, .v23-view.vb-heart, .v23-snap.vb-heart {
+  background: linear-gradient(135deg, #831843, #BE185D);
+  box-shadow: 0 0 14px rgba(244,114,182,.34);
+}
+.v23-bub.vb-disco, .v23-view.vb-disco, .v23-snap.vb-disco {
+  background: linear-gradient(135deg, #7E22CE, #C026D3 52%, #0284C7);
+  background-size: 180% 180%;
+  box-shadow: 0 0 14px rgba(192,38,211,.36);
+  animation: v23-iridescence 5s ease-in-out infinite alternate;
+}
+.v23-bub.vb-fire, .v23-view.vb-fire, .v23-snap.vb-fire {
+  background: linear-gradient(135deg, #7C2D12, #C2410C 55%, #E11D48);
+  box-shadow: 0 0 14px rgba(251,146,60,.36);
+}
+.v23-bub.big.vb-classic, .v23-view.vb-classic, .v23-snap.vb-classic { background: #22252E; }
+.v23-bub { overflow: visible !important; }
+.v23-mq-clip { display: block; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.v23-mq-clip .mq { display: block; }
+@keyframes v23-iridescence {
+  from { background-position: 0% 35%; }
+  to { background-position: 100% 65%; }
+}
+
+/* Heart, disco and fire effects rise from the sheet edge. */
+.v23-cinema-stage:is(.vb-heart, .vb-disco, .vb-fire) .v23-fx {
+  bottom: auto;
+  height: calc(var(--sheet-top, 60vh) + 70px);
+}
+.v23-cinema-stage .v23-particle {
+  position: absolute;
+  left: var(--x);
+  bottom: 0;
+  width: var(--size);
+  height: var(--size);
+  opacity: 0;
+  animation: v23-particle-rise var(--duration) linear var(--delay) infinite;
+}
+.v23-particle.heart::before {
+  content: "♥";
+  display: block;
+  color: rgba(255,135,184,.7);
+  font: var(--size)/1 sans-serif;
+  text-shadow: 0 0 9px #f472b6, 0 0 18px rgba(244,114,182,.6);
+}
+.v23-particle.dust, .v23-particle.ember, .v23-particle.spark {
+  width: calc(var(--size) / 5);
+  height: calc(var(--size) / 5);
+  border-radius: 50%;
+  background: #f9a8d4;
+  box-shadow: 0 0 8px 2px #f472b6;
+}
+.v23-particle.ember {
+  background: #fcd34d;
+  box-shadow: 0 0 8px 2px #fb923c;
+}
+.v23-particle.spark {
+  bottom: auto;
+  top: var(--x);
+  background: #a5f3fc;
+  box-shadow: 0 0 12px 3px #c084fc;
+}
+.v23-cinema-stage .v23-fx.vb-heart .v23-spot,
+.v23-cinema-stage .v23-fx.vb-fire .v23-dusk {
+  inset: auto 0 0;
+  width: 100%;
+  height: 55%;
+}
+.v23-cinema-stage .v23-fx.vb-heart .v23-spot {
+  background: radial-gradient(ellipse at 50% 100%, rgba(244,114,182,.48), transparent 72%);
+}
+.v23-cinema-stage .v23-fx.vb-fire .v23-dusk {
+  background: radial-gradient(ellipse at 50% 100%, rgba(251,146,60,.5), rgba(239,68,68,.16) 45%, transparent 72%);
+}
+.v23-cinema-stage .v23-fx:is(.vb-heart, .vb-fire, .vb-disco) :is(.v23-fl-hearts, .v23-dust, .v23-embers, .v23-sparks) {
+  inset: 0;
+  background: none;
+  animation: none;
+  opacity: 1;
+}
+.v23-cinema-stage .v23-fx.vb-disco .v23-light {
+  top: 0;
+  width: 65%;
+  height: 80%;
+  opacity: .7;
+  filter: blur(9px);
+  transform-origin: 50% 0;
+  mask-image: linear-gradient(#000, transparent 90%);
+  animation: v23-light-sweep 5s ease-in-out infinite alternate;
+}
+.v23-cinema-stage .v23-light.left {
+  left: -32%;
+  background: conic-gradient(from 155deg at 50% 0%, transparent 0deg, #d946ef 15deg, transparent 34deg);
+}
+.v23-cinema-stage .v23-light.right {
+  right: -32%;
+  background: conic-gradient(from 170deg at 50% 0%, transparent 0deg, #22d3ee 15deg, transparent 34deg);
+  animation-delay: -2.5s !important;
+}
+.v23-cinema-stage .v23-fx.vb-disco .v23-ball i {
+  opacity: .85;
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.7) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(90deg, rgba(12,20,45,.7) 0 1px, transparent 1px 9px),
+    conic-gradient(from 40deg, #67e8f9, #a855f7, #f472b6, #e0f2fe, #67e8f9);
+}
+.v23-cinema-stage .v23-fx.has-mp4 > :not(.v23-mp4-canvas):not(.v23-mp4-src) { display: block !important; }
+.v23-cinema-stage .v23-fx.vb-fire > .v23-mp4-canvas {
+  top: auto;
+  bottom: 0;
+  height: 45%;
+  filter: blur(10px) saturate(1.3);
+  opacity: .55;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 75%, black 25%, transparent 72%);
+  mask-image: radial-gradient(ellipse at 50% 75%, black 25%, transparent 72%);
+}
+@keyframes v23-particle-rise {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0) scale(.6); }
+  18% { opacity: .85; }
+  75% { opacity: .55; }
+  100% { opacity: 0; transform: translate3d(var(--drift), -45vh, 0) scale(1.15); }
+}
+@keyframes v23-light-sweep {
+  from { transform: rotate(-24deg); }
+  to { transform: rotate(24deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v23-bub.vb-disco, .v23-view.vb-disco, .v23-snap.vb-disco { animation: none; }
+}
+
+.v23-vchip.vb-classic .v23-vchip-ic { background: #22252E; }
+.v23-vchip.vb-chill .v23-vchip-ic { background: linear-gradient(135deg, #2A1F5D, #192B59); box-shadow: 0 0 8px #818CF8; }
+.v23-vchip.vb-heart .v23-vchip-ic { background: linear-gradient(135deg, #831843, #BE185D); box-shadow: 0 0 8px #F472B6; }
+.v23-vchip.vb-disco .v23-vchip-ic { background: linear-gradient(135deg, #7E22CE, #C026D3 52%, #0284C7); }
+.v23-vchip.vb-fire .v23-vchip-ic { background: linear-gradient(135deg, #7C2D12, #C2410C 55%, #E11D48); box-shadow: 0 0 8px #FB923C; }
+.v23-cinema-stage .v23-fx > :is(.v23-fl-hearts, .v23-dust, .v23-embers, .v23-sparks) { z-index: 1; }
+
+#modal-root .modal-back.v23-stage-back .v23-cinema-stage { z-index: 0; }
+#modal-root .modal-back.v23-stage-back > .modal { position: relative; z-index: 1; }

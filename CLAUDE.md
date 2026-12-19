@@ -839,3 +839,10 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Subpage scrolling (`v28_core_perf.js`, `v34_motion.js`, `v18.js`, `v32_screens.js`): skipped class-churn DOM batches during scroll and on mounted pages, gated `restoreScroll` against user scroll (`userScrollSeq`), and cleared scroll locks across subpage containers (`View Channel`, `History`, `Playlists`, `Settings`).
 - **Service Worker & Verification**:
   - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v35-1"` and verified all modified JS files with `node --check`.
+
+## v35.4 (2026-12-20) Home and Notes motion
+
+- Home now animates the content offset with the fixed header and keeps feed tabs sticky across tab changes. Scroll direction thresholds and a 300ms lock reduce layout-driven flicker.
+- The Reels shelf uses the combined reel pool and displays up to four cards. A dedicated Notes wrapper animates the inbox tuck while preserving badge space at rest.
+- Notes use distinct vibe colors. Heart and Disco use code-driven particles and lighting, Chill retains its aurora and comets, and Fire blends the softened video with rising embers behind the sheet.
+- Updated the app shell version to `lokachat-v35-4`.

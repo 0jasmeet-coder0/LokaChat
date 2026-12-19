@@ -82,16 +82,18 @@
   /** Top-left special badge (only for the four themed vibes; Classic stays clean). */
   const vibeBadge = (v) => (VB_BADGE[v] ? `<i class="v23-vb vb-b-${v}" aria-hidden="true">${VB_BADGE[v]}</i>` : "");
   // v34.8: living decorative stage behind the floating cinema lyrics on an emotional Vibe Note (pure CSS; pointer-events: none)
+  const particles = (kind, count) => Array.from({ length: count }, (_, i) =>
+    `<i class="v23-particle ${kind}" style="--x:${(i * 37 + 11) % 100}%;--size:${5 + (i * 7) % 20}px;--duration:${5 + (i * 3) % 6}s;--delay:-${(i * 1.7) % 11}s;--drift:${(i % 2 ? 1 : -1) * (12 + i % 32)}px"></i>`).join("");
   const VB_FX = {
-    disco: '<div class="v23-ball"><i></i></div><div class="v23-rays"></div><div class="v23-sparks"></div>',
-    heart: '<div class="v23-spot"></div><div class="v23-fl-hearts"></div><div class="v23-dust"></div>',
+    disco: '<div class="v23-ball"><i></i></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
+    heart: '<div class="v23-spot"></div><div class="v23-fl-hearts">' + particles("heart", 18) + '</div><div class="v23-dust">' + particles("dust", 32) + '</div>',
     // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles
     chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
-    fire: '<div class="v23-dusk"></div><div class="v23-embers"></div>',
+    fire: '<div class="v23-dusk"></div><div class="v23-embers">' + particles("ember", 32) + '</div>',
   };
   // v35.3: Disco / Heart / Fire play a looping .mp4 whose baked-in grey/white checkerboard is keyed out live onto a canvas.
   // Chill is deliberately absent (pure code). If a file is missing or fails to decode, the CSS stage above simply stays.
-  const VB_MP4 = { disco: "assets/vibes/disco.mp4", heart: "assets/vibes/heart.mp4", fire: "assets/vibes/fire.mp4" };
+  const VB_MP4 = { fire: "assets/vibes/fire.mp4" };
   /** Mounts the hidden <video> + keyed <canvas class="v23-mp4-canvas"> inside `fx`. Returns a teardown that stops the rAF loop and releases the video. */
   function mountVibeMp4(fx, vb) {
     const src = VB_MP4[vb];
@@ -423,7 +425,7 @@
   function bubble(n, own) {
     const t = n.music_track, q = n.prompt_question, vb = vibe(n.vibe), emo = vb !== "classic";
     // v34.8: an emotional Vibe Note marquees its song title so friends feel the mood before tapping; Classic stays clean
-    const title = t ? (emo ? `<b class="mq"><i>${esc(t.title)}</i></b>` : `<b>${esc(t.title)}</b>`) : "";
+    const title = t ? (emo ? `<span class="v23-mq-clip"><b class="mq"><i>${esc(t.title)}</i></b></span>` : `<b>${esc(t.title)}</b>`) : "";
     return `<span class="v23-bub t-${theme(n.theme_color)} vb-${vb}">${vibeBadge(vb)}${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 10v4M12 5v14M18 8v8"/></svg>${title}</span><small class="ar">${esc(t.artist || "")}</small>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
   }
   function trayHtml() {
@@ -443,6 +445,8 @@
   function ensureTray() {
     const row = $("#notes-row");
     if (!row || !S.user) return;
+    const existing = $("#v23-tray");
+    if (existing && existing.parentElement !== row.parentElement) row.before(existing);
     if (!row.previousElementSibling || row.previousElementSibling.id !== "v23-tray") {
       $$("#v23-tray").forEach((n) => n.remove());
       const box = document.createElement("div"); box.id = "v23-tray"; box.dataset.noswipe = "";
@@ -1321,13 +1325,31 @@
       stage.className = "v23-cinema-stage vb-" + vb;
       stage.setAttribute("aria-hidden", "true");
       stage.innerHTML = `<div class="v23-scrim"></div><div class="v23-fx vb-${vb}">${VB_FX[vb] || ""}</div><div class="v313-lyr v23-cinema-lyr" data-lyr hidden style="display:none"><div class="v313-track"></div></div>`;
-      document.body.appendChild(stage);
     }
-    const stopMp4 = stage && VB_MP4[vb] ? mountVibeMp4($(".v23-fx", stage), vb) : () => {};
+    let stopMp4 = () => {};
+    let stageObserver, stageFrame = 0;
     const m = modal(`<div class="v23-view vb-${vb}">${vibeBadge(vb)}${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => {
       unfollow(); stopPreview(); stopMp4();
+      if (stageObserver) stageObserver.disconnect();
+      cancelAnimationFrame(stageFrame);
       if (stage) { stage.classList.add("is-out"); setTimeout(() => stage.remove(), 180); }
     } });
+    if (stage) {
+      m.back.classList.add("v23-stage-back");
+      m.back.prepend(stage);
+      if (VB_MP4[vb]) stopMp4 = mountVibeMp4($(".v23-fx", stage), vb);
+      const positionStage = () => {
+        if (!m.el.isConnected) return;
+        const top = window.innerHeight - m.el.offsetHeight;
+        stage.style.setProperty("--sheet-top", Math.max(0, top) + "px");
+      };
+      positionStage();
+      stageFrame = requestAnimationFrame(positionStage);
+      if (window.ResizeObserver) {
+        stageObserver = new ResizeObserver(positionStage);
+        stageObserver.observe(m.el);
+      }
+    }
     stripNoteClose(m);
     if (t) unfollow = followLyrics(n, t, stage || m.el, player);          // v26: own notes get the same synced lyrics as someone else's
     if (t && (t.preview_url || t.url)) preview(t, $(".v254-song", m.el));

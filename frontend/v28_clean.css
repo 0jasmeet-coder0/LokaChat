@@ -5173,3 +5173,50 @@ html[data-theme="light"] .v35-n-badge { border-color: #FFFFFF; }
 .v35-form { display: grid; gap: 14px; margin-top: 4px; }
 .v35-form textarea { min-height: 110px; }
 
+
+/* Home header and feed share the same animated top offset. */
+body[data-route="home"] #main {
+  padding-top: var(--top-h);
+  transition: padding-top 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  overflow-anchor: none;
+}
+body[data-route="home"].home-topbar-hidden #main { padding-top: 0; }
+body[data-route="home"] #topbar {
+  transition: transform 260ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+body[data-route="home"] .sticky-tabs,
+body[data-route="home"].home-topbar-hidden .sticky-tabs {
+  position: sticky !important;
+  left: auto !important;
+  width: 100% !important;
+  margin: 0 0 10px !important;
+  transition: top 260ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+body[data-route="home"] .sticky-tabs { top: var(--top-h) !important; }
+body[data-route="home"].home-topbar-hidden .sticky-tabs { top: 0 !important; }
+
+/* The clip contains the full Notes row, including its badge and glow. */
+[data-pane="messages"] .v23-tuck-shell {
+  display: grid;
+  grid-template-rows: 1fr;
+  flex: 0 0 auto;
+  overflow: hidden;
+  opacity: 1;
+  transition: grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 220ms ease, transform 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.v23-tuck-inner { min-height: 0; overflow: hidden; }
+[data-pane="messages"] .notes-tucked .v23-tuck-shell {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translate3d(0, -18px, 0);
+  pointer-events: none;
+}
+[data-pane="messages"] #v23-tray { padding-top: 16px !important; }
+[data-pane="messages"] #v23-tray .v23-bub { overflow: visible !important; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-route="home"] #main, body[data-route="home"] #topbar,
+  body[data-route="home"] .sticky-tabs, [data-pane="messages"] .v23-tuck-shell {
+    transition: none !important;
+  }
+}

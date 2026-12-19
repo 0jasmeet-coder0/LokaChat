@@ -2073,32 +2073,13 @@
   }
   // v32.4: Home page scroll behavior: hide #topbar on scroll down, keep hidden while scrolling up mid-feed,
   // and only reveal #topbar when completely back at the top (scrollTop <= 10). Keep feed tabs pinned at top: 0.
-  let homeLastY = 0, homeAcc = 0, homeTopHidden = false;
-  let homeTabsSpacer = null, homeTabsAnimation = null;
+  let homeLastY = 0, homeAcc = 0, homeTopHidden = false, homeLockUntil = 0;
   const setHomeTopHidden = (on) => {
     if (homeTopHidden === !!on) return;
-    const tabs = $('.sticky-tabs', $('[data-pane="home"]'));
-    const before = tabs && tabs.getBoundingClientRect();
-    if (homeTabsAnimation) { homeTabsAnimation.cancel(); homeTabsAnimation = null; }
     homeTopHidden = !!on;
-    if (tabs && on) {
-      const rect = tabs.getBoundingClientRect();
-      homeTabsSpacer = document.createElement("div");
-      homeTabsSpacer.style.height = rect.height + "px";
-      homeTabsSpacer.style.marginBottom = getComputedStyle(tabs).marginBottom;
-      tabs.before(homeTabsSpacer);
-      tabs.style.setProperty("--home-tabs-left", rect.left + "px");
-      tabs.style.setProperty("--home-tabs-width", rect.width + "px");
-    }
+    homeLockUntil = performance.now() + 300;
+    homeAcc = 0;
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
-    if (!on && homeTabsSpacer) { homeTabsSpacer.remove(); homeTabsSpacer = null; }
-    if (tabs && before && tabs.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const after = tabs.getBoundingClientRect();
-      homeTabsAnimation = tabs.animate(
-        [{ transform: `translateY(${before.top - after.top}px)` }, { transform: "translateY(0)" }],
-        { duration: 240, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
-      );
-    }
   };
   const getHomeScrollY = () => {
     const homePg = $('[data-pane="home"] > .page');
@@ -2125,16 +2106,17 @@
       return;
     }
     const y = getHomeScrollY();
-    if (y <= 10) {
+    if (performance.now() < homeLockUntil) { homeLastY = y; homeAcc = 0; return; }
+    if (y <= 4) {
       homeLastY = y; homeAcc = 0;
       setHomeTopHidden(false);
       return;
     }
     const dy = y - homeLastY;
     homeLastY = y;
-    if (dy > 0) {
+    if (dy > 0 && !homeTopHidden) {
       homeAcc += dy;
-      if (homeAcc > 4 && y > 18) { setHomeTopHidden(true); homeAcc = 0; }
+      if (homeAcc > 14 && y > 36) setHomeTopHidden(true);
     } else if (dy < 0) {
       homeAcc = 0;
       // Intentionally keep #topbar hidden while scrolling up mid-feed until scrollTop <= 10

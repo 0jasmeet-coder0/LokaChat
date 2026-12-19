@@ -7,7 +7,7 @@
   const App = window.App, S = App.S, api = window.LokaApi;
   const { $, $$, esc, icon, avatar, toast, fail, modal } = App;
   const isVid = (p) => (p.mime || "").startsWith("video/");
-  const isReel = (p) => p.type === "clip" || p.format === "reel";
+  const isReel = (p) => App.postFormat ? App.postFormat(p) === "reel" : p.type === "clip" || p.format === "reel";
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
   const postOf = (id) => S.postCache.get(id);
@@ -113,11 +113,9 @@
     <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${V_DOTS}</button>
     <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b></div></div>`;
 
-  /** Takes up to `want` reels (strictly even count: 4 or 2) off the list. */
+  /** Takes up to `want` reels off the list. */
   function reelShelf(list, want = 4) {
-    const maxWant = want >= 4 ? 4 : 2;
-    let n = Math.min(maxWant, list.length);
-    if (n % 2 !== 0) n -= 1;
+    const n = Math.min(want, list.length);
     if (n < 2) return "";
     return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">${icon("more")}</button></div>
       <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;

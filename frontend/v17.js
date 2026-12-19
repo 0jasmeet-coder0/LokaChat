@@ -170,6 +170,15 @@
 
     // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
     const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), qIn = $("#chat-q", pane);
+    const fallbackNotes = $("#notes-row", pane);
+    if (listWrap && fallbackNotes && !$(".v23-tuck-shell", listWrap)) {
+      const shell = document.createElement("div"), inner = document.createElement("div");
+      shell.className = "v23-tuck-shell";
+      inner.className = "v23-tuck-inner";
+      fallbackNotes.before(shell);
+      shell.appendChild(inner);
+      inner.appendChild(fallbackNotes);
+    }
     let lastScrollY = { chats: 0, channels: 0 }, scrollTravel = { chats: 0, channels: 0 };
     // v23.js injects #v23-tray in place of #notes-row; either one is "the Notes row".
     const notesRow = () => {
@@ -216,9 +225,9 @@
         lastScrollY[key] = y;
         if (dy && Math.sign(dy) !== Math.sign(scrollTravel[key])) scrollTravel[key] = 0;
         scrollTravel[key] += dy;
-        if (y <= 10) { setNotesHidden(false); scrollTravel[key] = 0; }
-        else if (scrollTravel[key] > 4 && y > 18) { if (listWrap.classList.contains("notes-tucked") || canTuck(el)) setNotesHidden(true); }
-        else if (scrollTravel[key] < -6) setNotesHidden(false);
+        if (y <= 8) { setNotesHidden(false); scrollTravel[key] = 0; }
+        else if (scrollTravel[key] > 10 && y > 22) { if (listWrap.classList.contains("notes-tucked") || canTuck(el)) setNotesHidden(true); }
+        else if (scrollTravel[key] < -14) setNotesHidden(false);
       }, { passive: true });
     };
     bindInboxScroll(v17List, "chats");
