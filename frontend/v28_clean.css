@@ -5220,3 +5220,25 @@ body[data-route="home"].home-topbar-hidden .sticky-tabs { top: 0 !important; }
     transition: none !important;
   }
 }
+
+/* The inbox list scrolls independently of the document used by Home. */
+[data-pane="messages"] .v23-tuck-shell {
+  transition: grid-template-rows 250ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 250ms ease, transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+body[data-route="home"] #topbar {
+  margin-top: 0;
+  opacity: 1;
+  transition: margin-top 250ms cubic-bezier(0.32, 0.72, 0, 1), opacity 250ms ease !important;
+}
+body[data-route="home"].home-topbar-hidden #topbar {
+  transform: none !important;
+  margin-top: calc(-1 * var(--top-h));
+  opacity: 0;
+}
+body[data-route="home"] #main, body[data-route="home"] .sticky-tabs {
+  transition-duration: 250ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-route="home"] #topbar, [data-pane="messages"] .v23-tuck-shell { transition: none !important; }
+}

@@ -457,21 +457,21 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 
 /* Note colors shared by the tray, composer and viewer. */
 .v23-bub.vb-classic, .v23-bub.t-default:not([class*="vb-"]) { background: #22252E; }
-.v23-bub.vb-chill, .v23-view.vb-chill, .v23-snap.vb-chill {
+.v23-bub.vb-chill {
   background: linear-gradient(135deg, #2A1F5D, #192B59);
   box-shadow: 0 0 14px rgba(129,140,248,.34);
 }
-.v23-bub.vb-heart, .v23-view.vb-heart, .v23-snap.vb-heart {
+.v23-bub.vb-heart {
   background: linear-gradient(135deg, #831843, #BE185D);
   box-shadow: 0 0 14px rgba(244,114,182,.34);
 }
-.v23-bub.vb-disco, .v23-view.vb-disco, .v23-snap.vb-disco {
+.v23-bub.vb-disco {
   background: linear-gradient(135deg, #7E22CE, #C026D3 52%, #0284C7);
   background-size: 180% 180%;
   box-shadow: 0 0 14px rgba(192,38,211,.36);
   animation: v23-iridescence 5s ease-in-out infinite alternate;
 }
-.v23-bub.vb-fire, .v23-view.vb-fire, .v23-snap.vb-fire {
+.v23-bub.vb-fire {
   background: linear-gradient(135deg, #7C2D12, #C2410C 55%, #E11D48);
   box-shadow: 0 0 14px rgba(251,146,60,.36);
 }
@@ -599,3 +599,100 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 
 #modal-root .modal-back.v23-stage-back .v23-cinema-stage { z-index: 0; }
 #modal-root .modal-back.v23-stage-back > .modal { position: relative; z-index: 1; }
+
+/* Keep the sheet neutral and reserve vibe colors for the thought cloud. */
+.modal.v23-viewer, .modal.v23-comp, .v23-view, .v23-snap {
+  background: #121318 !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+.v23-bub, #v23-tray .v23-item > .v23-bub {
+  box-sizing: border-box;
+  padding: 10px 15px;
+  min-width: 88px;
+  max-width: 156px !important;
+  border-radius: 20px;
+  font-size: 13px;
+}
+#v23-tray .v23-item { min-width: 88px !important; max-width: 156px !important; }
+.v23-bub .tx { overflow: hidden; }
+.v23-bub .m b { font-size: 12px; }
+.v23-bub .ar { font-size: 11px; }
+.v23-bub::before, .v23-bub.vb-heart::after, .v23-bub::after {
+  content: "";
+  position: absolute;
+  inset: auto auto -5px 28%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--cloud-tail, #22252E);
+  animation: none;
+  pointer-events: none;
+}
+.v23-bub::after, .v23-bub.vb-heart::after {
+  inset: auto auto -10px 21%;
+  width: 5px;
+  height: 5px;
+}
+.v23-bub.vb-chill { --cloud-tail: #28305E; }
+.v23-bub.vb-heart { --cloud-tail: #A51C51; }
+.v23-bub.vb-disco { --cloud-tail: #A21CAF; }
+.v23-bub.vb-fire { --cloud-tail: #C2410C; }
+.v23-vb, .v23-vchip-ic {
+  width: 20px;
+  height: 20px;
+  box-shadow: inset 0 1px 2px rgba(255,255,255,.23), 0 2px 6px rgba(0,0,0,.45);
+}
+.v23-vb svg, .v23-vchip-ic svg { width: 14px; height: 14px; }
+.v23-bub.big .v23-vb { width: 20px; height: 20px; }
+
+/* The video stays behind the sheet. Particles are a separate noninteractive layer. */
+#modal-root .modal-back.v23-stage-back > .v23-particle-front {
+  z-index: 2;
+  pointer-events: none;
+}
+.v23-cinema-stage.v23-particle-front .v23-fx { overflow: hidden; }
+.v23-cinema-stage .v23-fx.vb-fire > .v23-mp4-canvas {
+  bottom: 155px;
+  height: min(45%, 240px);
+  filter: blur(10px) saturate(1.3);
+  opacity: .55;
+}
+.v23-cinema-stage .v23-fx.vb-disco .v23-ball {
+  top: 26px;
+  left: 50%;
+  width: 88px;
+  height: 88px;
+  margin-left: -44px;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  animation: v23-cord-drop 620ms cubic-bezier(.22,.8,.3,1) both;
+}
+.v23-ball canvas {
+  display: block;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  filter: drop-shadow(0 0 12px rgba(165,180,252,.38));
+}
+.v23-cord {
+  position: absolute;
+  bottom: 100%;
+  left: 43px;
+  width: 2px;
+  height: 160px;
+  background: #0A0A0C;
+  box-shadow: 1px 0 rgba(255,255,255,.14);
+}
+@keyframes v23-cord-drop {
+  0% { transform: translateY(-130px); }
+  58% { transform: translateY(10px); }
+  76% { transform: translateY(-4px); }
+  90% { transform: translateY(2px); }
+  100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v23-cinema-stage .v23-fx.vb-disco .v23-ball { animation: none; transform: none; }
+}

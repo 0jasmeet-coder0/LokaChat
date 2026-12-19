@@ -846,3 +846,10 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - The Reels shelf uses the combined reel pool and displays up to four cards. A dedicated Notes wrapper animates the inbox tuck while preserving badge space at rest.
 - Notes use distinct vibe colors. Heart and Disco use code-driven particles and lighting, Chill retains its aurora and comets, and Fire blends the softened video with rising embers behind the sheet.
 - Updated the app shell version to `lokachat-v35-4`.
+
+## v35.5 (2026-12-20) Note clouds, disco sphere and scroll behavior
+
+- Kept Note sheets neutral and enlarged the floating thought clouds. Replaced the vibe badges and selector icons with detailed SVG artwork.
+- Separated Fire video from foreground particles and raised the video above the sheet edge. Disco now uses a canvas-projected rotating sphere with a bouncing cord.
+- Routed inbox scroll handling through capture on the active list and Home handling through its vertical scroller. Updated the header and Notes transitions.
+- Updated the app shell version to `lokachat-v35-5`.

@@ -72,12 +72,12 @@
   const VIBES = ["classic", "heart", "disco", "chill", "fire"];
   const vibe = (v) => (VIBES.includes(v) ? v : "classic");
   const VB_LABEL = { classic: "Classic", heart: "Heart", disco: "Disco", chill: "Chill", fire: "Fire" };
-  const vbSvg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const vbSvg = (d) => `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${d}</svg>`;
   const VB_BADGE = {
-    heart: vbSvg('<path d="M12 20.5s-8-4.8-8-10.6A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8 2.9c0 5.8-8 10.6-8 10.6z"/>'),
-    disco: vbSvg('<path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1"/><circle cx="12" cy="12" r="3.2"/>'),
-    chill: vbSvg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/><path d="M15.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>'),
-    fire: vbSvg('<path d="M12 3c.9 3.4 4.4 4.6 4.4 8.6a4.4 4.4 0 1 1-8.8 0c0-1.5.8-2.6 1.6-3.4.3 1.3 1 2 1.8 2.4-.4-3.2 1-6.3 1-7.6z"/>'),
+    heart: vbSvg('<path fill="#BE185D" d="M9 20 3.6 14C-1 8.5 5 3 9.4 7c4.4-4 10.2 1.5 5.6 7z"/><path fill="#FF4D8D" d="M14 20 7.8 13.5C3.6 8.8 9.6 3 14 7.6c4.6-4.6 10.2 1.3 6 6z"/><path fill="#FFF0F5" d="M9 9c1-1.7 3-2 4.4-.6-1.8-.4-3.1.4-4.4 1.7z"/><path fill="#FFB3D0" d="M16 17.7c2.4-2.1 4.1-4.2 4.5-6.1.2 2.6-1.6 4.8-4.5 6.1z"/>'),
+    disco: vbSvg('<circle cx="11" cy="13" r="8" fill="#A5B4FC"/><path fill="#E0E7FF" d="m5 8 4-2 1 4-4 1zm5-2 4 .2 1 4-5-.2zM6 12l4-1v4l-4 .5zm5-1 4 .2-.3 4-3.7-.2z"/><path fill="#6366F1" d="m16 8 3 3v3l-4 1zm-10 8 4 .2 1 4-3-1zm5 0 4 .2-1 3.8-3 .2zm5-.2 3-1-2 4-2 1z"/><path fill="#FFF" d="m19 1 1.1 3.8L24 6l-3.9 1.1L19 11l-1.1-3.9L14 6l3.9-1.2z"/>'),
+    chill: vbSvg('<path fill="#818CF8" d="M15.8 3.1A9.3 9.3 0 1 0 21 17.2 8.1 8.1 0 0 1 15.8 3.1z"/><path fill="#A5B4FC" d="M13.6 3.2A8.1 8.1 0 1 0 19 17 8 8 0 0 1 13.6 3.2z"/><path fill="#E0E7FF" d="m18 3 1.2 3.7L23 8l-3.8 1.2L18 13l-1.3-3.8L13 8l3.7-1.3z"/>'),
+    fire: vbSvg('<path fill="#FB7185" d="M13 2c1 5 6 6.5 7 12a8 8 0 1 1-15.6 1c0-3.7 2.2-6.2 4.2-8 .1 3.1 1.5 4.6 2.5 5.2C9.8 8 13 5.7 13 2z"/><path fill="#FDBA74" d="M13.5 10c.6 3 4.2 4.5 4.2 8a5.2 5.2 0 0 1-10.3 0c0-2.2 1.6-4.4 3-5.6.1 2 1 3 2 3.7-.3-2.3 1.2-4.6 1.1-6.1z"/><path fill="#FFF1C2" d="M13 16c.4 1.4 2 2.2 2 3.7a2.8 2.8 0 0 1-5.6 0c0-1.5 1.6-2.7 2.1-3.7l.8 1.8z"/>'),
   };
   /** Top-left special badge (only for the four themed vibes; Classic stays clean). */
   const vibeBadge = (v) => (VB_BADGE[v] ? `<i class="v23-vb vb-b-${v}" aria-hidden="true">${VB_BADGE[v]}</i>` : "");
@@ -85,12 +85,67 @@
   const particles = (kind, count) => Array.from({ length: count }, (_, i) =>
     `<i class="v23-particle ${kind}" style="--x:${(i * 37 + 11) % 100}%;--size:${5 + (i * 7) % 20}px;--duration:${5 + (i * 3) % 6}s;--delay:-${(i * 1.7) % 11}s;--drift:${(i % 2 ? 1 : -1) * (12 + i % 32)}px"></i>`).join("");
   const VB_FX = {
-    disco: '<div class="v23-ball"><i></i></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
+    disco: '<div class="v23-ball"><span class="v23-cord"></span><canvas width="88" height="88" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
     heart: '<div class="v23-spot"></div><div class="v23-fl-hearts">' + particles("heart", 18) + '</div><div class="v23-dust">' + particles("dust", 32) + '</div>',
     // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles
     chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
     fire: '<div class="v23-dusk"></div><div class="v23-embers">' + particles("ember", 32) + '</div>',
   };
+  // Project latitude and longitude tiles onto the visible hemisphere.
+  function mountDiscoBall(canvas) {
+    const ctx = canvas && canvas.getContext("2d");
+    if (!ctx) return () => {};
+    const size = 88, scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = canvas.height = Math.round(size * scale);
+    ctx.scale(scale, scale);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const colors = ["#A5B4FC", "#67E8F9", "#E0E7FF", "#C084FC", "#F0ABFC", "#818CF8"];
+    const point = (lat, lon) => [
+      44 + 41 * Math.cos(lat) * Math.sin(lon),
+      44 + 41 * Math.sin(lat),
+      Math.cos(lat) * Math.cos(lon)
+    ];
+    let frame = 0, start = null, alive = true;
+    function draw(time) {
+      if (!alive) return;
+      if (start === null) start = time;
+      const phase = reduced ? 0 : (time - start) * 0.00065;
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(44, 44, 42, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = "#17152E"; ctx.fillRect(0, 0, size, size);
+      const tiles = [];
+      for (let row = 0; row < 16; row++) {
+        const a = -Math.PI / 2 + row * Math.PI / 16, b = a + Math.PI / 16;
+        for (let col = 0; col < 32; col++) {
+          const l = col * Math.PI * 2 / 32 + phase, r = l + Math.PI * 2 / 32;
+          const z = Math.cos((a + b) / 2) * Math.cos((l + r) / 2);
+          if (z <= 0) continue;
+          tiles.push({ z, row, col, points: [point(a, l), point(a, r), point(b, r), point(b, l)] });
+        }
+      }
+      tiles.sort((a, b) => a.z - b.z);
+      tiles.forEach(({ z, row, col, points }) => {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        ctx.fillStyle = colors[(row * 11 + col * 7 + (row * col) % 5) % colors.length];
+        ctx.fill();
+        ctx.strokeStyle = "rgba(20,18,48," + (0.35 + (1 - z) * 0.5) + ")";
+        ctx.lineWidth = 0.8; ctx.stroke();
+      });
+      const shade = ctx.createRadialGradient(28, 23, 2, 44, 44, 44);
+      shade.addColorStop(0, "rgba(255,255,255,.65)");
+      shade.addColorStop(.34, "rgba(255,255,255,.08)");
+      shade.addColorStop(.72, "rgba(16,12,42,.15)");
+      shade.addColorStop(1, "rgba(8,6,26,.85)");
+      ctx.fillStyle = shade; ctx.fillRect(0, 0, size, size);
+      ctx.restore();
+      if (!reduced) frame = requestAnimationFrame(draw);
+    }
+    frame = requestAnimationFrame(draw);
+    return () => { alive = false; cancelAnimationFrame(frame); };
+  }
   // v35.3: Disco / Heart / Fire play a looping .mp4 whose baked-in grey/white checkerboard is keyed out live onto a canvas.
   // Chill is deliberately absent (pure code). If a file is missing or fails to decode, the CSS stage above simply stays.
   const VB_MP4 = { fire: "assets/vibes/fire.mp4" };
@@ -1326,10 +1381,10 @@
       stage.setAttribute("aria-hidden", "true");
       stage.innerHTML = `<div class="v23-scrim"></div><div class="v23-fx vb-${vb}">${VB_FX[vb] || ""}</div><div class="v313-lyr v23-cinema-lyr" data-lyr hidden style="display:none"><div class="v313-track"></div></div>`;
     }
-    let stopMp4 = () => {};
+    let stopMp4 = () => {}, stopBall = () => {}, front = null;
     let stageObserver, stageFrame = 0;
     const m = modal(`<div class="v23-view vb-${vb}">${vibeBadge(vb)}${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => {
-      unfollow(); stopPreview(); stopMp4();
+      unfollow(); stopPreview(); stopMp4(); stopBall();
       if (stageObserver) stageObserver.disconnect();
       cancelAnimationFrame(stageFrame);
       if (stage) { stage.classList.add("is-out"); setTimeout(() => stage.remove(), 180); }
@@ -1338,10 +1393,22 @@
       m.back.classList.add("v23-stage-back");
       m.back.prepend(stage);
       if (VB_MP4[vb]) stopMp4 = mountVibeMp4($(".v23-fx", stage), vb);
+      if (vb === "disco") stopBall = mountDiscoBall($(".v23-ball canvas", stage));
+      const particles = $$(".v23-fl-hearts, .v23-dust, .v23-embers, .v23-sparks, .vb-fire .v23-dusk", stage);
+      if (particles.length) {
+        front = document.createElement("div");
+        front.className = "v23-cinema-stage v23-particle-front vb-" + vb;
+        const fx = document.createElement("div");
+        fx.className = "v23-fx vb-" + vb;
+        particles.forEach((p) => fx.appendChild(p));
+        front.appendChild(fx);
+        m.back.appendChild(front);
+      }
       const positionStage = () => {
         if (!m.el.isConnected) return;
         const top = window.innerHeight - m.el.offsetHeight;
         stage.style.setProperty("--sheet-top", Math.max(0, top) + "px");
+        if (front) front.style.setProperty("--sheet-top", Math.max(0, top) + "px");
       };
       positionStage();
       stageFrame = requestAnimationFrame(positionStage);

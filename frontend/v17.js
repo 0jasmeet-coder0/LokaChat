@@ -198,6 +198,8 @@
     let tuckLockUntil = 0, rebaseT = 0;
     const rebase = () => {
       [[v17List, "chats"], [src, "channels"]].forEach(([el, k]) => { if (el) { lastScrollY[k] = Math.max(0, el.scrollTop); scrollTravel[k] = 0; } });
+      const active = [v17List, src].find((el) => el && !el.hidden && el.getClientRects().length);
+      if (active && active.scrollTop <= 8 && listWrap.classList.contains("notes-tucked")) setNotesHidden(false);
     };
     const setNotesHidden = (hide) => {
       if (!listWrap) return;
@@ -209,29 +211,24 @@
       listWrap.classList.toggle("notes-tucked", want);
       clearTimeout(rebaseT); rebaseT = setTimeout(rebase, 340);
     };
-    // only tuck when enough list remains below to keep scrollTop > 10 after the scroller grows by the Notes height
-    const canTuck = (el) => {
-      const nr = notesRow();
-      return el.scrollHeight - el.clientHeight > ((nr && nr.offsetHeight) || 0) + 24;
-    };
     pane._v35SetNotesHidden = setNotesHidden;
-    const bindInboxScroll = (el, key) => {
-      if (!el) return;
-      el.addEventListener("scroll", () => {
-        if (el.hidden) return;
-        if (performance.now() < tuckLockUntil) { lastScrollY[key] = Math.max(0, el.scrollTop); scrollTravel[key] = 0; return; }
+    const onInboxScroll = (event) => {
+        const el = event.target;
+        const key = el === v17List ? "chats" : el === src ? "channels" : null;
+        if (!pane.isConnected) { document.removeEventListener("scroll", onInboxScroll, true); return; }
+        if (!key || !el || el.hidden || !el.getClientRects().length ||
+            !["messages", "chats"].includes(document.body.dataset.route)) return;
         const y = Math.max(0, el.scrollTop);
+        if (performance.now() < tuckLockUntil) { lastScrollY[key] = y; scrollTravel[key] = 0; return; }
         const dy = y - (lastScrollY[key] || 0);
         lastScrollY[key] = y;
         if (dy && Math.sign(dy) !== Math.sign(scrollTravel[key])) scrollTravel[key] = 0;
         scrollTravel[key] += dy;
         if (y <= 8) { setNotesHidden(false); scrollTravel[key] = 0; }
-        else if (scrollTravel[key] > 10 && y > 22) { if (listWrap.classList.contains("notes-tucked") || canTuck(el)) setNotesHidden(true); }
-        else if (scrollTravel[key] < -14) setNotesHidden(false);
-      }, { passive: true });
+        else if (dy > 0 && y > 20) setNotesHidden(true);
+        else if (scrollTravel[key] < -10) setNotesHidden(false);
     };
-    bindInboxScroll(v17List, "chats");
-    bindInboxScroll(src, "channels");
+    document.addEventListener("scroll", onInboxScroll, { passive: true, capture: true });
     if (qIn) qIn.addEventListener("focus", () => setNotesHidden(false));
     requestAnimationFrame(syncNotesHeight);
   };

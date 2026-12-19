@@ -2080,19 +2080,12 @@
     homeLockUntil = performance.now() + 300;
     homeAcc = 0;
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
+    if (on) setTimeout(() => {
+      if (document.body.dataset.route === "home" && homeTopHidden && getHomeScrollY() <= 8) setHomeTopHidden(false);
+    }, 310);
   };
-  const getHomeScrollY = () => {
-    const homePg = $('[data-pane="home"] > .page');
-    return Math.max(
-      window.scrollY || 0,
-      document.scrollingElement ? document.scrollingElement.scrollTop || 0 : 0,
-      document.documentElement ? document.documentElement.scrollTop || 0 : 0,
-      document.body ? document.body.scrollTop || 0 : 0,
-      ($("#view") && $("#view").scrollTop) || 0,
-      ($("#main") && $("#main").scrollTop) || 0,
-      (homePg && homePg.scrollTop) || 0
-    );
-  };
+  let homeScroller = document;
+  const getHomeScrollY = () => homeScroller === document ? window.scrollY : homeScroller.scrollTop;
   const hasScrolledAncestor = (target) => {
     for (let n = target && target.nodeType === 1 ? target : target && target.parentElement; n && n !== document.body; n = n.parentElement) {
       if (n.scrollTop > 1) return true;
@@ -2101,13 +2094,13 @@
   };
   function syncHomeChrome() {
     if (document.body.dataset.route !== "home") {
-      homeLastY = 0; homeAcc = 0;
+      homeLastY = 0; homeAcc = 0; homeScroller = document;
       setHomeTopHidden(false);
       return;
     }
     const y = getHomeScrollY();
     if (performance.now() < homeLockUntil) { homeLastY = y; homeAcc = 0; return; }
-    if (y <= 4) {
+    if (y <= 8) {
       homeLastY = y; homeAcc = 0;
       setHomeTopHidden(false);
       return;
@@ -2116,7 +2109,7 @@
     homeLastY = y;
     if (dy > 0 && !homeTopHidden) {
       homeAcc += dy;
-      if (homeAcc > 14 && y > 36) setHomeTopHidden(true);
+      if (y > 24) setHomeTopHidden(true);
     } else if (dy < 0) {
       homeAcc = 0;
       // Intentionally keep #topbar hidden while scrolling up mid-feed until scrollTop <= 10
@@ -2124,13 +2117,16 @@
   }
   App.syncHomeChrome = syncHomeChrome;
   let homeScrollQueued = false;
-  const onHomeScroll = () => {
+  const onHomeScroll = (event) => {
+    if (document.body.dataset.route !== "home") { homeScroller = document; return; }
+    const target = event.target, home = $('[data-pane="home"]');
+    if (target !== document && (!home || !(target instanceof Element) || !target.contains(home))) return;
+    homeScroller = target === document ? document : target;
     if (homeScrollQueued) return;
     homeScrollQueued = true;
     requestAnimationFrame(() => { homeScrollQueued = false; syncHomeChrome(); });
   };
   document.addEventListener("scroll", onHomeScroll, { capture: true, passive: true });
-  window.addEventListener("scroll", onHomeScroll, { passive: true });
 
   const routed = App.onRouted;
   App.onRouted = function (name) {
