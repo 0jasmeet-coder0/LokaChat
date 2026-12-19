@@ -29,10 +29,17 @@
   }, { capture: true, passive: true });
 
   function pointFrom(el, ev) {
-    if (ev && typeof ev.clientX === "number" && (ev.clientX || ev.clientY)) {
+    if (
+      ev &&
+      typeof ev.clientX === "number" &&
+      typeof ev.clientY === "number" &&
+      Number.isFinite(ev.clientX) &&
+      Number.isFinite(ev.clientY) &&
+      (ev.clientX !== 0 || ev.clientY !== 0)
+    ) {
       return { x: ev.clientX, y: ev.clientY };
     }
-    if (el && el.getBoundingClientRect) {
+    if (el && typeof el.getBoundingClientRect === "function") {
       const r = el.getBoundingClientRect();
       if (r.width || r.height) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }
@@ -269,10 +276,18 @@
   // =====================================================================
   // 4. Tap Pill Glide on Segmented Tab Bars
   // =====================================================================
-  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
-  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v18-chips:not(.v29-tabs .v18-chips), .v32-chips:not(.icons), .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs, .v34-dial";
+  const LINE_BARS = ".loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
+  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs";
+  const NO_GLIDE_BARS = "#home-tabs, [data-you-chips], [data-you-chips] .v18-chips, [data-hist-chips], #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v32-chips, .v34-dial";
   const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
   const tabRects = new Map();
+
+  function stripGlideBars() {
+    $$(NO_GLIDE_BARS).forEach((bar) => {
+      bar.classList.remove("v34-tabhost", "v34-pill-active", "v34-line-active");
+      $$(":scope > .v34-pill-ind, :scope > .v34-line-ind", bar).forEach((ind) => ind.remove());
+    });
+  }
 
   function barKey(bar) {
     if (bar.id) return "#" + bar.id;
@@ -308,7 +323,7 @@
   }
 
   function syncTabBar(bar, animate = true) {
-    if (!bar || !bar.isConnected) return;
+    if (!bar || !bar.isConnected || bar.matches(NO_GLIDE_BARS)) return;
     const btn = activeTabBtn(bar);
     if (!btn) return;
     const isLine = bar.matches(LINE_BARS);
@@ -380,6 +395,7 @@
   }
 
   function syncAllTabs() {
+    stripGlideBars();
     $$(ALL_BARS).forEach((b) => safeCall(() => syncTabBar(b, true)));
   }
 
@@ -387,7 +403,8 @@
   document.addEventListener("pointerdown", (e) => {
     safeCall(() => {
       const btn = e.target.closest("button, [role='tab']");
-      const bar = btn && btn.closest(ALL_BARS);
+      if (!btn || btn.closest(NO_GLIDE_BARS)) return;
+      const bar = btn.closest(ALL_BARS);
       if (!bar) return;
       const active = activeTabBtn(bar);
       if (active) {
@@ -400,9 +417,9 @@
   document.addEventListener("click", (e) => {
     safeCall(() => {
       const btn = e.target.closest("button, [role='tab']");
-      const bar = btn && btn.closest(ALL_BARS);
+      if (!btn || btn.closest(NO_GLIDE_BARS)) return;
+      const bar = btn.closest(ALL_BARS);
       if (bar) {
-        // Re-scan live bars too so innerHTML-replaced bars (#picker, #/you, #v18-hist, v32) glide from snapshotted prev rect
         requestAnimationFrame(() => { if (bar.isConnected) syncTabBar(bar, true); else syncAllTabs(); });
         setTimeout(() => { if (bar.isConnected) syncTabBar(bar, true); else syncAllTabs(); }, 45);
       }
@@ -415,7 +432,7 @@
   // 5. Masked Scroll Edges & Velocity Tilt (±2.5deg)
   // =====================================================================
   const HSCROLL_SEL = ".hscroll, #story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, .loka-media-chips, #v23-tray, .v18-strip, .v32-colrows, .v32-feats, .pills, .subtabs, .tabs, .lib-chips";
-  const TILT_SEL = "#story-bar, .v18-chips, .v32-chips:not(.icons), .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, #v23-tray, .v18-strip, .pills";
+  const TILT_SEL = "#story-bar, .v31-stk-bar, .pk-moods, .pk-cats, .loka-att-strip, #v23-tray, .v18-strip, .pills";
 
   function updateFadeMask(el) {
     if (!el || !el.isConnected) return;
@@ -1010,7 +1027,24 @@
   // =====================================================================
   const TOP_ORDER = { home: 0, reels: 1, search: 2, messages: 3, you: 4 };
   const DEPTH = { home: 0, reels: 0, search: 0, messages: 0, you: 0, watch: 1, channel: 1, u: 1, history: 1, settings: 1, "settings-classic": 1, lib: 1, premium: 1, saved: 1, post: 1, admin: 1 };
-  const SCROLLER_SELS = ["#view", "#reels", "#chat-scroll", "#v17-list", "#msgs", ".v32-page", ".v18-page"];
+  const SCROLLER_SELS = ["#reels", "#chat-scroll", "#v17-list", "#msgs", ".v32-page", ".v18-page"];
+  const SUBPAGE_LOCK_ROUTES = new Set(["settings", "premium", "lib", "saved", "history", "channel", "u", "you"]);
+
+  function findVisibleScroller(sel) {
+    const all = $$(sel);
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      if (!el.closest("[hidden]") && el.offsetParent !== null) return el;
+    }
+    return all[0] || null;
+  }
+
+  function syncSubpageScrollLock(routeName) {
+    const r = routeName || (document.body && document.body.dataset && document.body.dataset.route) || "";
+    const lock = SUBPAGE_LOCK_ROUTES.has(r);
+    if (document.documentElement) document.documentElement.classList.toggle("v34-subpage-lock", lock);
+    if (document.body) document.body.classList.toggle("v34-subpage-lock", lock);
+  }
 
   const scrollMap = new Map();
   let lastRouteName = "";
@@ -1024,7 +1058,7 @@
     if (!hashKey) return;
     const scrollers = [];
     SCROLLER_SELS.forEach((sel) => {
-      const el = $(sel);
+      const el = findVisibleScroller(sel);
       if (el && el.scrollTop > 0) scrollers.push({ sel, top: el.scrollTop });
     });
     scrollMap.set(hashKey, { winY: window.scrollY || window.pageYOffset || 0, scrollers });
@@ -1037,7 +1071,7 @@
       if (location.hash && location.hash !== hashKey && hashKey !== "#/home") return;
       window.scrollTo(0, snap.winY);
       snap.scrollers.forEach(({ sel, top }) => {
-        const el = $(sel);
+        const el = findVisibleScroller(sel);
         if (el) el.scrollTop = top;
       });
     };
@@ -1100,12 +1134,13 @@
       try {
         lastRouteName = nextName;
         lastHashKey = nextHash;
+        syncSubpageScrollLock(nextName);
 
         const pane = $(`#view > [data-pane="${nextName}"]`);
         animatePaneDirection(pane, dir);
 
         const isFreshDetail = nextName === "watch" || nextName === "u" || nextName === "post";
-        if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)) || (nextName === "settings" && scrollMap.has(nextHash)))) {
+        if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)))) {
           restoreScroll(nextHash);
         }
 
@@ -1119,11 +1154,13 @@
         }
 
         requestAnimationFrame(() => safeCall(() => {
+          syncSubpageScrollLock(nextName);
           syncAllTabs();
           scanScrollMasks();
           wireMediaImages(pane || document);
           scanCounters(false);
           syncDialControls();
+          scanDragLists();
         }));
       } catch (e) { /* never block route completion */ }
       return r;
@@ -1270,17 +1307,25 @@
   }
 
   // =====================================================================
-  // 12. Dark/Light Mode Ink Wipe + Automatic Day Dial (06:30 - 18:30)
+  // 12. Dark/Light Mode Ink Wipe + Automatic Day Dial (06:30 - 18:30) + System
   // =====================================================================
+  const VALID_THEME_MODES = ["auto", "system", "dark", "light"];
+  const sysLightMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+
+  function getSystemTheme() {
+    return (sysLightMq && sysLightMq.matches) ? "light" : "dark";
+  }
+
   function getThemeMode() {
     try {
       const m = localStorage.getItem(THEME_KEY);
-      return (m === "auto" || m === "dark" || m === "light") ? m : "dark";
-    } catch (e) { return "dark"; }
+      return VALID_THEME_MODES.includes(m) ? m : "auto";
+    } catch (e) { return "auto"; }
   }
 
   function resolveTheme(mode) {
     if (mode === "light" || mode === "dark") return mode;
+    if (mode === "system") return getSystemTheme();
     const now = new Date();
     const mins = now.getHours() * 60 + now.getMinutes();
     return (mins >= 390 && mins < 1110) ? "light" : "dark"; // 06:30 to 18:30
@@ -1295,118 +1340,333 @@
     if (cs) cs.setAttribute("content", theme);
   }
 
+  function arcDialGeometry(mode, resolved) {
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const isDayWindow = mins >= 390 && mins < 1110;
+    let p = 0.5;
+    if (mode === "auto") {
+      p = isDayWindow ? (mins - 390) / 720 : ((mins >= 1110 ? mins - 1110 : mins + 330) / 720);
+      p = Math.max(0.04, Math.min(0.96, p));
+    }
+    const theta = Math.PI * (1 - p);
+    const r = 42;
+    const cx = 60 + r * Math.cos(theta);
+    const cy = 52 - r * Math.sin(theta);
+    const arcLen = Math.PI * r; // ~131.95
+    const dashOffset = arcLen * (1 - p);
+    const startLbl = (mode === "auto" && !isDayWindow) ? "18:30" : "06:30";
+    const endLbl = (mode === "auto" && !isDayWindow) ? "06:30" : "18:30";
+    const pill = mode === "auto"
+      ? `${hh}:${mm} · ${isDayWindow ? "06:30–18:30 Day" : "18:30–06:30 Night"}`
+      : mode === "system"
+        ? `OS ${resolved === "light" ? "Light" : "Dark"}`
+        : mode === "light" ? "Always Day" : "Always Night";
+    return { cx, cy, arcLen, dashOffset, pill, startLbl, endLbl };
+  }
+
+  function themeSubtitle(mode, cur) {
+    if (mode === "auto") return `Day Dial (${cur === "light" ? "Light" : "Dark"} · Auto 06:30–18:30)`;
+    if (mode === "system") return `System Default (${cur === "light" ? "Light" : "Dark"})`;
+    return mode === "light" ? "Light Mode" : "Dark Mode";
+  }
+
+  function hydrateDialSlots() {
+    $$("[data-v34-dial-slot]").forEach((slot) => {
+      const compact = slot.dataset.v34DialSlot === "compact";
+      slot.outerHTML = dayDialHtml(compact);
+    });
+  }
+
   function syncDialControls() {
+    hydrateDialSlots();
     const mode = getThemeMode();
+    const cur = resolveTheme(mode);
+    const geo = arcDialGeometry(mode, cur);
+    const sub = themeSubtitle(mode, cur);
     $$("[data-v34-dial]").forEach((b) => {
       const on = b.dataset.v34Dial === mode;
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", String(on));
     });
-    $$(".v34-dial").forEach((bar) => syncTabBar(bar, true));
-    $$("[data-v34-theme-sub]").forEach((el) => {
-      el.textContent = mode === "auto" ? `Auto (${resolveTheme("auto") === "light" ? "Day · Light" : "Night · Dark"})` : mode === "light" ? "Light" : "Dark";
+    $$("[data-v34-theme-sub]").forEach((el) => { el.textContent = sub; });
+    $$("[data-v34-arc-pill]").forEach((el) => { el.textContent = geo.pill; });
+    $$("[data-v34-arc-start]").forEach((el) => { el.textContent = geo.startLbl; });
+    $$("[data-v34-arc-end]").forEach((el) => { el.textContent = geo.endLbl; });
+    $$("[data-v34-dial-card]").forEach((card) => {
+      card.dataset.mode = mode;
+      card.dataset.resolved = cur;
+    });
+    $$("[data-v34-arc-orb]").forEach((orb) => {
+      orb.style.setProperty("--v34-orb-x", geo.cx.toFixed(1) + "px");
+      orb.style.setProperty("--v34-orb-y", geo.cy.toFixed(1) + "px");
+      orb.style.transform = `translate(${geo.cx.toFixed(1)}px, ${geo.cy.toFixed(1)}px)`;
+    });
+    $$("[data-v34-arc-prog]").forEach((prog) => {
+      prog.style.strokeDasharray = geo.arcLen.toFixed(1);
+      prog.style.strokeDashoffset = geo.dashOffset.toFixed(1);
     });
   }
 
-  function runInkWipe(nextTheme, pt) {
+  let activeViewTransition = null;
+  let activeFallbackCleanup = null;
+  let isWipingTheme = false;
+
+  function applyThemeWithInkWipe(nextTheme, triggerEl, evt, onApplied, opts) {
+    const o = opts || {};
+    const theme = nextTheme === "light" ? "light" : "dark";
+    const pt = (typeof o.x === "number" && typeof o.y === "number")
+      ? { x: o.x, y: o.y }
+      : pointFrom(triggerEl, evt);
     const x = Math.round(pt.x);
     const y = Math.round(pt.y);
-    const maxR = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    const endRadius = Math.ceil(Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y)));
+    const vtDuration = (typeof o.duration === "number" && o.duration > 0) ? o.duration : 520;
+    const fbDuration = (typeof o.duration === "number" && o.duration > 0) ? o.duration : 460;
 
-    if (!reducedMotion() && typeof document.startViewTransition === "function") {
-      let applied = false;
-      const ensureApplied = () => { if (!applied) { applied = true; applyResolvedTheme(nextTheme); } };
-      try {
-        const vt = document.startViewTransition(() => ensureApplied());
-        if (vt && vt.ready && typeof vt.ready.then === "function") {
-          vt.ready.then(() => {
-            try {
-              document.documentElement.animate(
-                { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
-                { duration: 420, easing: "cubic-bezier(0.16, 1, 0.3, 1)", pseudoElement: "::view-transition-new(root)" }
-              );
-            } catch (er) { /* ignore */ }
-          }).catch(() => ensureApplied());
-        }
-        setTimeout(ensureApplied, 80);
-        return;
-      } catch (e) { ensureApplied(); /* fall back below if needed */ }
+    if (activeFallbackCleanup) {
+      safeCall(() => activeFallbackCleanup(true));
+      activeFallbackCleanup = null;
     }
+    if (activeViewTransition) {
+      try {
+        if (typeof activeViewTransition.skipTransition === "function") activeViewTransition.skipTransition();
+      } catch (e) { /* ignore */ }
+      activeViewTransition = null;
+    }
+    document.documentElement.classList.remove("v34-theme-wiping");
+    $$(".v34-ink-wipe").forEach((el) => el.remove());
 
-    if (reducedMotion()) {
-      applyResolvedTheme(nextTheme);
+    let committed = false;
+    const commitTheme = () => {
+      if (committed) return;
+      committed = true;
+      applyResolvedTheme(theme);
+      if (typeof onApplied === "function") safeCall(onApplied);
+    };
+
+    if (reducedMotion() || document.hidden) {
+      isWipingTheme = false;
+      commitTheme();
       return;
     }
 
-    try {
+    const spawnFallbackOverlay = () => {
+      if (!document.body) {
+        isWipingTheme = false;
+        commitTheme();
+        return;
+      }
+      isWipingTheme = true;
       const veil = document.createElement("div");
       veil.className = "v34-ink-wipe";
-      veil.style.background = nextTheme === "light" ? "#F4F6FB" : "#0F0F0F";
+      veil.setAttribute("aria-hidden", "true");
+      veil.style.position = "fixed";
+      veil.style.inset = "0";
+      veil.style.zIndex = "99999";
+      veil.style.pointerEvents = "none";
+      veil.style.background = theme === "light" ? "#FFFFFF" : "#000000";
       veil.style.clipPath = `circle(0px at ${x}px ${y}px)`;
+      veil.style.webkitClipPath = `circle(0px at ${x}px ${y}px)`;
       document.body.appendChild(veil);
-      let finished = false;
-      const cleanup = () => {
-        if (finished) return;
-        finished = true;
-        applyResolvedTheme(nextTheme);
+
+      let done = false;
+      let safetyTimer = 0;
+      let expandAnim = null;
+      let fadeAnim = null;
+
+      const finish = (cancelled) => {
+        if (done) return;
+        done = true;
+        clearTimeout(safetyTimer);
+        if (activeFallbackCleanup === finish) activeFallbackCleanup = null;
+        isWipingTheme = false;
+        try { if (expandAnim && expandAnim.cancel) expandAnim.cancel(); } catch (e) { /* ignore */ }
+        try { if (fadeAnim && fadeAnim.cancel) fadeAnim.cancel(); } catch (e) { /* ignore */ }
+        if (!cancelled) commitTheme();
         if (veil.isConnected) veil.remove();
       };
+      activeFallbackCleanup = finish;
+
+      const flipAndFadeOut = () => {
+        if (done) return;
+        commitTheme();
+        requestAnimationFrame(() => {
+          if (done) return;
+          if (typeof veil.animate === "function") {
+            try {
+              fadeAnim = veil.animate(
+                [{ opacity: 1 }, { opacity: 0 }],
+                { duration: 220, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+              );
+              fadeAnim.onfinish = () => finish(false);
+              return;
+            } catch (e) { /* fall back to CSS fade */ }
+          }
+          veil.style.transition = "opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+          veil.style.opacity = "0";
+          setTimeout(() => finish(false), 240);
+        });
+      };
+
       if (typeof veil.animate === "function") {
-        const anim = veil.animate(
-          [
-            { clipPath: `circle(0px at ${x}px ${y}px)`, opacity: 0.96 },
-            { clipPath: `circle(${maxR}px at ${x}px ${y}px)`, opacity: 1 },
-          ],
-          { duration: 340, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" }
-        );
-        anim.onfinish = () => {
-          applyResolvedTheme(nextTheme);
-          try {
-            const fade = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
-            fade.onfinish = cleanup;
-          } catch (e) { cleanup(); }
-        };
-        setTimeout(cleanup, 600);
-      } else {
-        cleanup();
+        try {
+          expandAnim = veil.animate(
+            [
+              { clipPath: `circle(0px at ${x}px ${y}px)` },
+              { clipPath: `circle(${endRadius}px at ${x}px ${y}px)` },
+            ],
+            { duration: fbDuration, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
+          );
+          expandAnim.onfinish = flipAndFadeOut;
+          safetyTimer = setTimeout(() => finish(false), fbDuration + 480);
+          return;
+        } catch (e) { /* fall back to CSS clip-path transition */ }
       }
-    } catch (e) {
-      applyResolvedTheme(nextTheme);
+
+      veil.style.transition = `clip-path ${fbDuration}ms cubic-bezier(0.22, 1, 0.36, 1), -webkit-clip-path ${fbDuration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      void veil.offsetWidth;
+      veil.style.clipPath = `circle(${endRadius}px at ${x}px ${y}px)`;
+      veil.style.webkitClipPath = `circle(${endRadius}px at ${x}px ${y}px)`;
+      setTimeout(flipAndFadeOut, fbDuration);
+      safetyTimer = setTimeout(() => finish(false), fbDuration + 520);
+    };
+
+    if (typeof document.startViewTransition === "function" && typeof document.documentElement.animate === "function") {
+      try {
+        isWipingTheme = true;
+        const vt = document.startViewTransition(() => {
+          document.documentElement.classList.add("v34-theme-wiping");
+          commitTheme();
+        });
+        activeViewTransition = vt;
+        const clearWiping = () => {
+          if (activeViewTransition === vt) activeViewTransition = null;
+          isWipingTheme = false;
+          document.documentElement.classList.remove("v34-theme-wiping");
+        };
+        if (vt && vt.ready && typeof vt.ready.then === "function") {
+          vt.ready.then(() => {
+            try {
+              const clipAnim = document.documentElement.animate(
+                { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`] },
+                { duration: vtDuration, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+              );
+              if (clipAnim && clipAnim.finished && typeof clipAnim.finished.then === "function") {
+                clipAnim.finished.then(clearWiping, clearWiping);
+              }
+            } catch (er) {
+              clearWiping();
+            }
+          }).catch(() => {
+            clearWiping();
+            if (!committed) spawnFallbackOverlay();
+          });
+          if (vt.finished && typeof vt.finished.then === "function") {
+            vt.finished.then(clearWiping, clearWiping);
+          }
+          return;
+        }
+        clearWiping();
+        commitTheme();
+        return;
+      } catch (e) {
+        isWipingTheme = false;
+        activeViewTransition = null;
+        document.documentElement.classList.remove("v34-theme-wiping");
+        if (committed) return;
+      }
     }
+
+    spawnFallbackOverlay();
   }
 
   function setThemeMode(mode, ev, btn) {
-    if (!["auto", "dark", "light"].includes(mode)) return;
+    if (!VALID_THEME_MODES.includes(mode)) return;
     try { localStorage.setItem(THEME_KEY, mode); } catch (e) { /* ignore */ }
-    const prev = document.documentElement.dataset.theme || "dark";
+    const prev = document.documentElement.dataset.theme || resolveTheme(getThemeMode());
     const next = resolveTheme(mode);
     if (next !== prev) {
-      runInkWipe(next, pointFrom(btn, ev));
+      applyThemeWithInkWipe(next, btn, ev, syncDialControls);
+    } else {
+      applyResolvedTheme(next);
+      syncDialControls();
     }
-    syncDialControls();
     scheduleNextDialTick();
+  }
+
+  function dayDialButtonsHtml(mode) {
+    return `<div class="v34-dial" role="group" aria-label="Appearance Theme Mode">
+      <button type="button" data-nolock class="${mode === "auto" ? "on" : ""}" data-v34-dial="auto" aria-pressed="${mode === "auto"}" aria-label="Day Dial (Auto 06:30–18:30 Light / 18:30–06:30 Dark)">Day Dial</button>
+      <button type="button" data-nolock class="${mode === "system" ? "on" : ""}" data-v34-dial="system" aria-pressed="${mode === "system"}" aria-label="System Default">System</button>
+      <button type="button" data-nolock class="${mode === "dark" ? "on" : ""}" data-v34-dial="dark" aria-pressed="${mode === "dark"}">Dark</button>
+      <button type="button" data-nolock class="${mode === "light" ? "on" : ""}" data-v34-dial="light" aria-pressed="${mode === "light"}">Light</button>
+    </div>`;
+  }
+
+  function dayDialArcHtml(mode, cur) {
+    const geo = arcDialGeometry(mode, cur);
+    return `<div class="v34-dial-arc-wrap">
+      <svg class="v34-dial-arc" viewBox="0 0 120 66" aria-hidden="true">
+        <defs>
+          <linearGradient id="v34-arc-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#F59E0B"/>
+            <stop offset="50%" stop-color="#38BDF8"/>
+            <stop offset="100%" stop-color="#818CF8"/>
+          </linearGradient>
+        </defs>
+        <g class="v34-arc-stars">
+          <circle cx="24" cy="22" r="1"/><circle cx="36" cy="14" r="1.3"/><circle cx="86" cy="15" r="1.1"/><circle cx="98" cy="26" r="1"/>
+        </g>
+        <line x1="12" y1="52" x2="108" y2="52" class="v34-arc-horizon"/>
+        <path d="M 18 52 A 42 42 0 0 1 102 52" class="v34-arc-track"/>
+        <path d="M 18 52 A 42 42 0 0 1 102 52" class="v34-arc-prog" data-v34-arc-prog stroke-dasharray="${geo.arcLen.toFixed(1)}" stroke-dashoffset="${geo.dashOffset.toFixed(1)}"/>
+        <text x="12" y="62" class="v34-arc-edge" data-v34-arc-start>${esc(geo.startLbl)}</text>
+        <text x="86" y="62" class="v34-arc-edge" data-v34-arc-end>${esc(geo.endLbl)}</text>
+        <g class="v34-arc-orb" data-v34-arc-orb style="transform: translate(${geo.cx.toFixed(1)}px, ${geo.cy.toFixed(1)}px); --v34-orb-x: ${geo.cx.toFixed(1)}px; --v34-orb-y: ${geo.cy.toFixed(1)}px;">
+          <circle r="8.5" class="v34-arc-halo"/>
+          <g class="v34-arc-sun">
+            <circle r="4.6" fill="#FBBF24"/>
+            <path d="M0-7.4V-6M0 6v1.4M-7.4 0H-6M6 0h1.4M-5.2-5.2l1 1M4.2 4.2l1 1M-5.2 5.2l1-1M4.2-4.2l1-1" stroke="#F59E0B" stroke-width="1.3" stroke-linecap="round"/>
+          </g>
+          <g class="v34-arc-moon">
+            <path d="M-1.5-5.2a5.4 5.4 0 1 0 6.8 6.8 4.2 4.2 0 0 1-6.8-6.8z" fill="#E0E7FF"/>
+          </g>
+        </g>
+      </svg>
+    </div>`;
   }
 
   function dayDialHtml(compact) {
     const mode = getThemeMode();
     const cur = resolveTheme(mode);
-    const sub = mode === "auto"
-      ? `Auto (${cur === "light" ? "Day · Light" : "Night · Dark"} · 06:30–18:30)`
-      : mode === "light" ? "Always Light" : "Always Dark";
-    const sunSvg = '<svg class="v32-i" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
-    return `<div class="${compact ? "set-row" : "v32-row static"} v34-dial-row">
-      ${compact ? "" : `<span class="v32-ri">${sunSvg}</span>`}
-      <span class="${compact ? "grow" : "v32-rl"}"><b>Day Dial</b><small data-v34-theme-sub>${esc(sub)}</small></span>
-      <div class="v34-dial" role="group" aria-label="Theme Day Dial">
-        <button type="button" class="${mode === "auto" ? "on" : ""}" data-v34-dial="auto" aria-pressed="${mode === "auto"}">Auto</button>
-        <button type="button" class="${mode === "dark" ? "on" : ""}" data-v34-dial="dark" aria-pressed="${mode === "dark"}">Dark</button>
-        <button type="button" class="${mode === "light" ? "on" : ""}" data-v34-dial="light" aria-pressed="${mode === "light"}">Light</button>
+    const sub = themeSubtitle(mode, cur);
+    const geo = arcDialGeometry(mode, cur);
+    if (compact) {
+      return `<div class="set-row v34-dial-row">
+        <span class="grow"><b>Day Dial</b><small data-v34-theme-sub>${esc(sub)}</small></span>
+        ${dayDialButtonsHtml(mode)}
+      </div>`;
+    }
+    return `<div class="v34-dial-card" data-v34-dial-card data-mode="${esc(mode)}" data-resolved="${esc(cur)}">
+      <div class="v34-dial-top">
+        <div class="v34-dial-meta">
+          <b>Day Dial &amp; Theme</b>
+          <small data-v34-theme-sub>${esc(sub)}</small>
+        </div>
+        <span class="v34-arc-pill" data-v34-arc-pill>${esc(geo.pill)}</span>
       </div>
+      ${dayDialArcHtml(mode, cur)}
+      ${dayDialButtonsHtml(mode)}
     </div>`;
   }
 
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-v34-dial]");
+    const b = e.target && e.target.closest && e.target.closest("[data-v34-dial]");
     if (!b) return;
     e.stopPropagation();
     setThemeMode(b.dataset.v34Dial, e, b);
@@ -1430,15 +1690,33 @@
     };
   }
 
+  function runSkyPourWipe(nextTheme) {
+    const cur = document.documentElement.dataset.theme || resolveTheme(getThemeMode());
+    const theme = (nextTheme === "light" || nextTheme === "dark")
+      ? nextTheme
+      : (cur === "light" ? "dark" : "light");
+    const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+    applyThemeWithInkWipe(theme, null, null, syncDialControls, {
+      x: vw / 2,
+      y: 0,
+      duration: 900,
+    });
+  }
+
   // Initial theme application & exact boundary-scheduled Day Dial timer (zero polling interval)
   let dialTimer = 0;
-  function syncAutoDial() {
-    if (getThemeMode() !== "auto") return;
-    const next = resolveTheme("auto");
+  function syncAutoDial(useSkyPour) {
+    const mode = getThemeMode();
+    if (mode !== "auto" && mode !== "system") return;
+    const next = resolveTheme(mode);
     if (next !== document.documentElement.dataset.theme) {
+      if (useSkyPour && mode === "auto" && document.visibilityState === "visible") {
+        runSkyPourWipe(next);
+        return;
+      }
       applyResolvedTheme(next);
-      syncDialControls();
     }
+    syncDialControls();
   }
   function scheduleNextDialTick() {
     clearTimeout(dialTimer);
@@ -1446,13 +1724,18 @@
     const now = new Date();
     const mins = now.getHours() * 60 + now.getMinutes();
     const nextBoundaryMin = mins < 390 ? 390 : mins < 1110 ? 1110 : 1440 + 390;
-    const ms = Math.max(1000, ((nextBoundaryMin - mins) * 60 - now.getSeconds()) * 1000);
-    dialTimer = setTimeout(() => { syncAutoDial(); scheduleNextDialTick(); }, ms);
+    const ms = Math.max(250, ((nextBoundaryMin - mins) * 60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
+    dialTimer = setTimeout(() => { syncAutoDial(true); scheduleNextDialTick(); }, ms);
+  }
+  if (sysLightMq) {
+    const onSysChange = () => { if (getThemeMode() === "system") syncAutoDial(false); };
+    if (typeof sysLightMq.addEventListener === "function") sysLightMq.addEventListener("change", onSysChange);
+    else if (typeof sysLightMq.addListener === "function") sysLightMq.addListener(onSysChange);
   }
   applyResolvedTheme(resolveTheme(getThemeMode()));
   scheduleNextDialTick();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncAutoDial(); scheduleNextDialTick(); } });
-  window.addEventListener("focus", () => { syncAutoDial(); scheduleNextDialTick(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncAutoDial(false); scheduleNextDialTick(); } });
+  window.addEventListener("focus", () => { syncAutoDial(false); scheduleNextDialTick(); });
 
   // =====================================================================
   // 13. Shared Undo Toast, Delete Collapse, Forgiving Search, Empty States,
@@ -1693,92 +1976,247 @@
     inp.addEventListener("blur", () => setTimeout(() => { menu.hidden = true; }, 160));
   };
 
-  // ---- Drag-Lift Reordering (touch-action: none strictly on [data-drag-handle]) ----
+  // ---- Drag-Lift Reordering ([data-drag-handle] instant OR 220ms short-hold on row) ----
   function wireDragList(listEl, onReorder) {
     if (!listEl || listEl._v34Drag) return;
     listEl._v34Drag = true;
+    listEl.dataset.v34Wired = "1";
+
+    const HOLD_MS = 220;
+    const MOVE_SLOP = 8;
+    const hasTouch = "ontouchstart" in window || (navigator && navigator.maxTouchPoints > 0);
+    const prevRows = () => Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
+
+    let sess = null;
+
+    function flipAnimateSibling(sib, deltaY) {
+      if (!sib || !deltaY || reducedMotion()) return;
+      sib.style.transition = "none";
+      sib.style.transform = `translate3d(0, ${deltaY.toFixed(1)}px, 0)`;
+      void sib.offsetHeight;
+      sib.style.transition = "";
+      sib.style.transform = "";
+    }
+
+    function applyRowVisualOffset(clientY) {
+      if (!sess || !sess.active) return;
+      const scrollNow = sess.scroller ? sess.scroller.scrollTop : (window.scrollY || 0);
+      const dy = (clientY - sess.startY) + (scrollNow - sess.startScroll) - (sess.row.offsetTop - sess.anchorTop);
+      sess.row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(1.02)`;
+    }
+
+    function swapAtY(clientY) {
+      if (!sess || !sess.active) return;
+      const rows = prevRows();
+      const idx = rows.indexOf(sess.row);
+      if (idx < 0) return;
+
+      if (idx > 0) {
+        const prev = rows[idx - 1];
+        const pr = prev.getBoundingClientRect();
+        if (clientY < pr.top + pr.height * 0.5) {
+          const prevOldTop = prev.offsetTop;
+          listEl.insertBefore(sess.row, prev);
+          const prevDelta = prevOldTop - prev.offsetTop;
+          flipAnimateSibling(prev, prevDelta);
+          sess.changed = true;
+        }
+      }
+      const rows2 = prevRows();
+      const idx2 = rows2.indexOf(sess.row);
+      if (idx2 >= 0 && idx2 < rows2.length - 1) {
+        const next = rows2[idx2 + 1];
+        const nr = next.getBoundingClientRect();
+        if (clientY > nr.top + nr.height * 0.5) {
+          const nextOldTop = next.offsetTop;
+          listEl.insertBefore(next, sess.row);
+          const nextDelta = nextOldTop - next.offsetTop;
+          flipAnimateSibling(next, nextDelta);
+          sess.changed = true;
+        }
+      }
+      applyRowVisualOffset(clientY);
+    }
+
+    function tickAutoScroll() {
+      if (!sess || !sess.active) return;
+      const sr = sess.scroller ? sess.scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const topZone = sr.top + 72;
+      const botZone = sr.bottom - 72;
+      let delta = 0;
+      if (sess.lastY < topZone) delta = -Math.max(4, Math.min(16, (topZone - sess.lastY) * 0.28));
+      else if (sess.lastY > botZone) delta = Math.max(4, Math.min(16, (sess.lastY - botZone) * 0.28));
+      if (delta) {
+        if (sess.scroller) sess.scroller.scrollTop += delta;
+        else window.scrollBy(0, delta);
+        swapAtY(sess.lastY);
+      }
+      sess.scrollRaf = requestAnimationFrame(tickAutoScroll);
+    }
+
+    function preventCtx(ev) {
+      if (sess && (sess.active || sess.fromHandle)) ev.preventDefault();
+    }
+
+    function activateDrag() {
+      if (!sess || sess.active || sess.cancelled) return;
+      sess.active = true;
+      closeOpenSwipe();
+      listEl.dataset.v34Dragging = "1";
+      listEl.classList.add("v34-drag-active");
+      sess.anchorTop = sess.row.offsetTop;
+      sess.startScroll = sess.scroller ? sess.scroller.scrollTop : (window.scrollY || 0);
+      sess.row.classList.add("v34-drag-row", "v34-drag-lift");
+      prevRows().forEach((c) => c.classList.add("v34-drag-row"));
+      applyRowVisualOffset(sess.lastY);
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) { /* ignore */ }
+      if (!sess.scrollRaf) sess.scrollRaf = requestAnimationFrame(tickAutoScroll);
+    }
+
+    function cleanupSession(commit) {
+      if (!sess) return;
+      const s = sess;
+      sess = null;
+      clearTimeout(s.timer);
+      if (s.scrollRaf) cancelAnimationFrame(s.scrollRaf);
+      window.removeEventListener("contextmenu", preventCtx, true);
+      if (s.unbindWin) s.unbindWin();
+
+      delete listEl.dataset.v34Dragging;
+      listEl.classList.remove("v34-drag-active");
+      s.row.classList.remove("v34-drag-lift");
+      s.row.style.transform = "";
+
+      if (s.active || s.fromHandle) {
+        const eatClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+        listEl.addEventListener("click", eatClick, { capture: true, once: true });
+        setTimeout(() => listEl.removeEventListener("click", eatClick, true), 320);
+      }
+
+      if (commit && s.active) {
+        const ids = prevRows().map((c) => c.dataset && c.dataset.id).filter(Boolean);
+        if (s.changed || ids.join("|") !== s.initialOrder) {
+          if (typeof onReorder === "function") onReorder(ids, listEl);
+        }
+      }
+    }
+
+    function startSession(row, handle, clientX, clientY, isTouch) {
+      if (sess) cleanupSession(false);
+      const scroller = listEl.closest(".v32-page, .v18-page, .modal, .drawer, #main");
+      const fromHandle = Boolean(handle);
+      const initialOrder = prevRows().map((c) => c.dataset && c.dataset.id).filter(Boolean).join("|");
+      sess = {
+        row,
+        scroller,
+        fromHandle,
+        startX: clientX,
+        startY: clientY,
+        lastY: clientY,
+        anchorTop: row.offsetTop,
+        startScroll: scroller ? scroller.scrollTop : (window.scrollY || 0),
+        initialOrder,
+        active: false,
+        cancelled: false,
+        changed: false,
+        isTouch,
+        timer: 0,
+        scrollRaf: 0,
+        unbindWin: null,
+      };
+      window.addEventListener("contextmenu", preventCtx, true);
+      if (fromHandle) {
+        activateDrag();
+      } else {
+        sess.timer = setTimeout(() => {
+          if (sess && !sess.cancelled) activateDrag();
+        }, HOLD_MS);
+      }
+    }
+
     listEl.addEventListener("touchstart", (e) => {
-      if (e.target.closest && e.target.closest("[data-drag-handle]")) {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target.closest && e.target.closest('[data-action="v32-plrm"], [data-action="v18-del-pli"], [data-drag-no], .v34-swipe-act')) return;
+      const handle = e.target.closest && e.target.closest("[data-drag-handle]");
+      const row = (handle || e.target).closest && (handle || e.target).closest(".v32-vr, .v18-row, [data-id]");
+      if (!row || row.parentElement !== listEl) return;
+      const t = e.touches[0];
+      if (handle) {
+        e.preventDefault();
         e.stopPropagation();
       }
-    }, { passive: true });
-    listEl.addEventListener("pointerdown", (e) => {
-      const handle = e.target.closest("[data-drag-handle]");
-      if (!handle) return;
-      const row = handle.closest(".v32-vr, .v18-row, [data-id]");
-      if (!row || row.parentElement !== listEl) return;
+      startSession(row, handle, t.clientX, t.clientY, true);
+    }, { passive: false });
+
+    listEl.addEventListener("touchmove", (e) => {
+      if (!sess || !sess.isTouch || !e.touches || !e.touches.length) return;
+      const t = e.touches[0];
+      sess.lastY = t.clientY;
+      if (!sess.active) {
+        if (Math.hypot(t.clientX - sess.startX, t.clientY - sess.startY) > MOVE_SLOP) {
+          sess.cancelled = true;
+          cleanupSession(false);
+        }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
+      swapAtY(t.clientY);
+    }, { passive: false });
 
-      try { handle.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
-      const startY = e.clientY;
-      row.classList.add("v34-drag-row", "v34-drag-lift");
-      Array.from(listEl.children).forEach((c) => c.classList.add("v34-drag-row"));
+    const onTouchEnd = (commit) => (e) => {
+      if (!sess || !sess.isTouch) return;
+      cleanupSession(commit);
+    };
+    listEl.addEventListener("touchend", onTouchEnd(true), { passive: true });
+    listEl.addEventListener("touchcancel", onTouchEnd(false), { passive: true });
 
-      let lastSwapY = startY;
-      let moved = false;
-      const scroller = listEl.closest(".v32-page, #view, #main");
+    listEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" && hasTouch) return;
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest && e.target.closest('[data-action="v32-plrm"], [data-action="v18-del-pli"], [data-drag-no], .v34-swipe-act')) return;
+      const handle = e.target.closest && e.target.closest("[data-drag-handle]");
+      const row = (handle || e.target).closest && (handle || e.target).closest(".v32-vr, .v18-row, [data-id]");
+      if (!row || row.parentElement !== listEl) return;
+
+      if (handle) {
+        e.preventDefault();
+        e.stopPropagation();
+        try { handle.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      }
+      startSession(row, handle, e.clientX, e.clientY, false);
 
       const onMove = (ev) => {
-        if (Math.abs(ev.clientY - startY) > 4) moved = true;
-        const rows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
-        const idx = rows.indexOf(row);
-        if (idx < 0) return;
-
-        // Swap line-by-line when crossing midpoint of adjacent row
-        if (idx > 0) {
-          const prev = rows[idx - 1];
-          const pr = prev.getBoundingClientRect();
-          if (ev.clientY < pr.top + pr.height * 0.55) {
-            listEl.insertBefore(row, prev);
-            lastSwapY = ev.clientY;
+        if (!sess || sess.isTouch) return;
+        sess.lastY = ev.clientY;
+        if (!sess.active) {
+          if (Math.hypot(ev.clientX - sess.startX, ev.clientY - sess.startY) > MOVE_SLOP) {
+            sess.cancelled = true;
+            cleanupSession(false);
           }
+          return;
         }
-        const updatedRows = Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
-        const uIdx = updatedRows.indexOf(row);
-        if (uIdx >= 0 && uIdx < updatedRows.length - 1) {
-          const next = updatedRows[uIdx + 1];
-          const nr = next.getBoundingClientRect();
-          if (ev.clientY > nr.top + nr.height * 0.45) {
-            listEl.insertBefore(next, row);
-            lastSwapY = ev.clientY;
-          }
-        }
-        if (scroller) {
-          if (ev.clientY < 88) scroller.scrollTop -= 8;
-          else if (ev.clientY > window.innerHeight - 88) scroller.scrollTop += 8;
-        } else {
-          if (ev.clientY < 88) window.scrollBy(0, -8);
-          else if (ev.clientY > window.innerHeight - 88) window.scrollBy(0, 8);
-        }
-        const offset = ev.clientY - lastSwapY;
-        row.style.transform = `translate3d(0, ${Math.max(-24, Math.min(24, offset)).toFixed(1)}px, 0) scale(1.02)`;
+        ev.preventDefault();
+        swapAtY(ev.clientY);
       };
-
-      const onUp = () => {
+      const onUp = () => { cleanupSession(true); };
+      const onCancel = () => { cleanupSession(false); };
+      sess.unbindWin = () => {
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-        handle.removeEventListener("pointermove", onMove);
-        handle.removeEventListener("pointerup", onUp);
-        handle.removeEventListener("pointercancel", onUp);
-        row.classList.remove("v34-drag-lift");
-        row.style.transform = "";
-        if (moved) {
-          const eatClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
-          row.addEventListener("click", eatClick, { capture: true, once: true });
-          setTimeout(() => row.removeEventListener("click", eatClick, true), 260);
-        }
-        const ids = Array.from(listEl.children).map((c) => c.dataset && c.dataset.id).filter(Boolean);
-        if (typeof onReorder === "function") onReorder(ids, listEl);
+        window.removeEventListener("pointercancel", onCancel);
       };
-
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-      handle.addEventListener("pointermove", onMove);
-      handle.addEventListener("pointerup", onUp);
-      handle.addEventListener("pointercancel", onUp);
+      window.addEventListener("pointercancel", onCancel);
+    });
+  }
+
+  function scanDragLists() {
+    if (typeof App.wireV34Lists === "function") safeCall(() => App.wireV34Lists());
+    $$("[data-drag-list]").forEach((listEl) => {
+      if (listEl._v34Drag) return;
+      wireDragList(listEl);
     });
   }
 
@@ -1828,7 +2266,7 @@
 
     let sx = 0, sy = 0, active = false, lockedOut = false, baseX = 0, curX = 0;
     host.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-drag-handle, .v34-swipe-act")) {
+      if (e.touches.length !== 1 || host.closest("[data-v34-dragging]") || e.target.closest("[data-drag-handle], .v34-drag-handle, .v34-swipe-act")) {
         lockedOut = true;
         return;
       }
@@ -1845,7 +2283,7 @@
     }, { passive: true });
 
     host.addEventListener("touchmove", (e) => {
-      if (lockedOut || e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-drag-handle")) return;
+      if (lockedOut || host.closest("[data-v34-dragging]") || e.touches.length !== 1 || e.target.closest("[data-drag-handle], .v34-drag-handle")) return;
       const dx = e.touches[0].clientX - sx;
       const dy = e.touches[0].clientY - sy;
       if (!active) {
@@ -1892,13 +2330,14 @@
     safeCall(scanModalOrigins);
     safeCall(interceptLegacySaveToast);
     safeCall(applyPendingSquash);
+    safeCall(() => syncSubpageScrollLock());
     safeCall(syncAllTabs);
     safeCall(scanScrollMasks);
     safeCall(() => wireMediaImages(document));
     safeCall(checkSkeletonHandoffs);
     safeCall(() => scanCounters(!isTypingActive()));
-    safeCall(syncDialControls);
-    safeCall(() => { if (typeof App.wireV34Lists === "function") App.wireV34Lists(); });
+    if (!isWipingTheme) safeCall(syncDialControls);
+    safeCall(scanDragLists);
   }
 
   let batchRaf = 0, batchBusyT = 0;
@@ -1916,29 +2355,37 @@
     Bus.onDomChange(scheduleDomBatch, { pauseOnBusy: true });
   }
   if (Bus && typeof Bus.onRoute === "function") {
-    Bus.onRoute(() => {
+    Bus.onRoute((routeName) => {
+      safeCall(() => syncSubpageScrollLock(routeName));
       requestAnimationFrame(() => safeCall(() => {
+        syncSubpageScrollLock(routeName);
         syncAllTabs();
         scanScrollMasks();
         wireMediaImages(document);
         scanCounters(false);
         syncDialControls();
-        if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+        scanDragLists();
       }));
     });
   }
 
   window.addEventListener("DOMContentLoaded", () => safeCall(() => {
     applyResolvedTheme(resolveTheme(getThemeMode()));
+    syncSubpageScrollLock();
     syncAllTabs();
     scanScrollMasks();
     wireMediaImages(document);
     scanCounters(false);
     syncDialControls();
-    if (typeof App.wireV34Lists === "function") App.wireV34Lists();
+    scanDragLists();
   }), { once: true });
 
+  App.applyThemeWithInkWipe = applyThemeWithInkWipe;
+  window.LokaTestSkyWipe = (theme) => runSkyPourWipe(theme);
+
   window.LokaMotion = {
+    applyThemeWithInkWipe,
+    runSkyPourWipe,
     setThemeMode,
     getThemeMode,
     getResolvedTheme: () => resolveTheme(getThemeMode()),

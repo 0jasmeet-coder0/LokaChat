@@ -4652,3 +4652,21 @@ body .v32-search input:focus {
   cursor: pointer;
 }
 .wa-srch-gif img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+
+/* ---- v34.4: Chat page search bar sits closer to the header ---- */
+[data-pane="messages"] .chat-search,
+body[data-route="messages"] .chat-search {
+  margin-top: 2px !important;
+  margin-bottom: 8px !important;
+}
+
+/* ---- v34.4: v32 pages own the scroll (never locked by parents) ---- */
+body .v32-page {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y !important;
+}

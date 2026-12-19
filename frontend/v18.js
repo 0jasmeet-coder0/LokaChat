@@ -53,10 +53,10 @@
   };
   const DRAG_EQ = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
   const row = (p, progress, reorderable) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
-    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div>${reorderable ? `<button type="button" class="v34-drag-handle" data-drag-handle aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}</div>`;
+    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div>${reorderable ? `<button type="button" class="v34-drag-handle" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}</div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
-  const rows = (list, reorderable) => (list.length ? `<div class="v18-lib-rows">${list.map((p) => row(p, 0, reorderable)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "Nothing here yet", text: "Save videos or add them to this list to see them here.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">Nothing here yet.</p>'));
-  const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${action}" data-k="${k}" class="${k === on ? "on active" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
+  const rows = (list, reorderable) => (list.length ? `<div class="v18-lib-rows"${reorderable ? ' data-drag-list="1"' : ""}>${list.map((p) => row(p, 0, reorderable)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "Nothing here yet", text: "Save videos or add them to this list to see them here.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">Nothing here yet.</p>'));
+  const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-nolock data-action="${action}" data-k="${k}" class="${k === on ? "on active" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
   const backBar = (title, right) => `<div class="v18-bar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><b class="grow ellipsis">${esc(title)}</b>${right || ""}</div>`;
   App.actions["v18-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
   App.actions["v18-go"] = (el) => App.go(el.dataset.to);
@@ -268,8 +268,18 @@
   const YOU_KEYS = ["auth:me", "history", "mine:all", "feed:saved", "feed:liked", "feed:liked_reels", "audios"];
   const youCacheSig = () => {
     const u = S.user || {};
+    let plSig = "";
+    try {
+      const id = u.id || "";
+      plSig = [
+        localStorage.getItem("loka_collections:" + id) || "",
+        localStorage.getItem("loka_pl_order:" + id) || "",
+        localStorage.getItem("loka_save_defaults:" + id) || "",
+        localStorage.getItem("loka_downloads:" + id) || "",
+      ].join("~");
+    } catch (e) { /* ignore */ }
     return [u.id, u.display_name, u.avatar_url, u.posts, u.followers, u.following,
-      ...YOU_KEYS.map((k) => App.cacheFetchedAt ? App.cacheFetchedAt(k) : 0), libFilter].join("|");
+      ...YOU_KEYS.map((k) => App.cacheFetchedAt ? App.cacheFetchedAt(k) : 0), libFilter, plSig].join("|");
   };
   App.routes.you = {
     _v18: true,
@@ -320,15 +330,16 @@
   let histFilter = "all", histQuery = "";
   const searchHistory = () => {
     const box = $("#v18-hist"); if (!box) return;
+    const host = $("[data-hist-list]", box) || box;
     const raw = histQuery;
     const norm = App.normQuery ? App.normQuery(raw) : raw.trim().toLowerCase();
     let visibleCount = 0;
-    $$('[data-action="open-post"]', box).forEach((el) => {
+    $$('[data-action="open-post"]', host).forEach((el) => {
       const hit = !norm || (App.fuzzyMatch ? App.fuzzyMatch(el.textContent, raw) : el.textContent.toLowerCase().includes(norm));
       el.hidden = !hit;
       if (hit) visibleCount++;
     });
-    $$(".v18-day", box).forEach((h) => {
+    $$(".v18-day", host).forEach((h) => {
       let any = false;
       for (let n = h.nextElementSibling; n && !n.classList.contains("v18-day") && !n.classList.contains("v34-hist-empty"); n = n.nextElementSibling) {
         if (n.matches('[data-action="open-post"]') && !n.hidden) { any = true; break; }
@@ -336,14 +347,14 @@
       }
       h.hidden = !any;
     });
-    const oldEmpty = $(".v34-hist-empty", box);
+    const oldEmpty = $(".v34-hist-empty", host);
     if (norm && visibleCount === 0) {
       const samples = Array.from(new Set(history_().slice(0, 8).map((i) => (i.post && i.post.author && i.post.author.display_name) || titleOf(i.post).split(" ")[0]).filter((s) => s && s.length >= 3))).slice(0, 3);
       const html = `<div class="v34-hist-empty">${App.emptyTeach
         ? App.emptyTeach({ icon: "history", title: `No history matched "${raw.trim()}"`, text: "Search ignores punctuation and small typos. Try a creator name or clear the search:", chips: samples.length ? samples : ["Music", "Reels"], ctaLabel: "Clear search", ctaAction: "v34-hist-clr", target: ".v29-hq" })
         : '<p class="muted small v18-pad">No matching history.</p>'}</div>`;
       if (oldEmpty) oldEmpty.outerHTML = html;
-      else box.insertAdjacentHTML("beforeend", html);
+      else host.insertAdjacentHTML("beforeend", html);
     } else if (oldEmpty) {
       oldEmpty.remove();
     }
@@ -362,11 +373,30 @@
     const days = new Map();
     history_().filter((i) => histFilter === "videos" ? !isReel(i.post) : histFilter === "reels" ? isReel(i.post) : histFilter === "music" ? !!i.post.music : true)
       .forEach((i) => { const k = dayLabel(new Date(i.watched_at)); if (!days.has(k)) days.set(k, []); days.get(k).push(i); });
-    box.innerHTML = `<div class="v18-bar v30-hbar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><span class="grow"></span><button type="button" class="v18-ib" data-action="v30-hsearch" aria-label="Search">${icon("search")}</button><button type="button" class="v18-ib" data-action="v30-hmenu" aria-label="More">${DV}</button></div><h1 class="v30-h1">History</h1><input type="search" class="v18-sq v29-hq" placeholder="Search watch history" value="${esc(histQuery)}">` + chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"], ["music", "Music"]], histFilter)
-      + (Array.from(days).map(([day, list]) => {
-        const reels = list.filter((i) => isReel(i.post)), videos = list.filter((i) => !isReel(i.post));
-        return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map(reelCard).join("")}</div>` : ""}${videos.map(videoRow).join("")}`;
-      }).join("") || (App.emptyTeach ? App.emptyTeach({ icon: "history", title: "No watch history yet", text: "Videos and Reels you watch appear here so you can jump back in anytime.", ctaLabel: "Explore videos", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">No history here yet.</p>'));
+    const listHtml = Array.from(days).map(([day, list]) => {
+      const reels = list.filter((i) => isReel(i.post)), videos = list.filter((i) => !isReel(i.post));
+      return `<h3 class="v18-day">${esc(day)}</h3>${reels.length ? `<div class="v18-strip hscroll" data-noswipe>${reels.map(reelCard).join("")}</div>` : ""}${videos.map(videoRow).join("")}`;
+    }).join("") || (App.emptyTeach ? App.emptyTeach({ icon: "history", title: "No watch history yet", text: "Videos and Reels you watch appear here so you can jump back in anytime.", ctaLabel: "Explore videos", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">No history here yet.</p>');
+
+    if (box.dataset.histReady !== "1" || !$("[data-hist-list]", box)) {
+      box.dataset.histReady = "1";
+      box._histListHtml = listHtml;
+      box.innerHTML = `<div class="v18-bar v30-hbar"><button type="button" class="v18-ib" data-action="v18-back" aria-label="Back">${icon("back")}</button><span class="grow"></span><button type="button" class="v18-ib" data-action="v30-hsearch" aria-label="Search">${icon("search")}</button><button type="button" class="v18-ib" data-action="v30-hmenu" aria-label="More">${DV}</button></div><h1 class="v30-h1">History</h1><input type="search" class="v18-sq v29-hq" placeholder="Search watch history" value="${esc(histQuery)}"><div data-hist-chips>${chips("v18-hf", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"], ["music", "Music"]], histFilter)}</div><div data-hist-list>${listHtml}</div>`;
+    } else {
+      $$("[data-hist-chips] button[data-k]", box).forEach((b) => {
+        const on = b.dataset.k === histFilter;
+        b.classList.toggle("on", on);
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      const qInp = $(".v29-hq", box);
+      if (qInp && document.activeElement !== qInp && qInp.value !== histQuery) qInp.value = histQuery;
+      const listBox = $("[data-hist-list]", box);
+      if (listBox && box._histListHtml !== listHtml) {
+        box._histListHtml = listHtml;
+        listBox.innerHTML = listHtml;
+      }
+    }
     searchHistory();
   }
   App.routes.history = {
@@ -535,7 +565,11 @@
       if (name === S.user.username) { App.go("/you"); return; }
       const cachedProf = App.cacheGet("profile:" + name);
       const cachedPosts = App.cacheGet("user_posts:" + name);
-      if (other.name !== name) other = { name, u: cachedProf || null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
+      if (other.name !== name) {
+        other = { name, u: cachedProf || null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
+        const uBox = $("#v18-user");
+        if (uBox) uBox.scrollTop = 0;
+      }
       else {
         if (!other.u && cachedProf) other.u = cachedProf;
         if (!other.posts.length && Array.isArray(cachedPosts)) other.posts = cachedPosts;
@@ -862,5 +896,5 @@
 
   // a different account must never see the previous one's screens
   const reset0 = App.resetChat;
-  App.resetChat = function () { hydratedUid = ""; other = { name: "", u: null, posts: [], tab: "home" }; libFilter = "recents"; histFilter = "all"; myTab = "home"; return reset0 ? reset0.apply(this, arguments) : undefined; };
+  App.resetChat = function () { hydratedUid = ""; other = { name: "", u: null, posts: [], tab: "home" }; libFilter = "recents"; histFilter = "all"; myTab = "home"; const hb = $("#v18-hist"); if (hb) hb.dataset.histReady = ""; return reset0 ? reset0.apply(this, arguments) : undefined; };
 })();

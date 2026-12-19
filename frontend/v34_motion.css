@@ -327,24 +327,30 @@
 
 .hscroll,
 .v32-page,
+.v18-page,
 .chat-scroll,
 .msgs,
 .d-body {
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 
-/* Native smooth vertical touch scrolling on all primary scroll containers */
+/* Document scrolls by default (Feed, Watch, Search); #main & #view are NEVER nested vertical scrollers */
 html,
 body {
   height: auto;
   min-height: 100%;
+  overflow-x: clip;
   touch-action: pan-y;
 }
 #main,
-#view,
+#view {
+  max-width: 100%;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  touch-action: pan-y;
+}
 .drawer,
 .modal,
-.v32-page,
 #v17-list,
 #msgs,
 #chat-scroll,
@@ -356,7 +362,86 @@ body {
 body[data-route="reels"] #view,
 body[data-route="messages"]:not(.in-chat) #view,
 body[data-route="chats"]:not(.in-chat) #view {
-  overflow-y: hidden;
+  overflow-y: hidden !important;
+}
+
+/* Single sole scroll container when Settings, Playlists, History, View Channel, Profile, or You is open */
+html.v34-subpage-lock,
+html:has(body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"])),
+body.v34-subpage-lock,
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
+body.v34-subpage-lock #app,
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) #app {
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+body.v34-subpage-lock #main,
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) #main {
+  flex: 1 1 auto;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overscroll-behavior: none !important;
+}
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"]) #main {
+  padding-top: 0 !important;
+}
+body[data-route="you"] #main {
+  padding-top: var(--top-h, 56px) !important;
+}
+body.v34-subpage-lock #view,
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) #view {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overscroll-behavior: none !important;
+}
+body.v34-subpage-lock #view > .pane:not([hidden]),
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) #view > .pane:not([hidden]) {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+body.v34-subpage-lock #view > .pane:not([hidden]) > :is(.v32-page, .v18-page),
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="saved"], [data-route="history"], [data-route="channel"], [data-route="u"], [data-route="you"]) #view > .pane:not([hidden]) > :is(.v32-page, .v18-page) {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  width: 100%;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  margin: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: clip !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  box-sizing: border-box;
+}
+body.v34-subpage-lock #view > .pane:not([hidden]) > .v18-page.narrow:not(#v18-you),
+body:is([data-route="history"], [data-route="channel"], [data-route="u"], [data-route="saved"]) #view > .pane:not([hidden]) > .v18-page.narrow:not(#v18-you) {
+  padding-inline: max(0px, calc((100% - 600px) / 2)) !important;
 }
 .hscroll,
 #story-bar,
@@ -456,21 +541,46 @@ input[type="checkbox"].sw.v34-squash,
 .v34-tabhost.v34-pill-active > [role="tab"].on,
 .v34-tabhost.v34-pill-active > [aria-selected="true"],
 #picker .pk-seg.v34-pill-active > button[data-action="pk-tab"].on,
-#v18-you .v18-chips.v34-pill-active > button.on,
-#v18-you .v18-chips.v34-pill-active > button.active,
-#v18-you .v18-chips.v34-pill-active > button[aria-selected="true"],
-#v18-you .v30-lib-chips.v34-pill-active > button.on,
-#v18-you .v30-lib-chips.v34-pill-active > button.active,
-#v18-you .v30-lib-chips.v34-pill-active > button[aria-selected="true"],
-#v18-hist .v18-chips.v34-pill-active > button.on,
-html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
-.v32-chips.v34-pill-active > button.on,
 #ex-filters.v34-pill-active > button.on,
 .cm-sort.v34-pill-active > button.on,
 .loka-media-chips.v34-pill-active > button.on {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
+}
+
+/* Zero-flicker pure CSS transitions for Home tabs, You chips, History chips, Playlist chips & Day Dial */
+#home-tabs button,
+#home-tabs [role="tab"],
+[data-you-chips] button,
+[data-hist-chips] button,
+#v18-you .v18-chips button,
+#v18-you .v30-lib-chips button,
+#v18-hist .v18-chips button,
+.v32-chips button,
+.v34-dial button {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 120ms ease !important;
+}
+#home-tabs button:active,
+#home-tabs [role="tab"]:active,
+[data-you-chips] button:active,
+[data-hist-chips] button:active,
+#v18-you .v18-chips button:active,
+#v18-you .v30-lib-chips button:active,
+#v18-hist .v18-chips button:active,
+.v32-chips button:active,
+.v34-dial button:active {
+  transform: scale(0.96);
+}
+#home-tabs > .v34-line-ind,
+#home-tabs > .v34-pill-ind,
+[data-you-chips] .v34-pill-ind,
+[data-hist-chips] .v34-pill-ind,
+#v18-you .v18-chips > .v34-pill-ind,
+#v18-hist .v18-chips > .v34-pill-ind,
+.v32-chips > .v34-pill-ind,
+.v34-dial > .v34-pill-ind {
+  display: none !important;
 }
 
 .v34-line-ind {
@@ -490,13 +600,8 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
 .v34-tabhost.v34-line-active > button.on,
 .v34-tabhost.v34-line-active > button.active,
 .loka-info-tabs.v34-line-active > button.on,
-.v29-tabs .v18-chips.v34-line-active > button.on,
-#home-tabs.v34-line-active > button.on {
+.v29-tabs .v18-chips.v34-line-active > button.on {
   border-bottom-color: transparent !important;
-}
-/* Hide v9's un-animated fallback underline if our gliding indicator is active */
-#home-tabs.v34-line-active > i.ind {
-  display: none !important;
 }
 
 /* Liquid Heart burst & button pop */
@@ -898,70 +1003,214 @@ html[data-theme="light"] .v34-dial.v34-pill-active > button.on,
 }
 
 /* =====================================================================
-   7. Day Dial UI + Light Theme + Circular Ink Wipe View Transition
+   7. Day Dial UI + Animated Sun/Moon Arc + Light Theme + Circular Ink Wipe
    ===================================================================== */
 
 .v34-dial-row {
   flex-wrap: wrap;
   gap: 10px 12px;
 }
-.v34-dial {
-  flex: none;
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: repeat(3, auto);
+.v34-appearance-sec > .v32-list,
+.v32-list:has(> .v34-dial-card) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: visible;
+}
+.v34-dial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.94), rgba(30, 41, 59, 0.85));
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  transition: background 320ms ease, border-color 320ms ease;
+}
+.v34-dial-card[data-resolved="light"] {
+  background: linear-gradient(155deg, rgba(254, 243, 199, 0.56), rgba(224, 242, 254, 0.86));
+  border-color: rgba(14, 165, 233, 0.22);
+}
+.v34-dial-top {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.v34-dial-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.v34-dial-meta b {
+  font-size: 15px;
+  font-weight: 700;
+  color: #F8FAFC;
+}
+.v34-dial-meta small {
+  font-size: 12.5px;
+  color: #94A3B8;
+}
+.v34-dial-card[data-resolved="light"] .v34-dial-meta b {
+  color: #0F172A;
+}
+.v34-dial-card[data-resolved="light"] .v34-dial-meta small {
+  color: #475569;
+}
+.v34-arc-pill {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+  color: #E2E8F0;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-pill {
+  background: rgba(255, 255, 255, 0.82);
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.1);
+}
+.v34-dial-arc-wrap {
+  display: grid;
+  place-items: center;
+  padding: 2px 0;
+}
+.v34-dial-arc {
+  width: min(210px, 100%);
+  height: auto;
+  overflow: visible;
+}
+.v34-arc-horizon {
+  stroke: rgba(148, 163, 184, 0.25);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.v34-arc-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.2);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.v34-arc-prog {
+  fill: none;
+  stroke: url(#v34-arc-grad);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 520ms var(--v34-ease-enter);
+}
+.v34-arc-edge {
+  fill: #94A3B8;
+  font-size: 8px;
+  font-weight: 700;
+  font-family: inherit;
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-edge {
+  fill: #475569;
+}
+.v34-arc-stars {
+  fill: #E2E8F0;
+  transition: opacity 320ms ease;
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-stars {
+  opacity: 0;
+}
+.v34-dial-card[data-resolved="dark"] .v34-arc-stars {
+  opacity: 0.78;
+}
+.v34-arc-orb {
+  transition: transform 520ms var(--v34-ease-enter);
+}
+.v34-arc-halo {
+  fill: rgba(129, 140, 248, 0.28);
+  transition: fill 320ms ease;
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-halo {
+  fill: rgba(251, 191, 36, 0.32);
+}
+.v34-arc-sun,
+.v34-arc-moon {
+  transition: opacity 260ms ease, transform 320ms var(--v34-ease-enter);
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-sun,
+.v34-dial-card[data-resolved="dark"] .v34-arc-moon {
+  opacity: 1;
+  transform: scale(1);
+}
+.v34-dial-card[data-resolved="light"] .v34-arc-moon,
+.v34-dial-card[data-resolved="dark"] .v34-arc-sun {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.v34-dial {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+  width: 100%;
   padding: 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.08);
   border: var(--v34-alpha-border);
+  box-sizing: border-box;
+}
+.v34-dial-row .v34-dial {
+  flex: 1 1 260px;
+  width: 100%;
 }
 .v34-dial button {
   position: relative;
   z-index: 1;
-  min-height: 32px;
-  padding: 0 11px;
+  min-height: 34px;
+  padding: 0 8px;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: #94A3B8;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 180ms var(--v34-ease-move);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  transition: background-color 180ms ease, color 180ms ease, transform 120ms ease !important;
 }
 .v34-dial button.on {
   background: #FFFFFF;
-  color: #0F1115;
-}
-.v34-dial .v34-pill-ind {
-  background: #FFFFFF;
+  color: #0F172A;
 }
 
 /* View Transitions circular ink wipe */
+::view-transition {
+  pointer-events: none;
+}
 ::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-::view-transition-old(root) {
-  z-index: 1;
-}
-::view-transition-new(root) {
-  z-index: 999;
+::view-transition-new(root) { animation: none !important; mix-blend-mode: normal !important; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 9999; }
+html.v34-theme-wiping *,
+html.v34-theme-wiping *::before,
+html.v34-theme-wiping *::after {
+  transition-duration: 0s !important;
 }
 .v34-ink-wipe {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  z-index: 99999;
   pointer-events: none;
   will-change: clip-path, opacity;
 }
 
-/* Light Theme (when Day Dial is Light or Auto during 06:30-18:30) */
+/* Light Theme (Day Dial Daylight, System Light, or Locked Light) */
 html[data-theme="light"] {
   color-scheme: light;
+  background-color: #F4F6FB !important;
+  color: #0F172A !important;
   --bg-oled: #F4F6FB;
   --bg-cosmic: #FFFFFF;
   --surface-card: #FFFFFF;
@@ -983,7 +1232,12 @@ html[data-theme="light"] {
 }
 
 html[data-theme="light"] body,
+html[data-theme="light"] .screen,
+html[data-theme="light"] #app,
+html[data-theme="light"] #main,
+html[data-theme="light"] #view,
 html[data-theme="light"] #topbar,
+html[data-theme="light"] body #topbar,
 html[data-theme="light"] #rail,
 html[data-theme="light"] #bottomnav,
 html[data-theme="light"] #feed,
@@ -993,17 +1247,28 @@ html[data-theme="light"] #v18-channel,
 html[data-theme="light"] #v18-hist,
 html[data-theme="light"] #v18-lib,
 html[data-theme="light"] #set-page,
-html[data-theme="light"] .v32-page {
+html[data-theme="light"] body .v32-page,
+html[data-theme="light"] .sticky-tabs {
   background-color: #F4F6FB !important;
   color: #0F172A !important;
 }
 
-html[data-theme="light"] #topbar,
-html[data-theme="light"] #rail,
-html[data-theme="light"] #bottomnav {
-  background-color: rgba(255, 255, 255, 0.94) !important;
+html[data-theme="light"] body #topbar,
+html[data-theme="light"] body:is([data-route="reels"], [data-route="messages"], [data-route="you"]) #topbar,
+html[data-theme="light"] body #rail,
+html[data-theme="light"] body #bottomnav {
+  background: rgba(255, 255, 255, 0.96) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
   border-color: rgba(15, 23, 42, 0.09) !important;
   color: #0F172A !important;
+}
+html[data-theme="light"] #bottomnav a,
+html[data-theme="light"] #rail .rail-item {
+  color: #334155;
+}
+html[data-theme="light"] #bottomnav a.active,
+html[data-theme="light"] #rail .rail-item.active {
+  color: #0F172A;
 }
 
 html[data-theme="light"] #topbar .wordmark .w-au,
@@ -1012,13 +1277,21 @@ html[data-theme="light"] .wordmark .w1 {
   -webkit-text-fill-color: #0F172A !important;
 }
 
-html[data-theme="light"] .sticky-tabs {
-  background: #F4F6FB !important;
+html[data-theme="light"] #story-bar .story-item .ring .avatar {
+  border-color: #F4F6FB !important;
+}
+html[data-theme="light"] .subtabs button,
+html[data-theme="light"] #home-tabs button {
+  color: #475569;
+}
+html[data-theme="light"] .subtabs button.on,
+html[data-theme="light"] #home-tabs button.on {
+  color: #0F172A !important;
 }
 
-html[data-theme="light"] .v32-head {
-  background: rgba(244, 246, 251, 0.9) !important;
-  border-bottom-color: rgba(15, 23, 42, 0.09);
+html[data-theme="light"] body .v32-head {
+  background: rgba(244, 246, 251, 0.94) !important;
+  border-bottom-color: rgba(15, 23, 42, 0.09) !important;
 }
 html[data-theme="light"] .v32-head h1,
 html[data-theme="light"] .v32-hb,
@@ -1038,29 +1311,46 @@ html[data-theme="light"] #v18-you .v18-folder,
 html[data-theme="light"] #v18-you .v18-folder b,
 html[data-theme="light"] #v18-you .v29-more,
 html[data-theme="light"] #v18-hist .v30-h1,
-html[data-theme="light"] #v18-hist .v30-hr b {
+html[data-theme="light"] #v18-hist .v30-hr b,
+html[data-theme="light"] #v18-channel h2,
+html[data-theme="light"] #v18-user h2,
+html[data-theme="light"] .v18-h,
+html[data-theme="light"] .v18-ib,
+html[data-theme="light"] .v18-row,
+html[data-theme="light"] .v18-row b,
+html[data-theme="light"] .v18-folder,
+html[data-theme="light"] .v18-card b,
+html[data-theme="light"] .v18-day {
   color: #0F172A !important;
 }
+html[data-theme="light"] .v18-h span {
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
 
-html[data-theme="light"] .v32-list,
-html[data-theme="light"] .v32-acc,
+html[data-theme="light"] body .v32-list,
+html[data-theme="light"] body .v32-acc,
 html[data-theme="light"] .v32-hero,
-html[data-theme="light"] .v32-plan,
-html[data-theme="light"] .v32-chart,
-html[data-theme="light"] .v32-tblw,
-html[data-theme="light"] .v32-faqs,
-html[data-theme="light"] .v32-empty,
+html[data-theme="light"] body .v32-plan,
+html[data-theme="light"] body .v32-chart,
+html[data-theme="light"] body .v32-tblw,
+html[data-theme="light"] body .v32-faqs,
+html[data-theme="light"] body .v32-empty,
 html[data-theme="light"] .v32-add,
 html[data-theme="light"] .card,
 html[data-theme="light"] .p1-card,
 html[data-theme="light"] .p1-ad,
 html[data-theme="light"] .p1-box,
-html[data-theme="light"] .modal,
-html[data-theme="light"] .modal.sheet11,
-html[data-theme="light"] .modal.sheet11.v32-sheet,
+html[data-theme="light"] body .modal,
+html[data-theme="light"] body .modal.sheet11,
+html[data-theme="light"] body .modal.sheet11.v32-sheet,
 html[data-theme="light"] .drawer,
 html[data-theme="light"] .drawer.info,
 html[data-theme="light"] .drawer.info.loka-info-drawer,
+html[data-theme="light"] .v25-opts-sheet .v25-grp,
+html[data-theme="light"] .loka-info-card,
+html[data-theme="light"] .loka-e2ee-card,
+html[data-theme="light"] .loka-lock-card,
 html[data-theme="light"] .menu,
 html[data-theme="light"] .att-menu,
 html[data-theme="light"] .vp-menu,
@@ -1080,8 +1370,18 @@ html[data-theme="light"] .v32-search,
 html[data-theme="light"] #composer.ig .pill-input,
 html[data-theme="light"] #v18-hist .v29-hq,
 html[data-theme="light"] .v32-mini,
+html[data-theme="light"] body .v32-chips button,
 html[data-theme="light"] .v32-chips button,
+html[data-theme="light"] #v18-hist .v18-chips button,
+html[data-theme="light"] #v18-you .v18-chips button,
+html[data-theme="light"] [data-you-chips] button,
 html[data-theme="light"] .v18-chips button,
+html[data-theme="light"] .v18-pill,
+html[data-theme="light"] .v18-mini button,
+html[data-theme="light"] .v18-menu button,
+html[data-theme="light"] .v18-card .th,
+html[data-theme="light"] .v18-row .th,
+html[data-theme="light"] .v18-folder .th,
 html[data-theme="light"] .v31-acts .v31-dark,
 html[data-theme="light"] .v32-opts,
 html[data-theme="light"] .v32-dlb,
@@ -1090,22 +1390,48 @@ html[data-theme="light"] .v34-dial {
   color: #0F172A !important;
   border-color: rgba(15, 23, 42, 0.1) !important;
 }
+html[data-theme="light"] .v34-dial-card:not([data-resolved="dark"]) .v34-dial {
+  background: rgba(15, 23, 42, 0.08) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
+}
+html[data-theme="light"] .v34-dial button {
+  background: transparent !important;
+  color: #475569 !important;
+}
+html[data-theme="light"] .v34-dial-card[data-resolved="dark"] .v34-dial button {
+  color: #94A3B8 !important;
+}
 
 html[data-theme="light"] .v32-search input,
+html[data-theme="light"] #v18-hist .v29-hq input,
 html[data-theme="light"] #composer textarea[name="text"],
 html[data-theme="light"] .v32-opt,
 html[data-theme="light"] .v32-tags button {
   color: #0F172A !important;
 }
 
+html[data-theme="light"] body .v32-chips button.on,
 html[data-theme="light"] .v32-chips button.on,
+html[data-theme="light"] #v18-hist .v18-chips button.on,
+html[data-theme="light"] #v18-you .v18-chips button.on,
+html[data-theme="light"] [data-you-chips] button.on,
 html[data-theme="light"] .v18-chips button.on,
+html[data-theme="light"] .v18-pill.primary,
 html[data-theme="light"] .v32-mini.on,
 html[data-theme="light"] .v34-dial button.on,
-html[data-theme="light"] .v34-dial .v34-pill-ind,
 html[data-theme="light"] .v32-playall {
   background: #0F172A !important;
   color: #FFFFFF !important;
+  border-color: #0F172A !important;
+}
+html[data-theme="light"] .v34-dial-card[data-resolved="dark"] .v34-dial button.on {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+}
+html[data-theme="light"] .v29-tabs .v18-chips button.on {
+  background: transparent !important;
+  color: #0284C7 !important;
+  border-bottom-color: #0284C7 !important;
 }
 
 html[data-theme="light"] .v32-sw {
@@ -1178,8 +1504,10 @@ html[data-theme="light"] .p1-pills button {
 [data-drag-handle],
 .v34-drag-handle {
   flex: none;
-  width: 36px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 0;
   border-radius: 10px;
@@ -1194,12 +1522,31 @@ html[data-theme="light"] .p1-pills button {
   -webkit-touch-callout: none;
   transition: color 140ms var(--v34-ease-move), background-color 140ms var(--v34-ease-move);
 }
+html[data-theme="light"] [data-drag-handle],
+html[data-theme="light"] .v34-drag-handle {
+  color: #64748B;
+}
 @media (hover: hover) and (pointer: fine) {
   [data-drag-handle]:hover,
   .v34-drag-handle:hover {
     color: #FFFFFF;
     background: rgba(255, 255, 255, 0.06);
   }
+  html[data-theme="light"] [data-drag-handle]:hover,
+  html[data-theme="light"] .v34-drag-handle:hover {
+    color: #0F172A;
+    background: rgba(15, 23, 42, 0.06);
+  }
+}
+.v34-drag-active,
+.v34-drag-active .v32-vr,
+.v34-drag-active .v18-row,
+.v34-drag-active .v34-swipe-host,
+.v34-drag-active .v34-swipe-body,
+.v34-drag-lift {
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 .v34-drag-row {
   transition: transform 160ms var(--v34-ease-enter), box-shadow 160ms var(--v34-ease-move), background-color 160ms var(--v34-ease-move);
@@ -1215,6 +1562,11 @@ html[data-theme="light"] .p1-pills button {
   cursor: grabbing;
   transition: box-shadow 140ms var(--v34-ease-move) !important;
 }
+html[data-theme="light"] .v34-drag-lift {
+  background: #FFFFFF !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16), 0 0 0 1.5px rgba(14, 165, 233, 0.45) !important;
+}
+.v34-drag-lift [data-drag-handle],
 .v34-drag-lift .v34-drag-handle {
   color: #38BDF8;
   cursor: grabbing;
@@ -2088,4 +2440,413 @@ body[data-route="home"]:not(.v32-mini-home) #bottomnav {
     animation-duration: .01ms !important;
     transition-duration: .01ms !important;
   }
+}
+
+
+/* =====================================================================
+   v34.4 - A. Real Light Mode (html[data-theme="light"])
+   Beats the hardcoded #000000 / #0F0F0F / #1C1E24 !important rules in
+   v28_clean.css and v32_screens.css by raising specificity (html + body).
+   Tokens: canvas #FFFFFF, surface #F1F5F9 / #E2E8F0, ink #0F172A,
+   muted #64748B, hairline rgba(15,23,42,.08), Aurora blue #0284C7.
+   ===================================================================== */
+html[data-theme="light"] {
+  --lt-ink: #0F172A;
+  --lt-muted: #64748B;
+  --lt-hair: rgba(15, 23, 42, 0.08);
+  --lt-s1: #F1F5F9;
+  --lt-s2: #E2E8F0;
+  --lt-blue: #0284C7;
+  --text-primary: #0F172A;
+  --text-muted: #64748B;
+  --c-bubble: #0284C7;
+  --c-bubble-fg: #FFFFFF;
+}
+
+/* Canvas */
+html[data-theme="light"],
+html[data-theme="light"] body,
+html[data-theme="light"] body[data-route]:not([data-route="reels"]),
+html[data-theme="light"] body :is(
+  .screen, #app, #main, #view, #feed, #v18-you, #v18-user, #v18-channel, #v18-hist, #v18-lib, #set-page,
+  .v32-page, .sticky-tabs, .p1-shelf, .p1-shelf .p1-shelf-h, .p1-shelf .p1-reels,
+  .p1-bs.p1-comments, .p1-bs.p1-comments .cm-form,
+  .loka-info-sticky-head, .loka-info-sticky-head.stuck, .loka-info-tabs,
+  .chat-wrap, .chat-list, [data-pane="messages"] :is(.chat-wrap, .chat-list)
+) {
+  background-color: #FFFFFF !important;
+  color: #0F172A !important;
+}
+html[data-theme="light"] body .v32-plbg { filter: blur(42px) saturate(1.1) brightness(1.05); opacity: 0.55; }
+
+/* Topbar / Bottomnav / Rail / headers */
+html[data-theme="light"] body :is(#topbar, #bottomnav, #rail, .v32-head, .chat-head, .conv .conv-head,
+  [data-pane="messages"] .chat-head, [data-pane="messages"] .chat-search) {
+  background: #FFFFFF !important;
+  background-color: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  color: #0F172A !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] body :is(#topbar, .v32-head, .chat-head) { border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important; }
+html[data-theme="light"] body #bottomnav { border-top: 1px solid rgba(15, 23, 42, 0.08) !important; }
+html[data-theme="light"] body :is(#bottomnav a, #rail .rail-item) { color: #64748B !important; }
+html[data-theme="light"] body :is(#bottomnav a.active, #rail .rail-item.active) { color: #0F172A !important; }
+
+/* Icons follow text color */
+html[data-theme="light"] body :is(#topbar, #bottomnav, #rail, .v32-head, .chat-head, .conv-head, #composer, .v32-row) svg[fill="none"] {
+  stroke: currentColor;
+}
+html[data-theme="light"] body :is(.v32-hb, .v32-ri, .v32-dots, .v32-circ, .icon-btn) { color: #0F172A !important; }
+html[data-theme="light"] body .v32-ch { color: #94A3B8 !important; }
+
+/* Wordmark */
+html[data-theme="light"] body :is(.wordmark, .wordmark .w1, .wordmark .w-au, #topbar .wordmark, #topbar .wordmark .w-au) {
+  color: #0F172A !important;
+  -webkit-text-fill-color: #0F172A !important;
+  background: none !important;
+}
+
+/* Cards, sheets, menus */
+html[data-theme="light"] body :is(
+  .v32-list, .v32-acc, .v32-hero, .v32-plan, .v32-chart, .v32-tblw, .v32-faqs, .v32-empty, .v32-add, .v32-feat,
+  .v32-map, .v32-day, .v32-mos, .v32-cover, .v32-sort, .v32-mx, .v32-tags button,
+  .card, .p1-card, .p1-ad, .p1-box, .v34-empty-teach,
+  .modal, .modal.sheet11, .modal.sheet11.v32-sheet, .drawer, .drawer.info, .drawer.info.loka-info-drawer,
+  .loka-info-card, .loka-e2ee-card, .loka-lock-card, .menu, .att-menu, .vp-menu, .pill-pop, .mctx-menu, .mctx-pill,
+  #composer.composer, #picker
+) {
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] body :is(.modal, .modal.sheet11, .modal.sheet11.v32-sheet, .drawer, .menu, .mctx-menu) {
+  background: #FFFFFF !important;
+  box-shadow: 0 -8px 32px rgba(15, 23, 42, 0.12) !important;
+}
+
+/* Search pills, filter chips, inputs */
+html[data-theme="light"] body :is(
+  .chat-search, .chat-search:focus-within, .v32-search, .v32-search:focus-within,
+  #set-page input[type="search"], #v18-hist .v29-hq, .v18-sq, .v27-shop-search,
+  .v32-mini, .v32-chips button, .v18-chips button, .v30-lib-chips button, .v18-pill, .v32-opts, .v32-dlb,
+  #composer.ig .pill-input, .v32-row input[type="time"]
+) {
+  background: #E2E8F0 !important;
+  color: #0F172A !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: none !important;
+}
+html[data-theme="light"] body :is(.chat-search input, .v32-search input, .v32-add input, #composer textarea[name="text"]) {
+  background: transparent !important;
+  color: #0F172A !important;
+  border: 0 !important;
+}
+html[data-theme="light"] body :is(input, textarea)::placeholder { color: #64748B !important; opacity: 1; }
+html[data-theme="light"] body :is(.chat-search, .v32-search) { color: #64748B !important; }
+
+/* Active chips: dark pill, white text */
+html[data-theme="light"] body :is(
+  .v32-chips button.on, .v32-mini.on, .v18-chips button.on, .v18-chips button.active, .v18-chips button[aria-selected="true"],
+  #v18-you .v18-chips button.on, #v18-you .v18-chips button.active, #v18-you .v18-chips button[aria-selected="true"], #v18-you .v18-chips button:active,
+  #v18-you .v30-lib-chips button.on, #v18-you .v30-lib-chips button.active, #v18-you .v30-lib-chips button[aria-selected="true"], #v18-you .v30-lib-chips button:active,
+  .v18-pill.primary, .v32-playall, .v32-dlb.done
+) {
+  background: #0F172A !important;
+  color: #FFFFFF !important;
+  border-color: #0F172A !important;
+}
+html[data-theme="light"] body :is(.v32-chips button.on, .v32-mini.on, #v18-you .v18-chips button.on, #v18-you .v18-chips button.active, #v18-you .v30-lib-chips button.on, .v32-playall) svg {
+  color: #FFFFFF !important;
+  stroke: #FFFFFF !important;
+}
+html[data-theme="light"] body :is(.v32-cta, .btn.primary) { color: #FFFFFF; }
+html[data-theme="light"] body .v32-plan.on { background: #E0F2FE !important; border-color: #0284C7 !important; color: #0F172A !important; }
+
+/* Text hierarchy */
+html[data-theme="light"] body :is(
+  .v32-head h1, .v32-rl b, .v32-sh h2, .v32-calh b, .v32-hl, .v32-col, .v32-col b, .v32-feat b, .v32-faq summary,
+  .v32-vm b, .v32-pltitle, .v32-chart > b, .v32-empty b, .v32-map b, .v32-hero h2, .v32-opt, .v32-row, .v32-plan b,
+  .v32-plan em, .v32-tbl tbody th, .v32-plh, .modal.sheet11.v32-sheet h3
+) { color: #0F172A !important; }
+html[data-theme="light"] body :is(
+  .v32-rl small, .v32-sec > h2, .v32-note, .v32-row em, .v32-col small, .v32-vm small, .v32-plmeta, .v32-feat p, .v32-faq p,
+  .v32-hero p, .v32-hero small, .v32-acc p, .v32-chart > small, .v32-bar small, .v32-dow span, .v32-done, .v32-plan em small,
+  .v32-tbl thead th, .v32-empty p, .v32-map p, .v32-day
+) { color: #64748B !important; }
+html[data-theme="light"] body :is(.chat-list, .chat-head, .v18-row, .v18-card) :is(small, time, .sub, .muted, .meta) { color: #64748B !important; }
+html[data-theme="light"] body :is(.chat-list, .chat-head) :is(b, strong, h1, h2, h3, .name, .title) { color: #0F172A !important; }
+html[data-theme="light"] body .v32-row.danger,
+html[data-theme="light"] body .v32-row.danger :is(.v32-ri, b) { color: #E11D48 !important; }
+html[data-theme="light"] body .v32-link { color: #E11D48 !important; }
+html[data-theme="light"] body .v32-row + .v32-row,
+html[data-theme="light"] body .v32-opt + .v32-opt,
+html[data-theme="light"] body .v32-faq + .v32-faq,
+html[data-theme="light"] body .v32-tbl :is(th, td) { border-color: rgba(15, 23, 42, 0.08) !important; }
+html[data-theme="light"] body .v32-bar span { background: #CBD5E1; }
+html[data-theme="light"] body .v32-bar.today span { background: var(--aurora-grad); }
+html[data-theme="light"] body .v32-opt i, html[data-theme="light"] body .v32-ck, html[data-theme="light"] body .v32-rd { border-color: #94A3B8; }
+html[data-theme="light"] body .v32-opt.on i { background: #0284C7; border-color: #0284C7; }
+html[data-theme="light"] body .v32-opt.on i::after { background: #FFFFFF; }
+html[data-theme="light"] body .v32-sw { background: #CBD5E1; }
+html[data-theme="light"] body [role="switch"][aria-checked="true"] .v32-sw { background: #0284C7; }
+html[data-theme="light"] body .v32-sw::after { box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-theme="light"] body .v32-row:not(.static):hover { background: rgba(15, 23, 42, 0.04) !important; }
+  html[data-theme="light"] body .v32-hb:hover { background: rgba(15, 23, 42, 0.06); }
+}
+html[data-theme="light"] body .v32-row:not(.static):active { background: rgba(15, 23, 42, 0.07) !important; }
+
+/* Chat: soft light aurora tint, white incoming, Aurora-blue outgoing */
+html[data-theme="light"] body :is(.wall-aurora, .conv[data-wall="aurora"]:not([style*="background-image"]), .conv:not([data-wall]):not([style*="background-image"])) {
+  background-color: #F0F9FF !important;
+  background-image:
+    linear-gradient(180deg, rgba(240, 249, 255, 0.9) 0%, rgba(224, 242, 254, 0.94) 100%),
+    url('assets/aurora-wallpaper.jpg') !important;
+  background-size: cover !important;
+  background-position: center !important;
+}
+html[data-theme="light"] body .msgs .mrow:not(.mine) .bubble:not(.media):not(.loka-ch-card):not(.loka-stk-frameless),
+html[data-theme="light"] body .bubble.loka-ch-card {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 2px 10px rgba(2, 132, 199, 0.08) !important;
+}
+html[data-theme="light"] body .msgs .mrow.mine .bubble:not(.media):not(.loka-stk-frameless) {
+  background: #0284C7 !important;
+  background-image: none !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 2px rgba(2, 132, 199, 0.25) !important;
+}
+html[data-theme="light"] body .msgs .mrow.mine .bubble:not(.media) :is(a, small, time, .time, .tick) { color: rgba(255, 255, 255, 0.82) !important; }
+
+/* Keep media dark */
+html[data-theme="light"] body :is(.vplayer, .vplayer video, .reel-stage, #reels, .p1-media, .w-stage, .w-stage.tall, .story-view) {
+  background-color: #000000 !important;
+}
+
+/* =====================================================================
+   v34.4 - B. iOS / Dynamic-Island style top notification deck
+   Newest = data-slot 0 (front). Older cards tuck behind and below,
+   fully opaque, content hidden so nothing bleeds through the front card.
+   ===================================================================== */
+body #toast-root .v34-toast-item {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: min(92vw, 380px);
+  min-height: 56px;
+  padding: 10px 14px;
+  gap: 12px;
+  border-radius: 22px;
+  background: #181B24;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  transform-origin: center top;
+  overflow: hidden;
+}
+body #toast-root .v34-toast-item[data-slot="0"] {
+  z-index: 30;
+  opacity: 1;
+  background: #181B24;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+body #toast-root .v34-toast-item[data-slot="1"] {
+  z-index: 29;
+  opacity: 1;
+  background: #141720;
+  height: 56px;
+  transform: translate3d(0, 8px, 0) scale(0.94);
+  pointer-events: none;
+}
+body #toast-root .v34-toast-item[data-slot="2"] {
+  z-index: 28;
+  opacity: 1;
+  background: #10131A;
+  height: 56px;
+  transform: translate3d(0, 15px, 0) scale(0.88);
+  pointer-events: none;
+}
+body #toast-root .v34-toast-item:is([data-slot="1"], [data-slot="2"]) > * { visibility: hidden; }
+body #toast-root .v34-toast-item:is([data-slot="1"], [data-slot="2"])::after { display: none; }
+body #toast-root .v34-toast-item.err { background: #1F1419; border-color: rgba(248, 113, 113, 0.38); color: #FFFFFF; }
+body #toast-root .v34-toast-item.err[data-slot="1"] { background: #1A1115; }
+body #toast-root .v34-toast-item.err[data-slot="2"] { background: #150E11; }
+
+/* Left icon / avatar circle */
+body #toast-root .v34-toast-dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #38BDF8 0%, #0284C7 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 4px rgba(56, 189, 248, 0.14);
+}
+body #toast-root .v34-toast-err-ic {
+  width: 34px;
+  height: 34px;
+  background: rgba(248, 113, 113, 0.18);
+  color: #FCA5A5;
+}
+body #toast-root .v34-toast-item.err .v34-toast-dot { background: linear-gradient(145deg, #FB7185, #E11D48); box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.14); }
+body #toast-root .v34-toast-th { width: 36px; height: 36px; border-radius: 50%; }
+body #toast-root .v34-toast-th.reel { width: 30px; height: 40px; border-radius: 8px; }
+
+/* Bold title + message body */
+body #toast-root .v34-toast-msg {
+  flex: 1;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.82);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+body #toast-root .v34-toast-msg::before {
+  content: "Aurora";
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  margin-bottom: 1px;
+}
+body #toast-root .v34-toast-item.err .v34-toast-msg::before { content: "Something went wrong"; color: #FCA5A5; }
+
+/* "now" timestamp pill */
+body #toast-root .v34-toast-item::after {
+  content: "now";
+  flex: none;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* Light mode deck: white cards, solid back cards */
+html[data-theme="light"] body #toast-root .v34-toast-item {
+  background: #FFFFFF;
+  color: #0F172A;
+  border-color: rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18);
+}
+html[data-theme="light"] body #toast-root .v34-toast-item[data-slot="0"] { background: #FFFFFF; }
+html[data-theme="light"] body #toast-root .v34-toast-item[data-slot="1"] { background: #F1F5F9; }
+html[data-theme="light"] body #toast-root .v34-toast-item[data-slot="2"] { background: #E2E8F0; }
+html[data-theme="light"] body #toast-root .v34-toast-item.err { background: #FFF1F2; border-color: rgba(225, 29, 72, 0.28); color: #0F172A; }
+html[data-theme="light"] body #toast-root .v34-toast-item.err[data-slot="1"] { background: #FFE4E6; }
+html[data-theme="light"] body #toast-root .v34-toast-item.err[data-slot="2"] { background: #FECDD3; }
+html[data-theme="light"] body #toast-root .v34-toast-msg { color: #475569; }
+html[data-theme="light"] body #toast-root .v34-toast-msg::before { color: #0F172A; }
+html[data-theme="light"] body #toast-root .v34-toast-item.err .v34-toast-msg::before { color: #E11D48; }
+html[data-theme="light"] body #toast-root .v34-toast-item::after { background: rgba(15, 23, 42, 0.07); color: #64748B; }
+html[data-theme="light"] body #toast-root .v34-toast-btn,
+html[data-theme="light"] body #toast-root .toast-act-btn { background: #0F172A; color: #FFFFFF; }
+
+/* =====================================================================
+   v34.4 - C. Single-scroll .v32-page + living UI craft
+   .v32-page owns the scroll (fixed, 100dvh). No ancestor may clip it.
+   ===================================================================== */
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) :is(#main, #view, .pane) {
+  overflow: visible !important;
+  contain: none !important;
+  transform: none !important;
+}
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) #view > .pane:not([hidden]) > .v32-page,
+body .v32-page {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: clip !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y !important;
+}
+
+/* Tactile press depth (instant, transform only, no color flash) */
+:where(.v32-mini, .v32-chips button, .v18-chips button, .v32-tags button, .v32-cta, .v32-playall, .v32-circ, .v32-dlb,
+  .v32-hl, .v32-col, .v32-plan, .v32-sort, .v32-link, .v32-hb) {
+  transition: transform 90ms var(--v34-ease-move), box-shadow 140ms var(--v34-ease-move);
+  -webkit-tap-highlight-color: transparent;
+}
+:where(.v32-mini, .v32-chips button, .v18-chips button, .v32-tags button, .v32-cta, .v32-playall, .v32-circ, .v32-dlb,
+  .v32-hl, .v32-col, .v32-plan, .v32-sort, .v32-link, .v32-hb):active {
+  transform: scale(0.97);
+}
+.v32-row:not(.static) { transition: transform 90ms var(--v34-ease-move), background-color 140ms var(--v34-ease-move); }
+.v32-row:not(.static):active { transform: scale(0.985); }
+
+/* Zero color flicker on chips: swap instantly, animate only the press */
+body :is(.v32-chips button, .v18-chips button, .v30-lib-chips button, .v32-mini) {
+  transition-property: transform, box-shadow !important;
+  transition-duration: 90ms, 140ms !important;
+}
+
+/* Switch: thumb squashes while pressed, springs on toggle */
+.v32-sw { transition: background-color 220ms var(--v34-ease-enter); }
+.v32-sw::after {
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), width 140ms var(--v34-ease-move);
+}
+[role="switch"]:active .v32-sw::after { width: 28px; }
+[role="switch"][aria-checked="true"]:active .v32-sw::after { transform: translate3d(12px, 0, 0); }
+
+/* Classic settings (#set-page) light mode support */
+html[data-theme="light"] body #set-page .s11-top {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+html[data-theme="light"] body #set-page .s11-sec {
+  border-top-color: #E2E8F0;
+}
+html[data-theme="light"] body #set-page .set-row {
+  color: #0F172A !important;
+}
+html[data-theme="light"] body #set-page .set-row .ic {
+  color: #334155 !important;
+}
+html[data-theme="light"] body #set-page .set-sec,
+html[data-theme="light"] body #set-page .set-row small,
+html[data-theme="light"] body #set-page .set-row .chev {
+  color: #64748B !important;
+}
+
+/* Empty states: gentle float + soft halo */
+.v32-empty, .v34-empty-teach { position: relative; isolation: isolate; }
+.v32-empty::before, .v34-empty-teach::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 8%;
+  left: 50%;
+  width: 150px;
+  height: 150px;
+  margin-left: -75px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.16), transparent 68%);
+  pointer-events: none;
+}
+.v32-empty > :first-child:is(svg, span, i, .v34-empty-ic),
+.v34-empty-teach > .v34-empty-ic { animation: v34Float 4.2s ease-in-out infinite; }
+@keyframes v34Float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -5px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v32-empty > :first-child,
+  .v34-empty-teach > .v34-empty-ic { animation: none !important; }
+  .v32-sw::after { transition: none !important; }
 }

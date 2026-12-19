@@ -137,7 +137,7 @@
   const sec = (title, rows, cls) => `<section class="v32-sec ${cls || ""}">${title ? `<h2>${esc(title)}</h2>` : ""}<div class="v32-list">${rows}</div></section>`;
   const note = (t) => `<p class="v32-note">${esc(t)}</p>`;
   const empty = (icn, title, text) => `<div class="v32-empty">${ic(icn, 34)}<b>${esc(title)}</b><p>${esc(text)}</p></div>`;
-  const chipRow = (act, items, on) => `<div class="v32-chips hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-action="${act}" data-k="${k}" class="${k === on ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  const chipRow = (act, items, on) => `<div class="v32-chips hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-nolock data-action="${act}" data-k="${k}" class="${k === on ? "on" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
 
   const PICKS = {};
   const nav = (r) => `<button type="button" class="v32-row" data-action="v32-go" data-to="${esc(r.to)}">${r.ic ? `<span class="v32-ri">${ic(r.ic)}</span>` : ""}<span class="v32-rl"><b>${esc(r.label)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ""}</span>${r.mark || ""}${r.val ? `<em>${esc(r.val)}</em>` : ""}<span class="v32-ch">${ic("chev", 16)}</span></button>`;
@@ -205,6 +205,9 @@
   document.addEventListener("visibilitychange", () => { tickAt = Date.now(); });
 
   // ============================================================ settings: pages
+  const appearanceHtml = () => (window.LokaMotion && window.LokaMotion.dayDialHtml)
+    ? window.LokaMotion.dayDialHtml(false)
+    : '<div class="v34-dial-slot" data-v34-dial-slot="card"></div>';
   const PAGES = {
     accounts: () => ({ title: "Accounts Center", body:
       `<div class="v32-acc">${MORVEX}<p>Manage your connected experiences and account settings across Morvex apps.</p></div>`
@@ -232,7 +235,7 @@
     content: () => ({ title: "Content preferences", body: sec("", [C("sensitive", "Sensitive content", [["less", "Less"], ["standard", "Standard"], ["more", "More"]], "standard"), T("suggest", "Suggested posts", "Show posts from accounts you don't follow", true), T("autoplay", "Autoplay on Home", "Play videos in your feed", true)].map(rowHtml).join("")) + note("Saved on this device.") }),
     counts: () => ({ title: "Like and share counts", body: sec("", [T("hide_counts", "Hide like and share counts", "Only you will see the totals on your posts", false), T("hide_counts_others", "Hide counts on other posts", "", false)].map(rowHtml).join("")) + note("Saved on this device.") }),
     downloading: () => ({ title: "Archiving and downloading", body: sec("", [T("dl_wifi", "Download over Wi-Fi only", "", false), C("dl_quality", "Download quality", [["auto", "Auto"], ["720", "720p"], ["480", "480p"]], "auto"), T("save_orig", "Keep a copy of stories in your archive", "", true)].map(rowHtml).join("")) + sec("", rowHtml(N("Downloads", "/lib/downloads", "Videos saved on this device", "download"))) }),
-    access: () => ({ title: "Accessibility", body: sec("Appearance", window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
+    access: () => ({ title: "Accessibility", body: sec("Appearance", appearanceHtml(), "v34-appearance-sec") + sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
     language: () => ({ title: "Language and translations", body: sec("", [C("lang", "App language", [["en", "English"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"]], "en"), T("auto_translate", "Translate comments", "Show a translate option on comments", true)].map(rowHtml).join("")) + note("The app is shown in English for now. Your choice is saved on this device.") }),
     data: () => ({ title: "Data usage and media quality", body: sec("", [C("media_q", "Media quality", [["auto", "Auto"], ["high", "High"], ["saver", "Data saver"]], "auto"), T("upload_hq", "Upload at the highest quality", "", true), T("data_calls", "Use less data for calls", "", false)].map(rowHtml).join("")) + sec("Storage", rowHtml(A("Clear cached data", "v32-clear", "Frees up space. You stay signed in.", "", "trash"))) }),
     notifications: () => ({ title: "Notifications", body:
@@ -420,7 +423,8 @@
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
-      + sec("Your app and media", (window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + [R("Seasonal Chat Effects", "/settings/season", "sparkle", seasonSubLabel()), R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
+      + sec("Appearance", appearanceHtml(), "v34-appearance-sec")
+      + sec("Your app and media", [R("Seasonal Chat Effects", "/settings/season", "sparkle", seasonSubLabel()), R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
       + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Encryption keys, AI tools & restricted accounts", "shield")))
       + sec("Login", rowHtml(A("Add account", "open-switcher", "", "", "userplus")) + rowHtml(A("Log out", "logout", "", "", "logout", "danger")));
   }
@@ -431,8 +435,12 @@
     let totalHits = 0;
     $$(".v32-sec", box).forEach((s) => {
       let any = false;
-      $$(".v32-row", s).forEach((r) => {
-        const hit = !norm || (App.fuzzyMatch ? App.fuzzyMatch(r.textContent, q) : r.textContent.toLowerCase().includes(norm));
+      const secHeading = s.querySelector(":scope > h2");
+      const secTitle = secHeading ? secHeading.textContent : "";
+      $$(".v32-row, .v34-dial-card, .v34-dial-slot", s).forEach((r) => {
+        const isDial = r.classList.contains("v34-dial-card") || r.classList.contains("v34-dial-slot");
+        const hay = isDial ? `${secTitle} ${r.textContent} Day Dial Auto System Default Dark Light Theme Appearance` : r.textContent;
+        const hit = !norm || (App.fuzzyMatch ? App.fuzzyMatch(hay, q) : hay.toLowerCase().includes(norm));
         r.hidden = !hit;
         if (hit) { any = true; totalHits++; }
       });
@@ -606,8 +614,8 @@
       return ra - rb;
     });
   };
-  const DRAG_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
-  const dragHandleBtn = () => `<button type="button" class="v34-drag-handle" data-drag-handle aria-label="Drag to reorder">${DRAG_SVG}</button>`;
+  const DRAG_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
+  const dragHandleBtn = () => `<button type="button" class="v34-drag-handle" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_SVG}</button>`;
 
   function plData(kind, id) {
     const saved = cached("feed:saved"), dm = defMeta(), pl = kind === "pl" ? playlists().find((c) => c.id === id) : null;
@@ -635,7 +643,7 @@
         <button type="button" class="v32-circ" data-action="v32-pl-add" aria-label="Add videos">${ic("plus", 22)}</button><button type="button" class="v32-circ" data-action="v32-pl-dl" aria-label="Download all">${ic("download", 22)}</button></div>
       <div class="v32-plbar"><button type="button" class="v32-sort" data-action="v32-pl-sort">${sortLab}${ic("down", 16)}</button></div>
       ${chipRow("v32-pl-filter", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"]], PL.filter)}
-      ${list.length ? `<div class="v32-vrs" data-v34-pl-list="${esc(kind)}" data-v34-pl-id="${esc(id || "")}">${list.map((p) => vrow(p, reorderable ? dragHandleBtn() : undefined)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: d.list.length ? "No matches for this filter" : `${d.title} is empty`, text: d.list.length ? "Try switching back to All to see every saved video." : "Save videos from your feed or tap + above to add them here.", ctaLabel: d.list.length ? "Show all" : "Explore videos", ctaAction: d.list.length ? "v32-pl-resetf" : "v32-go", ctaTo: d.list.length ? "" : "/home" }) : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here."))}</div>`;
+      ${list.length ? `<div class="v32-vrs"${reorderable ? ' data-drag-list="1"' : ""} data-v34-pl-list="${esc(kind)}" data-v34-pl-id="${esc(id || "")}">${list.map((p) => vrow(p, reorderable ? dragHandleBtn() : undefined)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: d.list.length ? "No matches for this filter" : `${d.title} is empty`, text: d.list.length ? "Try switching back to All to see every saved video." : "Save videos from your feed or tap + above to add them here.", ctaLabel: d.list.length ? "Show all" : "Explore videos", ctaAction: d.list.length ? "v32-pl-resetf" : "v32-go", ctaTo: d.list.length ? "" : "/home" }) : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here."))}</div>`;
   }
   App.actions["v32-pl-resetf"] = () => { PL.filter = "all"; paintLib(); };
   const dlBtn = (p, done) => `<button type="button" class="v32-dlb ${done ? "done" : ""}" ${done ? `data-action="v32-dl-rm" data-id="${esc(p.id)}" aria-label="Remove download"` : `data-action="download-post" data-id="${esc(p.id)}" aria-label="Download"`}>${ic(done ? "check" : "download", 20)}</button>`;
@@ -650,21 +658,33 @@
   }
   function persistPlaylistOrder(kind, plId, visibleIds) {
     PL.sort = "manual";
+    let fullOrder = visibleIds;
     if (kind === "pl" && plId) {
       const cols = playlists();
       const target = cols.find((c) => c.id === plId);
       if (!target) return;
       const visSet = new Set(visibleIds);
       const hiddenTail = target.ids.filter((id) => !visSet.has(id));
-      write("loka_collections:" + uid(), cols.map((c) => (c.id === plId ? { ...c, ids: visibleIds.concat(hiddenTail) } : c)));
+      fullOrder = visibleIds.concat(hiddenTail);
+      write("loka_collections:" + uid(), cols.map((c) => (c.id === plId ? { ...c, ids: fullOrder } : c)));
     } else {
       const fullIds = plData(kind, plId).list.map((p) => p.id);
       const visSet = new Set(visibleIds);
       const hiddenTail = fullIds.filter((id) => !visSet.has(id));
-      writePlOrder(kind, visibleIds.concat(hiddenTail));
+      fullOrder = visibleIds.concat(hiddenTail);
+      writePlOrder(kind, fullOrder);
     }
+    libHtml = "";
     const sortBtn = $('[data-action="v32-pl-sort"]');
     if (sortBtn) sortBtn.innerHTML = `Manual${ic("down", 16)}`;
+    if (fullOrder.length && App.postThumb) {
+      const firstPost = pcache().get(fullOrder[0]);
+      const firstThumb = firstPost ? App.postThumb(firstPost) : "";
+      const coverImg = $(".v32-cover img");
+      if (coverImg && firstThumb) coverImg.src = firstThumb;
+      const bgEl = $(".v32-plbg");
+      if (bgEl && firstThumb) bgEl.style.backgroundImage = `url('${firstThumb.replace(/'/g, "\\'")}')`;
+    }
     if (App.refreshYou) App.refreshYou();
   }
   function removeLibRowWithUndo(kind, plId, postId, rowEl) {

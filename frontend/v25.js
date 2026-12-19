@@ -9,7 +9,7 @@
   // ============================================================ 0. Single-fire 220ms tap lock on heavy action buttons (fast toggles stay instant)
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("button, [role=button], [data-action], [data-dock], [data-item], [data-g], [data-qpri], [data-qcta], [data-dbuy], [data-deq], [data-duneq], [data-mb], [data-k], a.rail-item, #bottomnav a");
-    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock], [role='switch'], [data-opt-mute], [data-p], [data-action='toggle-menu'], [data-action='close-modal'], [data-action='like'], .v312-play, .vp-b, .ap-b")) return;
+    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock], [role='switch'], [data-opt-mute], [data-p], [data-action='toggle-menu'], [data-action='close-modal'], [data-action='like'], [data-action='home-tab'], [data-action='v18-lib'], [data-action='v18-hf'], [data-action='v32-pl-filter'], [data-action='v32-sv-tab'], [data-action='v32-arc'], [data-v34-dial], #home-tabs button, .v18-chips button, .v32-chips button, .v312-play, .vp-b, .ap-b")) return;
     const now = Date.now(), until = Number(btn.dataset.v28Lock || 0);
     if (until > now) {
       e.stopImmediatePropagation();
@@ -2311,8 +2311,29 @@
     return slot;
   }
 
+  function isPtrBlockedOverlayOrSubpage() {
+    if ($(".modal-back, .drawer-back, .story-view, .v25-pfp, .v25-full, .v23-viewer, .v26-videowrap:not(.minimized), .p1-bs, #loka-cam, .wa-stk-browser, .wa-stk-search")) return true;
+    const vis = (el) => !!(el && !el.closest("[hidden]") && (el.offsetParent !== null || getComputedStyle(el).position === "fixed"));
+    if ($$(".v32-page, #v18-channel, #v18-user, #v18-hist, #v32-set, #v32-lib, #v32-prem").some(vis)) return true;
+    return false;
+  }
+
+  function isPtrRouteAllowed() {
+    if (isPtrBlockedOverlayOrSubpage()) return false;
+    const r = document.body.dataset.route;
+    const h = (location.hash || "").split("?")[0];
+    if (r === "home") {
+      return !h || h === "#" || h === "#/" || h === "#/home";
+    }
+    if (r === "messages") {
+      if (document.body.classList.contains("in-chat") || $("#chat-wrap.has-conv")) return false;
+      return h === "#/messages";
+    }
+    return false;
+  }
+
   function getPtrConfig() {
-    if ($(".modal-back, .drawer-back, .story-view, .v25-pfp, .v23-viewer, .v26-videowrap:not(.minimized)")) return null;
+    if (!isPtrRouteAllowed()) return null;
     const r = document.body.dataset.route;
     if (r === "home") {
       const page = $('[data-pane="home"] > .page'), tabs = $(".sticky-tabs", page), feed = $("#feed", page);
@@ -2322,7 +2343,7 @@
         maxPull: 92,
         threshold: 54,
         restPull: 52,
-        canStart: (target) => !target.closest("#story-bar, .sticky-tabs, .hscroll, input, textarea, select, [data-drag-handle], .v34-drag-handle, .drawer, .modal") && !hasScrolledAncestor(target) && getHomeScrollY() <= 1,
+        canStart: (target) => !target.closest("#story-bar, .sticky-tabs, .hscroll, input, textarea, select, [data-drag-handle], .v34-drag-handle, .drawer, .modal, .v32-page, #v18-channel, .v18-page") && !hasScrolledAncestor(target) && getHomeScrollY() <= 1,
         targets: () => [$("#feed", page)],
         slot: () => ensurePtrSlot(page, tabs, "loka-ptr-home", false),
         layoutSlot: (slot, y) => {
@@ -2341,7 +2362,7 @@
         threshold: 54,
         restPull: 52,
         canStart: (target) => {
-          if (!target.closest("#chat-list") || target.closest(".chat-head, .chat-search, .hscroll, input, textarea")) return false;
+          if (!target.closest("#chat-list") || target.closest(".chat-head, .chat-search, .hscroll, input, textarea, .drawer, .modal")) return false;
           const v17 = $("#v17-list"), src = $("#chat-scroll");
           const active = v17 && !v17.hidden ? v17 : src;
           return !active || active.scrollTop <= 1;
@@ -2353,50 +2374,6 @@
           slot.style.marginBottom = y > 0 ? "-" + y + "px" : "0px";
         },
         refresh: () => (App.pullRefreshChats ? App.pullRefreshChats() : Promise.resolve()),
-      };
-    }
-    if (r === "reels") {
-      const pane = $('[data-pane="reels"]'), wrap = $("#reels", pane), bar = $(".v15-top .v15-bar", pane);
-      if (!pane || !wrap) return null;
-      const barBottom = bar ? Math.ceil(bar.getBoundingClientRect().bottom) : 54;
-      const pillTop = Math.max(48, barBottom + 6);
-      const restPull = Math.max(88, pillTop + 42);
-      return {
-        route: "reels",
-        maxPull: Math.max(118, restPull + 24),
-        threshold: 62,
-        restPull,
-        canStart: (target) => !target.closest(".v15-top, .reel-side, .v21-scrub, .hscroll, input, textarea") && wrap.scrollTop <= 1,
-        targets: () => [$("#reels", pane)],
-        slot: () => ensurePtrSlot(pane, null, "loka-ptr-reels", true),
-        layoutSlot: (slot, y, spinning) => {
-          slot.style.top = pillTop + "px";
-          const pill = $(".loka-ptr-pill", slot);
-          if (pill) {
-            const p = Math.min(1, Math.max(0, y / restPull));
-            pill.style.opacity = spinning || y > 10 ? String(spinning ? 1 : Math.min(1, (y - 10) / 36)) : "0";
-            pill.style.transform = `scale(${spinning ? 1 : (0.78 + 0.22 * p).toFixed(3)})`;
-          }
-        },
-        refresh: () => (App.pullRefreshReels ? App.pullRefreshReels() : Promise.resolve()),
-      };
-    }
-    if (r === "you") {
-      const page = $('[data-pane="you"] > .page');
-      if (!page) return null;
-      return {
-        route: "you",
-        maxPull: 92,
-        threshold: 54,
-        restPull: 52,
-        canStart: (target) => !target.closest(".hscroll, input, textarea, select, [data-drag-handle], .v34-drag-handle, .drawer, .modal") && !hasScrolledAncestor(target) && getHomeScrollY() <= 1,
-        targets: () => [page],
-        slot: () => ensurePtrSlot(page, page.firstElementChild, "loka-ptr-you", false),
-        layoutSlot: (slot, y) => {
-          slot.style.height = y > 0 ? y + "px" : "0px";
-          slot.style.marginBottom = y > 0 ? "-" + y + "px" : "0px";
-        },
-        refresh: () => (App.pullRefreshYou ? App.pullRefreshYou() : Promise.resolve()),
       };
     }
     return null;
@@ -2441,8 +2418,16 @@
 
   let ptrId = null;
   document.addEventListener("touchstart", (e) => {
+    if (!ptrState.busy) {
+      ptrId = null;
+      ptrState.active = false;
+      ptrState.pullY = 0;
+      ptrState.cfg = null;
+      ptrState.route = "";
+    }
     if (ptrState.busy || !e.touches || e.touches.length !== 1) return;
-    if (e.target && e.target.closest && e.target.closest("[data-drag-handle], .v34-drag-handle, .v34-drag-lift")) return;
+    if (!isPtrRouteAllowed()) return;
+    if (e.target && e.target.closest && e.target.closest(".v32-page, #v18-channel, #v18-user, #v18-hist, .v18-page, .modal, .drawer, .p1-bs, [data-drag-handle], .v34-drag-handle, .v34-drag-lift")) return;
     const cfg = getPtrConfig();
     if (!cfg || !cfg.canStart(e.target)) return;
     const t = e.touches[0];
@@ -2458,6 +2443,12 @@
 
   document.addEventListener("touchmove", (e) => {
     if (ptrState.busy || ptrId === null || !ptrState.cfg || !e.touches) return;
+    if (!isPtrRouteAllowed()) {
+      const cfg = ptrState.cfg, wasActive = ptrState.active;
+      ptrId = null; ptrState.active = false; ptrState.pullY = 0; ptrState.cfg = null; ptrState.route = "";
+      if (wasActive && cfg) settlePtr(cfg);
+      return;
+    }
     const t = Array.from(e.touches).find((x) => x.identifier === ptrId);
     if (!t) return;
     const dx = t.clientX - ptrState.startX;

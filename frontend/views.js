@@ -589,7 +589,11 @@
   App.paintFeed = (forcePaint) => {
     const box = $("#feed"); if (!box) return;
     const tab = S.homeTab, posts = App.cacheGet("feed:" + tab);
-    $$("#home-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    $$("#home-tabs button").forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
+    });
     if (tab === "live") { stopPreview(); box.dataset.tab = tab; box._p1Sig = ""; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
     if (!posts) { box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
     const sig = `${tab}|${App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + tab) : ""}|${posts.length}|${posts[0] ? posts[0].id : ""}`;
@@ -610,8 +614,8 @@
   App.routes.home = {
     mount(pane) {
       pane.innerHTML = `<div class="page"><div class="story-bar hscroll" id="story-bar"></div>
-        <div class="sticky-tabs"><div class="subtabs hscroll" id="home-tabs">${TABS.map(([k, l]) => `<button data-action="home-tab" data-tab="${k}">${l}</button>`).join("")}</div>
-        <button class="dock-plus" data-action="create-type" data-type="post" aria-label="Create">+</button></div>
+        <div class="sticky-tabs"><div class="subtabs hscroll" id="home-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-nolock data-action="home-tab" data-tab="${k}" class="${k === S.homeTab ? "on" : ""}" aria-selected="${k === S.homeTab ? "true" : "false"}">${l}</button>`).join("")}</div>
+        <button type="button" class="dock-plus" data-action="create-type" data-type="post" aria-label="Create">+</button></div>
         <div id="feed"></div></div>`;
     },
     async show(ctx) {
@@ -642,7 +646,13 @@
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
     },
   };
-  App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(false); loadFeed(S.homeTab).catch(fail); if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome); };
+  App.actions["home-tab"] = (el) => {
+    if (!el || !el.dataset || !el.dataset.tab) return;
+    S.homeTab = el.dataset.tab;
+    App.paintFeed(false);
+    loadFeed(S.homeTab).catch(fail);
+    if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
+  };
   App.actions["v9-search"] = () => App.go("/search");
 
   // ============================================================ Notifications drawer
