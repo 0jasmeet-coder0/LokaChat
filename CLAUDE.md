@@ -804,3 +804,21 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Admin dashboard gains a **Blue Tick Requests** tab (pending-count badge, status sub-tabs pending/approved/rejected/all) with **1-tap `Approve ✓` / `Reject`**, plus **Give tick / Remove tick** buttons on every user row (`POST /admin/users/{id}/verify`). `#/admin` quick link lives inside classic Settings for admins, and the owner gets a **Give / Remove Blue Tick** row inside the profile `...` menu when viewing anyone.
 - **Service Worker & Verification**:
   - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v34-9"` and verified `core.js`, `admin.js`, `v32_screens.js`, `v18.js`, `v23.js`, `v25.js`, `views.js`, `watch.js`, `chat.js` and `service-worker.js` with `node --check`.
+
+## v35.0 (2026-12-19): Home Viewport Lock, Miniplayer Right-Snap Fix, Playlist Drag Handles, 3-Tab Unified Picker, Chat Header Auto-Hide & Pure #000000 Push Notifications
+- **Home Both-Sides Viewport Fit (`frontend/style.css`, `frontend/v10.css`, `frontend/page1.css`, `frontend/v28_clean.css`, `frontend/v34_motion.css`)**:
+  - Stripped negative horizontal margins and `calc(100% + ...)` / `100vw` bleed rules across `.sticky-tabs`, `.vcard .thumb`, `.menu button`, `.set-row`, `.sw-row`, `#rail .rail-item`, and `#view > .pane[data-pane="home"]` cards so the Home feed stays strictly inside `0 .. document.documentElement.clientWidth`.
+- **Miniplayer Right-Edge Snap Fix (`frontend/watch.js`, `frontend/page1.js`)**:
+  - Separated left-edge-only tucking (`x < -28` or leftward flick `x < 24 && vx < -0.45`) from right-edge snapping (`tuck()` only accepts `"l"`, `rest()` clears `.p1-tuck-r` and clamps to `maxX`), and removed the fallback `tuck("r")` branch in `page1.js`.
+- **Front `=` Reorder Handle in Every Playlist (`frontend/v32_screens.js`, `frontend/v18.js`)**:
+  - Enabled front `=` 2-bar drag handles (`dragHandleBtn`, `LokaMotion.wireDragList`) and persisted per-playlist ordering across `Watch later`, `Liked videos`, `Saved Reels`, `Downloads` (`loka_downloads:<uid>`), and all custom playlists.
+- **Unified 3-Tab Picker & `20px` Sticker Icon (`frontend/chat.js`, `frontend/v31_uploader.js`, `frontend/v28_clean.css`)**:
+  - Consolidated `#picker` to strictly 3 tabs (`Emoji | GIF | Sticker`), removed `"Packs"` and `.v31-stk-bar`, unified `Recent`, `Loka Stickers`, installed packs, and `KLIPY` cutout stickers under the single mood chip row + search filter, and replaced the sticker icon in `#picker` and the composer bar with a crisp `20px x 20px` peeling-corner smiley SVG (`loka-stk-ic`).
+- **Scroll-Hiding Chat Inbox Header & Interactive Messaging Feel (`frontend/v17.js`, `frontend/chat.js`, `frontend/v28_clean.css`, `frontend/v34_motion.css`)**:
+  - Auto-hides `.chat-head` + `.chat-search` on Messages/Channels scroll down (`translate3d(0, -100%, 0)`, `220ms cubic-bezier(0.32, 0.72, 0, 1)`) and reveals cleanly on scroll up; added subtle composer focus feedback, `0ms` outgoing bubble spring-lift (`160ms`), live rightward pull-to-reply indicator on `.mrow`, and `.v35-rx-pop` heart reaction pop on double-tap.
+- **Pure `#000000` `#/notifications` Page + Water Droplet Sound + Native Push (`frontend/views.js`, `frontend/v34_motion.js`, `frontend/chat.js`, `frontend/v28_clean.css`, `frontend/service-worker.js`)**:
+  - Added `#/notifications` route (`Today`, `This week`, `Earlier` groups, `48px` PFPs with corner action badges, `44x44px` thumbs or `Follow` buttons, swipe-left remove) on `#000000` OLED black; synthesized a `580Hz -> 1180Hz` (`85ms`) Web Audio water droplet chime (`App.playDropletSound`), and wired `App.requestNotifPermission` + `App.notifyPush` (top slide-down in-app card + `registration.showNotification` + `notificationclick` navigation).
+- **Subtle Bottom Sheet & Slide Motion (`frontend/v34_motion.css`, `frontend/v34_motion.js`, `frontend/v28_clean.css`)**:
+  - Standardized `.modal`, `.sheet11`, `.drawer`, `.p1-bs`, `#picker`, and Options slides to `240ms cubic-bezier(0.32, 0.72, 0, 1)` open / `180ms cubic-bezier(0.32, 0, 0.67, 0)` close with soft `rgba(0, 0, 0, 0.58)` scrim.
+- **Service Worker & Verification**:
+  - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v35-0"` and verified every modified JS file with `node --check`.

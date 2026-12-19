@@ -149,7 +149,8 @@
     if (!url || !safeUrl(url)) return;
     const from = trimOf(t), key = url + "|" + from;
     if (playKey === key) {
-      if (busy || Date.now() - startedAt < 400) return;   // duplicate tap
+      if (busy) { stopPreview(); return; }
+      if (Date.now() - startedAt < 150) return;   // duplicate tap
       startedAt = Date.now();
       clearTimeout(stopTimer);
       if (player.paused) {                                 // tap again = resume from currentTime
@@ -261,7 +262,7 @@
     const own = me
       ? `<button type="button" class="v23-item own" data-action="v23-note" data-user="${esc(me.user.username)}">${bubble(me, true)}<span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`
       : `<button type="button" class="v23-item own" data-action="note-new"><span class="v23-bub t-default add"><span class="tx v29-ph">${["What's today...", "Share a thought...", "On your mind?", "Current vibe..."][Math.floor(Date.now() / 60000) % 4]}</span></span><span class="v23-ring">${av(S.user)}</span><small class="nm">Your note</small></button>`;
-    return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || n.user.is_verified ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}${n.liked ? `<i class="v24-hb">${I.heartOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
+    return own + list.map((n) => `<button type="button" class="v23-item ${isSeen(n) ? "seen" : ""} ${n.close_friend ? "cf" : ""} ${n.glow || (n.user && (n.user.is_official === true || String(n.user.username || "").toLowerCase() === "jxss_oni")) ? "glow" : ""}" data-action="v23-note" data-user="${esc(n.user.username)}">${bubble(n)}<span class="v23-ring">${av(n.user)}${n.close_friend ? `<i class="cfs">${I.starOn}</i>` : ""}${n.liked ? `<i class="v24-hb">${I.heartOn}</i>` : ""}</span><small class="nm">${esc(n.user.username)}</small></button>`).join("");
   }
   function paintTray() {
     const box = $("#v23-tray"); if (!box) return;
@@ -305,7 +306,7 @@
     const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
       <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
       <div class="v23-lsync v31-lsync" hidden><div class="v23-lsync-info" role="button" tabindex="0" data-k="lplay" aria-label="Play to check lyric sync"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns v31-nudge" role="group" aria-label="Lyric timing"><button type="button" data-ls="-1" aria-label="Shift lyrics 1 second back">-1s</button><button type="button" data-ls="1" aria-label="Shift lyrics 1 second forward">+1s</button></div></div>
-      <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="loc" aria-label="Location">${I.pin}</button><button type="button" data-k="vibe" class="vibe" aria-label="Note vibe">${I.sparkle}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
+      <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="vibe" class="vibe" aria-label="Note vibe">${I.sparkle}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
       <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>
       <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: () => { player.removeEventListener("timeupdate", lsLine); stopPreview(); } });
     const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el), lsync = $(".v23-lsync", el);
@@ -373,9 +374,7 @@
     const onInput = App.debounce ? App.debounce(suggest, 120) : suggest;
     const autoGold = () => { if (!st.manual) st.theme = GOLD.test(st.text) ? "gold" : "default"; };
 
-    const open = (k) => {
-      st.panel = st.panel === k ? "" : k; panel.hidden = !st.panel; refresh();
-      if (!st.panel) return;
+    const renderPanel = (k) => {
       if (k === "theme") panel.innerHTML = `<div class="v23-sw">${THEMES.map((t) => `<button type="button" class="t-${t} ${t === st.theme ? "on" : ""}" data-theme="${t}" aria-label="${t.replace("_", " ")} theme">${t === st.theme ? I.check : ""}</button>`).join("")}</div><small class="muted">Gold turns on automatically for birthdays and wins.</small>`;
       else if (k === "vibe") panel.innerHTML = `<div class="v23-lab">Note vibe</div><div class="v23-vrow">${VIBES.map((v) => `<button type="button" class="v23-vchip vb-${v} ${v === st.vibe ? "on" : ""}" data-vibe="${v}" aria-label="${VB_LABEL[v]} vibe"><i class="v23-vchip-ic vb-b-${v}">${VB_BADGE[v] || I.sparkle}</i><span>${VB_LABEL[v]}</span></button>`).join("")}</div>`;
       else if (k === "prompt") {
@@ -399,6 +398,11 @@
         inp.focus();
       } else if (k === "aud") drawAudience();
     };
+    const open = (k) => {
+      st.panel = st.panel === k ? "" : k; panel.hidden = !st.panel; refresh();
+      if (!st.panel) return;
+      renderPanel(k);
+    };
     function refreshPeople() {
       if (peopleAsked) return;
       peopleAsked = true;
@@ -418,6 +422,7 @@
     }
 
     ta.value = st.text; autoGold(); refresh(); syncComposerLyrics(); paintPills(); suggest(); refreshPeople();
+    bub.addEventListener("click", (ev) => { if (!ev.target.closest("button")) { try { ta.focus({ preventScroll: true }); } catch (e) {} } });
     ta.addEventListener("input", () => { st.text = ta.value; autoGold(); refresh(); onInput(); });
     ta.addEventListener("focus", () => { if (st.panel && st.panel !== "music") { st.panel = ""; panel.hidden = true; refresh(); } });
     setTimeout(() => { try { ta.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }, 60);
@@ -466,8 +471,8 @@
       if (d.i !== undefined) { const t = tracks[+d.i]; if (t) { attach(t, true); preview(st.track, b); } return; }          // pill: attach + auto-preview 30 s
       if (d.r !== undefined) { const t = ($(".v23-res", panel)._l || [])[+d.r]; if (t) { attach(t, true); preview(st.track, b); } return; }
       if (d.k === "lplay") { if (st.track) preview(st.track); return; }
-      if (d.theme) { st.theme = d.theme; st.manual = d.theme !== "default" || st.manual; open("theme"); open("theme"); return; }
-      if (d.vibe) { st.vibe = vibe(d.vibe); open("vibe"); open("vibe"); return; }
+      if (d.theme) { st.theme = d.theme; st.manual = d.theme !== "default" || st.manual; st.panel = "theme"; panel.hidden = false; refresh(); renderPanel("theme"); return; }
+      if (d.vibe) { st.vibe = vibe(d.vibe); st.panel = "vibe"; panel.hidden = false; refresh(); renderPanel("vibe"); return; }
       if (d.prompt !== undefined) { st.prompt = d.prompt ? { id: d.prompt, q: (PROMPT_FALLBACK.find((p) => p[0] === d.prompt) || [])[1] } : null; st.panel = ""; open("prompt"); return; }
       if (d.try !== undefined) { st.text = (d.try).slice(0, 60); ta.value = st.text; autoGold(); refresh(); onInput(); return; }
       if (d.aud) { st.aud = d.aud; saveCfg({ aud: st.aud }); drawAudience(); refresh(); return; }
@@ -518,7 +523,7 @@
         ...(rawSynced ? { synced_lyrics: rawSynced } : {}),
         ...(rawPlain ? { lyrics: rawPlain } : {}),
         ...(st.track && st.track.title ? { song_title: st.track.title, song_artist: st.track.artist || "" } : {}),
-        audience_type: st.aud, audience_usernames: Array.from(st.custom), location_tag: st.loc, glow: !!(S.user.is_verified || ["creator", "business"].includes(S.user.profile_type)) };
+        audience_type: st.aud, audience_usernames: Array.from(st.custom), location_tag: st.loc, glow: !!((S.user.is_official === true || String(S.user.username || "").toLowerCase() === "jxss_oni") || ["creator", "business"].includes(S.user.profile_type)) };
       const before = notes, now = new Date();
       const local = { user: S.user, text: body.text, music_track: st.track, track: null, theme_color: st.theme, vibe: st.vibe, glow: body.glow, prompt_id: body.prompt_id, prompt_question: body.prompt_question,
         lyric_offset_sec: body.lyric_offset_sec,
@@ -1041,7 +1046,7 @@
     // lyrics and a living vibe backdrop - all pointer-events: none, torn down with a 180ms fade when the sheet closes.
     const stage = emo ? document.createElement("div") : null;
     if (stage) {
-      stage.className = "v23-stage vb-" + vb;
+      stage.className = "v23-cinema-stage vb-" + vb;
       stage.setAttribute("aria-hidden", "true");
       stage.innerHTML = `<div class="v23-scrim"></div><div class="v23-fx vb-${vb}">${VB_FX[vb] || ""}</div><div class="v313-lyr v23-cinema-lyr" data-lyr hidden style="display:none"><div class="v313-track"></div></div>`;
       document.body.appendChild(stage);

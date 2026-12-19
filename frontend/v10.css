@@ -98,8 +98,8 @@
 @media (max-width: 767px) {
   /* "clip" (not "hidden") so sticky tabs keep working; .page is not clipped because cards bleed to the screen edge */
   html { overflow-x: hidden; }
-  html, body, #app, #main, #view { max-width: 100vw; overflow-x: clip !important; box-sizing: border-box; }
-  html, body, #app, .page { width: 100%; max-width: 100vw; box-sizing: border-box; touch-action: pan-y pinch-zoom; }
+  html, body, #app, #main, #view { width: 100%; max-width: 100%; overflow-x: clip !important; box-sizing: border-box; }
+  html, body, #app, .page { width: 100%; max-width: 100%; box-sizing: border-box; touch-action: pan-y pinch-zoom; }
 
   body[data-route="search"], body[data-route="watch"], body[data-route="history"], body.in-chat { --top-h: env(safe-area-inset-top, 0px); }
   body[data-route="search"] #topbar, body[data-route="watch"] #topbar, body[data-route="history"] #topbar, body.in-chat #topbar { display: none !important; }

@@ -594,7 +594,7 @@
   const ICO_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   const ICO_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
   const ICO_REORDER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
-  const ICO_STK_TAB = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/></svg>';
+  const ICO_STK_TAB = '<svg class="ic loka-stk-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h7l7-7V7a4 4 0 0 0-4-4z"/><path d="M14 21v-5a2 2 0 0 1 2-2h5"/><circle cx="9.25" cy="9.75" r="0.75" fill="currentColor" stroke="none"/><circle cx="14.75" cy="9.75" r="0.75" fill="currentColor" stroke="none"/><path d="M8.8 13.4a3.6 3.6 0 0 0 5.4.6"/></svg>';
 
   const MOODS = [
     { id: "hi", label: "Hi", kw: ["hi", "hello", "hey", "wave", "greet", "namaste", "welcome", "👋"], icon: '<span class="pk-mood-emo" aria-hidden="true">👋</span>' },
@@ -1004,14 +1004,19 @@
     return mood.kw.some((k) => hay.includes(k));
   }
 
+  let klipyTrendCache = null;
+
   function stickerCellHtml(s, fallbackTitle = "Sticker") {
-    const url = s.image_url;
-    const tag = s.emoji_tag || "";
+    const url = s.image_url || s.url || "";
+    const preview = s.preview_url || url;
+    const tag = s.emoji_tag || s.title || "";
     const title = s.pack_title || fallbackTitle;
+    const slug = s.slug || "";
     const isSel = selectedStkMap.has(url);
-    return `<div class="v31-stk-cell ${isSel ? "is-sel" : ""}" role="button" tabindex="0" data-v31-send-stk data-u="${esc(url)}" data-t="${esc(tag || title)}" data-pt="${esc(title)}" title="${esc(tag || title)}">
+    const cutoutCls = s.is_klipy || s.source === "klipy" ? " klipy-stk-cutout" : "";
+    return `<div class="v31-stk-cell${cutoutCls} ${isSel ? "is-sel" : ""}" role="button" tabindex="0" data-v31-send-stk data-u="${esc(url)}" data-t="${esc(tag || title)}" data-pt="${esc(title)}"${slug ? ` data-slug="${esc(slug)}"` : ""} title="${esc(tag || title)}">
       ${manageMode ? `<span class="wa-stk-chk ${isSel ? "on" : ""}" aria-hidden="true">${isSel ? ICO_CHECK : ""}</span>` : ""}
-      <img src="${esc(url)}" alt="${esc(tag || "Sticker")}" loading="lazy">
+      <img src="${esc(preview)}" alt="${esc(tag || "Sticker")}" loading="lazy">
     </div>`;
   }
 
@@ -1770,11 +1775,11 @@
     const editBar = $(".wa-stk-editbar", p);
     const tabsBar = $(".pk-tabs", p);
     const moodsBar = $(".pk-moods", p);
-    const bar = $(".v31-stk-bar", p);
+    const oldBar = $(".v31-stk-bar", p);
+    if (oldBar) oldBar.remove();
     p.classList.toggle("is-editing", manageMode);
     if (tabsBar) tabsBar.hidden = manageMode;
     if (moodsBar) moodsBar.hidden = manageMode;
-    if (bar) bar.hidden = manageMode;
     if (!manageMode) {
       if (editBar) editBar.remove();
       return;
@@ -1802,50 +1807,25 @@
     const grid = $("#pk-grid", p);
     if (!grid) return;
 
-    let bar = $(".v31-stk-bar", p);
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.className = "v31-stk-bar";
-      grid.after(bar);
-    } else if (grid.nextElementSibling !== bar) {
-      grid.after(bar);
-    }
-
     syncEditHeader(p);
 
-    if (bar.dataset.loading === "1") return;
+    if (grid.dataset.v31Loading === "1") return;
     let packs = myPacksCache ? mergeAndOrderPacks(myPacksCache) : null;
     if (!packs) {
-      bar.dataset.loading = "1";
+      grid.dataset.v31Loading = "1";
       grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
       try {
         packs = await stickerApi.mine();
       } catch (e) {
         packs = [];
       } finally {
-        bar.dataset.loading = "0";
+        grid.dataset.v31Loading = "0";
       }
     }
     if (!p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
 
     const qInput = $("#pk-q", p);
     const q = (typeof query === "string" ? query : (qInput ? qInput.value : "")).trim();
-
-    if (!activePackId) activePackId = STK_ALL_TAB;
-    if (![STK_ALL_TAB, STK_RECENT_TAB, STK_STAR_TAB, STK_TREND_TAB].includes(activePackId) && !packs.some((pk) => pk.id === activePackId)) {
-      activePackId = STK_ALL_TAB;
-    }
-
-    bar.innerHTML = `
-      <button type="button" class="v31-stk-tab ${(activePackId === STK_ALL_TAB || activePackId === STK_RECENT_TAB) ? "on" : ""}" data-v31-pack="${STK_RECENT_TAB}" title="Recent stickers">${ICO_CLOCK}<span>Recent</span></button>
-      <button type="button" class="v31-stk-tab ${activePackId === STK_STAR_TAB ? "on" : ""}" data-v31-pack="${STK_STAR_TAB}" title="Starred stickers">${ICO_STAR}<span>Starred</span></button>
-      ${packs.map((pk) => `
-        <button type="button" class="v31-stk-tab ${activePackId === pk.id ? "on" : ""}" data-v31-pack="${esc(pk.id)}" title="${esc(pk.title)}">
-          ${pk.cover_url ? `<img src="${esc(pk.cover_url)}" alt="">` : ICO_STK_TAB}
-          <span>${esc(pk.title)}</span>
-        </button>`).join("")}
-      <button type="button" class="v31-stk-tab" data-v31-plus title="Browse or create sticker packs">${ICO_PLUS}</button>
-    `;
 
     const bindEventsOnce = () => {
       if (p.dataset.v31Bound) return;
@@ -1867,7 +1847,6 @@
             pack_title: cell.dataset.pt || "Sticker",
           });
           toast(nowOn ? "Added to Starred" : "Removed from Starred");
-          if (activePackId === STK_STAR_TAB) enhanceStickerPicker();
         }, 420);
       }, { passive: true });
       ["touchend", "touchcancel", "touchmove"].forEach((eName) => p.addEventListener(eName, () => clearTimeout(lpTimer), { passive: true }));
@@ -1896,46 +1875,6 @@
           enhanceStickerPicker();
           return;
         }
-        const packBtn = ev.target.closest("[data-v31-pack]");
-        if (packBtn) {
-          const wasMood = !!activeMood;
-          if (wasMood) {
-            activeMood = "";
-            p.querySelectorAll(".pk-mood-chip").forEach((b) => b.classList.remove("on"));
-          }
-          const pid = packBtn.dataset.v31Pack;
-          if (pid === STK_STAR_TAB) {
-            activePackId = STK_STAR_TAB;
-            enhanceStickerPicker();
-            return;
-          }
-          if (pid === STK_RECENT_TAB) {
-            if (activePackId === STK_STAR_TAB || wasMood) {
-              activePackId = STK_ALL_TAB;
-              enhanceStickerPicker();
-            } else {
-              activePackId = STK_RECENT_TAB;
-              const g = $("#pk-grid", p);
-              if (g) g.scrollTop = 0;
-              bar.querySelectorAll("[data-v31-pack]").forEach((b) => b.classList.toggle("on", b === packBtn));
-            }
-            return;
-          }
-          const wasStar = activePackId === STK_STAR_TAB;
-          activePackId = pid;
-          if (wasStar || wasMood) {
-            enhanceStickerPicker().then(() => {
-              const sec = p.querySelector(`[data-stk-sec="${CSS.escape ? CSS.escape(pid) : pid}"]`);
-              if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-            });
-          } else {
-            bar.querySelectorAll("[data-v31-pack]").forEach((b) => b.classList.toggle("on", b === packBtn));
-            const sec = p.querySelector(`[data-stk-sec="${CSS.escape ? CSS.escape(pid) : pid}"]`);
-            if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-            else enhanceStickerPicker();
-          }
-          return;
-        }
         if (ev.target.closest("[data-v31-plus], [data-v31-explore]")) {
           openExplorer(() => {
             enhanceStickerPicker();
@@ -1962,13 +1901,15 @@
             syncEditHeader(p);
             return;
           }
-          sendPackSticker(stkBtn.dataset.u, stkBtn.dataset.t, stkBtn.dataset.pt);
+          const slug = stkBtn.dataset.slug || "";
+          const curQ = ($("#pk-q", p) && $("#pk-q", p).value || "").trim();
+          sendPackSticker(stkBtn.dataset.u, stkBtn.dataset.t, stkBtn.dataset.pt, slug ? { slug, q: curQ } : undefined);
         }
       });
     };
     bindEventsOnce();
 
-    // Mood filter or text query active
+    // Mood filter or text query active: combine Recent + Starred + Loka Stickers + installed packs + KLIPY cutout stickers
     if (activeMood || q) {
       const seqId = ++searchSeq;
       const rawTerm = q || (MOODS.find((m) => m.id === activeMood)?.label || activeMood);
@@ -1997,13 +1938,13 @@
         grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
       }
 
-      const res = await stickerApi.search(term || rawTerm, 35);
+      const res = await stickerApi.search(term || rawTerm, 36);
       if (seqId !== searchSeq || !p.isConnected || p.hidden || p.dataset.tab !== "sticker") return;
       const combined = localMatches.slice();
       (res.stickers || []).forEach((s) => {
         if (s && s.image_url && !seen.has(s.image_url)) {
           seen.add(s.image_url);
-          combined.push(s);
+          combined.push({ ...s, is_klipy: s.source === "klipy" || s.pack_title === "Trending Stickers" });
         }
       });
       if (!combined.length && App.emptyTeach) {
@@ -2015,28 +1956,67 @@
       return;
     }
 
-    if (activePackId === STK_STAR_TAB) {
-      renderStickerCells(grid, getFavStickers(), "Touch and hold any sticker to add to Starred.", { includeCreate: false });
-      return;
-    }
-
-    // Default unified 5-column WhatsApp grid: + Create sticker -> Recent -> Labeled Pack Sections
+    // Unified Sticker grid: + Create sticker -> Recent -> Loka Stickers & Installed Packs -> KLIPY Cutout Stickers
     grid.className = "pk-grid v31-stk-grid";
+    grid.dataset.v35Ready = "1";
     const recent = getRecentStickers();
+    const seenUrls = new Set();
     let html = createTileHtml();
     if (recent.length) {
-      html += recent.map((s) => stickerCellHtml(s, "Recent")).join("");
+      html += `<div class="wa-stk-sec-hd" data-stk-sec="__recent__"><span>Recent</span></div>`;
+      html += recent.map((s) => {
+        if (s.image_url) seenUrls.add(s.image_url);
+        return stickerCellHtml(s, "Recent");
+      }).join("");
     }
     packs.forEach((pk) => {
       const stks = pk.stickers || [];
       if (!stks.length) return;
       html += `<div class="wa-stk-sec-hd" data-stk-sec="${esc(pk.id)}"><span>${esc(pk.title)}</span></div>`;
-      html += stks.map((s) => stickerCellHtml({ ...s, pack_title: pk.title }, pk.title)).join("");
+      html += stks.map((s) => {
+        if (s.image_url) seenUrls.add(s.image_url);
+        return stickerCellHtml({ ...s, pack_title: pk.title }, pk.title);
+      }).join("");
     });
-    if (!recent.length && !packs.some((pk) => (pk.stickers || []).length)) {
-      html += `<p class="muted small" style="grid-column:1/-1;padding:12px">Tap + below to browse free sticker packs.</p>`;
+
+    const paintKlipyCutouts = (items) => {
+      const list = (items || []).filter((s) => {
+        const u = s && (s.url || s.image_url);
+        return u && !seenUrls.has(u);
+      });
+      if (!list.length) return "";
+      return `<div class="wa-stk-sec-hd" data-stk-sec="__klipy__"><span>Stickers</span></div>`
+        + list.map((s) => {
+          const u = s.url || s.image_url;
+          seenUrls.add(u);
+          return stickerCellHtml({
+            image_url: u,
+            preview_url: s.preview_url || s.sm_url || s.xs_url || u,
+            emoji_tag: s.title || "Sticker",
+            pack_title: "KLIPY Stickers",
+            slug: s.slug || "",
+            is_klipy: true,
+          }, "KLIPY Stickers");
+        }).join("");
+    };
+
+    if (klipyTrendCache && klipyTrendCache.length) {
+      html += paintKlipyCutouts(klipyTrendCache);
+      grid.innerHTML = html;
+      return;
     }
+
     grid.innerHTML = html;
+    const seqId = ++searchSeq;
+    klipyApi.stickersTrending(1, 24).then((res) => {
+      const items = (res && res.items) || [];
+      if (items.length) klipyTrendCache = items;
+      if (seqId !== searchSeq || !p.isConnected || p.hidden || p.dataset.tab !== "sticker" || !grid.isConnected) return;
+      const qNow = (($("#pk-q", p) && $("#pk-q", p).value) || "").trim();
+      if (activeMood || qNow) return;
+      const extra = paintKlipyCutouts(items);
+      if (extra) grid.insertAdjacentHTML("beforeend", extra);
+    }).catch(() => {});
   }
 
   // Hook into picker open & tab switch + LokaBus DOM changes
@@ -2057,7 +2037,8 @@
   if (window.LokaBus && typeof window.LokaBus.onDomChange === "function") {
     window.LokaBus.onDomChange(() => {
       const p = $("#picker");
-      if (p && !p.hidden && p.dataset.tab === "sticker" && !$(".v31-stk-bar", p)) {
+      const g = p && $("#pk-grid", p);
+      if (p && !p.hidden && p.dataset.tab === "sticker" && g && g.dataset.v35Ready !== "1") {
         enhanceStickerPicker();
       }
     });

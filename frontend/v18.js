@@ -61,7 +61,7 @@
     const rank = new Map(orderIds.map((id, i) => [id, i]));
     return list.slice().sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e9) - (rank.has(b.id) ? rank.get(b.id) : 1e9));
   };
-  const DRAG_EQ = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
+  const DRAG_EQ = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
   const row = (p, progress, reorderable) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}">${reorderable ? `<button type="button" class="v34-drag-handle v34-drag-front" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}<div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
     <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
@@ -126,7 +126,7 @@
     const c = read(YOU_KEY(u.id), null);
     if (!c || typeof c !== "object") return;
     if (c.user) {
-      ["display_name", "avatar_url", "bio", "posts", "followers", "following"].forEach((k) => {
+      ["display_name", "avatar_url", "bio", "posts", "followers", "following", "is_official"].forEach((k) => {
         if (u[k] == null && c.user[k] != null) u[k] = c.user[k];
       });
     }
@@ -153,6 +153,7 @@
         posts: u.posts,
         followers: u.followers,
         following: u.following,
+        is_official: u.is_official === true,
       },
       history: (App.cacheGet("history") || prev.history || []).slice(0, 60),
       mine: (App.cacheGet("mine:all") || prev.mine || []).slice(0, 60),
@@ -172,7 +173,8 @@
     hydrateYouCache();
     const u = S.user;
     const chev = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-    const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []);
+    const orders = readPlOrders();
+    const items = history_(), saved = App.cacheGet("feed:saved") || [], liked = applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked);
     const mine = App.cacheGet("mine:all") || [], audios = App.cacheGet("audios") || [], dls = downloads();
     /** One 16:9 stacked-folder row. o: { sub, badge (bottom-right pill), center (centered icon), split (2-up reel collage), menu (... button), ic (fallback icon) } */
     const folder = (to, name, posts, o = {}) => {
@@ -185,7 +187,6 @@
     const dlPosts = dls.map((id) => S.postCache.get(id)).filter(Boolean);
     const dm = defMeta();
     const lists = read("loka_collections:" + myId(), []).map((c) => folder("/lib/pl/" + c.id, c.name, c.ids.map((id) => saved.find((p) => p.id === id) || S.postCache.get(id)).filter(Boolean), { sub: "Private · Playlist", badge: G.list, menu: true, ic: "bookmark" })).join("");
-    const orders = readPlOrders();
     const watchLater = applyOrder(saved.filter((p) => inLater(p, dm)), orders.later), savedReels = applyOrder(saved.filter((p) => inReels(p, dm)), orders.reels);
     const dlRow = folder("/lib/downloads", "Downloads", dlPosts, { sub: "Private", center: G.down, ic: "download" });
     const base = folder("/lib/later", "Watch later", watchLater, { sub: "Private", badge: G.clock, menu: true, ic: "clock" })
@@ -292,7 +293,7 @@
         localStorage.getItem("loka_downloads:" + id) || "",
       ].join("~");
     } catch (e) { /* ignore */ }
-    return [u.id, u.display_name, u.avatar_url, u.posts, u.followers, u.following,
+    return [u.id, u.display_name, u.avatar_url, u.posts, u.followers, u.following, !!u.is_official,
       ...YOU_KEYS.map((k) => App.cacheFetchedAt ? App.cacheFetchedAt(k) : 0), libFilter, plSig].join("|");
   };
   App.routes.you = {
@@ -536,7 +537,7 @@
   function paintChannel(tabOnly) {
     const box = $("#v18-channel"); if (!box || !S.user) return;
     const u = S.user, posts = listable(App.cacheGet("mine:all") || []);
-    const identKey = `${u.id}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${posts.length}`;
+    const identKey = `${u.id}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${posts.length}|${!!u.is_official}`;
     if (!tabOnly && (box.dataset.chUid !== u.id || box._identKey !== identKey || !$("[data-tab-body]", box))) {
       box.dataset.chUid = u.id;
       box._identKey = identKey;
@@ -568,7 +569,7 @@
   function paintOther(tabOnly) {
     const box = $("#v18-user"), u = other.u; if (!box || !u) return;
     const count = u.posts != null ? u.posts : other.posts.length;
-    const identKey = `${u.id || u.username}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${count}|${!!u.locked}|${!!u.can_message}|${!!u.is_following}`;
+    const identKey = `${u.id || u.username}|${u.username}|${u.display_name || ""}|${u.avatar_url || ""}|${u.bio || ""}|${u.followers || 0}|${count}|${!!u.locked}|${!!u.can_message}|${!!u.is_following}|${!!u.is_official}`;
     if (!tabOnly && (box.dataset.otherName !== u.username || box._identKey !== identKey || !$("[data-tab-body]", box))) {
       box.dataset.otherName = u.username;
       box._identKey = identKey;
@@ -643,7 +644,8 @@
     const u = other.u; if (!u) return;
     const me = S.user || {};
     const owner = App.isAdmin(me) || String(me.username || "").toLowerCase() === "jxss_oni";
-    const tick = owner ? `<button type="button" data-action="owner-verify" data-uid="${esc(u.id)}" data-want="${u.is_verified ? "0" : "1"}">${u.is_verified ? "Remove Blue Tick" : "Give Blue Tick"}</button>` : "";
+    const isOff = Boolean(u.is_official === true || String(u.username || u.handle || "").toLowerCase() === "jxss_oni");
+    const tick = owner ? `<button type="button" data-action="owner-verify" data-uid="${esc(u.id)}" data-want="${isOff ? "0" : "1"}">${isOff ? "Remove Blue Tick" : "Give Blue Tick"}</button>` : "";
     modal(`<h3>@${esc(u.username)}</h3><div class="v18-menu">
       ${tick}
       <button type="button" data-action="report" data-type="user" data-id="${esc(u.id)}" data-label="@${esc(u.username)}">Report</button>
@@ -657,7 +659,11 @@
       await api.post(`/admin/users/${encodeURIComponent(el.dataset.uid)}/verify`, { is_verified: want });
       toast(want ? "Blue tick granted" : "Blue tick removed");
       const m = App.topModal(); if (m) m.close();
-      if (other.u) { other.u = { ...other.u, is_verified: want }; paintOther(true); }
+      if (other.u) {
+        other.u = { ...other.u, is_official: want };
+        if (App.cacheSet && other.name) App.cacheSet("profile:" + other.name, other.u);
+        paintOther();
+      }
     } catch (e) { el.disabled = false; App.fail(e); }
   };
 
@@ -930,9 +936,10 @@
   App.actions["v29-pl"] = (el) => {
     const to = el.dataset.to, id = to.startsWith("/lib/pl/") ? to.slice(8) : "";
     const saved = App.cacheGet("feed:saved") || [], pl = playlists().find((c) => c.id === id);
-    const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : to === "/lib/downloads" ? downloads().map((pid) => S.postCache.get(pid)).filter(Boolean) : pl ? saved.filter((p) => pl.ids.includes(p.id))
-      : to === "/lib/liked" ? (App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || [])
-      : saved.filter((p) => (to === "/lib/reels" ? inReels(p) : inLater(p)));
+    const orders = readPlOrders();
+    const list = to === "/channel" ? listable(App.cacheGet("mine:all") || []) : to === "/lib/downloads" ? downloads().map((pid) => S.postCache.get(pid)).filter(Boolean) : pl ? pl.ids.map((pid) => saved.find((p) => p.id === pid) || S.postCache.get(pid)).filter(Boolean)
+      : to === "/lib/liked" ? applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked)
+      : applyOrder(saved.filter((p) => (to === "/lib/reels" ? inReels(p) : inLater(p))), to === "/lib/reels" ? orders.reels : orders.later);
     const m = modal(`<h3>${esc(el.dataset.name)}</h3><div class="v18-menu"><button type="button" data-o="play">Play all</button><button type="button" data-o="share">Share</button>
       ${pl ? `<input class="v18-sq" maxlength="60" value="${esc(pl.name)}" aria-label="Playlist name"><button type="button" data-o="rename">Rename</button><button type="button" data-o="delete">Delete</button>` : ""}</div>`, { cls: "sheet11", noFocus: true });
     const save = (next) => { write("loka_collections:" + myId(), next); m.close(); paintYou(); };

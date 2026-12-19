@@ -130,7 +130,7 @@
     const action = u.is_official
       ? `<button type="button" class="admin-vbtn off" data-action="admin-verify" data-uid="${esc(u.id)}" data-want="0">Remove tick</button>`
       : `<button type="button" class="admin-vbtn" data-action="admin-verify" data-uid="${esc(u.id)}" data-want="1">Give tick</button>`;
-    return `<article class="admin-user"><div class="admin-user-name"><b>${esc(u.display_name || u.username || "Account")}${App.verifiedBadge(u.is_official ? { is_verified: true } : null)}</b><small>@${esc(u.username || "")}</small></div><div class="admin-user-meta"><div class="admin-badges"><span class="admin-pill ${u.is_online ? "online" : ""}">${u.is_online ? "Online" : "Offline"}</span>${tick}<span class="admin-pill">${u.is_verified ? "Email verified" : "Email unverified"}</span></div><span>${last}</span></div>${action}</article>`;
+    return `<article class="admin-user"><div class="admin-user-name"><b>${esc(u.display_name || u.username || "Account")}${App.verifiedBadge(u)}</b><small>@${esc(u.username || "")}</small></div><div class="admin-user-meta"><div class="admin-badges"><span class="admin-pill ${u.is_online ? "online" : ""}">${u.is_online ? "Online" : "Offline"}</span>${tick}<span class="admin-pill">${u.is_verified ? "Email verified" : "Email unverified"}</span></div><span>${last}</span></div>${action}</article>`;
   }
   function reqCard(r) {
     const u = r.user || {};

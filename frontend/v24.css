@@ -22,16 +22,16 @@ body .modal.v21-share::before { display: none; }                         /* v22'
 .modal.v23-comp { overflow-x: hidden !important; touch-action: pan-y; }
 .v23-head { padding: 2px 14px 6px; }
 .v23-head .v24-gear { opacity: .85; }
-.v23-comp .v23-stage { box-sizing: border-box; width: 100%; max-width: 100%; overflow: hidden; align-items: center; padding: 6px 18px 4px; gap: 8px; }
-.v23-comp .v23-bub.big { margin: 0 auto; width: min(270px, 100%); box-sizing: border-box; }
-.v24-pfp { position: relative; display: inline-block; line-height: 0; margin-top: 2px; }
+.v23-comp .v23-stage { box-sizing: border-box; width: 100%; max-width: 100%; overflow: visible; position: relative; inset: auto; z-index: 2; pointer-events: auto; display: flex; flex-direction: column; align-items: center; padding: 10px 18px 4px; gap: 10px; }
+.v23-comp .v23-bub.big { margin: 0 auto; min-height: 54px; min-width: 175px; max-width: 260px; width: auto; box-sizing: border-box; display: flex !important; opacity: 1 !important; visibility: visible !important; z-index: 5; }
+.v24-pfp { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 84px; height: 84px; line-height: 0; margin: 2px auto 0; z-index: 2; }
 .v24-pfp .v23-me { margin: 0; display: block; }
-.v24-pfp .v23-av.l { width: 76px; height: 76px; }
+.v24-pfp .v23-av.l { width: 84px; height: 84px; }
 .v24-pal { position: absolute !important; bottom: -2px; right: -2px; width: 28px; height: 28px; border-radius: 50% !important; background: #2b2f3a !important; color: #fff; border: 2px solid #1C202B !important; display: grid !important; place-items: center; padding: 0 !important; line-height: 0; cursor: pointer; }
 .v24-pal svg { width: 15px; height: 15px; }
 .v24-pal.on { background: #fff !important; color: #000 !important; }
 .v23-comp .v23-count { color: rgba(255, 255, 255, .6); font-size: 13px; }
-.v23-comp .v23-tools { justify-content: center; gap: 10px; overflow: visible; padding: 8px 14px 4px; flex-wrap: nowrap; }
+.v23-comp .v23-tools { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 14px 0 18px; overflow: visible; padding: 0 14px; flex-wrap: nowrap; }
 .v23-comp .v23-tools button { height: 42px; min-width: 42px; }
 .v23-comp .v23-tools .aud { padding: 0 14px; gap: 6px; }
 .v24-chev { display: inline-grid; line-height: 0; }

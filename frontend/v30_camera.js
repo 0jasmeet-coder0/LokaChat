@@ -227,8 +227,10 @@
     activeCam = null;
     cam.root.classList.add("cam-closing");
     cam.cleanup();
-    setTimeout(() => cam.root.remove(), 180);
+    setTimeout(() => { cam.root.remove(); if (typeof syncEdgeStrip === "function") syncEdgeStrip(); }, 180);
   }
+
+  let syncEdgeStrip = null;
 
   App.closeCamera = closeCamera;
 
@@ -1176,7 +1178,7 @@
     if (App.openCreate) App.openCreate(t === "community" ? "post" : "reel");
   };
 
-  // Swipe left-to-right from far left edge (<=36px, matching v6.js) ONLY on the main Home sub-tab
+  // Swipe left-to-right from far left edge ONLY on the main Home sub-tab with no modal/sheet open
   const canSwipeCamera = () => {
     if (!S.user || activeCam || S.route !== "home") return false;
     if ((S.homeTab || "recommended") !== "recommended") return false;
@@ -1187,6 +1189,55 @@
     if (document.querySelector(".vplayer.dragging,.vplayer.v31-dragging")) return false;
     return true;
   };
+  const edgeStrip = document.createElement("div");
+  edgeStrip.id = "loka-cam-edge";
+  edgeStrip.setAttribute("aria-hidden", "true");
+  edgeStrip.style.cssText = "position:fixed;left:0;top:56px;bottom:64px;width:20px;z-index:60;background:transparent;touch-action:pan-y;display:none;";
+  document.body.appendChild(edgeStrip);
+  syncEdgeStrip = () => {
+    edgeStrip.style.display = canSwipeCamera() ? "block" : "none";
+  };
+  syncEdgeStrip();
+  if (window.LokaBus) {
+    window.LokaBus.onRoute(syncEdgeStrip);
+    window.LokaBus.onDomChange(syncEdgeStrip, { pauseOnBusy: true });
+  }
+  window.addEventListener("hashchange", syncEdgeStrip, { passive: true });
+  document.addEventListener("click", () => requestAnimationFrame(syncEdgeStrip), { passive: true });
+
+  let edgeStart = null;
+  edgeStrip.addEventListener("touchstart", (e) => {
+    edgeStart = null;
+    if (!canSwipeCamera() || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    edgeStart = { x: t.clientX, y: t.clientY, opened: false };
+  }, { passive: true });
+  edgeStrip.addEventListener("touchmove", (e) => {
+    if (!edgeStart || edgeStart.opened || e.touches.length !== 1) return;
+    const t = e.touches[0], dx = t.clientX - edgeStart.x, dy = t.clientY - edgeStart.y;
+    if (Math.abs(dy) > 14 && Math.abs(dy) >= Math.max(0, dx)) {
+      edgeStart = null;
+      return;
+    }
+    if (dx > 48 && dx > Math.abs(dy) * 1.2 && canSwipeCamera()) {
+      edgeStart.opened = true;
+      App.openCamera("STORY");
+      syncEdgeStrip();
+    }
+  }, { passive: true });
+  edgeStrip.addEventListener("touchend", (e) => {
+    if (!edgeStart) return;
+    const st = edgeStart;
+    edgeStart = null;
+    if (st.opened || !e.changedTouches || !e.changedTouches.length) return;
+    const t = e.changedTouches[0], dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (dx > 48 && dx > Math.abs(dy) * 1.2 && canSwipeCamera()) {
+      App.openCamera("STORY");
+      syncEdgeStrip();
+    }
+  }, { passive: true });
+  edgeStrip.addEventListener("touchcancel", () => { edgeStart = null; }, { passive: true });
+
   const isInHScroll = (target, x0) => {
     if (!target || !target.closest) return false;
     const sb = target.closest(".story-bar,.v25-stories");
@@ -1203,7 +1254,7 @@
     homeEdgeSwipe = null;
     if (!canSwipeCamera() || e.touches.length !== 1) return;
     const t = e.touches[0];
-    if (t.clientX > 36) return;
+    if (t.clientX > 28) return;
     if (isInHScroll(e.target, t.clientX)) return;
     if (e.target.closest(".modal-back:not(.v34-closing),.drawer-back:not(.v34-closing),.story-view,.mctx-back,.p1-bs,.v9-sheet-backdrop,.vplayer.mini,.vplayer.v9-float,.vplayer.dragging,.reel-stage,.v25-vprog,.v27-scrim,input,textarea,select,[data-noswipe]")) return;
     homeEdgeSwipe = { x: t.clientX, y: t.clientY, t: Date.now(), tab: S.homeTab || "recommended" };
@@ -1213,8 +1264,9 @@
     if (!homeEdgeSwipe) return;
     const t = e.changedTouches[0], dx = t.clientX - homeEdgeSwipe.x, dy = t.clientY - homeEdgeSwipe.y, dt = Date.now() - homeEdgeSwipe.t, startTab = homeEdgeSwipe.tab;
     homeEdgeSwipe = null;
-    if (startTab === "recommended" && dx > 55 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 750 && canSwipeCamera()) {
+    if (startTab === "recommended" && dx > 48 && dx > Math.abs(dy) * 1.2 && dt < 750 && canSwipeCamera()) {
       App.openCamera("STORY");
+      syncEdgeStrip();
     }
   }, { passive: true });
 })();

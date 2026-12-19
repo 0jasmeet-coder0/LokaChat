@@ -82,9 +82,8 @@
     "</svg>";
   App.verifiedBadge = (u) => {
     if (!u) return "";
-    const role = String(u.role || "").trim().toLowerCase();
     const handle = String(u.username || u.handle || "").trim().toLowerCase().replace(/^@/, "");
-    const on = !!(u.is_verified || u.is_official || u.is_admin || role === "admin" || role === "owner" || handle === "jxss_oni");
+    const on = Boolean(u.is_official === true || handle === "jxss_oni");
     return on ? V_BADGE_SVG : "";
   };
   App.isPremium = (u) => {

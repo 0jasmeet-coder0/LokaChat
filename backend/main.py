@@ -102,16 +102,14 @@ def client_ip(request: Request) -> str:
 def blue_tick(u: Optional[dict]) -> bool:
     """v35: Official Verified Blue Tick flag.
 
-    Uses the dedicated `is_official` column (NOT the account email/OTP `is_verified`
-    gate), plus admins and the owner handle. Every access is defensive so a missing
-    column/row just yields False instead of a 500 before the migration has run.
+    Strictly True ONLY for the owner (`jxss_oni`) or explicitly approved
+    famous creators/artists (`users.is_official == True`). Never granted
+    for account email/OTP `is_verified` or generic `is_admin`.
     """
     if not isinstance(u, dict):
         return False
     try:
-        if u.get("is_official") is True or u.get("is_admin") is True:
-            return True
-        if str(u.get("role") or "").strip().lower() in ("admin", "owner"):
+        if u.get("is_official") is True:
             return True
         return str(u.get("username") or "").strip().lower() == "jxss_oni"
     except Exception:
@@ -131,8 +129,7 @@ def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
         d["creator_badge"] = True
     if u.get("verified_business_badge"):
         d["business_badge"] = True
-    # v35: expose the Blue Tick to the frontend as `is_verified` (JSON contract)
-    d["is_verified"] = blue_tick(u)
+    d["is_official"] = blue_tick(u)
     if key:
         d["public_key"] = u.get("public_key")
     return d
@@ -654,7 +651,7 @@ def verification_my_status(user: dict = Depends(current_user)):
         request = first(table("verification_requests").select("*").eq("user_id", user["id"]).order("created_at", desc=True))
     except Exception:
         log.exception("verification status lookup failed")
-    return {"is_verified": blue_tick(user), "request": request}
+    return {"is_official": blue_tick(user), "is_verified": blue_tick(user), "request": request}
 
 
 @app.post("/verification/apply")
@@ -746,7 +743,7 @@ def admin_verify_user(target_user_id: str, body: VerifyToggleIn, _admin: dict = 
         table("users").update({"is_official": bool(body.is_verified)}).eq("id", uid).execute()
     except Exception as exc:
         raise HTTPException(400, f"Users table is not ready for the Blue Tick ({error_tag(exc)})")
-    return {"ok": True, "is_verified": bool(body.is_verified)}
+    return {"ok": True, "is_official": bool(body.is_verified), "is_verified": bool(body.is_verified)}
 
 
 class SyncIn(BaseModel):

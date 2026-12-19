@@ -78,7 +78,7 @@
     waCheckSingle: '<svg class="wa-check-1" viewBox="0 0 14 12" width="12" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4.8 9.8 11.5 2.2"/></svg>',
     waCallOut: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="M15 9l5-5m0 0h-4m4 0v4"/></svg>',
     waCallMissed: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5c5.2-4 12.8-4 18 0l-1.8 2.4c-.4.5-1.1.6-1.6.2-1.6-1-3.4-1.6-5.6-1.6s-4 .6-5.6 1.6c-.5.4-1.2.3-1.6-.2z" fill="currentColor" stroke="none"/><path d="M16 5l-4 4-3.5-3.5M12 9V4"/></svg>',
-    waStickerTab: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/></svg>',
+    waStickerTab: '<svg class="ic loka-stk-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h7l7-7V7a4 4 0 0 0-4-4z"/><path d="M14 21v-5a2 2 0 0 1 2-2h5"/><circle cx="9.25" cy="9.75" r="0.75" fill="currentColor" stroke="none"/><circle cx="14.75" cy="9.75" r="0.75" fill="currentColor" stroke="none"/><path d="M8.8 13.4a3.6 3.6 0 0 0 5.4.6"/></svg>',
     waPlus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     trash: mkSvg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     pause: mkSvg('<path d="M8 5v14M16 5v14"/>', { w: 18 }),
@@ -1914,7 +1914,7 @@
     const isCh = chat.type === "channel";
     return `<form class="composer ig wa-comp" data-form="send" data-id="${esc(chat.id)}" id="composer">
       <div class="pill-input">
-        <button type="button" class="ci" data-action="pick-toggle" aria-label="Emoji, GIFs and Stickers">${SVGI.smile}</button>
+        <button type="button" class="ci" data-action="pick-toggle" aria-label="Emoji, GIFs and Stickers">${SVGI.waStickerTab}</button>
         <textarea name="text" rows="1" placeholder="${isCh ? "Post update to channel..." : "Message"}" autocomplete="off" maxlength="4000"></textarea>
         <span class="c-tools att-wrap">
           <button type="button" class="ci" data-action="att-sheet" aria-label="Attach">${SVGI.paperclip}</button>
@@ -2562,14 +2562,55 @@
     const row = $(`.mrow[data-mid="${el.dataset.mid}"]`); if (row) { row.scrollIntoView({ block: "center", behavior: "smooth" }); row.classList.add("flash"); setTimeout(() => row.classList.remove("flash"), 1200); } };
   function wireSwipe(chat) {
     const box = $("#msgs"); if (!box) return;
-    let sx = 0, sy = 0, row = null;
-    box.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; row = e.target.closest(".mrow"); }, { passive: true });
-    box.addEventListener("touchend", (e) => {
+    let sx = 0, sy = 0, locked = 0, pull = 0, row = null, unit = null, rep = null;
+    const cleanup = (trigger) => {
       if (!row) return;
-      const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
-      if (dx > 70 && dy < 30) { const m = (msgStore.get(chat.id) || []).find((x) => x.id === row.dataset.mid); if (m && !m.failed && !m.id.startsWith("tmp-")) setReply(m, chat); }
-      row = null;
+      const r = row, u = unit, ind = rep, p = pull, did = locked === 1;
+      row = unit = rep = null; locked = 0; pull = 0;
+      r.classList.remove("v35-swiping", "v35-swipe-ready");
+      if (u) u.style.transform = "";
+      if (ind) {
+        ind.style.opacity = "0";
+        setTimeout(() => { if (ind.parentNode) ind.remove(); }, 200);
+      }
+      if (did && trigger && p >= 42) {
+        const m = (msgStore.get(chat.id) || []).find((x) => x.id === r.dataset.mid);
+        if (m && !m.failed && !m.id.startsWith("tmp-")) setReply(m, chat);
+      }
+    };
+    box.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      if (!t || t.clientX < 24) { row = null; return; }
+      const r = e.target.closest(".mrow");
+      if (!r || !r.dataset.mid || r.dataset.mid.startsWith("tmp-") || r.dataset.mid.startsWith("cc-")) { row = null; return; }
+      sx = t.clientX; sy = t.clientY; locked = 0; pull = 0; row = r; unit = $(".m-unit", r); rep = null;
     }, { passive: true });
+    box.addEventListener("touchmove", (e) => {
+      if (!row || !unit) return;
+      const t = e.touches[0]; if (!t) return;
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (!locked) {
+        if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+        if (dx <= 0 || Math.abs(dy) > Math.abs(dx) * 0.85) { row = null; return; }
+        locked = 1;
+        row.classList.add("v35-swiping");
+        rep = document.createElement("span");
+        rep.className = "v35-swipe-rep";
+        rep.setAttribute("aria-hidden", "true");
+        rep.innerHTML = icon("reply");
+        row.insertBefore(rep, row.firstChild);
+      }
+      pull = Math.max(0, Math.min(68, dx * 0.62));
+      unit.style.transform = `translate3d(${pull.toFixed(1)}px, 0, 0)`;
+      row.classList.toggle("v35-swipe-ready", pull >= 42);
+      if (rep) {
+        const k = Math.min(1, pull / 42);
+        rep.style.opacity = String(k);
+        rep.style.transform = `translate3d(${Math.min(14, (pull - 12) * 0.35).toFixed(1)}px, -50%, 0) scale(${(0.72 + 0.38 * k).toFixed(3)})`;
+      }
+    }, { passive: true });
+    box.addEventListener("touchend", () => cleanup(true), { passive: true });
+    box.addEventListener("touchcancel", () => cleanup(false), { passive: true });
   }
 
   // ---------- reactions (double-tap = heart) ----------
@@ -2586,9 +2627,21 @@
   App.dbl["react-heart"] = (el, pt) => {
     const chat = find(openId);
     if (chat && chat.type === "group" && getChSettings(chat.id).group_reactions === false) return;
-    const m = (msgStore.get(openId) || []).find((x) => x.id === el.dataset.mid);
+    const mid = el.dataset.mid;
+    const m = (msgStore.get(openId) || []).find((x) => x.id === mid);
     App.burst(el, pt);
-    if (m && !m.reactions.some((r) => r.user_id === S.user.id && r.emoji === "❤️")) react(el.dataset.mid, "❤️");
+    if (m && !m.reactions.some((r) => r.user_id === S.user.id && r.emoji === "❤️")) react(mid, "❤️");
+    const rowNow = $(`.mrow[data-mid="${mid}"]`);
+    if (rowNow) {
+      $$(".rx", rowNow).forEach((rx) => {
+        if ((rx.textContent || "").includes("❤")) {
+          rx.classList.remove("v35-rx-pop");
+          void rx.offsetWidth;
+          rx.classList.add("v35-rx-pop");
+          setTimeout(() => rx.classList.remove("v35-rx-pop"), 320);
+        }
+      });
+    }
   };
   App.actions["m-react"] = (el) => {
     const chat = find(openId);
@@ -2944,10 +2997,27 @@
   const STICKERS = [];
   App.STICKERS = STICKERS;
 
+  function closePicker(immediate) {
+    const p = $("#picker"); if (!p || p.hidden) return;
+    if (immediate) { p.hidden = true; p.classList.remove("v35-picker-closing"); p.style.transform = ""; p.style.transition = ""; return; }
+    p.classList.add("v35-picker-closing");
+    p.style.transition = "transform 180ms cubic-bezier(0.32, 0, 0.67, 0)";
+    p.style.transform = "translate3d(0, 100%, 0)";
+    setTimeout(() => {
+      if (p.classList.contains("v35-picker-closing")) {
+        p.hidden = true;
+        p.classList.remove("v35-picker-closing");
+        p.style.transition = "";
+        p.style.transform = "";
+      }
+    }, 185);
+  }
   App.actions["pick-toggle"] = () => {
     const p = $("#picker"); if (!p) return;
-    if (!p.hidden) { p.hidden = true; return; }
-    p.hidden = false; p.dataset.tab = p.dataset.tab || "sticker";
+    if (!p.hidden) { closePicker(); return; }
+    p.classList.remove("v35-picker-closing");
+    p.hidden = false;
+    if (!p.dataset.tab || p.dataset.tab === "klipy-stk") p.dataset.tab = "sticker";
     paintPicker();
   };
   const PICKER_MOODS = [
@@ -3009,44 +3079,44 @@
     wirePickerSwipe(p);
     p.style.transform = "";
     p.style.transition = "";
-    const tab = p.dataset.tab || "sticker", q = (query || "").toLowerCase();
-    const isKlipyTab = tab === "gif" || tab === "klipy-stk";
+    let tab = p.dataset.tab || "sticker";
+    if (tab === "klipy-stk") { tab = "sticker"; p.dataset.tab = "sticker"; }
+    const q = (query || "").toLowerCase();
+    const isGifTab = tab === "gif";
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
-    const curMood = tab === "klipy-stk" ? pkState.mood : ((stkApi && typeof stkApi.getMood === "function" && stkApi.getMood()) || "");
+    const curMood = (stkApi && typeof stkApi.getMood === "function" && stkApi.getMood()) || "";
     if (!query) pkState.cat = "";
-    p.classList.toggle("pk-searching", !!(query || isKlipyTab));
+    p.classList.toggle("pk-searching", !!(query || isGifTab));
     p.classList.remove("is-editing");
     p.innerHTML = `<div class="pk-grab" aria-hidden="true"></div>
       <div class="pk-tabs">
         <button type="button" class="pk-search-btn" data-action="pk-search-toggle" aria-label="Search">${SVGI.search}</button>
         <div class="pk-seg" role="tablist">
           <button type="button" data-action="pk-tab" data-tab="emoji" class="${tab === "emoji" ? "on" : ""}" aria-label="Emoji" title="Emoji">${SVGI.smile}</button>
-          <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIFs" title="GIFs (KLIPY)">GIF</button>
-          <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Sticker Packs" title="Sticker Packs">Packs</button>
-          <button type="button" data-action="pk-tab" data-tab="klipy-stk" class="${tab === "klipy-stk" ? "on" : ""}" aria-label="Discover Stickers" title="Stickers (KLIPY)">${SVGI.waStickerTab}</button>
+          <button type="button" data-action="pk-tab" data-tab="gif" class="${tab === "gif" ? "on" : ""}" aria-label="GIF" title="GIF">GIF</button>
+          <button type="button" data-action="pk-tab" data-tab="sticker" class="${tab === "sticker" ? "on" : ""}" aria-label="Sticker" title="Sticker">${SVGI.waStickerTab}</button>
         </div>
         <button type="button" class="pk-manage-btn" data-action="pk-manage" ${tab === "sticker" ? "" : "style=\"visibility:hidden\""}>Manage</button>
       </div>
-      ${(tab === "sticker" || tab === "klipy-stk") ? `<div class="pk-moods hscroll" role="group" aria-label="Mood filters">${PICKER_MOODS.map(([id, lbl, ic]) =>
+      ${tab === "sticker" ? `<div class="pk-moods hscroll" role="group" aria-label="Mood filters">${PICKER_MOODS.map(([id, lbl, ic]) =>
         `<button type="button" class="pk-mood-chip ${curMood === id ? "on" : ""}" data-action="pk-mood" data-mood="${id}"><span class="pk-mood-emo" aria-hidden="true">${ic}</span><span>${lbl}</span></button>`
       ).join("")}</div>` : ""}
-      ${isKlipyTab ? `<div class="pk-cats hscroll" id="pk-cats" hidden role="group" aria-label="Categories"></div>` : ""}
-      <div class="pk-q-bar" ${(query || isKlipyTab) ? "" : "hidden"}>
+      ${isGifTab ? `<div class="pk-cats hscroll" id="pk-cats" hidden role="group" aria-label="Categories"></div>` : ""}
+      <div class="pk-q-bar" ${(query || isGifTab) ? "" : "hidden"}>
         ${SVGI.search}
-        <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "KLIPY GIFs" : tab === "klipy-stk" ? "KLIPY stickers" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
+        <input id="pk-q" type="search" placeholder="Search ${tab === "gif" ? "GIFs" : tab === "emoji" ? "emoji" : "stickers"}" value="${esc(query || "")}" autocomplete="off">
         <button type="button" class="icon-btn sm" data-action="pk-search-close" aria-label="Close search">${icon("close")}</button>
       </div>
       <div class="pk-grid" id="pk-grid"></div>
-      ${isKlipyTab ? `<div class="klipy-attr">Powered by KLIPY</div>` : ""}`;
+      ${(isGifTab || tab === "sticker") ? `<div class="klipy-attr">Powered by KLIPY</div>` : ""}`;
     const input = $("#pk-q", p);
     if (input) input.addEventListener("input", App.debounce(() => {
       pkState.cat = "";
-      if (tab === "klipy-stk") pkState.mood = "";
       $$("#pk-cats .pk-cat-pill, #picker .pk-mood-chip", p).forEach((b) => b.classList.remove("on"));
       paintPickerGrid(input.value);
-    }, isKlipyTab ? 350 : 200));
+    }, isGifTab ? 350 : 200));
     const gridEl = $("#pk-grid", p);
-    if (gridEl && isKlipyTab) {
+    if (gridEl && isGifTab) {
       gridEl.addEventListener("scroll", () => {
         if (!pkState.loading && pkState.hasNext && gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 160) {
           paintPickerGrid(input ? input.value : "", { append: true });
@@ -3160,25 +3230,14 @@
   App.actions["pk-tab"] = (el) => {
     const p = $("#picker");
     if (p) {
-      p.dataset.tab = el.dataset.tab;
+      p.dataset.tab = el.dataset.tab === "klipy-stk" ? "sticker" : el.dataset.tab;
       pkState.cat = "";
       pkState.mood = "";
       paintPicker();
     }
   };
   App.actions["pk-mood"] = (el) => {
-    const p = $("#picker");
     const mood = el && el.dataset && el.dataset.mood;
-    if (p && p.dataset.tab === "klipy-stk") {
-      pkState.mood = pkState.mood === mood ? "" : (mood || "");
-      pkState.cat = "";
-      $$("#picker .pk-mood-chip").forEach((b) => b.classList.toggle("on", b.dataset.mood === pkState.mood));
-      $$("#pk-cats .pk-cat-pill").forEach((b) => b.classList.remove("on"));
-      const inp = $("#pk-q", p);
-      if (inp) inp.value = "";
-      paintPickerGrid("");
-      return;
-    }
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
     if (stkApi && typeof stkApi.setMood === "function") {
       const next = stkApi.setMood(mood);
@@ -3200,13 +3259,12 @@
   };
   App.actions["pk-search-toggle"] = () => {
     const p = $("#picker"); if (!p) return;
-    const tab = p.dataset.tab === "gif" ? "gif" : "sticker";
-    const stkApi = window.LokaUploader && window.LokaUploader.stickers;
-    if (stkApi && typeof stkApi.openSearch === "function") {
-      stkApi.openSearch(tab);
+    const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
+    if (bar && !bar.hidden && inp && !inp.value && p.dataset.tab !== "gif") {
+      p.classList.remove("pk-searching");
+      bar.hidden = true;
       return;
     }
-    const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
     if (bar) bar.hidden = false;
     p.classList.add("pk-searching");
     if (inp) inp.focus();
@@ -3214,17 +3272,17 @@
   App.actions["pk-search-close"] = () => {
     const p = $("#picker"); if (!p) return;
     const tab = p.dataset.tab || "sticker";
-    const isKlipyTab = tab === "gif" || tab === "klipy-stk";
+    const isGifTab = tab === "gif";
     const bar = $(".pk-q-bar", p), inp = $("#pk-q", p);
     pkState.cat = "";
     pkState.mood = "";
     $$("#pk-cats .pk-cat-pill, #picker .pk-mood-chip", p).forEach((b) => b.classList.remove("on"));
-    if (!isKlipyTab) {
+    if (!isGifTab) {
       p.classList.remove("pk-searching");
       if (bar) bar.hidden = true;
     }
     if (inp && inp.value) { inp.value = ""; paintPickerGrid(""); }
-    else if (isKlipyTab) paintPickerGrid("");
+    else if (isGifTab) paintPickerGrid("");
   };
   App.actions["pk-manage"] = () => {
     const stkApi = window.LokaUploader && window.LokaUploader.stickers;
@@ -3261,8 +3319,7 @@
       if (isStk) klipy.stickersShare(slug, ds.q || "");
       else klipy.gifsShare(slug, ds.q || "");
     }
-    const p = $("#picker");
-    if (p) p.hidden = true;
+    closePicker(true);
     sendPayload(chat, {
       k: "gif",
       u: ds.u,
@@ -4082,7 +4139,28 @@
       const viewing = S.route === "messages" && openId === chat.id;
       if (msgStore.has(chat.id) || viewing) { appendMessage(chat, m); writeMsgCache(chat.id, msgStore.get(chat.id) || []); }
       App.cacheDrop("msgs:" + chat.id);
-      if (!viewing && !mine && !getChSettings(chat.id).muted && !pref("mute", chat.id)) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
+      if (!mine && !getChSettings(chat.id).muted && !pref("mute", chat.id)) {
+        if (!viewing) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
+        const sender = chat.peer || (Array.isArray(chat.members) && chat.members.find((u) => u.id === raw.sender_id)) || null;
+        const senderTitle = (sender && (sender.display_name || sender.username)) || chat.title || "New message";
+        const senderPfp = sender && App.avatarUrl ? App.avatarUrl(sender) : "";
+        if (!viewing || document.hidden) {
+          if (App.notifyPush) {
+            App.notifyPush({
+              title: senderTitle,
+              body: previewMsg(chat, m) || "New message",
+              pfpUrl: senderPfp,
+              tag: "chat-" + chat.id,
+              url: "#/messages/" + chat.id,
+              kind: "msg",
+              actionLabel: "Open",
+              onAction: () => { App.go("/messages/" + chat.id); },
+            });
+          }
+        } else if (App.playDropletSound) {
+          App.playDropletSound();
+        }
+      }
       paintList();
     },
     /** Realtime UPDATE: a message was edited by its sender. */

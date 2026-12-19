@@ -1,7 +1,7 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v34-9";
+const VERSION = "lokachat-v35-0";
 const SHELL = [
   "./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css",
   "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v21.css", "v21.js",
@@ -31,4 +31,23 @@ self.addEventListener("fetch", (e) => {
   }
   // static files: network first (so a reload always gets the newest JS/CSS), cached copy only when offline
   e.respondWith(fetch(req).then((r) => { if (r && r.ok && r.type === "basic") { const cp = r.clone(); caches.open(VERSION).then((c) => c.put(req, cp)); } return r; }).catch(() => caches.match(req)));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "#/notifications";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ("focus" in client) {
+          client.focus();
+          if (target && "postMessage" in client) client.postMessage({ type: "loka-notif-open", url: target });
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow("./" + (target.startsWith("#") ? target : "#" + target));
+      }
+    })
+  );
 });

@@ -2105,7 +2105,7 @@
       return;
     }
     const y = getHomeScrollY();
-    if (y <= 10) {
+    if (y <= 8) {
       homeLastY = y; homeAcc = 0;
       setHomeTopHidden(false);
       return;

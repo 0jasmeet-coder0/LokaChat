@@ -659,58 +659,213 @@
   };
   App.actions["v9-search"] = () => App.go("/search");
 
-  // ============================================================ Notifications drawer
+  // ============================================================ Notifications page (v35.0 pure #000000 + native push)
   let notifTimer = 0;
+  let seenNotifKeys = null;
+  let seenNotifUid = "";
   const setDot = (n) => {
     ["#notif-dot", "#notif-dot-m", "#notif-dot-r"].forEach((id) => { const d = $(id); if (d) { d.hidden = !n; d.textContent = n > 9 ? "9+" : String(n || ""); } });
   };
-  App.pollNotifs = async () => {
-    try { const r = await api.get("/users/notifications"); App.cacheSet("notifs", r); setDot(r.unread); return r; } catch (e) { return null; }
-  };
-  App.startNotifPolling = () => { clearInterval(notifTimer); App.pollNotifs(); notifTimer = setInterval(() => { if (!document.hidden) App.pollNotifs(); }, 45000); };
-  App.stopNotifPolling = () => { clearInterval(notifTimer); setDot(0); };
-
   const notifText = (n) => n.type === "follow" ? "started following you"
     : n.type === "like" ? `liked your ${n.post.type === "photo" ? "photo" : n.post.type === "community" ? "post" : n.post.type === "clip" ? "reel" : "video"}${n.post.title ? ": " + esc(n.post.title) : ""}`
     : `commented${n.text ? ": " + esc(n.text) : ""}`;
+  const notifPlainText = (n) => n.type === "follow" ? "started following you"
+    : n.type === "like" ? `liked your ${n.post && n.post.type === "photo" ? "photo" : n.post && n.post.type === "community" ? "post" : n.post && n.post.type === "clip" ? "reel" : "video"}`
+    : `commented${n.text ? ": " + n.text : ""}`;
   const notifDismissKey = () => "loka_notif_dismissed:" + (S.user ? S.user.id : "");
   const getDismissedNotifs = () => { try { const a = JSON.parse(localStorage.getItem(notifDismissKey()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   const setDismissedNotifs = (arr) => { try { localStorage.setItem(notifDismissKey(), JSON.stringify(arr.slice(-200))); } catch (e) { /* ignore */ } };
   const notifKey = (n) => `${n.type || ""}:${n.user && n.user.username || ""}:${n.post && n.post.id || ""}:${n.at || ""}`;
-  App.actions["open-notifs"] = async () => {
-    const draw = (r) => {
-      const box = $("#notif-list"); if (!box) return;
-      const hiddenKeys = new Set(getDismissedNotifs());
-      const items = (r.items || []).filter((n) => !hiddenKeys.has(notifKey(n)));
-      box.innerHTML = items.length ? items.map((n) => `<div class="user-row" data-action="notif-open" data-notif-key="${esc(notifKey(n))}" data-type="${n.type}" data-user="${esc(n.user.username)}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type)}"` : ""}>
-        ${avatar(n.user, "m")}<div class="grow"><b>${esc(n.user.display_name)}</b> ${notifText(n)}<div class="muted small">${App.timeAgo(n.at)}</div></div>
-        ${n.post && n.post.poster_url ? `<img class="n-thumb" src="${esc(n.post.poster_url)}" alt="">` : n.type === "follow" ? App.followBtn(n.user) : ""}</div>`).join("")
-        : (App.emptyTeach ? App.emptyTeach({ icon: "heart", title: "You're all caught up", text: "Likes, comments, and new followers appear here as people interact with your posts.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here."));
-      if (window.LokaMotion && window.LokaMotion.wireSwipeHost) {
-        $$(".user-row[data-notif-key]", box).forEach((row) => {
-          window.LokaMotion.wireSwipeHost(row, {
-            label: "Remove",
-            onDelete: (host) => {
-              const nk = host.dataset.notifKey;
-              const prev = getDismissedNotifs();
-              if (!prev.includes(nk)) setDismissedNotifs(prev.concat(nk));
-              const finish = () => { if (!box.querySelector(".user-row")) draw(r); };
-              if (App.collapseAndRemove) App.collapseAndRemove(host, finish); else { host.remove(); finish(); }
-              if (App.toastUndo) {
-                App.toastUndo("Notification removed", () => {
-                  setDismissedNotifs(getDismissedNotifs().filter((x) => x !== nk));
-                  if (box.isConnected) draw(r);
-                });
-              }
-            },
-          });
-        });
+
+  App.pollNotifs = async () => {
+    try {
+      const cached = App.cacheGet("notifs");
+      const r = await api.get("/users/notifications");
+      const uid = S.user ? S.user.id : "";
+      if (uid && seenNotifUid !== uid) {
+        seenNotifUid = uid;
+        seenNotifKeys = new Set();
+        if (cached && Array.isArray(cached.items)) cached.items.forEach((n) => seenNotifKeys.add(notifKey(n)));
+        else if (r && Array.isArray(r.items)) r.items.forEach((n) => seenNotifKeys.add(notifKey(n)));
       }
+      if (seenNotifKeys && r && Array.isArray(r.items)) {
+        const fresh = [];
+        for (const n of r.items) {
+          const k = notifKey(n);
+          if (!seenNotifKeys.has(k)) {
+            seenNotifKeys.add(k);
+            fresh.push(n);
+          }
+        }
+        if (fresh.length && S.route !== "notifications" && App.notifyPush) {
+          fresh.slice(0, 2).forEach((n) => {
+            const u = n.user || {};
+            const pfp = App.avatarUrl ? App.avatarUrl(u) : (u.avatar_url || "");
+            App.notifyPush({
+              title: u.username || u.display_name || "Aurora",
+              body: notifPlainText(n),
+              pfpUrl: pfp,
+              tag: notifKey(n),
+              url: "#/notifications",
+              actionLabel: "View",
+              onAction: () => {
+                if (n.type === "follow" && u.username) openProfile(u.username);
+                else App.go("/notifications");
+              },
+            });
+          });
+        }
+      }
+      App.cacheSet("notifs", r);
+      setDot(r.unread);
+      return r;
+    } catch (e) { return null; }
+  };
+  App.startNotifPolling = () => {
+    clearInterval(notifTimer);
+    seenNotifKeys = null;
+    seenNotifUid = "";
+    App.pollNotifs();
+    notifTimer = setInterval(() => { if (!document.hidden) App.pollNotifs(); }, 45000);
+  };
+  App.stopNotifPolling = () => { clearInterval(notifTimer); setDot(0); seenNotifKeys = null; seenNotifUid = ""; };
+
+  const NOTIF_BADGE_ICONS = {
+    like: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
+    comment: '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    follow: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>',
+  };
+
+  function notifGroupLabel(iso) {
+    const t = Date.parse(iso) || 0;
+    const age = Date.now() - t;
+    if (age < 86400000) return "Today";
+    if (age < 604800000) return "This week";
+    return "Earlier";
+  }
+
+  function renderNotifsInto(box, r) {
+    if (!box) return;
+    const hiddenKeys = new Set(getDismissedNotifs());
+    const items = ((r && r.items) || []).filter((n) => !hiddenKeys.has(notifKey(n)));
+    if (!items.length) {
+      box.innerHTML = App.emptyTeach
+        ? App.emptyTeach({ icon: "heart", title: "You're all caught up", text: "Likes, comments, and new followers appear here as people interact with your posts.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" })
+        : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here.");
+      return;
+    }
+    const groups = { Today: [], "This week": [], Earlier: [] };
+    items.forEach((n) => groups[notifGroupLabel(n.at)].push(n));
+    const order = ["Today", "This week", "Earlier"];
+    const rowHtml = (n) => {
+      const u = n.user || {};
+      const badgeKind = n.type === "like" ? "like" : n.type === "follow" ? "follow" : "comment";
+      const badgeSvg = NOTIF_BADGE_ICONS[badgeKind] || NOTIF_BADGE_ICONS.comment;
+      const rightHtml = n.type === "follow"
+        ? App.followBtn(u)
+        : n.post && n.post.poster_url
+          ? `<img class="v35-n-thumb" src="${esc(n.post.poster_url)}" alt="">`
+          : n.post
+            ? `<span class="v35-n-thumb v35-n-thumb-ph">${icon(n.post.type === "photo" ? "image" : n.post.type === "community" ? "chat" : "play")}</span>`
+            : "";
+      const vBadge = App.verifiedBadge ? App.verifiedBadge(u) : "";
+      return `<div class="v35-n-row" data-action="notif-open" data-notif-key="${esc(notifKey(n))}" data-type="${esc(n.type || "")}" data-user="${esc(u.username || "")}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type || "")}"` : ""}>
+        <div class="v35-n-av">${avatar(u, "m")}<span class="v35-n-badge is-${badgeKind}" aria-hidden="true">${badgeSvg}</span></div>
+        <div class="v35-n-body"><b>${esc(u.username || u.display_name)}${vBadge}</b> ${notifText(n)} <span class="v35-n-time">${esc(App.timeAgo(n.at))}</span></div>
+        ${rightHtml}
+      </div>`;
     };
-    App.drawer(`<h3 class="d-title">Notifications</h3><div class="d-body" id="notif-list"><div class="spinner"></div></div>`, { cls: "notifs" });
-    const cached = App.cacheGet("notifs"); if (cached) draw(cached);
-    const r = (await App.pollNotifs()) || cached;
-    if (r) { draw(r); if (r.unread) { setDot(0); api.post("/users/notifications/seen", {}).then(() => { if (r.unread) r.unread = 0; }).catch(() => {}); } }
+    box.innerHTML = order
+      .filter((g) => groups[g].length)
+      .map((g) => `<section class="v35-n-sec"><h2 class="v35-n-sec-t">${g}</h2>${groups[g].map(rowHtml).join("")}</section>`)
+      .join("");
+    if (window.LokaMotion && window.LokaMotion.wireSwipeHost) {
+      $$(".v35-n-row[data-notif-key]", box).forEach((row) => {
+        window.LokaMotion.wireSwipeHost(row, {
+          label: "Remove",
+          onDelete: (host) => {
+            const nk = host.dataset.notifKey;
+            const prev = getDismissedNotifs();
+            if (!prev.includes(nk)) setDismissedNotifs(prev.concat(nk));
+            const finish = () => { if (!box.querySelector(".v35-n-row")) renderNotifsInto(box, r); };
+            if (App.collapseAndRemove) App.collapseAndRemove(host, finish); else { host.remove(); finish(); }
+            if (App.toastUndo) {
+              App.toastUndo("Notification removed", () => {
+                setDismissedNotifs(getDismissedNotifs().filter((x) => x !== nk));
+                if (box.isConnected) renderNotifsInto(box, r);
+              });
+            }
+          },
+        });
+      });
+    }
+  }
+
+  function paintNotifPermBar(pane) {
+    const slot = $("#v35-n-perm", pane);
+    if (!slot) return;
+    if (typeof Notification === "undefined" || Notification.permission !== "default") {
+      slot.innerHTML = "";
+      slot.hidden = true;
+      return;
+    }
+    slot.hidden = false;
+    slot.innerHTML = `<div class="v35-n-perm-bar">
+      <div class="v35-n-perm-copy"><b>Turn on mobile notifications</b><span>Get instant push popups and chime alerts for messages and activity.</span></div>
+      <button type="button" class="v35-n-perm-btn" data-action="v35-enable-push">Enable</button>
+    </div>`;
+  }
+
+  App.actions["v35-enable-push"] = async () => {
+    const res = App.requestNotifPermission ? await App.requestNotifPermission() : "default";
+    const pane = $('[data-pane="notifications"]');
+    if (pane) paintNotifPermBar(pane);
+    if (res === "granted") {
+      if (App.playDropletSound) App.playDropletSound(true);
+      toast("Push notifications enabled");
+    } else if (res === "denied") {
+      toast("Notifications are blocked in browser settings", "err");
+    }
+  };
+
+  App.actions["v35-notifs-back"] = () => {
+    if (history.length > 1) history.back();
+    else App.go("/home");
+  };
+
+  App.routes.notifications = {
+    mount(pane) {
+      pane.innerHTML = `<section class="v35-notifs-page">
+        <header class="v35-n-head">
+          <button type="button" class="v35-n-back" data-action="v35-notifs-back" aria-label="Back">${icon("back")}</button>
+          <h1>Notifications</h1>
+          <span class="v35-n-sp" aria-hidden="true"></span>
+        </header>
+        <div id="v35-n-perm" hidden></div>
+        <div id="notif-list" class="v35-n-list"><div class="spinner"></div></div>
+      </section>`;
+    },
+    async show() {
+      const pane = $('[data-pane="notifications"]');
+      const box = $("#notif-list", pane);
+      if (pane) paintNotifPermBar(pane);
+      const cached = App.cacheGet("notifs");
+      if (cached && box) renderNotifsInto(box, cached);
+      const r = (await App.pollNotifs()) || cached;
+      if (r && box) {
+        renderNotifsInto(box, r);
+        if (r.unread) {
+          setDot(0);
+          api.post("/users/notifications/seen", {}).then(() => { if (r.unread) r.unread = 0; }).catch(() => {});
+        }
+      }
+    },
+  };
+
+  App.actions["open-notifs"] = () => {
+    App.closeDrawers();
+    if (App.requestNotifPermission) App.requestNotifPermission();
+    App.go("/notifications");
   };
   App.actions["notif-open"] = async (el) => {
     App.closeDrawers();

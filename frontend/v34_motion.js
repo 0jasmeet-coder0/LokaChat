@@ -13,7 +13,7 @@
   const esc = App.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const Bus = window.LokaBus;
 
-  const EXIT_MS = 150;
+  const EXIT_MS = 180;
   const THEME_KEY = "loka_theme_mode";
   const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
     || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -168,6 +168,24 @@
     App.modal = function () {
       const h = origModal.apply(this, arguments);
       if (h && h.el) requestAnimationFrame(() => safeCall(() => applyModalOrigin(h.el)));
+      if (h && h.back && typeof h.close === "function") {
+        const origClose = h.close.bind(h);
+        h.close = function () {
+          const back = h.back;
+          if (!back || back._v35Closed || reducedMotion()) return origClose();
+          back._v35Closed = true;
+          const realRemove = back.remove.bind(back);
+          back.remove = () => {};
+          try {
+            origClose();
+          } finally {
+            back.remove = realRemove;
+          }
+          back.style.pointerEvents = "none";
+          back.classList.add("v34-closing");
+          setTimeout(() => { try { realRemove(); } catch (e) {} }, 185);
+        };
+      }
       return h;
     };
     App.modal._v34 = true;
@@ -1445,8 +1463,8 @@
       clearTimeout(el._v34NavT);
       el.removeEventListener("animationend", clear);
       el.classList.remove("v34-nav-fwd", "v34-nav-back");
-      el.style.transform = "none";
-      el.style.willChange = "auto";
+      el.style.transform = "";
+      el.style.willChange = "";
     };
     el.removeEventListener("animationend", clear);
     el.addEventListener("animationend", clear, { once: true });
@@ -1589,7 +1607,10 @@
       const btn = $(".v34-toast-btn", el);
       if (btn) btn.addEventListener("click", (e) => { e.stopPropagation(); dismissToast(item); opts.onAction(); });
     }
-    el.addEventListener("click", () => dismissToast(item));
+    el.addEventListener("click", () => {
+      dismissToast(item);
+      if (!opts.onAction && opts.onTap) opts.onTap();
+    });
 
     // Swipe-up or swipe-right to dismiss
     let sy = 0, sx = 0;
@@ -1601,6 +1622,129 @@
     }, { passive: true });
 
     return item;
+  }
+
+  // v35.0: Crisp Web Audio API Water Droplet Sound (580Hz -> 1180Hz over 85ms) + Native Mobile Push
+  let audioCtx = null;
+  let lastDropletAt = 0;
+  function getAudioCtx() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) {
+      try { audioCtx = new Ctx(); } catch (e) { return null; }
+    }
+    if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+  const unlockAudio = () => {
+    const ctx = getAudioCtx();
+    if (ctx && ctx.state !== "suspended") {
+      document.removeEventListener("pointerdown", unlockAudio, true);
+      document.removeEventListener("keydown", unlockAudio, true);
+    }
+  };
+  document.addEventListener("pointerdown", unlockAudio, { capture: true, passive: true });
+  document.addEventListener("keydown", unlockAudio, { capture: true, passive: true });
+
+  function isNotifMuted(kind) {
+    try {
+      const u = window.S && window.S.user;
+      if (u && (u.presence_mode === "dnd" || u.presence_status === "dnd")) return true;
+      if (u && u.id) {
+        const raw = localStorage.getItem("loka_v32_prefs:" + u.id);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.n_pause) return true;
+          if (kind === "msg" && p && p.n_msg === false) return true;
+          if (p && p.n_sleep) {
+            const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+            const toMin = (s) => { const [a, b] = String(s).split(":"); return (+a || 0) * 60 + (+b || 0); };
+            const from = toMin(p.t_from || "23:00"), to = toMin(p.t_to || "07:00");
+            if (from > to ? (cur >= from || cur < to) : (cur >= from && cur < to)) return true;
+          }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  function playDropletSound(force) {
+    if (!force && isNotifMuted()) return;
+    const nowMs = Date.now();
+    if (!force && nowMs - lastDropletAt < 220) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      lastDropletAt = nowMs;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(580, t);
+      osc.frequency.exponentialRampToValueAtTime(1180, t + 0.085);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.125);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    } catch (e) { /* audio context blocked or unavailable */ }
+  }
+  App.playDropletSound = playDropletSound;
+
+  App.requestNotifPermission = async () => {
+    if (typeof Notification === "undefined" || !Notification.requestPermission) return "unsupported";
+    if (Notification.permission !== "default") return Notification.permission;
+    try { return await Notification.requestPermission(); }
+    catch (e) { return Notification.permission || "default"; }
+  };
+
+  App.notifyPush = (opts) => {
+    const o = opts || {};
+    if (isNotifMuted(o.kind)) return;
+    playDropletSound();
+    const title = String(o.title || "Aurora").trim();
+    const body = String(o.body || "").trim();
+    const url = o.url || "#/notifications";
+    pushTopToast({
+      title,
+      msg: body,
+      pfpUrl: o.pfpUrl || "",
+      actionLabel: o.actionLabel,
+      onAction: o.onAction,
+      onTap: o.onAction || (() => {
+        if (url && typeof App.go === "function") App.go(url.replace(/^#/, ""));
+      }),
+    });
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      const nOpts = {
+        body,
+        icon: "assets/icon-192.png",
+        badge: "assets/icon-192.png",
+        tag: o.tag || "loka-notif",
+        renotify: true,
+        data: { url },
+      };
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg && reg.showNotification && reg.showNotification(title, nOpts))
+          .catch(() => {});
+      } else {
+        try { new Notification(title, nOpts); } catch (e) { /* ignore */ }
+      }
+    }
+  };
+
+  if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener("message", (ev) => {
+      const d = ev && ev.data;
+      if (d && d.type === "loka-notif-open" && d.url && typeof App.go === "function") {
+        App.go(String(d.url).replace(/^#/, ""));
+      }
+    });
   }
 
   App.toast = (msg, type) => {

@@ -780,19 +780,25 @@
     };
     var mpos = { left: false, top: false }, followRaf = 0, followT = 0;
     function tuck(side, atY) {
+      if (side && side !== "l") {
+        tuckedSide = "";
+        root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging");
+        mpos.left = false;
+        rest();
+        return;
+      }
       const hTuck = 96;
       const maxY = Math.max(12, window.innerHeight - hTuck - 12 - targetNavClear());
       const baseY = typeof atY === "number" ? atY : curY;
       tuckY = Math.round(Math.max(12, Math.min(baseY, maxY)));
-      tuckedSide = side === "l" ? "l" : "r";
+      tuckedSide = "l";
       releasedFromDrag = Date.now();
       try { v.pause(); } catch (er) { /* ignore */ }
       root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging");
-      root.classList.add("p1-tuck-" + tuckedSide);
-      place(tuckedSide === "l" ? 0 : Math.max(0, window.innerWidth - 46), tuckY);
+      root.classList.add("p1-tuck-l");
+      place(0, tuckY);
     }
     function untuck() {
-      const fromLeft = tuckedSide === "l" || root.classList.contains("p1-tuck-l");
       const savedY = tuckY || curY;
       tuckedSide = "";
       releasedFromDrag = Date.now();
@@ -802,12 +808,11 @@
       void root.offsetWidth;
       const w = root.offsetWidth || 220, h = root.offsetHeight || 124, pad = 10;
       const destY = Math.round(Math.max(8, Math.min(savedY, window.innerHeight - h - pad - targetNavClear())));
-      const startX = fromLeft ? 0 : Math.max(pad, window.innerWidth - 46);
-      const destX = fromLeft ? pad : Math.max(pad, window.innerWidth - w - pad);
-      place(startX, destY);
+      const destX = pad;
+      place(0, destY);
       void root.offsetWidth;
       root.style.transition = prevTrans;
-      mpos.left = fromLeft;
+      mpos.left = true;
       mpos.top = destY + h / 2 < window.innerHeight / 2;
       requestAnimationFrame(() => place(destX, destY));
       v.play().catch(() => {});
@@ -817,12 +822,17 @@
     root._miniUntuck = untuck;
     function rest() {
       if (!root.classList.contains("mini") || pdrag) return;
-      if (tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) {
-        const side = tuckedSide || (root.classList.contains("p1-tuck-l") ? "l" : "r");
-        tuckedSide = side;
+      if (root.classList.contains("p1-tuck-r")) {
+        root.classList.remove("p1-tuck-r");
+        if (tuckedSide !== "l") { tuckedSide = ""; mpos.left = false; }
+      }
+      if (tuckedSide === "l" || root.classList.contains("p1-tuck-l")) {
+        tuckedSide = "l";
+        root.classList.remove("p1-tuck-r");
+        root.classList.add("p1-tuck-l");
         const maxY = Math.max(12, window.innerHeight - 96 - 12 - targetNavClear());
         tuckY = Math.round(Math.max(12, Math.min(tuckY || curY || 140, maxY)));
-        place(side === "l" ? 0 : Math.max(0, window.innerWidth - 46), tuckY);
+        place(0, tuckY);
         return;
       }
       const p2 = clampXY(mpos.left ? 10 : window.innerWidth, mpos.top ? topClear() : window.innerHeight);
@@ -875,8 +885,8 @@
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
-      // allow sliding past left/right edges so intentional edge-tuck feels natural
-      const minDragX = -pdrag.w * 0.45, maxDragX = window.innerWidth - pdrag.w * 0.55;
+      // allow sliding past left edge for left-only edge-tuck; keep right side inside the margin
+      const minDragX = -pdrag.w * 0.45, maxDragX = Math.max(10, window.innerWidth - pdrag.w - 10);
       pdrag.rawX = Math.min(Math.max(minDragX, pdrag.ox + dx), maxDragX);
       place(pdrag.rawX, Math.min(Math.max(8, pdrag.oy + dy), pdrag.maxY));
     });
@@ -898,20 +908,26 @@
         vx = (e.clientX - from.x) / dt;
         vy = (e.clientY - from.y) / dt;
       }
-      // tuck only when explicitly dragged past the left/right edge or strongly flicked off an edge
-      if (rawX < -w * 0.22 || (vx < -0.55 && Math.abs(vx) > Math.abs(vy) && startedLeft)) {
-        tuck("l", box2.top);
-        return;
-      }
-      if (rawX + w > window.innerWidth + w * 0.22 || (vx > 0.55 && Math.abs(vx) > Math.abs(vy) && !startedLeft)) {
-        tuck("r", box2.top);
-        return;
-      }
+      const maxX = Math.max(10, window.innerWidth - w - 10);
       if (Math.abs(vy) > 0.4 && Math.abs(vy) > Math.abs(vx)) {
         if (vy > 0 && !startedTop) { closeDown(); return; }   // downward flick from bottom closes
         toTop = vy < 0;
       }
-      mpos.left = box2.left + w / 2 < window.innerWidth / 2;
+      // Left edge ONLY: tuck cleanly on the LEFT when dragged past x < -28 or fast leftward flick near left edge (x < 24 && vx < -0.45)
+      if (rawX < -28 || (rawX < 24 && vx < -0.45 && Math.abs(vx) > Math.abs(vy))) {
+        tuck("l", box2.top);
+        return;
+      }
+      // Right edge or rightward drag/flick: NEVER tuck; clamp x = maxX and snap to right-side corner
+      tuckedSide = "";
+      root.classList.remove("p1-tuck-l", "p1-tuck-r");
+      if (rawX >= maxX - 2 || (vx > 0.35 && Math.abs(vx) > Math.abs(vy))) {
+        mpos.left = false;
+      } else if (vx < -0.35 && Math.abs(vx) > Math.abs(vy)) {
+        mpos.left = true;
+      } else {
+        mpos.left = box2.left + w / 2 < window.innerWidth / 2;
+      }
       mpos.top = toTop;
       rest();
     };

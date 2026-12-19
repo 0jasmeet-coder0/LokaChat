@@ -167,6 +167,43 @@
       new MutationObserver(decorateNotes).observe(notes, { childList: true });
     }
     $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
+
+    // v35.0: Smooth auto-hiding top header & search bar on Messages/Channels scroll
+    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), searchWrap = $(".chat-search", pane), qIn = $("#chat-q", pane);
+    let lastScrollY = { chats: 0, channels: 0 };
+    const syncTopHeight = () => {
+      if (!listWrap || listWrap.classList.contains("v35-head-hidden")) return;
+      const lr = listWrap.getBoundingClientRect();
+      const target = searchWrap || head;
+      if (!lr.height || !target) return;
+      const sr = target.getBoundingClientRect();
+      const h = Math.max(76, Math.round(sr.bottom - lr.top + 14));
+      if (h > 40) listWrap.style.setProperty("--v35-top-h", h + "px");
+    };
+    const setHeadHidden = (hide) => {
+      if (!listWrap) return;
+      if (hide && ((qIn && (document.activeElement === qIn || qIn.value.trim())) || document.body.classList.contains("in-chat"))) hide = false;
+      if (!hide) syncTopHeight();
+      else syncTopHeight();
+      listWrap.classList.toggle("v35-head-hidden", !!hide);
+    };
+    pane._v35SetHeadHidden = setHeadHidden;
+    const bindInboxScroll = (el, key) => {
+      if (!el) return;
+      el.addEventListener("scroll", () => {
+        if (el.hidden) return;
+        const y = Math.max(0, el.scrollTop);
+        const dy = y - (lastScrollY[key] || 0);
+        lastScrollY[key] = y;
+        if (y <= 8) setHeadHidden(false);
+        else if (dy > 8 && y > 18) setHeadHidden(true);
+        else if (dy < -6) setHeadHidden(false);
+      }, { passive: true });
+    };
+    bindInboxScroll(v17List, "chats");
+    bindInboxScroll(src, "channels");
+    if (qIn) qIn.addEventListener("focus", () => setHeadHidden(false));
+    requestAnimationFrame(syncTopHeight);
   };
   App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs, fromCache) => {
     followReqs = reqs || [];
@@ -179,10 +216,24 @@
     if (!App.swrIsFresh("people:suggested", App.TTL_15M)) loadSugg(false).catch(() => {});
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();
+    const pane = $('[data-pane="messages"]');
+    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
     return r;
   };
-  App.actions["v17-tab"] = (el) => { view = "main"; App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } }); sync(); };
-  App.actions["v17-requests"] = () => { view = view === "requests" ? "main" : "requests"; App.actions["msg-tab"]({ dataset: { tab: "chats" } }); sync(); };
+  App.actions["v17-tab"] = (el) => {
+    view = "main";
+    App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });
+    sync();
+    const pane = $('[data-pane="messages"]');
+    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
+  };
+  App.actions["v17-requests"] = () => {
+    view = view === "requests" ? "main" : "requests";
+    App.actions["msg-tab"]({ dataset: { tab: "chats" } });
+    sync();
+    const pane = $('[data-pane="messages"]');
+    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
+  };
   App.actions["v17-all"] = () => { allSugg = !allSugg; sync(); };
   App.actions["v17-fr"] = async (el, ev) => {
     if (ev) ev.stopPropagation();

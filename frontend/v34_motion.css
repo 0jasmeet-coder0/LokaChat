@@ -210,10 +210,14 @@
 
 .mctx-menu,
 .mctx-pill,
-.mctx-more,
+.mctx-more {
+  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter);
+}
 .modal .v25-opt-sheet,
 .modal .v25-opts-sheet {
-  animation: v34PopIn var(--v34-t-drop) var(--v34-ease-enter);
+  animation: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .menu.v34-closing,
@@ -235,21 +239,19 @@
 .att-menu.open button,
 .vp-pop.open .vp-menu button,
 .pill-pop.open .pp-list > *,
-.mctx-menu button,
-.v25-opt-sheet button,
-.modal.loka-att-modal .loka-att-item {
+.mctx-menu button {
   will-change: transform, opacity;
   animation: v34AttIn 180ms var(--v34-ease-enter) backwards;
 }
-.menu.open button:nth-child(1), .att-menu.open button:nth-child(1), .vp-pop.open .vp-menu button:nth-child(1), .pill-pop.open .pp-list > :nth-child(1), .mctx-menu button:nth-child(1), .v25-opt-sheet button:nth-child(1), .modal.loka-att-modal .loka-att-item:nth-child(1) { animation-delay: 0ms; }
-.menu.open button:nth-child(2), .att-menu.open button:nth-child(2), .vp-pop.open .vp-menu button:nth-child(2), .pill-pop.open .pp-list > :nth-child(2), .mctx-menu button:nth-child(2), .v25-opt-sheet button:nth-child(2), .modal.loka-att-modal .loka-att-item:nth-child(2) { animation-delay: 22ms; }
-.menu.open button:nth-child(3), .att-menu.open button:nth-child(3), .vp-pop.open .vp-menu button:nth-child(3), .pill-pop.open .pp-list > :nth-child(3), .mctx-menu button:nth-child(3), .v25-opt-sheet button:nth-child(3), .modal.loka-att-modal .loka-att-item:nth-child(3) { animation-delay: 44ms; }
-.menu.open button:nth-child(4), .att-menu.open button:nth-child(4), .vp-pop.open .vp-menu button:nth-child(4), .pill-pop.open .pp-list > :nth-child(4), .mctx-menu button:nth-child(4), .v25-opt-sheet button:nth-child(4), .modal.loka-att-modal .loka-att-item:nth-child(4) { animation-delay: 66ms; }
-.menu.open button:nth-child(5), .att-menu.open button:nth-child(5), .vp-pop.open .vp-menu button:nth-child(5), .pill-pop.open .pp-list > :nth-child(5), .mctx-menu button:nth-child(5), .v25-opt-sheet button:nth-child(5), .modal.loka-att-modal .loka-att-item:nth-child(5) { animation-delay: 88ms; }
-.menu.open button:nth-child(6), .att-menu.open button:nth-child(6), .vp-pop.open .vp-menu button:nth-child(6), .pill-pop.open .pp-list > :nth-child(6), .mctx-menu button:nth-child(6), .v25-opt-sheet button:nth-child(6), .modal.loka-att-modal .loka-att-item:nth-child(6) { animation-delay: 110ms; }
-.menu.open button:nth-child(7), .att-menu.open button:nth-child(7), .vp-pop.open .vp-menu button:nth-child(7), .pill-pop.open .pp-list > :nth-child(7), .mctx-menu button:nth-child(7), .v25-opt-sheet button:nth-child(7), .modal.loka-att-modal .loka-att-item:nth-child(7) { animation-delay: 132ms; }
-.menu.open button:nth-child(8), .att-menu.open button:nth-child(8), .vp-pop.open .vp-menu button:nth-child(8), .pill-pop.open .pp-list > :nth-child(8), .mctx-menu button:nth-child(8), .v25-opt-sheet button:nth-child(8), .modal.loka-att-modal .loka-att-item:nth-child(8) { animation-delay: 154ms; }
-.menu.open button:nth-child(n+9), .att-menu.open button:nth-child(n+9), .vp-pop.open .vp-menu button:nth-child(n+9), .pill-pop.open .pp-list > :nth-child(n+9), .mctx-menu button:nth-child(n+9), .v25-opt-sheet button:nth-child(n+9) { animation-delay: 176ms; }
+.menu.open button:nth-child(1), .att-menu.open button:nth-child(1), .vp-pop.open .vp-menu button:nth-child(1), .pill-pop.open .pp-list > :nth-child(1), .mctx-menu button:nth-child(1) { animation-delay: 0ms; }
+.menu.open button:nth-child(2), .att-menu.open button:nth-child(2), .vp-pop.open .vp-menu button:nth-child(2), .pill-pop.open .pp-list > :nth-child(2), .mctx-menu button:nth-child(2) { animation-delay: 22ms; }
+.menu.open button:nth-child(3), .att-menu.open button:nth-child(3), .vp-pop.open .vp-menu button:nth-child(3), .pill-pop.open .pp-list > :nth-child(3), .mctx-menu button:nth-child(3) { animation-delay: 44ms; }
+.menu.open button:nth-child(4), .att-menu.open button:nth-child(4), .vp-pop.open .vp-menu button:nth-child(4), .pill-pop.open .pp-list > :nth-child(4), .mctx-menu button:nth-child(4) { animation-delay: 66ms; }
+.menu.open button:nth-child(5), .att-menu.open button:nth-child(5), .vp-pop.open .vp-menu button:nth-child(5), .pill-pop.open .pp-list > :nth-child(5), .mctx-menu button:nth-child(5) { animation-delay: 88ms; }
+.menu.open button:nth-child(6), .att-menu.open button:nth-child(6), .vp-pop.open .vp-menu button:nth-child(6), .pill-pop.open .pp-list > :nth-child(6), .mctx-menu button:nth-child(6) { animation-delay: 110ms; }
+.menu.open button:nth-child(7), .att-menu.open button:nth-child(7), .vp-pop.open .vp-menu button:nth-child(7), .pill-pop.open .pp-list > :nth-child(7), .mctx-menu button:nth-child(7) { animation-delay: 132ms; }
+.menu.open button:nth-child(8), .att-menu.open button:nth-child(8), .vp-pop.open .vp-menu button:nth-child(8), .pill-pop.open .pp-list > :nth-child(8), .mctx-menu button:nth-child(8) { animation-delay: 154ms; }
+.menu.open button:nth-child(n+9), .att-menu.open button:nth-child(n+9), .vp-pop.open .vp-menu button:nth-child(n+9), .pill-pop.open .pp-list > :nth-child(n+9), .mctx-menu button:nth-child(n+9) { animation-delay: 176ms; }
 
 @keyframes v34PopIn {
   from { opacity: 0; transform: scale(0.95) translate3d(0, 4px, 0); }
@@ -260,47 +262,69 @@
   to { opacity: 0; transform: scale(0.95) translate3d(0, 2px, 0); }
 }
 
-/* Modals, sheets & drawers: 240-250ms ease-enter, never lock inline drag transform with !important or forwards */
+/* Bottom sheets & slides: clean natural iOS-grade 240ms/180ms slide with soft 0.58 scrim */
+.modal,
+.drawer,
+.v27-sheet,
+#more-menu {
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
 .modal-back {
-  animation: v34FadeIn 220ms var(--v34-ease-enter);
+  background: rgba(0, 0, 0, 0.58) !important;
+  animation: v34FadeIn 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
 }
-.modal-back > .modal:not(.sheet11) {
-  transform-origin: var(--v34-ox, 50%) var(--v34-oy, 50%);
-  animation: v34ModalIn var(--v34-t-enter) var(--v34-ease-enter);
-}
-#modal-root .modal.sheet11 {
-  animation: v34SheetUp 230ms var(--v34-ease-enter);
+.modal-back > .modal,
+#modal-root .modal,
+#modal-root .modal.sheet11,
+#modal-root .modal.loka-att-modal {
+  animation: v34SheetUp 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+  will-change: transform;
 }
 .modal-back.v34-closing {
   pointer-events: none !important;
-  animation: v34FadeOut var(--v34-t-exit) var(--v34-ease-exit) forwards;
+  animation: v34FadeOut 180ms cubic-bezier(0.32, 0, 0.67, 0) forwards !important;
 }
-.modal-back.v34-closing > .modal:not(.sheet11) {
-  animation: v34ModalOut var(--v34-t-exit) var(--v34-ease-exit) forwards;
-}
-.modal-back.v34-closing > .modal.sheet11 {
-  animation: v34SheetDown var(--v34-t-exit) var(--v34-ease-exit) forwards;
+.modal-back.v34-closing > .modal,
+#modal-root .modal-back.v34-closing > .modal.sheet11,
+#modal-root .modal-back.v34-closing > .modal.loka-att-modal {
+  animation: v34SheetDown 180ms cubic-bezier(0.32, 0, 0.67, 0) forwards !important;
 }
 
 .drawer-back {
-  transition: background-color 230ms var(--v34-ease-enter);
+  transition: background-color 240ms cubic-bezier(0.32, 0.72, 0, 1), opacity 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+.drawer-back.open {
+  background: rgba(0, 0, 0, 0.58) !important;
 }
 .drawer-back.v34-closing {
   pointer-events: none !important;
-  transition: background-color var(--v34-t-exit) var(--v34-ease-exit);
+  background: rgba(0, 0, 0, 0) !important;
+  transition: background-color 180ms cubic-bezier(0.32, 0, 0.67, 0), opacity 180ms cubic-bezier(0.32, 0, 0.67, 0) !important;
 }
-.drawer {
-  transition: transform 230ms var(--v34-ease-glide);
+.drawer,
+.drawer.sheet {
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+  will-change: transform;
 }
-.drawer-back.v34-closing .drawer {
-  transition: transform var(--v34-t-exit) var(--v34-ease-exit);
+.drawer-back.v34-closing .drawer,
+.drawer-back:not(.open) .drawer {
+  transition: transform 180ms cubic-bezier(0.32, 0, 0.67, 0) !important;
 }
 
 .p1-bs {
-  transition: transform 230ms var(--v34-ease-glide);
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+  will-change: transform;
 }
 .p1-bs:not(.open) {
-  transition: transform var(--v34-t-exit) var(--v34-ease-exit);
+  transition: transform 180ms cubic-bezier(0.32, 0, 0.67, 0) !important;
+}
+
+#picker:not([hidden]) {
+  animation: v34SheetUp 240ms cubic-bezier(0.32, 0.72, 0, 1) !important;
+}
+#picker.v35-picker-closing {
+  pointer-events: none !important;
+  animation: v34SheetDown 180ms cubic-bezier(0.32, 0, 0.67, 0) forwards !important;
 }
 
 @keyframes v34FadeIn {
@@ -312,20 +336,20 @@
   to { opacity: 0; }
 }
 @keyframes v34ModalIn {
-  from { opacity: 0; scale: 0.95; translate: 0 6px; }
-  to { opacity: 1; scale: 1; translate: 0 0; }
+  from { opacity: 0; scale: 0.96; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; scale: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes v34ModalOut {
-  from { opacity: 1; scale: 1; translate: 0 0; }
-  to { opacity: 0; scale: 0.95; translate: 0 4px; }
+  from { opacity: 1; scale: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; scale: 0.96; transform: translate3d(0, 6px, 0); }
 }
 @keyframes v34SheetUp {
-  from { opacity: 0.7; translate: 0 100%; }
-  to { opacity: 1; translate: 0 0; }
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: translate3d(0, 0, 0); }
 }
 @keyframes v34SheetDown {
-  from { opacity: 1; translate: 0 0; }
-  to { opacity: 0.5; translate: 0 100%; }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, 100%, 0); }
 }
 
 /* =====================================================================
@@ -346,17 +370,14 @@
 }
 
 .hscroll,
-.v32-page,
-.v18-page,
 .chat-scroll,
 .msgs,
 .d-body {
   overscroll-behavior-y: contain;
 }
 
-/* One single clean document scroller across Home, Watch, Search, View Channel, Profile, You, History, Playlists & Settings */
-html,
-body {
+/* One single clean document scroller (html) across Home, Watch, Search, View Channel, Profile, You, History, Playlists & Settings */
+html {
   height: auto !important;
   min-height: 100%;
   max-height: none !important;
@@ -365,11 +386,23 @@ body {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+body {
+  height: auto !important;
+  min-height: 100%;
+  max-height: none !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  touch-action: pan-y;
+}
 #app,
 #main,
 #view,
 #view > .pane,
 .v18-page,
+#v18-channel,
+#v18-user,
+#v18-hist,
+#v18-you,
 .v32-page {
   height: auto !important;
   max-height: none !important;
@@ -378,8 +411,11 @@ body {
   touch-action: pan-y;
 }
 #main,
-#view {
+#view,
+#view > .pane {
   max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 .drawer,
 .modal,
@@ -739,15 +775,23 @@ html[data-theme="light"] #home-tabs > .v34-line-ind {
   100% { transform: scale(1); }
 }
 
-/* Outgoing chat messages: text pops from bottom-right; GIF/sticker mid-air pop-in */
+/* Outgoing chat messages: instant 0ms spring-lift; GIF/sticker mid-air pop-in */
 .msgs .mrow.v34-out-text {
-  transform-origin: 100% 100%;
-  animation: v34OutText 200ms var(--v34-ease-enter) both;
+  transform-origin: 85% 100%;
+  animation: v34OutText 160ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
   will-change: transform, opacity;
 }
 @keyframes v34OutText {
-  from { opacity: 0; transform: scale(0.95); }
-  to   { opacity: 1; transform: scale(1); }
+  from { opacity: 0.35; transform: translate3d(0, 8px, 0) scale(0.97); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.msgs .rx.v35-rx-pop {
+  animation: v35RxPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes v35RxPop {
+  0%   { transform: scale(0.76); }
+  55%  { transform: scale(1.18); }
+  100% { transform: scale(1); }
 }
 .msgs .mrow.v34-out-pop {
   transform-origin: 100% 100%;
@@ -2347,24 +2391,24 @@ body.v32-reduce .v34-collapse {
   isolation: isolate;
 }
 
-/* Rule 9: Active/hover menu & nav highlights extend horizontally past text alignment */
+/* Rule 9: Active/hover menu & nav highlights stay strictly inside parent bounds */
 :where(.menu button, .mctx-menu button) {
-  margin-inline: -4px;
-  padding-inline: 16px;
+  margin-inline: 0;
+  padding-inline: 12px;
 }
 :where(.set-row) {
-  margin-inline: -8px;
-  width: calc(100% + 16px);
-  padding-inline: 18px;
+  margin-inline: 0;
+  width: 100%;
+  padding-inline: 14px;
 }
 :where(.sw-row, .v32-opt) {
-  margin-inline: -8px;
-  padding-inline: 18px;
+  margin-inline: 0;
+  padding-inline: 14px;
 }
 #rail .rail-item {
-  margin-inline: -4px;
-  width: calc(100% + 8px);
-  padding-inline: 16px;
+  margin-inline: 0;
+  width: 100%;
+  padding-inline: 12px;
 }
 
 /* Rule 11: Preserve clear keyboard focus rings everywhere (:focus-visible) */
@@ -3086,7 +3130,7 @@ html[data-theme="light"] body #toast-root .toast-act-btn {
 /* =====================================================================
    v34.6 - C. Single document scroller for .v32-page + living UI craft
    ===================================================================== */
-body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) :is(#main, #view, .pane) {
+body:is([data-route="settings"], [data-route="premium"], [data-route="lib"], [data-route="channel"], [data-route="u"], [data-route="history"], [data-route="you"]) :is(#main, #view, .pane) {
   overflow: visible !important;
   contain: none !important;
   transform: none !important;

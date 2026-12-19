@@ -303,18 +303,18 @@
   // ---- request verification (blue tick)
   const V_CATS = ["Creator", "Artist", "Music", "Gaming", "Brand", "Public Figure"];
   let VRF = null, vrfFetched = false, VCAT = "Creator";
-  const vSeal = (cls) => `<span class="v35-seal${cls ? " " + cls : ""}">${App.verifiedBadge({ is_verified: true })}</span>`;
+  const vSeal = (cls) => `<span class="v35-seal${cls ? " " + cls : ""}">${App.verifiedBadge({ is_official: true })}</span>`;
   const vStatic = (label, value) => value ? `<div class="v32-row static"><span class="v32-rl"><b>${esc(label)}</b><small>${esc(value)}</small></span></div>` : "";
   function verifyPage() {
     if (!vrfFetched) {
       vrfFetched = true;
       App.swr("verif:me", () => api.get("/verification/my-status"), (d, fromCache) => {
-        VRF = d || { is_verified: false, request: null };
+        VRF = d || { is_official: false, is_verified: false, request: null };
         if (!fromCache) paintNow();
-      }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: VRF !== null }).catch(() => { if (VRF === null) { VRF = { is_verified: false, request: null }; paintNow(); } });
+      }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: VRF !== null }).catch(() => { if (VRF === null) { VRF = { is_official: false, is_verified: false, request: null }; paintNow(); } });
     }
     if (VRF === null) return { title: "Request verification", body: '<div class="v32-load"></div>' };
-    const req = VRF.request || null, on = !!(VRF.is_verified || App.verifiedBadge(S.user));
+    const req = VRF.request || null, on = !!(VRF.is_official === true || App.verifiedBadge(S.user));
     if (on) return { title: "Request verification", body:
       `<section class="v32-hero v35-vhero">${vSeal("glow")}<h2>Your account is verified</h2><p>Your profile shows the official blue tick so people know this is the real you.</p></section>`
       + note("Your blue tick stays with your account if you change your display name or photo.") };
@@ -340,7 +340,7 @@
     try {
       const payload = { full_name: String(data.full_name || "").trim(), category: VCAT, reason, proof_link: String(data.proof_link || "").trim() };
       const r = await api.post("/verification/apply", payload);
-      VRF = { is_verified: false, request: r.request || { status: "pending", ...payload } };
+      VRF = { is_official: false, is_verified: false, request: r.request || { status: "pending", ...payload } };
       toast("Application submitted");
       paintNow();
     } catch (e) { fail(e, "Couldn't submit your application"); }
@@ -474,7 +474,7 @@
     const u = S.user, prem = !!(u.is_platform_premium || u.is_premium || u.is_admin || (App.isPremium && App.isPremium(u)));
     const R = (label, to, icn, val, sub) => rowHtml(N(label, to, sub, icn, val));
     const vrfSub = App.verifiedBadge(u) ? "Your account is verified" : "Apply for the official blue tick";
-    const vrfBadge = App.verifiedBadge({ is_verified: true });
+    const vrfBadge = App.verifiedBadge({ is_official: true });
     return `<div class="v32-search">${ic("search", 18)}<input type="search" placeholder="Search" data-v32-q value="${esc(hubQ)}" autocomplete="off"></div>`
       + sec("Your account", rowHtml({ t: "n", label: "Accounts Center", to: "/settings/accounts", ic: "accounts", sub: "Password, security, personal details, connected experiences", mark: MORVEX })
         + `<button type="button" class="v32-row" data-action="v32-go" data-to="/settings/verify"><span class="v32-ri">${vrfBadge}</span><span class="v32-rl"><b>Request verification</b><small>${esc(vrfSub)}</small></span><span class="v32-ch">${ic("chev", 16)}</span></button>`)
@@ -604,12 +604,23 @@
       });
     });
   }
+  const clearScrollLocks = () => {
+    document.documentElement.classList.remove("v34-subpage-lock");
+    document.body.classList.remove("v34-subpage-lock", "v31-fs-open");
+    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
+      if (!el) return;
+      if (el.style.overflow === "hidden") el.style.overflow = "";
+      if (el.style.overflowY === "hidden") el.style.overflowY = "";
+      if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";
+    });
+  };
   const paintNow = () => { const r = route(); if (r === "settings") paintSettings(); else if (r === "lib") paintLib(); else if (r === "premium") paintPremium(); };
   const legacy = App.routes.settings;
   if (legacy && !App.routes["settings-classic"]) App.routes["settings-classic"] = legacy;
   App.routes.settings = {
     mount(p) { p.innerHTML = '<div class="v32-page" id="v32-set"></div>'; },
     show(ctx) {
+      clearScrollLocks();
       cur = { args: (ctx.args || []).slice() };
       hydrate(); applyA11y(); paintSettings();
       const a = cur.args[0], b = cur.args[1];
@@ -658,7 +669,7 @@
   }
   App.routes.premium = {
     mount(p) { p.innerHTML = '<div class="v32-page" id="v32-prem"></div>'; },
-    show() { window.scrollTo(0, 0); paintPremium(); },
+    show() { clearScrollLocks(); window.scrollTo(0, 0); paintPremium(); },
   };
   App.actions["v32-plan"] = (el) => { PR.plan = el.dataset.k; paintPremium(); };
   App.actions["v32-getprem"] = () => { if (S.user && (S.user.is_platform_premium || S.user.is_premium || S.user.is_admin || (App.isPremium && App.isPremium()))) toast("You're already subscribed"); else toast("Checkout isn't available yet. No payment was taken."); };
@@ -702,7 +713,7 @@
     if (PL.sort === "newest") list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); else if (PL.sort === "views") list.sort((a, b) => (b.views || 0) - (a.views || 0));
     const views = d.list.reduce((a, p) => a + (p.views || 0), 0), cover = d.list.map((p) => (App.postThumb ? App.postThumb(p) : "")).find(Boolean) || "";
     const sortLab = { manual: "Manual", newest: "Newest", views: "Most viewed" }[PL.sort];
-    const reorderable = kind === "later" || kind === "pl" || kind === "reels";
+    const reorderable = kind === "later" || kind === "pl" || kind === "reels" || kind === "liked";
     return `<div class="v32-plbg" style="${cover ? `background-image:url('${esc(cover)}')` : ""}"></div>
       <header class="v32-head clear"><button type="button" class="v32-hb" data-action="v32-back" aria-label="Back">${ic("back", 24)}</button><span class="grow"></span><button type="button" class="v32-hb" data-action="v32-go" data-to="/search" aria-label="Search">${ic("search", 22)}</button></header>
       <div class="v32-body v32-plbody"><div class="v32-cover">${cover ? `<img src="${esc(cover)}" alt="">` : ic("play", 40)}</div>
@@ -721,14 +732,20 @@
     const ids = downloads(), mine = ids.map((i) => pcache().get(i)).filter(Boolean), have = new Set(ids);
     const rec = recommended().filter((p) => !isReel(p) && p.allow_download !== false && !have.has(p.id) && p.media_url).slice(0, 12);
     return head("Downloads") + `<div class="v32-body"><div class="v32-sh"><h2>Your downloads</h2></div>
-      ${mine.length ? `<div class="v32-vrs" data-v34-pl-list="downloads">${mine.map((p) => vrow(p, dlBtn(p, true))).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "No downloads yet", text: "Videos you download stay available here on this device.", ctaLabel: "Browse Home", ctaAction: "v32-go", ctaTo: "/home" }) : empty("download", "No downloads yet", "Videos you download are saved on this device."))}
+      ${mine.length ? `<div class="v32-vrs" data-drag-list="1" data-v34-pl-list="downloads">${mine.map((p) => vrow(p, dlBtn(p, true), dragHandleBtn())).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "No downloads yet", text: "Videos you download stay available here on this device.", ctaLabel: "Browse Home", ctaAction: "v32-go", ctaTo: "/home" }) : empty("download", "No downloads yet", "Videos you download are saved on this device."))}
       <div class="v32-sh"><h2>Recommended downloads</h2></div>
       ${rec.length ? `<div class="v32-vrs">${rec.map((p) => vrow(p, dlBtn(p, false))).join("")}</div>` : empty("sparkle", "Nothing to suggest yet", "Watch a few videos and picks show up here.")}</div>`;
   }
   function persistPlaylistOrder(kind, plId, visibleIds) {
     PL.sort = "manual";
     let fullOrder = visibleIds;
-    if (kind === "pl" && plId) {
+    if (kind === "downloads") {
+      const fullIds = downloads();
+      const visSet = new Set(visibleIds);
+      const hiddenTail = fullIds.filter((id) => !visSet.has(id));
+      fullOrder = visibleIds.concat(hiddenTail);
+      write("loka_downloads:" + uid(), fullOrder);
+    } else if (kind === "pl" && plId) {
       const cols = playlists();
       const target = cols.find((c) => c.id === plId);
       if (!target) return;
@@ -767,7 +784,13 @@
       }
       return;
     }
-    if (kind === "pl" && plId) {
+    if (kind === "downloads") {
+      const fullIds = downloads();
+      const visSet = new Set(visibleIds);
+      const hiddenTail = fullIds.filter((id) => !visSet.has(id));
+      fullOrder = visibleIds.concat(hiddenTail);
+      write("loka_downloads:" + uid(), fullOrder);
+    } else if (kind === "pl" && plId) {
       const prevCols = playlists();
       write("loka_collections:" + uid(), prevCols.map((c) => (c.id === plId ? { ...c, ids: c.ids.filter((x) => x !== postId) } : c)));
       const finish = () => { libHtml = ""; paintLib(); if (App.refreshYou) App.refreshYou(); };
@@ -841,7 +864,7 @@
     if (!changed) return;
     const listWrap = $("[data-v34-pl-list]", box);
     if (listWrap && window.LokaMotion) {
-      if ((kind === "later" || kind === "pl" || kind === "reels") && window.LokaMotion.wireDragList) {
+      if ((kind === "later" || kind === "pl" || kind === "reels" || kind === "liked" || kind === "downloads") && window.LokaMotion.wireDragList) {
         window.LokaMotion.wireDragList(listWrap, (orderedIds) => persistPlaylistOrder(kind, id, orderedIds));
       }
       if (window.LokaMotion.wireSwipeHost) {
@@ -857,6 +880,7 @@
   App.routes.lib = {
     mount(p) { p.innerHTML = '<div class="v32-page" id="v32-lib"></div>'; },
     show(ctx) {
+      clearScrollLocks();
       libArgs = (ctx.args || []).slice(); hydrate(); paintLib();
       const kind = libArgs[0];
       if (kind === "liked") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); }

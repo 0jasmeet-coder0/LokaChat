@@ -113,10 +113,12 @@
     <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${V_DOTS}</button>
     <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b></div></div>`;
 
-  /** Takes up to `want` reels (4 on the Home shelf) off the list. */
+  /** Takes up to `want` reels (strictly even count: 4 or 2) off the list. */
   function reelShelf(list, want = 4) {
-    const n = Math.min(want, list.length);
-    if (!n) return "";
+    const maxWant = want >= 4 ? 4 : 2;
+    let n = Math.min(maxWant, list.length);
+    if (n % 2 !== 0) n -= 1;
+    if (n < 2) return "";
     return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">${icon("more")}</button></div>
       <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;
   }
@@ -486,7 +488,6 @@
         const left = start.left + (e.clientX - start.x), w = start.w; start = null;
         if (!root.classList.contains("mini")) return;
         if (left < -w * 0.2) tuck("l");
-        else if (left + w > window.innerWidth + w * 0.2) tuck("r");
       });
       root.addEventListener("click", (e) => {
         if (!root.classList.contains("mini")) return;
