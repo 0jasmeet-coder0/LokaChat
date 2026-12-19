@@ -40,7 +40,7 @@
 
 /* ---------- toasts always on top ---------- */
 #toast-root,
-#toast-root > * { z-index: var(--z-toast) !important; }
+#toast-root > :not(.v34-toast-item) { z-index: var(--z-toast) !important; }
 
 /* ---------- layout containment: a change inside one card / row / sheet never relayouts the rest of the page.
    (layout + style only; no paint containment, so avatar decors and nameplates may still overflow visually) ---------- */
@@ -1766,7 +1766,7 @@ body.v31-fs-open #rail { opacity: 0; pointer-events: none; }
 .vplayer.mini .v31-fit-btn { display: none !important; }
 
 /* ---------- v31.7: true edge-to-edge watch stage, flush bottom red scrubber, lockstep miniplayer ---------- */
-html, body { width: 100%; max-width: 100%; position: relative; overflow-x: hidden !important; }
+html, body { width: 100%; max-width: 100%; position: relative; overflow-x: clip !important; }
 #app { width: 100%; max-width: 100%; position: relative; overflow-x: clip; }
 body[data-route="watch"] { overscroll-behavior-y: none; }
 html:has(body[data-route="watch"]) { overscroll-behavior-y: none; }
@@ -1891,9 +1891,9 @@ body[data-route="you"] #bottomnav, body[data-route="messages"]:not(.in-chat) #bo
    v32 - scrollbars, flat bubbles, presence badges, late spinner
    ===================================================================== */
 /* 1. no double horizontal scrollbars, no visible scrollbars anywhere. */
-html, body { max-width: 100%; overflow-x: hidden !important; }
+html, body { max-width: 100%; overflow-x: clip !important; }
 #app { max-width: 100%; overflow-x: clip; }
-#main, #view { max-width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#main, #view { max-width: 100%; overflow-x: clip; overflow-y: visible; touch-action: pan-y; }
 #v17-list, #chat-scroll { max-width: 100%; overflow-x: hidden !important; }
 * { scrollbar-width: none !important; -ms-overflow-style: none !important; }
 *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
@@ -1940,35 +1940,14 @@ html, body { max-width: 100%; overflow-x: hidden !important; }
 /* v32: call history bubbles keep the sided chat-bubble look */
 .mrow.v31-call-row[data-callcard] { align-self: auto; }
 
-/* ---------- v32.0: smooth 220ms view & nav transitions ---------- */
-@keyframes v32ViewIn {
-  from { opacity: 0; transform: translate3d(0, 8px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-@keyframes v32ViewFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-#view > .pane:not([hidden]) {
-  animation: v32ViewIn 220ms cubic-bezier(0.32, 0.72, 0, 1);
-}
-#view > .pane[data-pane="reels"]:not([hidden]),
-#view > .pane[data-pane="watch"]:not([hidden]) {
-  animation: v32ViewFade 220ms cubic-bezier(0.32, 0.72, 0, 1);
-}
+/* ---------- v32.0: nav transitions (pane Follow-Through owned singly by v34_motion) ---------- */
 #rail .rail-item,
 #bottomnav a {
   transition: color 220ms cubic-bezier(0.32, 0.72, 0, 1), background-color 220ms cubic-bezier(0.32, 0.72, 0, 1), scale 220ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 @media (prefers-reduced-motion: reduce) {
-  #view > .pane:not([hidden]),
-  #view > .pane[data-pane="reels"]:not([hidden]),
-  #view > .pane[data-pane="watch"]:not([hidden]) { animation: none !important; }
   #rail .rail-item, #bottomnav a { transition: none !important; }
 }
-body.v32-reduce #view > .pane:not([hidden]),
-body.v32-reduce #view > .pane[data-pane="reels"]:not([hidden]),
-body.v32-reduce #view > .pane[data-pane="watch"]:not([hidden]) { animation: none !important; }
 body.v32-reduce #rail .rail-item,
 body.v32-reduce #bottomnav a { transition: none !important; }
 
@@ -2118,7 +2097,7 @@ body [role="switch"][aria-checked="true"] .v32-sw::after { background: #FFFFFF; 
 .switch input:checked + i { background: #0EA5E9; }
 #rail .rail-item.active .ic, #bottomnav a.active .ic { stroke: #38BDF8 !important; }
 #rail .rail-item.active::before { background: var(--aurora-grad); }
-.subtabs .ind { background: var(--aurora-grad); }
+.subtabs .ind { background: #FFFFFF; height: 2px; }
 .tabs button.on::after, #msg-tabs button.on, .v29-tabs .v18-chips button.on, .prof-tabs button.on { color: #38BDF8; }
 .v29-tabs .v18-chips button.on, .prof-tabs button.on { border-bottom-color: #38BDF8; background: transparent !important; }
 .car-card.on { border-color: #38BDF8 !important; box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35); }

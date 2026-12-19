@@ -222,12 +222,15 @@
     const maxAge = opts.fresh == null ? 20000 : (opts.fresh === Infinity ? TTL_15M : opts.fresh);
     const hitAt = Number((hit && (hit.fetchedAt || hit.at)) || 0);
     const isFresh = !!hit && !opts.force && hitAt > 0 && (Date.now() - hitAt < maxAge);
+    const prevJson = hit ? (() => { try { return JSON.stringify(hit.data); } catch (e) { return null; } })() : null;
     if (hit && !opts.skipRender && !(opts.skipFreshRender && isFresh)) render(hit.data, true);
     if (hit && !opts.force && isFresh) return hit.data;
     try {
       const data = await fetcher();
       sessionFetched.add(key);
-      const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(data);
+      let nextJson = null;
+      try { nextJson = JSON.stringify(data); } catch (e) { nextJson = null; }
+      const changed = !hit || prevJson === null || nextJson === null || prevJson !== nextJson;
       const ts = Date.now();
       cache[key] = { data, at: ts, fetchedAt: ts };
       pageCache.set(key, data, ts);

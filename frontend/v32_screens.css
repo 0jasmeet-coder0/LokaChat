@@ -37,7 +37,7 @@ body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) #vi
 }
 
 .v32-page.v32-in {
-  animation: v32ScreenIn 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  animation: none;
 }
 
 @keyframes v32ScreenIn {
@@ -1506,13 +1506,12 @@ body.v32-reduce .v32-faq summary svg {
 }
 
 
-/* ---------- v34.4: single-scroll page shell ---------- */
+/* ---------- v34.6: single document scroll page shell ---------- */
 .v32-page {
-  position: fixed;
-  inset: 0;
-  height: 100dvh;
-  min-height: 0;
-  overflow-y: auto !important;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y !important;
+  position: relative;
+  min-height: 100dvh;
+  height: auto;
+  overflow-y: visible;
+  overflow-x: clip;
+  touch-action: pan-y;
 }

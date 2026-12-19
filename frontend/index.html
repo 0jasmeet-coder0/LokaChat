@@ -9,7 +9,7 @@
 (function(){
   try {
     var m = localStorage.getItem("loka_theme_mode");
-    if (m !== "auto" && m !== "system" && m !== "dark" && m !== "light") m = "auto";
+    if (m !== "auto" && m !== "system" && m !== "dark" && m !== "light") m = "dark";
     var t;
     if (m === "light" || m === "dark") t = m;
     else if (m === "system") t = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";

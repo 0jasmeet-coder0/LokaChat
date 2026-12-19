@@ -13,7 +13,7 @@
   const esc = App.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const Bus = window.LokaBus;
 
-  const EXIT_MS = 160;
+  const EXIT_MS = 150;
   const THEME_KEY = "loka_theme_mode";
   const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
     || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -100,10 +100,10 @@
     applyOrigin(target, pointFrom(el, ev));
   };
 
-  // Origin on attachment menu, player menu, messages pill popover & DM context menus
+  // Origin on attachment menu, player menu, messages pill popover & DM/more context menus
   document.addEventListener("click", (e) => {
     safeCall(() => {
-      const trigger = e.target.closest('[data-action="att-toggle"], [data-p="menu"], [data-action="pill-toggle"], .vp-pop button, [data-action="ci-options"], [data-action="v30-more"], [data-action="v18-more"]');
+      const trigger = e.target.closest('[data-action="att-toggle"], [data-p="menu"], [data-action="pill-toggle"], .vp-pop button, [data-action="ci-options"], [data-action="v30-more"], [data-action="v18-more"], [data-action="v29-pl"], [data-action="v32-pl-sort"], [data-action="v32-pick"]');
       if (!trigger) return;
       const pt = pointFrom(trigger, e);
       requestAnimationFrame(() => {
@@ -274,11 +274,11 @@
   }, { passive: true });
 
   // =====================================================================
-  // 4. Tap Pill Glide on Segmented Tab Bars
+  // 4. Tap Pill Glide on Segmented Tab Bars & Home Tabs Underline
   // =====================================================================
-  const LINE_BARS = ".loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
+  const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
   const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs";
-  const NO_GLIDE_BARS = "#home-tabs, [data-you-chips], [data-you-chips] .v18-chips, [data-hist-chips], #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v32-chips, .v34-dial";
+  const NO_GLIDE_BARS = "[data-you-chips], [data-you-chips] .v18-chips, [data-hist-chips], #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v32-chips, .v34-dial";
   const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
   const tabRects = new Map();
 
@@ -358,7 +358,7 @@
     } else {
       bar.classList.add("v34-line-active");
       if (bar.id === "home-tabs") {
-        ind.style.background = "var(--brand-gradient, linear-gradient(135deg, #00F0FF 0%, #2E6BFF 50%, #A833FF 100%))";
+        ind.style.background = "";
       } else {
         const cs = getComputedStyle(btn);
         if (cs.borderBottomColor && cs.borderBottomColor !== "rgba(0, 0, 0, 0)" && cs.borderBottomColor !== "transparent") {
@@ -682,9 +682,23 @@
   }, { capture: true, passive: true });
 
   // =====================================================================
-  // 7. Number Odometer on Live Counters
+  // 7. Number Odometer on Live Counters (Likes, Reposts, Comments, Followers)
   // =====================================================================
-  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], .p1-cprev-n, #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b, .p1-stats b, .v12-an-b b";
+  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], [data-repost] .n, .v30-rep-btn .n, .p1-cprev-n, [data-followers-of], .v34-fc, [data-stat='followers'], #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b, .p1-stats b, .v12-an-b b";
+  const lastCounterByKey = new Map();
+
+  function counterKey(el) {
+    if (!el || !el.dataset) return "";
+    if (el.dataset.likes) return "likes:" + el.dataset.likes;
+    const likeHost = el.closest && el.closest("[data-like]");
+    if (likeHost && likeHost.dataset.like) return "like:" + likeHost.dataset.like;
+    if (el.dataset.rcount) return "rcount:" + el.dataset.rcount;
+    if (el.dataset.ccount) return "ccount:" + el.dataset.ccount;
+    if (el.dataset.followersOf) return "foll:" + el.dataset.followersOf;
+    if (el.dataset.stat) return "stat:" + el.dataset.stat;
+    if (el.id) return "id:" + el.id;
+    return "";
+  }
 
   function parseCompact(str) {
     const s = String(str || "").trim();
@@ -698,16 +712,23 @@
   function animateOdometer(el, nextText) {
     if (!el || !el.isConnected) return;
     const next = String(nextText == null ? "" : nextText).trim();
-    const prev = el._v34Val;
+    const ck = counterKey(el);
+    let prev = el._v34Val;
+    if (prev === undefined && ck && lastCounterByKey.has(ck)) {
+      prev = lastCounterByKey.get(ck);
+    }
     if (prev === undefined) {
       el._v34Val = next;
+      if (ck) lastCounterByKey.set(ck, next);
       return;
     }
     if (prev === next || !next || el.hidden || reducedMotion()) {
       el._v34Val = next;
+      if (ck) lastCounterByKey.set(ck, next);
       return;
     }
     el._v34Val = next;
+    if (ck) lastCounterByKey.set(ck, next);
     const pNum = parseCompact(prev), nNum = parseCompact(next);
     const dir = (!isNaN(pNum) && !isNaN(nNum) && nNum < pNum) ? "down" : "up";
 
@@ -734,14 +755,79 @@
   }
 
   function scanCounters(animate) {
-    if (animate && isTypingActive()) return;
-    if ((App.S && App.S.route || (document.body && document.body.dataset.route)) === "search") animate = false;
+    const r = (App.S && App.S.route) || (document.body && document.body.dataset.route) || "";
+    if (r === "search") animate = false;
     $$(COUNTER_SEL).forEach((el) => safeCall(() => {
       if (el.querySelector(".v34-odo")) return;
       const txt = el.textContent.trim();
-      if (animate) animateOdometer(el, txt);
-      else if (el._v34Val === undefined) el._v34Val = txt;
+      const isLiveEngagement = el.matches("[data-likes], [data-like] .n, [data-ccount], [data-rcount], [data-followers-of], .v34-fc, [data-stat='followers']");
+      if (animate && (isLiveEngagement || !isTypingActive())) animateOdometer(el, txt);
+      else if (el._v34Val === undefined) {
+        el._v34Val = txt;
+        const ck = counterKey(el);
+        if (ck && !lastCounterByKey.has(ck)) lastCounterByKey.set(ck, txt);
+      }
     }));
+  }
+
+  function wrapCounterAction(actionName, getSelector) {
+    const orig = App.actions && App.actions[actionName];
+    if (!orig || orig._v34Odo) return;
+    const wrapped = function (el) {
+      const sel = getSelector(el);
+      const targets = sel ? $$(sel) : [];
+      targets.forEach((n) => {
+        if (n._v34Val === undefined && !n.querySelector(".v34-odo")) n._v34Val = n.textContent.trim();
+      });
+      const res = orig.apply(this, arguments);
+      requestAnimationFrame(() => {
+        (sel ? $$(sel) : []).forEach((n) => {
+          if (!n.querySelector(".v34-odo")) animateOdometer(n, n.textContent.trim());
+        });
+      });
+      return res;
+    };
+    wrapped._v34Odo = true;
+    App.actions[actionName] = wrapped;
+  }
+
+  wrapCounterAction("reel-repost", (el) => el && el.dataset && el.dataset.id ? `[data-rcount="${CSS.escape(String(el.dataset.id))}"]` : "");
+  if (App.actions && App.actions.follow && !App.actions.follow._v34Odo) {
+    const origFollow = App.actions.follow;
+    const wrappedFollow = function (el) {
+      const user = el && el.dataset && el.dataset.user;
+      const wasFollowing = el && el.dataset && el.dataset.following === "1";
+      const fSel = user ? `[data-followers-of="${CSS.escape(user)}"]` : "";
+      if (fSel) {
+        $$(fSel).forEach((n) => {
+          if (n._v34Val === undefined && !n.querySelector(".v34-odo")) n._v34Val = n.textContent.trim();
+        });
+      }
+      const res = origFollow.apply(this, arguments);
+      if (fSel) {
+        const prof = user && App.cacheGet && App.cacheGet("profile:" + user);
+        if (prof && typeof prof.followers === "number") {
+          prof.followers = Math.max(0, prof.followers + (wasFollowing ? -1 : 1));
+          const nextTxt = App.num ? App.num(prof.followers) : String(prof.followers);
+          $$(fSel).forEach((n) => {
+            n.textContent = nextTxt;
+            animateOdometer(n, nextTxt);
+          });
+        } else {
+          $$(fSel).forEach((n) => {
+            const cur = parseInt((n._v34Val || n.textContent || "").replace(/[^\d]/g, ""), 10);
+            if (!isNaN(cur) && !/\.|[KM]/i.test(n.textContent)) {
+              const nextTxt = String(Math.max(0, cur + (wasFollowing ? -1 : 1)));
+              n.textContent = nextTxt;
+              animateOdometer(n, nextTxt);
+            }
+          });
+        }
+      }
+      return res;
+    };
+    wrappedFollow._v34Odo = true;
+    App.actions.follow = wrappedFollow;
   }
 
   if (App.paintLike) {
@@ -790,9 +876,63 @@
   }
 
   // =====================================================================
-  // 8. Button-to-Progress & SVG Stroke-Dashoffset Checkmark Draw
+  // 8. Button-to-Progress, SVG Checkmark Draw, Micro-Confetti, Blur Swaps & Dissolve
   // =====================================================================
   const CHECK_SVG = '<span class="v34-chk-wrap"><svg class="v34-chk-svg" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>';
+  const INLINE_CHECK_SVG = '<svg class="v34-chk-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+  function isActionMorphBtn(btn) {
+    if (!btn || !btn.matches || !btn.isConnected) return false;
+    if (btn.classList.contains("v34-no-morph")) return false;
+    return btn.matches('.btn.primary, button[type="submit"], .v32-cta, .v31-lk-btn, [data-lk-act="equip"], [data-action="download-post"], .v32-dlb, .v25-primary');
+  }
+
+  function spawnMicroConfetti(pt) {
+    if (reducedMotion() || !document.body) return;
+    const vw = window.innerWidth || 360;
+    const x0 = pt && typeof pt.x === "number" ? pt.x : vw / 2;
+    const y0 = pt && typeof pt.y === "number" ? pt.y : 64;
+    const layer = document.createElement("div");
+    layer.className = "v34-confetti-layer";
+    const colors = ["#38BDF8", "#2EE6A6", "#7C5CFF", "#F472B6", "#FBBF24", "#FFFFFF"];
+    const count = 14;
+    let html = "";
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() * 0.35 - 0.17);
+      const dist = 34 + Math.random() * 44;
+      const cx = Math.round(Math.cos(ang) * dist);
+      const cy = Math.round(Math.sin(ang) * dist - 14);
+      const cr = Math.round((Math.random() - 0.5) * 320);
+      const col = colors[i % colors.length];
+      html += `<i class="v34-confetti-pt" style="left:${Math.round(x0)}px;top:${Math.round(y0)}px;background:${col};--cx:${cx}px;--cy:${cy}px;--cr:${cr}deg"></i>`;
+    }
+    layer.innerHTML = html;
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 660);
+  }
+
+  function celebrateSuccess(opts) {
+    const o = opts || {};
+    if (reducedMotion()) return;
+    if (o.confetti) {
+      const pt = o.pt || (o.anchorEl && o.anchorEl.isConnected ? pointFrom(o.anchorEl) : { x: (window.innerWidth || 360) / 2, y: 68 });
+      spawnMicroConfetti(pt);
+    }
+    if (o.label && document.body) {
+      $$(".v34-success-pill").forEach((n) => n.remove());
+      const pill = document.createElement("div");
+      pill.className = "v34-success-pill";
+      pill.innerHTML = `${INLINE_CHECK_SVG}<span>${esc(o.label)}</span>`;
+      document.body.appendChild(pill);
+      setTimeout(() => {
+        if (!pill.isConnected) return;
+        pill.style.transition = "opacity 160ms ease-out, transform 160ms ease-out";
+        pill.style.opacity = "0";
+        pill.style.transform = "translate3d(-50%, -8px, 0) scale(0.95)";
+        setTimeout(() => pill.remove(), 180);
+      }, 1500);
+    }
+  }
 
   function startBtnProgress(btn) {
     if (!btn || !btn.isConnected || btn._v34Prog) return null;
@@ -886,6 +1026,9 @@
       if (!btn || !isActionMorphBtn(btn) || reducedMotion()) {
         return origBusy.apply(this, arguments);
       }
+      const pt = pointFrom(btn);
+      const form = btn.closest ? btn.closest("form") : null;
+      const isPublish = !!(form && form.dataset && form.dataset.form === "create-studio");
       const ctrl = startBtnProgress(btn);
       activeBusyCtrl = ctrl;
       activeBusyBtn = btn;
@@ -900,31 +1043,105 @@
       } finally {
         if (activeBusyCtrl === ctrl) { activeBusyCtrl = null; activeBusyBtn = null; }
         btn.disabled = false;
-        if (ctrl) { if (ok) ctrl.succeed(); else ctrl.fail(); }
+        if (ctrl) {
+          if (ok) {
+            ctrl.succeed();
+            if (isPublish) spawnMicroConfetti(pt);
+          } else {
+            ctrl.fail();
+          }
+        }
       }
     };
     App.busy._v34 = true;
   }
 
-  // Blur crossfade icon swaps (Play/Pause, Mute, Copy->Check, Send/Mic) + invalid form shake + search clear dissolve
-  function blurSwapIcon(el) {
-    if (!el || reducedMotion()) return;
-    const ic = el.matches("svg, .ic") ? el : ($("svg, .ic", el) || el);
-    ic.classList.remove("v34-ic-swap");
-    void ic.offsetWidth;
-    ic.classList.add("v34-ic-swap");
-    clearTimeout(ic._v34SwT);
-    ic._v34SwT = setTimeout(() => ic.classList.remove("v34-ic-swap"), 210);
+  // Blur crossfade swaps (180ms filter: blur(3px) + opacity) on Follow, Save, Mute, Play, Copy, Equip
+  const SWAP_TEXT_SEL = '[data-action="follow"], [data-action="story-follow"], .pill-follow, .p1-follow, [data-action="save-post"], [data-save], [data-p="play"], [data-p="mute"], [data-p="unmute"], .p1-unmute, [data-action="reel-mute"], [data-r="mute"], [data-r="mini-mute"], .reel-mute, .r-mute, .loka-ch-bell, [data-action="loka-mute"], [data-action="v25-mute"], [data-action="rec-toggle"], .ap-btn, [data-trk="play"], [data-action="play-clip"], [data-k="copy"], [data-a="copy"], [data-action="copy"], [data-action="copy-link"], [data-copy], .v25-copy-btn, [data-action="copy-key"], [data-action="v18-copy"], [data-lk-act="equip"], .v31-lk-btn, [data-action="v27-equip"], [data-equip]';
+
+  function blurSwapEl(el) {
+    if (!el || !el.isConnected || reducedMotion()) return;
+    const target = el.matches(".v34-text-swap, .v34-ic-swap") ? el : el;
+    target.classList.remove("v34-text-swap");
+    void target.offsetWidth;
+    target.classList.add("v34-text-swap");
+    clearTimeout(target._v34SwT);
+    target._v34SwT = setTimeout(() => target.classList.remove("v34-text-swap"), 200);
+  }
+
+  function swapSigOf(el) {
+    if (!el) return "";
+    const d = el.dataset || {};
+    return [
+      (el.textContent || "").trim().slice(0, 32),
+      d.following || "",
+      el.classList.contains("liked") ? "1" : "0",
+      el.classList.contains("on") ? "1" : "0",
+      el.classList.contains("muted") ? "1" : "0",
+      el.classList.contains("muted-on") ? "1" : "0",
+      el.getAttribute("aria-label") || "",
+      el.getAttribute("aria-pressed") || "",
+    ].join("|");
+  }
+
+  function scanSwapStates(forceTrigger) {
+    $$(SWAP_TEXT_SEL).forEach((el) => safeCall(() => {
+      const sig = swapSigOf(el);
+      if (el._v34SwapSig === undefined) {
+        el._v34SwapSig = sig;
+        return;
+      }
+      if (el._v34SwapSig !== sig || forceTrigger) {
+        el._v34SwapSig = sig;
+        blurSwapEl(el);
+      }
+    }));
   }
 
   document.addEventListener("click", (e) => {
     safeCall(() => {
-      const mediaCtl = e.target.closest('[data-p="play"], [data-p="mute"], [data-p="unmute"], .p1-unmute, [data-r="mute"], [data-r="mini-mute"], .reel-mute, .r-mute, [data-action="rec-toggle"]');
-      if (mediaCtl) { requestAnimationFrame(() => blurSwapIcon(mediaCtl)); return; }
-      const copyBtn = e.target.closest('[data-k="copy"], [data-a="copy"], [data-action="copy"], [data-action="copy-link"], .v25-copy-btn');
-      if (copyBtn) { blurSwapIcon(copyBtn); }
+      const swapBtn = e.target.closest(SWAP_TEXT_SEL);
+      if (swapBtn) {
+        if (swapBtn._v34SwapSig === undefined) swapBtn._v34SwapSig = swapSigOf(swapBtn);
+        requestAnimationFrame(() => {
+          const nextSig = swapSigOf(swapBtn);
+          if (swapBtn.matches('[data-p="play"], [data-p="mute"], [data-p="unmute"], .p1-unmute, [data-action="reel-mute"], [data-r="mute"], [data-r="mini-mute"], .reel-mute, .r-mute, [data-action="rec-toggle"], [data-k="copy"], [data-a="copy"], [data-action="copy"], [data-action="copy-link"], [data-copy], .v25-copy-btn, .ap-btn, [data-trk="play"], [data-action="play-clip"], [data-action="save-post"], [data-save]') || nextSig !== swapBtn._v34SwapSig) {
+            swapBtn._v34SwapSig = nextSig;
+            blurSwapEl(swapBtn);
+          }
+        });
+      }
+      const clrBtn = e.target.closest("[data-srch-clear], [data-clear], .v32-clr, [data-v32-clr], .srch-clear, .v29-clr");
+      if (clrBtn) {
+        const host = clrBtn.closest(".wa-srch-pill, .srch, .search-bar, .v32-srch, .v32-search, .v29-hbar, .v18-pfp-search, .chat-search, .field");
+        const inp = host && $("input", host);
+        if (inp && (inp._v34PrevVal || inp.value)) {
+          spawnClearDissolve(inp, inp.value || inp._v34PrevVal);
+        }
+      }
     });
   }, { capture: true, passive: true });
+
+  function spawnClearDissolve(inp, text) {
+    if (!inp || !text || reducedMotion() || !document.body) return;
+    const r = inp.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const cs = getComputedStyle(inp);
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+    const ghost = document.createElement("div");
+    ghost.className = "v34-clear-ghost";
+    ghost.textContent = text;
+    ghost.style.left = Math.round(r.left + pl) + "px";
+    ghost.style.top = Math.round(r.top) + "px";
+    ghost.style.width = Math.max(24, Math.round(r.width - pl - pr - 24)) + "px";
+    ghost.style.height = Math.round(r.height) + "px";
+    ghost.style.lineHeight = Math.round(r.height) + "px";
+    ghost.style.fontSize = cs.fontSize || "15px";
+    ghost.style.fontFamily = cs.fontFamily || "inherit";
+    document.body.appendChild(ghost);
+    setTimeout(() => ghost.remove(), 200);
+  }
 
   document.addEventListener("invalid", (e) => {
     safeCall(() => triggerErrShake(e.target));
@@ -940,15 +1157,42 @@
     });
   }, true);
 
+  document.addEventListener("keydown", (e) => {
+    const inp = e.target;
+    if (inp && inp.tagName === "INPUT") {
+      inp._v34LastKey = e.key;
+      inp._v34LastKeyAt = performance.now();
+    }
+  }, { capture: true, passive: true });
+
+  document.addEventListener("search", (e) => {
+    safeCall(() => {
+      const inp = e.target;
+      if (!inp || inp.tagName !== "INPUT") return;
+      if (!inp.value && inp._v34PrevVal) {
+        spawnClearDissolve(inp, inp._v34PrevVal);
+        inp._v34PrevVal = "";
+      }
+    });
+  }, { passive: true });
+
   document.addEventListener("input", (e) => {
     safeCall(() => {
       const inp = e.target;
       if (!inp || (inp.tagName !== "INPUT" && inp.tagName !== "TEXTAREA")) return;
+      const prevVal = inp._v34PrevVal || "";
+      if (inp.type === "search" && prevVal.length >= 1 && inp.value === "") {
+        const recentBackspace = (inp._v34LastKey === "Backspace" || inp._v34LastKey === "Delete" || inp._v34LastKey === "x" || inp._v34LastKey === "X")
+          && (performance.now() - (inp._v34LastKeyAt || 0) < 120);
+        if (!recentBackspace) spawnClearDissolve(inp, prevVal);
+      }
+      inp._v34PrevVal = inp.value;
+
       const hasVal = !!inp.value.trim();
       const wrap = inp.closest(".composer, .wa-comp, .wa-row");
       if (wrap && wrap._v34Has !== undefined && wrap._v34Has !== hasVal) {
         const micOrSend = $(".wa-mic-btn, [data-action='rec-toggle'], .wa-send-btn, button[type='submit']", wrap);
-        if (micOrSend) blurSwapIcon(micOrSend);
+        if (micOrSend) blurSwapEl(micOrSend);
       }
       if (wrap) wrap._v34Has = hasVal;
 
@@ -979,9 +1223,9 @@
   }
 
   // =====================================================================
-  // 9. Skeleton Handoff (200ms Crossfade from Shimmer to Loaded Media)
+  // 9. Blurred Skeleton-to-Content Reveal (200ms ease-out blur(4px) -> 0)
   // =====================================================================
-  const MEDIA_IMG_SEL = ".thumb img, .p1-media img, .p1-reel img, .x-reel img, .v32-th img, .v32-gi img, .gtile img, .ex-tile img, .c-img, .v18-card .th img, .v18-row .th img";
+  const MEDIA_IMG_SEL = ".thumb img, .p1-media img, .p1-reel img, .x-reel img, .v32-th img, .v32-gi img, .gtile img, .ex-tile img, .c-img, .v18-card .th img, .v18-row .th img, .v30-hc .th img, .v30-hr .th img, .v18-folder .th img, .v32-cover img, .v18-id .avatar img, .v18-me .avatar img";
 
   function wireMediaImages(root) {
     const scope = root && root.querySelectorAll ? root : document;
@@ -1000,16 +1244,17 @@
       const done = () => {
         if (!img.isConnected) return;
         img.classList.remove("v34-img-loading");
-        img.classList.add("v34-img-ready");
+        img.classList.add("v34-img-ready", "v34-img-reveal");
         if (frame) frame.classList.remove("v34-img-shimmer");
+        setTimeout(() => img.classList.remove("v34-img-reveal"), 220);
       };
       img.addEventListener("load", done, { once: true });
       img.addEventListener("error", done, { once: true });
-      setTimeout(done, 450);
+      setTimeout(done, 2500);
     });
   }
 
-  const SKEL_HOSTS = "#feed, #v18-lib, #v17-list, #results, #notif-list, .cm-list";
+  const SKEL_HOSTS = "#feed, #v18-lib, #v18-user, #v18-channel, #v17-list, #results, #notif-list, .cm-list";
   const hadSpinner = new WeakMap();
   function checkSkeletonHandoffs() {
     $$(SKEL_HOSTS).forEach((host) => {
@@ -1023,12 +1268,11 @@
   }
 
   // =====================================================================
-  // 10. Directional Page Follow-Through & Exact Scroll Preservation
+  // 10. Universal Directional Page Follow-Through & Exact Scroll Preservation
   // =====================================================================
   const TOP_ORDER = { home: 0, reels: 1, search: 2, messages: 3, you: 4 };
   const DEPTH = { home: 0, reels: 0, search: 0, messages: 0, you: 0, watch: 1, channel: 1, u: 1, history: 1, settings: 1, "settings-classic": 1, lib: 1, premium: 1, saved: 1, post: 1, admin: 1 };
-  const SCROLLER_SELS = ["#reels", "#chat-scroll", "#v17-list", "#msgs", ".v32-page", ".v18-page"];
-  const SUBPAGE_LOCK_ROUTES = new Set(["settings", "premium", "lib", "saved", "history", "channel", "u", "you"]);
+  const SCROLLER_SELS = ["#reels", "#chat-scroll", "#v17-list", "#msgs"];
 
   function findVisibleScroller(sel) {
     const all = $$(sel);
@@ -1041,18 +1285,26 @@
 
   function syncSubpageScrollLock(routeName) {
     const r = routeName || (document.body && document.body.dataset && document.body.dataset.route) || "";
-    const lock = SUBPAGE_LOCK_ROUTES.has(r);
-    if (document.documentElement) document.documentElement.classList.toggle("v34-subpage-lock", lock);
-    if (document.body) document.body.classList.toggle("v34-subpage-lock", lock);
+    if (document.documentElement) document.documentElement.classList.remove("v34-subpage-lock");
+    if (document.body) {
+      document.body.classList.remove("v34-subpage-lock");
+      if (r !== "watch") document.body.classList.remove("v31-fs-open");
+    }
+    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
+      if (!el) return;
+      if (el.style.overflow === "hidden") el.style.overflow = "";
+      if (el.style.overflowY === "hidden") el.style.overflowY = "";
+      if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";
+    });
   }
 
   const scrollMap = new Map();
   let lastRouteName = "";
   let lastHashKey = location.hash || "#/home";
   let isPopNav = false;
-  let lastSettingsKey = "";
+  let lastAnimatedHash = "";
 
-  window.addEventListener("popstate", () => { isPopNav = true; setTimeout(() => { isPopNav = false; }, 120); }, { passive: true });
+  window.addEventListener("popstate", () => { isPopNav = true; setTimeout(() => { isPopNav = false; }, 240); }, { passive: true });
 
   function captureScroll(hashKey) {
     if (!hashKey) return;
@@ -1091,27 +1343,41 @@
   }, { capture: true, passive: true });
 
   function navDirection(fromName, toName, fromHash, toHash) {
-    if (isPopNav) return "back";
-    if (!fromName || fromName === toName) {
-      return toHash.length < fromHash.length ? "back" : "fwd";
-    }
     const d0 = DEPTH[fromName] ?? 1;
     const d1 = DEPTH[toName] ?? 1;
-    if (d1 !== d0) return d1 > d0 ? "fwd" : "back";
-    if (fromName in TOP_ORDER && toName in TOP_ORDER) {
-      return TOP_ORDER[toName] >= TOP_ORDER[fromName] ? "fwd" : "back";
+    if (fromName && fromName !== toName) {
+      if (d1 !== d0) return d1 > d0 ? "fwd" : "back";
+      if (fromName in TOP_ORDER && toName in TOP_ORDER) {
+        return TOP_ORDER[toName] >= TOP_ORDER[fromName] ? "fwd" : "back";
+      }
+      return isPopNav ? "back" : "fwd";
     }
-    return "fwd";
+    if (fromName === toName) {
+      const seg0 = String(fromHash || "").replace(/^#\/?/, "").split("/").filter(Boolean).length;
+      const seg1 = String(toHash || "").replace(/^#\/?/, "").split("/").filter(Boolean).length;
+      if (seg1 !== seg0) return seg1 > seg0 ? "fwd" : "back";
+    }
+    return isPopNav ? "back" : "fwd";
   }
 
-  function animatePaneDirection(pane, dir) {
-    if (!pane || reducedMotion()) return;
+  function getFollowThroughTarget(pane, routeName) {
+    if (!pane) return null;
+    if (routeName === "settings" || routeName === "premium" || routeName === "lib") return $(".v32-page", pane) || pane;
+    if (routeName === "you" || routeName === "channel" || routeName === "u" || routeName === "history") return $(".v18-page", pane) || pane;
+    if (routeName === "reels") return $("#reels", pane) || pane;
+    if (routeName === "messages") return $(".chat-wrap", pane) || pane;
+    return pane.firstElementChild || pane;
+  }
+
+  function animatePaneDirection(el, dir) {
+    if (!el || reducedMotion()) return;
+    if (el.closest && el.closest(".modal, .sheet11, .drawer")) return;
     const cls = dir === "back" ? "v34-nav-back" : "v34-nav-fwd";
-    pane.classList.remove("v34-nav-fwd", "v34-nav-back");
-    void pane.offsetWidth;
-    pane.classList.add(cls);
-    clearTimeout(pane._v34NavT);
-    pane._v34NavT = setTimeout(() => pane.classList.remove("v34-nav-fwd", "v34-nav-back"), 260);
+    el.classList.remove("v34-nav-fwd", "v34-nav-back");
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._v34NavT);
+    el._v34NavT = setTimeout(() => el.classList.remove("v34-nav-fwd", "v34-nav-back"), 230);
   }
 
   if (typeof App.route === "function" && !App.route._v34) {
@@ -1128,29 +1394,31 @@
         nextName = App.routes[parsed.name] ? parsed.name : "home";
       } catch (e) {}
       const dir = safeCall(() => navDirection(prevName, nextName, prevHash, nextHash)) || "fwd";
+      isPopNav = false;
 
-      const r = await origRoute.apply(this, arguments);
+      // Run synchronous route switch + mount + cached first-paint BEFORE awaiting async network fetches
+      const routePromise = origRoute.apply(this, arguments);
 
-      try {
+      safeCall(() => {
+        syncSubpageScrollLock(nextName);
+        if (nextHash !== lastAnimatedHash) {
+          lastAnimatedHash = nextHash;
+          const pane = $(`#view > [data-pane="${nextName}"]`);
+          const target = getFollowThroughTarget(pane, nextName);
+          animatePaneDirection(target, dir);
+        }
         lastRouteName = nextName;
         lastHashKey = nextHash;
+      });
+
+      const r = await routePromise;
+
+      try {
         syncSubpageScrollLock(nextName);
-
         const pane = $(`#view > [data-pane="${nextName}"]`);
-        animatePaneDirection(pane, dir);
-
         const isFreshDetail = nextName === "watch" || nextName === "u" || nextName === "post";
-        if (!isFreshDetail && (isPopNav || (DEPTH[nextName] === 0 && scrollMap.has(nextHash)))) {
+        if (!isFreshDetail && (DEPTH[nextName] === 0 && scrollMap.has(nextHash))) {
           restoreScroll(nextHash);
-        }
-
-        if (nextName === "settings") {
-          const sub = (parsed.args || []).join("/");
-          if (sub !== lastSettingsKey) {
-            const v32 = $("#v32-set");
-            if (v32) animatePaneDirection(v32, dir);
-            lastSettingsKey = sub;
-          }
         }
 
         requestAnimationFrame(() => safeCall(() => {
@@ -1159,6 +1427,7 @@
           scanScrollMasks();
           wireMediaImages(pane || document);
           scanCounters(false);
+          scanSwapStates(false);
           syncDialControls();
           scanDragLists();
         }));
@@ -1169,11 +1438,22 @@
   }
 
   // =====================================================================
-  // 11. Top Toast Stack (max 3 cards, depth scaling, Fitts's Law)
+  // 11. Top Toast Stack (prepend newest to .v34-toast-stack -> :nth-child(1) on top)
   // =====================================================================
   const MAX_TOASTS = 3;
   const activeToasts = [];
   const WARN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18.1A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
+  const BELL_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+
+  function getToastStack(root) {
+    let stack = $(".v34-toast-stack", root);
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "v34-toast-stack";
+      root.appendChild(stack);
+    }
+    return stack;
+  }
 
   function applyHeartOrigin(el, root) {
     const tb = $("#topbar");
@@ -1217,18 +1497,25 @@
   function pushTopToast(opts) {
     const root = $("#toast-root");
     if (!root) return null;
+    const stack = getToastStack(root);
+    const msgText = String(opts.msg || "").trim();
+    const isSuccessToast = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story|Collection created|Playlist created|Equipped!?$)/i.test(msgText);
+    const isPostPublish = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story)/i.test(msgText);
+    const titleText = String(opts.title || (opts.err ? "Something went wrong" : "Aurora")).trim();
+
     const el = document.createElement("div");
     el.className = "v34-toast-item v34-toast-enter" + (opts.err ? " err" : "");
     el.setAttribute("role", opts.err ? "alert" : "status");
 
-    const lead = opts.thumbHtml
-      ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>`
-      : opts.err
-        ? `<span class="v34-toast-err-ic" aria-hidden="true">${WARN_SVG}</span>`
-        : `<span class="v34-toast-dot" aria-hidden="true"></span>`;
+    const lead = opts.pfpUrl
+      ? `<span class="v34-toast-th"><img src="${esc(opts.pfpUrl)}" alt=""></span>`
+      : opts.thumbHtml
+        ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>`
+        : opts.err
+          ? `<span class="v34-toast-err-ic" aria-hidden="true">${WARN_SVG}</span>`
+          : `<span class="v34-toast-dot" aria-hidden="true">${isSuccessToast ? INLINE_CHECK_SVG : BELL_SVG}</span>`;
     const act = opts.actionLabel ? `<button type="button" class="v34-toast-btn">${esc(opts.actionLabel)}</button>` : "";
-    const msgText = String(opts.msg || "").trim();
-    el.innerHTML = `${lead}<span class="v34-toast-msg">${esc(msgText)}</span>${act}`;
+    el.innerHTML = `${lead}<div class="v34-toast-msg"><strong class="v34-toast-title">${esc(titleText)}</strong><span class="v34-toast-body">${esc(msgText)}</span></div>${act}<span class="v34-toast-time">now</span>`;
 
     const item = { el, timer: 0 };
     if (activeToasts.length >= MAX_TOASTS) {
@@ -1236,10 +1523,14 @@
     }
     activeToasts.unshift(item);
     applyHeartOrigin(el, root);
-    root.prepend(el);
+    stack.prepend(el);
     layoutToastStack();
     void el.offsetWidth;
     requestAnimationFrame(() => el.classList.remove("v34-toast-enter"));
+
+    if (isPostPublish) {
+      setTimeout(() => spawnMicroConfetti({ x: (window.innerWidth || 360) / 2, y: 44 }), 60);
+    }
 
     const dur = opts.duration || (opts.err ? 5600 : opts.actionLabel ? 4400 : 2800);
     item.timer = setTimeout(() => dismissToast(item), dur);
@@ -1319,8 +1610,8 @@
   function getThemeMode() {
     try {
       const m = localStorage.getItem(THEME_KEY);
-      return VALID_THEME_MODES.includes(m) ? m : "auto";
-    } catch (e) { return "auto"; }
+      return VALID_THEME_MODES.includes(m) ? m : "dark";
+    } catch (e) { return "dark"; }
   }
 
   function resolveTheme(mode) {
@@ -2138,27 +2429,20 @@
       if (!e.touches || e.touches.length !== 1) return;
       if (e.target.closest && e.target.closest('[data-action="v32-plrm"], [data-action="v18-del-pli"], [data-drag-no], .v34-swipe-act')) return;
       const handle = e.target.closest && e.target.closest("[data-drag-handle]");
-      const row = (handle || e.target).closest && (handle || e.target).closest(".v32-vr, .v18-row, [data-id]");
+      if (!handle) return;
+      const row = handle.closest(".v32-vr, .v18-row, [data-id]");
       if (!row || row.parentElement !== listEl) return;
       const t = e.touches[0];
-      if (handle) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      e.preventDefault();
+      e.stopPropagation();
       startSession(row, handle, t.clientX, t.clientY, true);
     }, { passive: false });
 
     listEl.addEventListener("touchmove", (e) => {
-      if (!sess || !sess.isTouch || !e.touches || !e.touches.length) return;
+      if (!sess || !sess.isTouch || !sess.fromHandle || !e.touches || !e.touches.length) return;
       const t = e.touches[0];
       sess.lastY = t.clientY;
-      if (!sess.active) {
-        if (Math.hypot(t.clientX - sess.startX, t.clientY - sess.startY) > MOVE_SLOP) {
-          sess.cancelled = true;
-          cleanupSession(false);
-        }
-        return;
-      }
+      if (!sess.active) return;
       e.preventDefault();
       e.stopPropagation();
       swapAtY(t.clientY);
@@ -2335,7 +2619,8 @@
     safeCall(scanScrollMasks);
     safeCall(() => wireMediaImages(document));
     safeCall(checkSkeletonHandoffs);
-    safeCall(() => scanCounters(!isTypingActive()));
+    safeCall(() => scanCounters(true));
+    safeCall(() => scanSwapStates(false));
     if (!isWipingTheme) safeCall(syncDialControls);
     safeCall(scanDragLists);
   }
@@ -2395,6 +2680,9 @@
     launchArcHeart,
     startBtnProgress,
     syncAllTabs,
+    syncTabBar,
+    celebrateSuccess,
+    spawnMicroConfetti,
     wireDragList,
     wireSwipeHost,
     closeOpenSwipe,

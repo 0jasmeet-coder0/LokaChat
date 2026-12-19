@@ -746,3 +746,17 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Removed `Chat Season` from 1-on-1/Group/Channel options menus, added timezone/hemisphere + month auto season detection (`Dec–Feb` Winter Snowfall, `Mar–May` Spring Soft Wind, `Jun–Sep` Monsoon Rain, `Oct–Nov` Autumn Leaves; inverted Southern Hemisphere), and moved **Seasonal Chat Effects** (`ON/OFF` default `ON` + `Auto (Location & Date)` / manual mode picker) into main **`Settings and activity`**.
 - **Service Worker & Verification**:
   - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v34-3"` and verified modified JS files with `node --check`.
+
+## v34.6 (Polish, Zero-Flicker & Visibly Alive Motion)
+- **Default Dark Theme (`frontend/v34_motion.js`, `frontend/index.html`)**:
+  - Switched fresh/unset `loka_theme_mode` default from `"auto"` (Day Dial) to `"dark"`, keeping `Day Dial`, `System Default`, and `Light` selectable inside Settings -> Appearance with button-origin Ink Wipe intact.
+- **Toast Stack Order & Visible Text (`frontend/v34_motion.js`, `frontend/v34_motion.css`, `frontend/v28_clean.css`)**:
+  - Prepends new notifications into `.v34-toast-stack` inside `#toast-root` so `:nth-child(1)` is always the latest toast (`scale(1)`, `z-index: 40`), older toasts stack behind (`z-index: 39` `scale(0.93)`, `z-index: 38` `scale(0.86)`, `:nth-child(n+4)` fade out), excluded `.v34-toast-item` from `#toast-root > *` z-index override, and forced crisp `#FFFFFF` (dark) / `#0F172A` (light) text with icon/PFP + title + body + `"now"`.
+- **Single-Paint SWR & Universal Directional Follow-Through (`frontend/core.js`, `frontend/v18.js`, `frontend/v32_screens.js`, `frontend/v34_motion.js`, `frontend/v28_clean.css`, `frontend/v32_screens.css`)**:
+  - Snapshots `hit.data` in `App.swr` before `fetcher()` and skips redundant DOM re-renders when identical (`skipRender: true`), coalesced `#/you` and `#/u/...` renders, cached `/settings/blocked`, removed competing pane fade keyframes, and applied single-pass `210ms` directional Follow-Through (`24px -> 0` forward, `-20px -> 0` back) across all full pages (`reels`, `you`, `u`, `channel`, `history`, `lib`, `premium`, `settings`).
+- **Home Tab Underline & Clean Document Scroll (`frontend/views.js`, `frontend/v18.js`, `frontend/v28_clean.css`, `frontend/v32_screens.css`, `frontend/v34_motion.css`, `frontend/v34_motion.js`)**:
+  - Restored sliding `2px` underline under `#home-tabs` (`Home | Follow | Live | More`) while keeping `Messages | Channels` (`.v17-mh`) underline-free; removed `v34-subpage-lock` / fixed `.v32-page` height locks and scoped drag `touchmove` `preventDefault()` strictly to `[data-drag-handle]`.
+- **High-Craft Motion Details (`frontend/v34_motion.js`, `frontend/v34_motion.css`)**:
+  - Implemented `isActionMorphBtn`, `180ms` blurred icon/text state swaps, `200ms` `blur(4px) -> 0` skeleton-to-content reveal, odometer digit rolls on Like/Repost/Comment/Follower counts, checkmark stroke draw + micro-confetti on Publish/Post/Equip/Playlist Created, input clear dissolve & error shake, and `<200ms` scale `0.95 -> 1` menu popovers with `22ms` item stagger.
+- **Service Worker & Verification**:
+  - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v34-6"` and verified all modified JS files with `node --check`.

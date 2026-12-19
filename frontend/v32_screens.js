@@ -113,7 +113,7 @@
   function load(ck, tab, cb, force) {
     hydrate();
     try {
-      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { cb(); if (!fromCache) persist(); }, { force: !!force, fresh: App.TTL_15M || Infinity, skipFreshRender: true });
+      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { if (!fromCache) { persist(); cb(); } }, { force: !!force, fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true });
       if (r && r.catch) r.catch(() => {});
     } catch (e) { /* ignore */ }
   }
@@ -268,13 +268,24 @@
   }, 280);
 
   // ---- blocked
-  let BLK = null;
+  let BLK = null, blkFetched = false;
   function blockedPage() {
-    if (BLK === null) { BLK = []; api.get("/blocks").then((r) => { BLK = r.users || []; paintNow(); }).catch(() => { BLK = []; paintNow(); }); return { title: "Blocked", body: '<div class="v32-load"></div>' }; }
+    if (BLK === null) {
+      const c = App.cacheGet("blocks");
+      if (Array.isArray(c)) BLK = c;
+    }
+    if (!blkFetched) {
+      blkFetched = true;
+      App.swr("blocks", () => api.get("/blocks").then((r) => r.users || []), (users, fromCache) => {
+        BLK = Array.isArray(users) ? users : [];
+        if (!fromCache) paintNow();
+      }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: BLK !== null }).catch(() => { if (BLK === null) { BLK = []; paintNow(); } });
+    }
+    if (BLK === null) return { title: "Blocked", body: '<div class="v32-load"></div>' };
     return { title: "Blocked", body: sec(BLK.length + " blocked", BLK.length ? BLK.map((u) => `<div class="v32-row static"><span class="v32-ri">${avatar(u, "s")}</span><span class="v32-rl"><b>${esc(u.display_name)}</b><small>@${esc(u.username)}</small></span><button type="button" class="v32-mini" data-action="v32-unblock" data-u="${esc(u.username)}">Unblock</button></div>`).join("") : empty("ban", "No blocked accounts", "People you block can't find your profile or message you.")) };
   }
   App.actions["v32-unblock"] = async (el) => {
-    try { await api.post("/users/block", { username: el.dataset.u, block: false }); BLK = (BLK || []).filter((u) => u.username !== el.dataset.u); toast("Unblocked @" + el.dataset.u); paintNow(); }
+    try { await api.post("/users/block", { username: el.dataset.u, block: false }); BLK = (BLK || []).filter((u) => u.username !== el.dataset.u); App.cacheSet("blocks", BLK); toast("Unblocked @" + el.dataset.u); paintNow(); }
     catch (e) { fail(e, "Couldn't unblock"); }
   };
 
@@ -485,14 +496,20 @@
     const box = $("#v32-set"); if (!box || !S.user) return;
     const k = cur.args.join("/");
     const sc = screen(cur.args), html = head(sc.title) + `<div class="v32-body">${sc.body}</div>`;
-    if (k !== key) { key = k; box.classList.remove("v32-in"); void box.offsetWidth; box.classList.add("v32-in"); box.scrollTop = 0; lastHtml = ""; }
+    const routeChanged = k !== key;
+    if (routeChanged) { key = k; lastHtml = ""; window.scrollTo(0, 0); }
+    let changed = false;
     if (html !== lastHtml) {
       const ae = document.activeElement, keep = ae && ae.matches && ae.matches("input[data-v32-ps]") ? ae : null;
-      const top = box.scrollTop; box.innerHTML = html; box.scrollTop = top; lastHtml = html;
+      const winY = window.scrollY || 0;
+      box.innerHTML = html;
+      lastHtml = html;
+      changed = true;
+      if (!routeChanged && winY > 0) window.scrollTo(0, winY);
       if (keep) { const n = $(`[data-v32-ps="${keep.dataset.v32Ps}"]`, box); if (n) { n.value = keep.value; n.focus(); } }
     }
     if (sc.hub && hubQ) filterHub(hubQ);
-    wireSavedSwipe(box);
+    if (changed) wireSavedSwipe(box);
   }
   const pendingUnsave = new Map();
   function wireSavedSwipe(box) {
@@ -549,7 +566,7 @@
       if (a === "saved") load("feed:saved", "saved", paintNow);
       if (a === "archive") load("mine:all", "mine", paintNow);
       if (a === "activity") { if (b === "likes") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); } else if (b === "posts" || b === "reels") load("mine:all", "mine", paintNow); }
-      if (a === "blocked") BLK = null;
+      if (a === "blocked") blkFetched = false;
     },
   };
 
@@ -581,15 +598,16 @@
   function paintPremium() {
     const box = $("#v32-prem"); if (!box || !S.user) return;
     const open = $$("details[open]", box).map((d) => d.querySelector("summary").textContent);
-    const html = premiumBody(), top = box.scrollTop;
+    const html = premiumBody(), winY = window.scrollY || 0;
     if (html !== premHtml) {
-      box.innerHTML = html; premHtml = html; box.scrollTop = top;
+      box.innerHTML = html; premHtml = html;
+      if (winY > 0) window.scrollTo(0, winY);
       $$("details", box).forEach((d) => { if (open.includes(d.querySelector("summary").textContent)) d.open = true; });
     }
   }
   App.routes.premium = {
     mount(p) { p.innerHTML = '<div class="v32-page" id="v32-prem"></div>'; },
-    show() { const box = $("#v32-prem"); if (box) { box.classList.remove("v32-in"); void box.offsetWidth; box.classList.add("v32-in"); box.scrollTop = 0; } paintPremium(); },
+    show() { window.scrollTo(0, 0); paintPremium(); },
   };
   App.actions["v32-plan"] = (el) => { PR.plan = el.dataset.k; paintPremium(); };
   App.actions["v32-getprem"] = () => { if (S.user && (S.user.is_platform_premium || S.user.is_premium || S.user.is_admin || (App.isPremium && App.isPremium()))) toast("You're already subscribed"); else toast("Checkout isn't available yet. No payment was taken."); };
@@ -758,9 +776,18 @@
   function paintLib() {
     const box = $("#v32-lib"); if (!box || !S.user) return;
     const [kind, id] = libArgs, k = libArgs.join("/");
-    if (k !== libKey) { libKey = k; PL.sort = "manual"; PL.filter = "all"; box.classList.remove("v32-in"); void box.offsetWidth; box.classList.add("v32-in"); box.scrollTop = 0; libHtml = ""; }
+    const routeChanged = k !== libKey;
+    if (routeChanged) { libKey = k; PL.sort = "manual"; PL.filter = "all"; libHtml = ""; window.scrollTo(0, 0); }
     const html = kind === "downloads" ? downloadsBody() : playlistBody(kind, id);
-    if (html !== libHtml) { const top = box.scrollTop; box.innerHTML = html; libHtml = html; box.scrollTop = top; }
+    let changed = false;
+    if (html !== libHtml) {
+      const winY = window.scrollY || 0;
+      box.innerHTML = html;
+      libHtml = html;
+      changed = true;
+      if (!routeChanged && winY > 0) window.scrollTo(0, winY);
+    }
+    if (!changed) return;
     const listWrap = $("[data-v34-pl-list]", box);
     if (listWrap && window.LokaMotion) {
       if ((kind === "later" || kind === "pl" || kind === "reels") && window.LokaMotion.wireDragList) {
@@ -783,8 +810,13 @@
       const kind = libArgs[0];
       if (kind === "liked") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); }
       else if (kind === "downloads") {
-        downloads().filter((i) => !pcache().has(i)).forEach((i) => api.get("/posts/" + encodeURIComponent(i)).then((r) => { App.remember([r.post || r]); paintNow(); }).catch(() => {}));
-        if (!recommended().length) App.swr("feed:recommended", () => api.get("/posts/feed?tab=recommended&limit=20").then((r) => App.remember(r.posts)), (d, fromCache) => { if (!fromCache) paintNow(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+        const missing = downloads().filter((i) => !pcache().has(i));
+        if (missing.length) {
+          Promise.allSettled(missing.map((i) => api.get("/posts/" + encodeURIComponent(i)).then((r) => { App.remember([r.post || r]); return true; }))).then((res) => {
+            if (res.some((x) => x.status === "fulfilled" && x.value)) paintNow();
+          });
+        }
+        if (!recommended().length) App.swr("feed:recommended", () => api.get("/posts/feed?tab=recommended&limit=20").then((r) => App.remember(r.posts)), (d, fromCache) => { if (!fromCache) paintNow(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true }).catch(() => {});
       } else load("feed:saved", "saved", paintNow);
     },
   };

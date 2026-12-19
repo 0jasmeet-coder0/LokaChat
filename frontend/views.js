@@ -594,6 +594,8 @@
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", String(on));
     });
+    const ht = $("#home-tabs");
+    if (ht && window.LokaMotion && window.LokaMotion.syncTabBar) window.LokaMotion.syncTabBar(ht, true);
     if (tab === "live") { stopPreview(); box.dataset.tab = tab; box._p1Sig = ""; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
     if (!posts) { box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
     const sig = `${tab}|${App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + tab) : ""}|${posts.length}|${posts[0] ? posts[0].id : ""}`;
@@ -644,6 +646,8 @@
         if (!ctx.stale()) App.paintFeed(false);
       }
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
+      const ht = $("#home-tabs");
+      if (ht && window.LokaMotion && window.LokaMotion.syncTabBar) requestAnimationFrame(() => window.LokaMotion.syncTabBar(ht, false));
     },
   };
   App.actions["home-tab"] = (el) => {

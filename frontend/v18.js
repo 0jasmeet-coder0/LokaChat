@@ -24,7 +24,17 @@
   // ============================================================ 3. shared bits
   const myId = () => S.user.id;
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
-  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, (d, fromCache) => { if (!fromCache) render(d); }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, (d, fromCache) => { if (!fromCache) render(d); }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true }).catch(() => {});
+  const clearScrollLocks = () => {
+    document.documentElement.classList.remove("v34-subpage-lock");
+    document.body.classList.remove("v34-subpage-lock", "v31-fs-open");
+    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
+      if (!el) return;
+      if (el.style.overflow === "hidden") el.style.overflow = "";
+      if (el.style.overflowY === "hidden") el.style.overflowY = "";
+      if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";
+    });
+  };
   const cardThumb = (p) => {
     const t = App.postThumb(p);
     if (t) return img(t);
@@ -262,8 +272,9 @@
         });
       }
     }
-    if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; }
-    wireYouPlaylists();
+    let libChanged = false;
+    if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; libChanged = true; }
+    if (libChanged) wireYouPlaylists();
   }
   const YOU_KEYS = ["auth:me", "history", "mine:all", "feed:saved", "feed:liked", "feed:liked_reels", "audios"];
   const youCacheSig = () => {
@@ -285,6 +296,7 @@
     _v18: true,
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; hydrateYouCache(); },
     show() {
+      clearScrollLocks();
       S.youTab = S.youTab || "posts"; S.scrollTo = null;
       hydrateYouCache();
       const box = $("#v18-you"), allFresh = YOU_KEYS.every((k) => App.swrIsFresh && App.swrIsFresh(k, App.TTL_15M));
@@ -292,9 +304,19 @@
       if (allFresh && box && box.dataset.youReady === "1" && box._youSig === sig) return;
       paintYou();
       if (box) box._youSig = youCacheSig();
-      const syncAndPaint = () => { saveYouCache(); paintYou(); const b = $("#v18-you"); if (b) b._youSig = youCacheSig(); };
+      let syncRaf = 0;
+      const syncAndPaint = () => {
+        if (syncRaf) return;
+        syncRaf = requestAnimationFrame(() => {
+          syncRaf = 0;
+          saveYouCache();
+          paintYou();
+          const b = $("#v18-you");
+          if (b) b._youSig = youCacheSig();
+        });
+      };
       if (!App.swrIsFresh || !App.swrIsFresh("auth:me", App.TTL_15M)) {
-        App.swr("auth:me", () => api.get("/auth/me"), (u, fromCache) => { if (!fromCache && S.user && u) { S.user = { ...S.user, ...u }; syncAndPaint(); } }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+        App.swr("auth:me", () => api.get("/auth/me"), (u, fromCache) => { if (!fromCache && S.user && u) { S.user = { ...S.user, ...u }; syncAndPaint(); } }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true }).catch(() => {});
       }
       if (!App.swrIsFresh || !App.swrIsFresh("history", App.TTL_15M)) loadHistory(syncAndPaint);
       if (!App.swrIsFresh || !App.swrIsFresh("mine:all", App.TTL_15M)) swr("mine:all", () => feed("mine"), syncAndPaint);
@@ -302,7 +324,7 @@
       if (!App.swrIsFresh || !App.swrIsFresh("feed:liked", App.TTL_15M)) swr("feed:liked", () => feed("liked"), syncAndPaint);
       if (!App.swrIsFresh || !App.swrIsFresh("feed:liked_reels", App.TTL_15M)) swr("feed:liked_reels", () => feed("liked_reels"), syncAndPaint);
       if (!App.swrIsFresh || !App.swrIsFresh("audios", App.TTL_15M)) {
-        App.swr("audios", () => App.loadAudios(), (d, fromCache) => { if (!fromCache) syncAndPaint(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+        App.swr("audios", () => App.loadAudios(), (d, fromCache) => { if (!fromCache) syncAndPaint(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true }).catch(() => {});
       }
     },
   };
@@ -401,7 +423,7 @@
   }
   App.routes.history = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-hist"></div>'; },
-    show() { paintHistory(); loadHistory(paintHistory); },
+    show() { clearScrollLocks(); paintHistory(); loadHistory(paintHistory); },
   };
   App.actions["v18-hf"] = (el) => { histFilter = el.dataset.k; paintHistory(); };
   App.actions["v30-hsearch"] = () => { const q = $(".v29-hq"); if (q) q.focus(); };
@@ -420,7 +442,7 @@
   // ============================================================ View profile + other users
   const links = (text) => (String(text || "").match(/https:\/\/[^\s]+/g) || []).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https:\/\//, ""))}</a>`).join("");
   const identity = (u, count) => `<div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}</h2><span class="muted">@${esc(u.username)}</span>
-      <div class="muted small">${App.num(u.followers || 0)} followers · ${App.num(count)} posts</div></div></div>
+      <div class="muted small"><b class="v34-fc" data-followers-of="${esc(u.username)}">${App.num(u.followers || 0)}</b> followers · ${App.num(count)} posts</div></div></div>
     ${u.bio ? `<p class="v18-bio">${esc(u.bio)}</p>` : ""}<div class="v18-links2">${links(u.bio)}</div>`;
   function tabBody(tab, posts, own) {
     const videos = posts.filter(isVideoPost), reels = posts.filter(isReel), other = posts.filter((p) => p.type === "photo" || p.type === "community");
@@ -506,6 +528,7 @@
   }
 
   const TABS = [["home", "Home"], ["videos", "Videos"], ["reels", "Reels"], ["live", "Live"], ["playlists", "Playlists"]];
+  const postsBodySig = (tab, posts, extra) => `${tab}|${extra || ""}|${posts.length}|${posts.slice(0, 40).map((p) => `${p.id}:${p.views || 0}`).join(",")}`;
   let myTab = "home";
   function paintChannel(tabOnly) {
     const box = $("#v18-channel"); if (!box || !S.user) return;
@@ -514,6 +537,7 @@
     if (!tabOnly && (box.dataset.chUid !== u.id || box._identKey !== identKey || !$("[data-tab-body]", box))) {
       box.dataset.chUid = u.id;
       box._identKey = identKey;
+      box._bodySig = "";
       box.innerHTML = backBar("@" + u.username) + identity(u, posts.length)
         + `<div class="v18-two"><button type="button" class="v18-pill" data-action="v12-analytics">Analytics</button><button type="button" class="v18-pill" data-action="v29-edit">Edit channel</button></div>
         <button type="button" class="v18-pill wide" data-action="v18-ct" data-k="posts">Community</button>
@@ -522,11 +546,16 @@
       syncProfileTabBtns(box, myTab);
     }
     stripProfileBanners(box);
-    renderTabBodyLazy($("[data-tab-body]", box), myTab, posts, true);
+    const body = $("[data-tab-body]", box);
+    const bSig = postsBodySig(myTab, posts, myTab === "playlists" ? playlists().length : "");
+    if (body && (box._bodySig !== bSig || !body.childElementCount)) {
+      box._bodySig = bSig;
+      renderTabBodyLazy(body, myTab, posts, true);
+    }
   }
   App.routes.channel = {
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-channel"></div>'; },
-    show() { paintChannel(); swr("mine:all", () => feed("mine"), () => paintChannel()); },
+    show() { clearScrollLocks(); paintChannel(); swr("mine:all", () => feed("mine"), () => paintChannel()); },
   };
   App.actions["v18-ct"] = (el) => { myTab = el.dataset.k; paintChannel(true); };
   const editProfile = App.forms["edit-profile"];
@@ -540,6 +569,7 @@
     if (!tabOnly && (box.dataset.otherName !== u.username || box._identKey !== identKey || !$("[data-tab-body]", box))) {
       box.dataset.otherName = u.username;
       box._identKey = identKey;
+      box._bodySig = "";
       box.innerHTML = backBar("@" + u.username, `<button type="button" class="v18-ib" data-action="v18-go" data-to="/search" aria-label="Search">${icon("search")}</button>
           <button type="button" class="v18-ib" data-action="v18-more" aria-label="More">⋮</button>`)
         + identity(u, count)
@@ -551,36 +581,57 @@
     }
     stripProfileBanners(box);
     const body = $("[data-tab-body]", box);
+    if (!body) return;
     if (u.locked) {
-      if (body) body.innerHTML = '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>';
+      if (box._bodySig !== "locked") {
+        box._bodySig = "locked";
+        body.innerHTML = '<p class="muted center v18-pad">This account is private. Follow to see their posts.</p>';
+      }
       return;
     }
-    renderTabBodyLazy(body, other.tab, other.posts, false);
+    const bSig = postsBodySig(other.tab, other.posts);
+    if (box._bodySig !== bSig || !body.childElementCount) {
+      box._bodySig = bSig;
+      renderTabBodyLazy(body, other.tab, other.posts, false);
+    }
   }
   App.routes.u = {
-    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-user"><div class="spinner"></div></div>'; },
+    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-user"></div>'; },
     async show(ctx) {
+      clearScrollLocks();
       const name = ctx.args[0];
       if (!name) { App.go("/home"); return; }
       if (name === S.user.username) { App.go("/you"); return; }
       const cachedProf = App.cacheGet("profile:" + name);
       const cachedPosts = App.cacheGet("user_posts:" + name);
+      const uBox = $("#v18-user");
       if (other.name !== name) {
         other = { name, u: cachedProf || null, posts: Array.isArray(cachedPosts) ? cachedPosts : [], tab: "home" };
-        const uBox = $("#v18-user");
-        if (uBox) uBox.scrollTop = 0;
-      }
-      else {
+        if (uBox) {
+          uBox._identKey = "";
+          uBox._bodySig = "";
+          if (!other.u) uBox.innerHTML = '<div class="spinner"></div>';
+        }
+        window.scrollTo(0, 0);
+      } else {
         if (!other.u && cachedProf) other.u = cachedProf;
         if (!other.posts.length && Array.isArray(cachedPosts)) other.posts = cachedPosts;
       }
       if (other.u) paintOther();
-      await App.swr("profile:" + name, () => api.get("/users/" + encodeURIComponent(name)), (u) => { if (!ctx.stale()) { other.u = u; paintOther(); } }, { fresh: Infinity });
+      await App.swr("profile:" + name, () => api.get("/users/" + encodeURIComponent(name)), (u, fromCache) => {
+        if (ctx.stale()) return;
+        if (fromCache && other.u) return;
+        other.u = u;
+        paintOther();
+      }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: !!other.u });
       if (!other.u || other.u.locked || ctx.stale()) return;
       try {
-        await App.swr("user_posts:" + name, async () => listable(await feed("user", "&username=" + encodeURIComponent(name))), (posts) => {
-          if (!ctx.stale()) { other.posts = Array.isArray(posts) ? posts : []; paintOther(); }
-        }, { fresh: Infinity });
+        await App.swr("user_posts:" + name, async () => listable(await feed("user", "&username=" + encodeURIComponent(name))), (posts, fromCache) => {
+          if (ctx.stale()) return;
+          if (fromCache && other.posts.length) return;
+          other.posts = Array.isArray(posts) ? posts : [];
+          paintOther();
+        }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: !!other.posts.length });
       } catch (e) { if (!other.posts.length) fail(e, "Couldn't load posts"); }
     },
   };
