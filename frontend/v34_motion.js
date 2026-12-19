@@ -1365,14 +1365,24 @@
   }
 
   function syncSubpageScrollLock(routeName) {
-    const r = routeName || (document.body && document.body.dataset && document.body.dataset.route) || "";
+    const b = document.body;
+    const r = routeName || (b && b.dataset && b.dataset.route) || "";
+    const modalOpen = !!document.querySelector(".modal-back:not(.v34-closing), .drawer-back:not(.v34-closing), #loka-cam, .story-view");
+    const isFs = b && (b.classList.contains("v31-fs-open") || b.classList.contains("in-chat"));
     if (document.documentElement) document.documentElement.classList.remove("v34-subpage-lock");
-    if (document.body) {
-      document.body.classList.remove("v34-subpage-lock");
-      if (r !== "watch") document.body.classList.remove("v31-fs-open");
+    if (b) {
+      b.classList.remove("v34-subpage-lock");
+      if (r !== "watch") b.classList.remove("v31-fs-open");
     }
-    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
-      if (!el) return;
+    const targets = [
+      ...(modalOpen || isFs ? [] : [document.documentElement, b]),
+      $("#app"),
+      $("#main"),
+      $("#view"),
+      ...$$(".v32-page, #v18-channel, #v18-hist, #v18-user, #v18-you, .v18-page"),
+    ];
+    targets.forEach((el) => {
+      if (!el || !el.style) return;
       if (el.style.overflow === "hidden") el.style.overflow = "";
       if (el.style.overflowY === "hidden") el.style.overflowY = "";
       if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";
@@ -1384,6 +1394,10 @@
   let lastHashKey = location.hash || "#/home";
   let isPopNav = false;
   let lastAnimatedHash = "";
+  let userScrollSeq = 0;
+  const bumpUserScroll = () => { userScrollSeq++; };
+  window.addEventListener("wheel", bumpUserScroll, { passive: true });
+  window.addEventListener("touchstart", bumpUserScroll, { passive: true });
 
   window.addEventListener("popstate", () => { isPopNav = true; setTimeout(() => { isPopNav = false; }, 240); }, { passive: true });
 
@@ -1400,7 +1414,9 @@
   function restoreScroll(hashKey) {
     const snap = scrollMap.get(hashKey);
     if (!snap) return;
+    const seqAtStart = userScrollSeq;
     const apply = () => {
+      if (userScrollSeq !== seqAtStart) return;
       if (location.hash && location.hash !== hashKey && hashKey !== "#/home") return;
       window.scrollTo(0, snap.winY);
       snap.scrollers.forEach(({ sel, top }) => {
@@ -1694,6 +1710,33 @@
     } catch (e) { /* audio context blocked or unavailable */ }
   }
   App.playDropletSound = playDropletSound;
+
+  // v35.1: soft, short send-confirmation tick (distinct from the receive droplet), gated by mute.
+  let lastSendAt = 0;
+  function playSendSound(force) {
+    if (!force && isNotifMuted()) return;
+    const nowMs = Date.now();
+    if (!force && nowMs - lastSendAt < 120) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    try {
+      lastSendAt = nowMs;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(760, t);
+      osc.frequency.exponentialRampToValueAtTime(520, t + 0.06);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.06, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    } catch (e) { /* audio context blocked or unavailable */ }
+  }
+  App.playSendSound = playSendSound;
 
   App.requestNotifPermission = async () => {
     if (typeof Notification === "undefined" || !Notification.requestPermission) return "unsupported";
@@ -2810,29 +2853,45 @@
 
   // =====================================================================
   // 14. Shared LokaBus rAF-Coalesced DOM Wiring (Paused While Busy)
+  //     Never mutate styles, transform, overflow, or innerHTML on already-mounted pages.
   // =====================================================================
+  let pendingAdded = [];
   function onDomBatch() {
     if (Bus && Bus.isBusy && Bus.isBusy()) { scheduleDomBatch(); return; }
-    safeCall(hookCloseCtx);
-    safeCall(scanModalOrigins);
-    safeCall(interceptLegacySaveToast);
-    safeCall(applyPendingSquash);
-    safeCall(() => syncSubpageScrollLock());
-    safeCall(syncAllTabs);
-    safeCall(scanScrollMasks);
-    safeCall(() => wireMediaImages(document));
-    safeCall(checkSkeletonHandoffs);
-    safeCall(() => scanCounters(true));
-    safeCall(() => scanSwapStates(false));
-    if (!isWipingTheme) safeCall(syncDialControls);
-    safeCall(scanDragLists);
+    const addedNodes = pendingAdded;
+    pendingAdded = [];
+    if (!addedNodes.length) return;
+    const work = () => {
+      safeCall(hookCloseCtx);
+      safeCall(scanModalOrigins);
+      safeCall(interceptLegacySaveToast);
+      safeCall(applyPendingSquash);
+      safeCall(() => syncSubpageScrollLock());
+      // Only wire newly inserted elements (e.g. modals, sheets, new feed chunks), never rewrite already-mounted pages
+      for (let i = 0; i < addedNodes.length; i++) {
+        const node = addedNodes[i];
+        if (!node || !node.isConnected || node.nodeType !== 1) continue;
+        safeCall(() => wireMediaImages(node));
+        if (node.matches && node.matches("[data-drag-list]")) safeCall(() => wireDragList(node));
+        else if (node.querySelector && node.querySelector("[data-drag-list]")) safeCall(scanDragLists);
+      }
+    };
+    if (Bus && typeof Bus.mute === "function") Bus.mute(work);
+    else work();
   }
 
   let batchRaf = 0, batchBusyT = 0;
-  function scheduleDomBatch() {
+  function scheduleDomBatch(batch) {
+    if (batch && Array.isArray(batch.added)) {
+      for (let i = 0; i < batch.added.length; i++) {
+        const n = batch.added[i];
+        if (n && n.nodeType === 1) pendingAdded.push(n);
+      }
+    }
+    if (!pendingAdded.length) return;
     if (Bus && Bus.isBusy && Bus.isBusy()) {
       clearTimeout(batchBusyT);
-      batchBusyT = setTimeout(scheduleDomBatch, 140);
+      batchBusyT = setTimeout(() => scheduleDomBatch(), 140);
       return;
     }
     if (batchRaf) return;

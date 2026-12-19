@@ -88,6 +88,16 @@
     chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div>',
     fire: '<div class="v23-dusk"></div><div class="v23-embers"></div>',
   };
+  const stripNoteClose = (m) => {
+    if (!m) return;
+    [m.back, m.el].forEach((root) => {
+      if (!root) return;
+      $$('[data-bs="close"], .m-close, .v23-close, .x, [data-action="close-modal"], [data-k="x"]', root).forEach((btn) => btn.remove());
+    });
+    if (m.el) {
+      $$("button, [role=button], [data-k], .v254-song", m.el).forEach((btn) => { btn.dataset.nolock = "1"; });
+    }
+  };
   const cover = (t, cls) => (t && safeUrl(t.cover_url || t.cover) ? `<img class="${cls || "v23-cv"}" src="${esc(safeUrl(t.cover_url || t.cover))}" alt="" loading="lazy" decoding="async">` : `<span class="${cls || "v23-cv"} ph">${I.bookmark}</span>`);
   const slideClose = (m) => {
     const el = m.el; el.style.transition = "transform 320ms cubic-bezier(0.32,0.72,0,1)"; el.style.transform = "translate3d(0,100%,0)";
@@ -196,13 +206,74 @@
   ];
   const termFor = (text) => { const m = MOODS.find((x) => x[1].test(text || "")); return m ? m[2] : "trending hits"; };
   const songCache = new Map();
+  let appleChartCache = null;
+  let appleChartPromise = null;
+  const SEED_TRENDING = [
+    { track_id: "seed_t1", title: "Aaj Ki Raat", artist: "Sachin-Jigar, Madhubanti Bagchi", dur: 210, search: "Aaj Ki Raat Sachin Jigar" },
+    { track_id: "seed_t2", title: "Tauba Tauba", artist: "Karan Aujla", dur: 195, search: "Tauba Tauba Karan Aujla" },
+    { track_id: "seed_t3", title: "Ishq", artist: "Faheem Abdullah, Rauhan Malik", dur: 224, search: "Ishq Faheem Abdullah" },
+    { track_id: "seed_t4", title: "APT.", artist: "ROSE & Bruno Mars", dur: 170, search: "APT Rose Bruno Mars" },
+    { track_id: "seed_t5", title: "Die With A Smile", artist: "Lady Gaga & Bruno Mars", dur: 251, search: "Die With A Smile Lady Gaga" },
+    { track_id: "seed_t6", title: "Jo Tum Mere Ho", artist: "Anuv Jain", dur: 252, search: "Jo Tum Mere Ho Anuv Jain" },
+  ];
+  const SEED_FORYOU = [
+    { track_id: "seed_f1", title: "Husn", artist: "Anuv Jain", dur: 218, search: "Husn Anuv Jain" },
+    { track_id: "seed_f2", title: "Kesariya", artist: "Pritam, Arijit Singh", dur: 268, search: "Kesariya Arijit Singh" },
+    { track_id: "seed_f3", title: "Night Changes", artist: "One Direction", dur: 226, search: "Night Changes One Direction" },
+    { track_id: "seed_f4", title: "Birds of a Feather", artist: "Billie Eilish", dur: 210, search: "Birds of a Feather Billie Eilish" },
+    { track_id: "seed_f5", title: "Apna Bana Le", artist: "Arijit Singh, Sachin-Jigar", dur: 261, search: "Apna Bana Le Arijit Singh" },
+    { track_id: "seed_f6", title: "Blinding Lights", artist: "The Weeknd", dur: 200, search: "Blinding Lights The Weeknd" },
+  ];
   const timed = (url, ms) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal }).finally(() => clearTimeout(t)).then((r) => r.json()); };
   async function fromItunes(term) {
-    const j = await timed("https://itunes.apple.com/search?media=music&entity=song&limit=8&term=" + encodeURIComponent(term), 3000);
+    const j = await timed("https://itunes.apple.com/search?media=music&entity=song&country=IN&limit=10&term=" + encodeURIComponent(term), 3500);
     return (j.results || []).filter((x) => x.previewUrl && x.trackName).map((x) => ({
       track_id: String(x.trackId), title: x.trackName, artist: x.artistName || "", preview_url: x.previewUrl, start_ms: 0,
       dur: x.trackTimeMillis ? Math.round(x.trackTimeMillis / 1000) : 0,
       cover_url: String(x.artworkUrl100 || "").replace("100x100", "200x200") }));
+  }
+  async function loadAppleCharts() {
+    if (appleChartCache) return appleChartCache;
+    if (appleChartPromise) return appleChartPromise;
+    appleChartPromise = (async () => {
+      let trending = [];
+      let forYou = [];
+      try {
+        const rss = await timed("https://itunes.apple.com/in/rss/topsongs/limit=15/json", 3800);
+        const entries = (rss && rss.feed && rss.feed.entry) || [];
+        trending = entries.map((en) => {
+          const links = Array.isArray(en.link) ? en.link : (en.link ? [en.link] : []);
+          const enc = links.find((l) => l && l.attributes && l.attributes.rel === "enclosure");
+          const imgs = Array.isArray(en["im:image"]) ? en["im:image"] : [];
+          const art = (imgs[imgs.length - 1] && imgs[imgs.length - 1].label) || "";
+          const rawId = (en.id && en.id.attributes && en.id.attributes["im:id"]) || "";
+          return {
+            track_id: String(rawId || (en["im:name"] && en["im:name"].label) || ""),
+            title: (en["im:name"] && en["im:name"].label) || "",
+            artist: (en["im:artist"] && en["im:artist"].label) || "",
+            preview_url: (enc && enc.attributes && enc.attributes.href) || "",
+            cover_url: String(art).replace(/\/\d+x\d+bb\./, "/200x200bb."),
+            start_ms: 0,
+            dur: 30,
+          };
+        }).filter((t) => t.title && /^https:\/\//i.test(t.preview_url || ""));
+      } catch (e) { /* fallback below */ }
+      try {
+        const [tList, rList] = await Promise.all([
+          trending.length ? Promise.resolve(trending) : fromItunes("top bollywood hits").catch(() => []),
+          fromItunes("arijit singh anuv jain chill hits").catch(() => []),
+        ]);
+        trending = tList;
+        forYou = rList;
+      } catch (e) { /* ignore */ }
+      const merged = {
+        trending: trending.length ? trending : SEED_TRENDING.slice(),
+        forYou: forYou.length ? forYou : SEED_FORYOU.slice(),
+      };
+      if (trending.length || forYou.length) appleChartCache = merged;
+      return merged;
+    })().finally(() => { appleChartPromise = null; });
+    return appleChartPromise;
   }
   async function fromAudius(term) {
     const j = await timed("https://api.audius.co/v1/tracks/search?app_name=lokachat&limit=8&query=" + encodeURIComponent(term), 3500);
@@ -219,6 +290,14 @@
     if (!out.length) { try { out = await fromAudius(term); } catch (e) { /* none */ } }
     if (out.length) songCache.set(term, out);
     return out;
+  }
+  async function resolveTrack(t) {
+    if (!t) return null;
+    if (/^https:\/\//i.test(t.preview_url || "")) return t;
+    const q = t.search || `${t.title || ""} ${t.artist || ""}`.trim();
+    const list = await findSongs(q, "");
+    const match = (list && list[0]) || null;
+    return match ? Object.assign({}, t, match) : null;
   }
 
   // ============================================================ notes state + tray
@@ -302,13 +381,14 @@
       lyricOffsetSec: (old && old.lyric_offset_sec != null) ? Number(old.lyric_offset_sec) : (old && old.music_track && old.music_track.lyric_offset_sec != null ? Number(old.music_track.lyric_offset_sec) : null),
       aud: (old && old.audience_type) || saved.aud || "mutual_followers", custom: new Set((old && old.audience_usernames) || saved.custom || []), loc: old ? old.location_tag : "", panel: "", people: saved.people || null };
     let peopleAsked = false;
-    // v24: one ✕ (top-left), bubble + PFP with the palette badge, icon row (Music / Prompt / Location / audience pill), Share pill BELOW the row
-    const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><button type="button" data-k="x" aria-label="Close">${I.x}</button><b>New note</b><button type="button" class="v24-gear" data-k="set" aria-label="Note settings">${I.gear}</button></div>
-      <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
-      <div class="v23-lsync v31-lsync" hidden><div class="v23-lsync-info" role="button" tabindex="0" data-k="lplay" aria-label="Play to check lyric sync"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns v31-nudge" role="group" aria-label="Lyric timing"><button type="button" data-ls="-1" aria-label="Shift lyrics 1 second back">-1s</button><button type="button" data-ls="1" aria-label="Shift lyrics 1 second forward">+1s</button></div></div>
-      <div class="v23-tools"><button type="button" data-k="music" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="vibe" class="vibe" aria-label="Note vibe">${I.sparkle}</button><button type="button" data-k="aud" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
+    // Clean header without X close cross (closes cleanly via backdrop tap or swipe down)
+    const m = modal(`<div class="v24-grab" data-noswipe></div><div class="v23-head"><span class="v23-head-sp" aria-hidden="true"></span><b>New note</b><button type="button" class="v24-gear" data-k="set" data-nolock="1" aria-label="Note settings">${I.gear}</button></div>
+      <div class="v23-stage"><div class="v23-q" hidden></div><div class="v23-bub big t-default"><textarea rows="2" maxlength="60" placeholder="Share a thought..." aria-label="Note text"></textarea><div class="v23-att" hidden></div></div><div class="v24-pfp"><span class="v23-me">${av(S.user, "l")}</span><button type="button" class="v24-pal" data-k="theme" data-nolock="1" aria-label="Theme colour">${I.palette}</button></div><small class="v23-count"></small></div>
+      <div class="v23-lsync v31-lsync" hidden><div class="v23-lsync-info" role="button" tabindex="0" data-k="lplay" data-nolock="1" aria-label="Play to check lyric sync"><b>Lyric sync</b><small></small></div><div class="v23-lsync-btns v31-nudge" role="group" aria-label="Lyric timing"><button type="button" data-ls="-1" data-nolock="1" aria-label="Shift lyrics 1 second back">-1s</button><button type="button" data-ls="1" data-nolock="1" aria-label="Shift lyrics 1 second forward">+1s</button></div></div>
+      <div class="v23-tools"><button type="button" data-k="music" data-nolock="1" aria-label="Music">${I.music}</button><button type="button" data-k="prompt" data-nolock="1" aria-label="Add a prompt">${I.chat}</button><button type="button" data-k="vibe" data-nolock="1" class="vibe" aria-label="Note vibe">${I.sparkle}</button><button type="button" data-k="aud" data-nolock="1" class="aud" aria-label="Audience">${I.users}<span></span><i class="v24-chev">${I.chevDown}</i></button></div>
       <div class="v23-panel" hidden></div><div class="v23-pills" aria-label="Song suggestions"></div>
-      <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: () => { player.removeEventListener("timeupdate", lsLine); stopPreview(); } });
+      <div class="v24-sharebar"><button type="button" class="v23-go" data-k="go" data-nolock="1" disabled>Share</button></div>`, { cls: "v23-comp sheet11 v24-sheet", noFocus: true, onClose: () => { player.removeEventListener("timeupdate", lsLine); stopPreview(); } });
+    stripNoteClose(m);
     const el = m.el, ta = $("textarea", el), bub = $(".v23-bub", el), panel = $(".v23-panel", el), pills = $(".v23-pills", el), lsync = $(".v23-lsync", el);
     let tracks = [], reqId = 0, syncData = null, syncReq = 0;
     function lsLine() {                                    // the sync line follows the audio, so nudges can be judged by ear
@@ -348,13 +428,13 @@
     };
     const refresh = () => {
       bub.className = "v23-bub big t-" + st.theme + " vb-" + st.vibe;
-      $(".v23-vb", bub).forEach((b) => b.remove());
+      $$(".v23-vb", bub).forEach((b) => b.remove());
       if (VB_BADGE[st.vibe]) bub.insertAdjacentHTML("afterbegin", vibeBadge(st.vibe));
       $(".v23-count", el).textContent = st.text.length + "/60";
       $(".v23-go", el).disabled = !st.text.trim() && !st.track;
       const q = $(".v23-q", el); q.hidden = !st.prompt; q.textContent = st.prompt ? st.prompt.q : "";
       const att = $(".v23-att", el); att.hidden = !st.track;
-      att.innerHTML = st.track ? `${cover(st.track, "v23-cv s")}<span><b>${esc(st.track.title)}</b><small>${esc(st.track.artist)}</small></span><button type="button" data-k="unattach" aria-label="Remove song">${I.x}</button>` : "";
+      att.innerHTML = st.track ? `${cover(st.track, "v23-cv s")}<span><b>${esc(st.track.title)}</b><small>${esc(st.track.artist)}</small></span><button type="button" data-k="unattach" data-nolock="1" aria-label="Remove song">${I.x}</button>` : "";
       $(".aud span", el).textContent = (AUD.find((a) => a[0] === st.aud) || AUD[0])[1];
       $$(".v23-tools [data-k], .v24-pal", el).forEach((b) => b.classList.toggle("on", b.dataset.k === st.panel));
       if (!st.track) lsync.hidden = true;
@@ -362,7 +442,7 @@
     const paintPills = () => {
       $$("img", pills).forEach((im) => im.removeAttribute("src"));
       pills.innerHTML = "";
-      pills.innerHTML = tracks.slice(0, 5).map((t, i) => `<div class="v23-pill" role="button" tabindex="0" data-i="${i}">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="bm" data-bm="${i}" aria-label="Save song">${I.bookmark}</button></div>`).join("");
+      pills.innerHTML = tracks.slice(0, 5).map((t, i) => `<div class="v23-pill" role="button" tabindex="0" data-i="${i}" data-nolock="1">${cover(t, "v23-cv")}<span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span><button type="button" class="bm" data-bm="${i}" data-nolock="1" aria-label="Save song">${I.bookmark}</button></div>`).join("");
       pills.hidden = !tracks.length;
     };
     const suggest = async () => {
@@ -440,15 +520,114 @@
       refresh();
       syncComposerLyrics();
     };
-    /** v24: the Music button opens the full audio picker sheet (tabs, rows, docked mini-bar with scissors + check). */
+    /** Note Music Picker sheet: pre-seeded + live Apple India Trending Now & For You lists immediately on open, with 1-tap preview + attach and zero X button. */
     const pickMusic = () => {
       try { ta.blur(); } catch (e) { /* ignore */ }
       stopPreview();
-      App.musicLibrary({ title: "Music", onPick: (t) => { attach({ title: t.title, artist: t.artist || "", cover_url: t.cover || "", preview_url: t.url, dur: Number(t.dur) || 0, start_ms: Math.round((Number(t.start) || 0) * 1000) }); toast("Song added"); } });
+      const mm = modal(`<div class="v24-grab" data-noswipe></div>
+        <div class="v23-mhead"><b>Music</b></div>
+        <div class="v23-find">${I.search}<input class="v23-in" placeholder="Search songs or artists" aria-label="Search songs"></div>
+        <div class="v23-mbody"><div class="v23-ms-lists"></div></div>`, { cls: "v23-msheet sheet11 v24-sheet", noFocus: true, onClose: () => stopPreview() });
+      stripNoteClose(mm);
+      const mel = mm.el;
+      const inp = $("input", mel);
+      const listBox = $(".v23-ms-lists", mel);
+      const moodTerm = termFor(st.text);
+      let rowTracks = [];
+      let trendingList = (appleChartCache && appleChartCache.trending) || SEED_TRENDING.slice();
+      let forYouList = songCache.get(moodTerm) || (appleChartCache && appleChartCache.forYou) || SEED_FORYOU.slice();
+      let activeIdx = -1;
+      const playGlyph = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>';
+
+      const rowHtml = (t) => {
+        const idx = rowTracks.length;
+        rowTracks.push(t);
+        const cur = st.track && st.track.title === t.title && st.track.artist === t.artist;
+        const on = idx === activeIdx;
+        return `<div class="v23-mrow ${cur ? "cur" : ""} ${on ? "v23-playing" : ""}" data-mr="${idx}" data-nolock="1" role="button" tabindex="0">
+          ${cover(t, "v23-cv")}
+          <span class="pt"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></span>
+          <button type="button" class="v23-mplay ${on ? "v23-playing" : ""}" data-mplay="${idx}" data-nolock="1" aria-label="Preview song">${playGlyph}</button>
+          <button type="button" class="v23-muse" data-muse="${idx}" data-nolock="1">${cur ? "Added" : "Add"}</button>
+        </div>`;
+      };
+      const renderDefault = () => {
+        rowTracks = [];
+        listBox.innerHTML = `<div class="v23-msec"><h4>Trending Now</h4>${trendingList.slice(0, 8).map(rowHtml).join("")}</div>
+          <div class="v23-msec"><h4>For You / Recommended</h4>${forYouList.slice(0, 8).map(rowHtml).join("")}</div>`;
+      };
+      const renderSearch = (list) => {
+        rowTracks = [];
+        if (!list || !list.length) {
+          listBox.innerHTML = '<div class="v23-mempty">No songs found. Try another search.</div>';
+          return;
+        }
+        listBox.innerHTML = `<div class="v23-msec"><h4>Search results</h4>${list.slice(0, 12).map(rowHtml).join("")}</div>`;
+      };
+
+      renderDefault();
+
+      // Hydrate live Apple India charts + mood recommendations in memory
+      loadAppleCharts().then((charts) => {
+        if (!mel.isConnected || inp.value.trim()) return;
+        if (charts.trending && charts.trending.length) trendingList = charts.trending;
+        if (!songCache.has(moodTerm) && charts.forYou && charts.forYou.length) forYouList = charts.forYou;
+        renderDefault();
+      });
+      if (st.text.trim()) {
+        findSongs(moodTerm, st.text).then((recs) => {
+          if (!mel.isConnected || inp.value.trim()) return;
+          if (recs && recs.length) { forYouList = recs; renderDefault(); }
+        });
+      }
+
+      let sReq = 0;
+      const runSearch = App.debounce ? App.debounce(async () => {
+        const q = inp.value.trim();
+        const id = ++sReq;
+        if (q.length < 2) { if (mel.isConnected) renderDefault(); return; }
+        listBox.innerHTML = '<div class="v23-mempty">Searching...</div>';
+        const res = await findSongs(q, "");
+        if (id === sReq && mel.isConnected) renderSearch(res);
+      }, 220) : () => {};
+      inp.addEventListener("input", () => {
+        if (!inp.value.trim()) renderDefault();
+        else runSearch();
+      });
+
+      mel.addEventListener("click", async (ev) => {
+        const playBtn = ev.target.closest("[data-mplay]");
+        const useBtn = ev.target.closest("[data-muse]");
+        const row = ev.target.closest("[data-mr]");
+        const b = playBtn || useBtn || row;
+        if (!b || !mel.contains(b)) return;
+        ev.stopPropagation();
+        const idx = Number(playBtn ? playBtn.dataset.mplay : (useBtn ? useBtn.dataset.muse : row.dataset.mr));
+        const raw = rowTracks[idx];
+        if (!raw) return;
+        const card = $(`[data-mr="${idx}"]`, listBox) || b;
+        if (playBtn && activeIdx === idx && playing) {
+          stopPreview();
+          activeIdx = -1;
+          renderDefault();
+          return;
+        }
+        activeIdx = idx;
+        const resolved = await resolveTrack(raw);
+        if (!resolved || !resolved.preview_url) { toast("Preview unavailable for this track", "err"); return; }
+        Object.assign(raw, resolved);
+        attach(resolved, true);
+        preview(st.track, card);
+        toast("Song added");
+        if (useBtn) slideClose(mm);
+        else if (!inp.value.trim()) renderDefault();
+      });
     };
 
     el.addEventListener("click", async (e) => {
-      const b = e.target.closest("button, [role=button]"); if (!b || !el.contains(b)) return;
+      const b = e.target.closest("button, [role=button], [data-k], [data-theme], [data-vibe], [data-prompt], [data-try], [data-aud], [data-pick], [data-close], [data-i], [data-r], [data-bm], [data-ls]");
+      if (!b || !el.contains(b)) return;
+      e.stopPropagation();
       const d = b.dataset;
       if (d.ls !== undefined && st.track) {
         if (d.ls === "auto") {
@@ -463,7 +642,7 @@
         return;
       }
       if (d.bm !== undefined) {                                                    // bookmark a song to Saved Audios
-        e.stopPropagation(); const t = tracks[+d.bm]; if (!t) return;
+        const t = tracks[+d.bm]; if (!t) return;
         b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark;
         api.post("/audios/toggle", { title: t.title, artist: t.artist, url: t.preview_url, cover: t.cover_url }).catch(() => { b.classList.toggle("on"); b.innerHTML = b.classList.contains("on") ? I.bookmarkOn : I.bookmark; });
         return;
@@ -545,8 +724,9 @@
     let known = !!saved.people, touched = false;
     const peopleHtml = () => r.people.map((p) => `<div class="v23-person">${av(p, "m")}<span class="grow"><b>@${esc(p.username)}</b></span><button type="button" class="v23-star ${p.close ? "on" : ""}" data-close="${esc(p.username)}" aria-label="Close friend">${p.close ? I.starOn : I.star}</button></div>`).join("") || `<small class="muted">${known ? "Nobody follows you yet." : "Loading..."}</small>`;
     const opts = [["everyone", "Everyone"], ["following", "People I follow"], ["nobody", "No one"]];
-    const m = modal(`<h3>Note settings</h3><div class="v23-lab">Who can mention you in notes</div><div class="v23-segs col">${opts.map((o) => `<button type="button" class="${o[0] === r.note_mentions ? "on" : ""}" data-m="${o[0]}"><span>${o[1]}</span>${I.check}</button>`).join("")}</div>
+    const m = modal(`<h3>Note settings</h3><div class="v23-lab">Who can mention you in notes</div><div class="v23-segs col">${opts.map((o) => `<button type="button" data-nolock="1" class="${o[0] === r.note_mentions ? "on" : ""}" data-m="${o[0]}"><span>${o[1]}</span>${I.check}</button>`).join("")}</div>
       <div class="v23-lab">Close Friends</div><div class="v23-people">${peopleHtml()}</div>`, { cls: "v23-set sheet11" });
+    stripNoteClose(m);
     const markMentions = (v) => $$("[data-m]", m.el).forEach((x) => x.classList.toggle("on", x.dataset.m === v));
     api.get("/notes/close-friends").then((fresh) => {
       r.people = withEdits(fresh.people); known = true;
@@ -1055,6 +1235,7 @@
       unfollow(); stopPreview();
       if (stage) { stage.classList.add("is-out"); setTimeout(() => stage.remove(), 180); }
     } });
+    stripNoteClose(m);
     if (t) unfollow = followLyrics(n, t, stage || m.el, player);          // v26: own notes get the same synced lyrics as someone else's
     if (t && (t.preview_url || t.url)) preview(t, $(".v254-song", m.el));
     const form = $("form", m.el);
@@ -1073,19 +1254,26 @@
       $(".v312-send", form).addEventListener("pointerdown", (e) => e.preventDefault());   // keep the keyboard up until the tap lands
     }
     m.el.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-k]"); if (!b) return;
+      const b = e.target.closest("[data-k]"); if (!b || !m.el.contains(b)) return;
+      e.stopPropagation();
       const k = b.dataset.k;
       if (k === "x") { stopPreview(); m.close(); }
-      else if (k === "play") preview(t, $(".v254-song", m.el));
+      else if (k === "play") {
+        const songUrl = t && (t.preview_url || t.url);
+        if (!songUrl) return;
+        if (playing && playing === songUrl) stopPreview();
+        else preview(t, $(".v254-song", m.el));
+      }
       else if (k === "quick") send(b.dataset.e);
       else if (k === "like") {
         n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart;
-        api.post("/notes/like", { username: n.user.username, like: n.liked }).catch((er) => { n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart; fail(er); });
+        paintTray();
+        api.post("/notes/like", { username: n.user.username, like: n.liked }).catch((er) => { n.liked = !n.liked; b.classList.toggle("on", n.liked); b.innerHTML = n.liked ? I.heartOn : I.heart; paintTray(); fail(er); });
       } else if (k === "dm") {
         stopPreview(); m.close();
         const u = b.dataset.u;
         if (u) App.actions.dm({ dataset: { user: u } });
-      } else if (k === "new") { stopPreview(); m.close(); setTimeout(openComposer, 80); }
+      } else if (k === "new") { stopPreview(); m.close(); setTimeout(openComposer, 40); }
       else if (k === "del") { stopPreview(); m.close(); App.actions["note-del"](b); }
     });
   }

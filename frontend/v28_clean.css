@@ -156,11 +156,20 @@ body #v18-you .v18-folders { display: flex !important; flex-direction: column !i
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  gap: 16px !important;
-  padding: 6px 16px !important;
+  gap: 6px !important;
+  padding: 6px 12px 6px 8px !important;
   width: 100%;
   box-sizing: border-box;
   cursor: pointer;
+}
+.v18-row .v34-drag-front,
+#v18-lib .v18-row .v34-drag-front,
+.v32-vr .v34-drag-front {
+  width: 24px !important;
+  min-width: 24px !important;
+  max-width: 24px !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 .v18-row .th,
 #v18-lib .v18-row .th {
@@ -3771,6 +3780,75 @@ body .v32-search input:focus {
 #picker .v31-stk-tab:has(svg, img) > span { display: none !important; }
 #picker .v31-stk-tab img { width: 22px !important; height: 22px !important; border-radius: 5px !important; }
 
+/* ---- v35.1: Sticker tab bottom dock — Recent | Fav | your packs | + ---- */
+#picker .v31-stk-dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #14171E;
+  flex: none;
+}
+#picker .v31-stk-dock[hidden] { display: none !important; }
+#picker .v31-dock-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+#picker .v31-dock-scroll::-webkit-scrollbar { display: none; }
+#picker .v31-dock-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: #1B202C;
+  color: #CBD5E1;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+#picker .v31-dock-chip.on {
+  background: #E2E8F0;
+  color: #0B0D12;
+  border-color: transparent;
+}
+#picker .v31-dock-chip svg { width: 15px; height: 15px; color: currentColor; flex: none; }
+#picker .v31-dock-chip img { width: 20px; height: 20px; object-fit: contain; border-radius: 5px; flex: none; }
+#picker .v31-dock-chip span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) and (pointer: fine) {
+  #picker .v31-dock-chip:not(.on):hover { background: #22252E; color: #FFFFFF; }
+}
+#picker .v31-dock-chip:active { transform: scale(0.95); }
+#picker .v31-dock-add {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--loka-focal, #EC4899);
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease;
+}
+#picker .v31-dock-add:active { transform: scale(0.92); }
+#picker .v31-dock-add svg { width: 18px; height: 18px; }
+
 /* ---- 8. Home Reels Sizing (Exact 2x2 Grid directly on #000000) ---- */
 .p1-shelf {
   margin: 0 0 14px;
@@ -4790,24 +4868,28 @@ body[data-route="messages"] .chat-search {
 /* Glowing variant used on the "Your account is verified" card */
 .v34-vbadge.glow { filter: drop-shadow(0 0 6px rgba(29, 155, 240, 0.65)); }
 
-/* ============================================================ v35.0
-   Chat Inbox Scroll-Hiding Header, Composer Focus & Swipe Reply
+/* ============================================================ v35.1
+   Chat Inbox Scroll: tuck ONLY the Notes row under the header + search.
+   The top header bar (account + compose), the search bar and the
+   Messages | Channels | Requests row always stay in place.
    ============================================================ */
 [data-pane="messages"] .chat-list {
-  --v35-top-h: 112px;
+  --v35-notes-h: 320px;
 }
-[data-pane="messages"] .chat-list > * {
-  transition: transform 220ms cubic-bezier(0.32, 0.72, 0, 1);
+/* v23.js swaps #notes-row for #v23-tray -> either counts as "the Notes row" */
+[data-pane="messages"] .chat-list > :is(#v23-tray, #notes-row) {
+  max-height: var(--v35-notes-h, 320px);
+  transition: max-height 260ms cubic-bezier(0.32, 0.72, 0, 1),
+              opacity 200ms ease,
+              transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: max-height, transform;
 }
-[data-pane="messages"] .chat-list.v35-head-hidden > * {
-  transform: translate3d(0, calc(-1 * var(--v35-top-h, 112px)), 0);
-}
-[data-pane="messages"] .chat-list.v35-head-hidden > :is(.chat-head, .chat-search) {
+[data-pane="messages"] .chat-list.v35-notes-hidden > :is(#v23-tray, #notes-row) {
+  max-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  transform: translate3d(0, -14px, 0);
   pointer-events: none;
-}
-[data-pane="messages"] .chat-list > :is(#v17-list, #chat-scroll) {
-  margin-bottom: calc(-1 * var(--v35-top-h, 112px));
-  padding-bottom: calc(20px + var(--v35-top-h, 112px));
 }
 
 /* Composer focus feedback */

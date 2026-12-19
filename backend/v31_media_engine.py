@@ -1028,31 +1028,11 @@ def build_router(h) -> APIRouter:
                 matched_packs.append(pk)
         return matched_stickers[:limit], matched_packs[:20]
 
-    def _ensure_default_loka_stickers() -> None:
-        """One-time startup normalization: rename official 'Outline' pack to 'Loka Stickers' and mark default/public."""
-        try:
-            outline_packs = h.rows(
-                T("sticker_packs").select("id,title,is_default,is_public,creator_id").ilike("title", "outline")
-            )
-            for p in outline_packs:
-                try:
-                    T("sticker_packs").update({"title": "Loka Stickers", "is_public": True, "is_default": True}).eq("id", p["id"]).execute()
-                except Exception:
-                    T("sticker_packs").update({"title": "Loka Stickers", "is_public": True}).eq("id", p["id"]).execute()
-
-            loka_packs = h.rows(
-                T("sticker_packs").select("id,title,is_default,is_public,creator_id").eq("title", "Loka Stickers")
-            )
-            for p in loka_packs:
-                if not p.get("is_default") or not p.get("is_public"):
-                    try:
-                        T("sticker_packs").update({"is_public": True, "is_default": True}).eq("id", p["id"]).execute()
-                    except Exception:
-                        T("sticker_packs").update({"is_public": True}).eq("id", p["id"]).execute()
-        except Exception:
-            log.exception("Could not normalize default Loka Stickers pack")
-
-    _ensure_default_loka_stickers()
+    def _is_legacy_default_pack(p: dict) -> bool:
+        """v35.1: the built-in "Loka Stickers" / "Outline" pack was removed from the picker for good."""
+        if (p.get("title") or "").strip().lower() in ("loka stickers", "outline"):
+            return True
+        return bool(p.get("is_default")) or p.get("creator_id") is None
 
     def _hydrate_packs(pack_rows: list[dict], viewer_id: str) -> list[dict]:
         if not pack_rows:
@@ -1222,34 +1202,16 @@ def build_router(h) -> APIRouter:
         inst_links = h.rows(T("user_sticker_packs").select("pack_id").eq("user_id", uid))
         inst_ids = [x["pack_id"] for x in inst_links]
         installed = h.rows(T("sticker_packs").select("*").in_("id", inst_ids)) if inst_ids else []
-        try:
-            defaults = h.rows(
-                T("sticker_packs")
-                .select("*")
-                .or_("creator_id.is.null,is_default.eq.true")
-                .order("created_at", desc=True)
-            )
-        except Exception:
-            defaults = h.rows(
-                T("sticker_packs")
-                .select("*")
-                .is_("creator_id", "null")
-                .order("created_at", desc=True)
-            )
 
+        # v35.1: only the user's own created packs + packs they installed. The built-in
+        # "Loka Stickers" / "Outline" default pack is gone and never returned again.
         by_id: dict[str, dict] = {}
-        for p in created + installed + defaults:
-            if p["id"] not in by_id and (p.get("is_public", True) or p.get("creator_id") == uid):
+        for p in created + installed:
+            if p["id"] in by_id or _is_legacy_default_pack(p):
+                continue
+            if p.get("is_public", True) or p.get("creator_id") == uid:
                 by_id[p["id"]] = p
-        ordered = sorted(
-            by_id.values(),
-            key=lambda x: (
-                1 if (x.get("title") or "").strip().lower() == "loka stickers" else 0,
-                1 if (x.get("is_default") or x.get("creator_id") is None) else 0,
-                x.get("created_at") or "",
-            ),
-            reverse=True,
-        )
+        ordered = sorted(by_id.values(), key=lambda x: x.get("created_at") or "", reverse=True)
         return {"packs": _hydrate_packs(ordered, uid)}
 
     @r.post("/stickers/create")

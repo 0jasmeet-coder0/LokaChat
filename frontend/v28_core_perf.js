@@ -41,6 +41,7 @@
   };
 
   function collect(list) {
+    const scrollingNow = isScrolling();
     for (const m of list) {
       if (m.type === "childList") {
         m.addedNodes.forEach((n) => added.add(n));
@@ -48,8 +49,17 @@
       } else if (m.type === "characterData") {
         text.add(m.target);
       } else {
+        if (m.attributeName === "data-route" && m.target === document.body) {
+          routeCheck();
+          attrs = true;
+          continue;
+        }
+        // Never queue deferred post-scroll batches from chrome-hidden / scroll-tilt / class churn on mounted pages
+        if (m.attributeName === "class") {
+          if (scrollingNow || m.target === document.body) continue;
+          if (m.target && m.target.nodeType === 1 && m.target.closest && m.target.closest("#view, #main, .v32-page, #v18-channel, #v18-hist")) continue;
+        }
         attrs = true;
-        if (m.attributeName === "data-route" && m.target === document.body) routeCheck();
       }
     }
   }

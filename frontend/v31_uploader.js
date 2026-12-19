@@ -839,14 +839,22 @@
     }
   }
 
+  // v35.1: the built-in "Loka Stickers" / "Outline" default pack was removed for good.
+  function isLegacyDefaultPack(pk) {
+    if (!pk) return false;
+    const t = String(pk.title || "").trim().toLowerCase();
+    if (t === "loka stickers" || t === "outline") return true;
+    return !!pk.is_default && !pk.is_creator;
+  }
+
   function mergeAndOrderPacks(apiPacks) {
     const hidden = new Set(getHiddenPackIds());
     const byId = new Map();
     (apiPacks || []).forEach((pk) => {
-      if (pk && pk.id && !hidden.has(pk.id)) byId.set(pk.id, pk);
+      if (pk && pk.id && !hidden.has(pk.id) && !isLegacyDefaultPack(pk)) byId.set(pk.id, pk);
     });
     getExtraPacks().forEach((pk) => {
-      if (pk && pk.id && !hidden.has(pk.id) && !byId.has(pk.id)) byId.set(pk.id, pk);
+      if (pk && pk.id && !hidden.has(pk.id) && !isLegacyDefaultPack(pk) && !byId.has(pk.id)) byId.set(pk.id, pk);
     });
     const list = Array.from(byId.values());
     const order = getPackOrder();
@@ -855,12 +863,9 @@
       const ia = orderIdx.has(a.id) ? orderIdx.get(a.id) : 9999;
       const ib = orderIdx.has(b.id) ? orderIdx.get(b.id) : 9999;
       if (ia !== ib) return ia - ib;
-      const aLoka = String(a.title || "").trim().toLowerCase() === "loka stickers" ? 1 : 0;
-      const bLoka = String(b.title || "").trim().toLowerCase() === "loka stickers" ? 1 : 0;
-      if (aLoka !== bLoka) return bLoka - aLoka;
-      const aDef = a.is_default ? 1 : 0;
-      const bDef = b.is_default ? 1 : 0;
-      return bDef - aDef;
+      const ac = a.is_creator ? 1 : 0;
+      const bc = b.is_creator ? 1 : 0;
+      return bc - ac;
     });
   }
 
@@ -1801,6 +1806,38 @@
     `;
   }
 
+  // v35.1: clean bottom dock inside the Sticker tab — Recent | Fav | your packs | +
+  function stickerDockHtml(packs) {
+    const chips = [];
+    chips.push(`<button type="button" class="v31-dock-chip ${activePackId === STK_RECENT_TAB ? "on" : ""}" data-stk-dock="recent" aria-label="Recent stickers">${ICO_CLOCK}<span>Recent</span></button>`);
+    chips.push(`<button type="button" class="v31-dock-chip ${activePackId === STK_STAR_TAB ? "on" : ""}" data-stk-dock="fav" aria-label="Favourite stickers">${ICO_STAR}<span>Fav</span></button>`);
+    (packs || []).forEach((pk) => {
+      if (!pk || !pk.id || !(pk.stickers || []).length) return;
+      const cover = pk.cover_url || (pk.stickers[0] && pk.stickers[0].image_url) || "";
+      chips.push(`<button type="button" class="v31-dock-chip v31-dock-pack ${activePackId === pk.id ? "on" : ""}" data-stk-dock="pack" data-pack-id="${esc(pk.id)}" aria-label="${esc(pk.title)}">${cover ? `<img src="${esc(cover)}" alt="" loading="lazy">` : ""}<span>${esc(pk.title)}</span></button>`);
+    });
+    return `<div class="v31-dock-scroll">${chips.join("")}</div>
+      <button type="button" class="v31-dock-add" data-stk-dock="add" aria-label="Create sticker pack">${ICO_PLUS}</button>`;
+  }
+
+  function renderStickerDock(p, packs) {
+    if (!p) return;
+    const grid = $("#pk-grid", p);
+    if (!grid) return;
+    let dock = $("#v31-stk-dock", p);
+    if (!dock) {
+      dock = document.createElement("div");
+      dock.id = "v31-stk-dock";
+      dock.className = "v31-stk-dock";
+      dock.setAttribute("role", "group");
+      dock.setAttribute("aria-label", "Sticker packs");
+      grid.after(dock);
+    }
+    const html = stickerDockHtml(packs);
+    if (dock._h !== html) { dock._h = html; dock.innerHTML = html; }
+    dock.hidden = !!manageMode;
+  }
+
   async function enhanceStickerPicker(query) {
     const p = $("#picker");
     if (!p || p.hidden || p.dataset.tab !== "sticker") return;
@@ -1826,6 +1863,8 @@
 
     const qInput = $("#pk-q", p);
     const q = (typeof query === "string" ? query : (qInput ? qInput.value : "")).trim();
+
+    renderStickerDock(p, packs);
 
     const bindEventsOnce = () => {
       if (p.dataset.v31Bound) return;
@@ -1853,6 +1892,21 @@
 
       p.addEventListener("click", (ev) => {
         if (lpFired) { lpFired = false; return; }
+        const dockBtn = ev.target.closest("[data-stk-dock]");
+        if (dockBtn) {
+          const kind = dockBtn.dataset.stkDock;
+          if (kind === "add") {
+            openCreator((pack) => {
+              if (pack && pack.id) activePackId = pack.id;
+              enhanceStickerPicker();
+            });
+            return;
+          }
+          const nextId = kind === "recent" ? STK_RECENT_TAB : kind === "fav" ? STK_STAR_TAB : dockBtn.dataset.packId;
+          activePackId = activePackId === nextId ? STK_ALL_TAB : nextId;
+          enhanceStickerPicker();
+          return;
+        }
         if (ev.target.closest("[data-v31-edit-exit]")) {
           manageMode = false;
           selectedStkMap.clear();
@@ -1956,27 +2010,45 @@
       return;
     }
 
-    // Unified Sticker grid: + Create sticker -> Recent -> Loka Stickers & Installed Packs -> KLIPY Cutout Stickers
+    // Unified Sticker grid: dock-selected view (Recent / Fav / one pack) or everything
     grid.className = "pk-grid v31-stk-grid";
     grid.dataset.v35Ready = "1";
     const recent = getRecentStickers();
     const seenUrls = new Set();
+    const secHd = (id, label) => `<div class="wa-stk-sec-hd" data-stk-sec="${esc(id)}"><span>${esc(label)}</span></div>`;
+    const cellsFor = (list, title) => (list || []).map((s) => {
+      if (s.image_url) seenUrls.add(s.image_url);
+      return stickerCellHtml(title ? { ...s, pack_title: title } : s, title || "Sticker");
+    }).join("");
+    const emptyNote = (msg) => `<p class="muted small" style="grid-column:1/-1;padding:16px;text-align:center">${esc(msg)}</p>`;
+
+    if (activePackId === STK_RECENT_TAB || activePackId === STK_STAR_TAB) {
+      const isRecent = activePackId === STK_RECENT_TAB;
+      const list = isRecent ? recent : getFavStickers();
+      grid.innerHTML = createTileHtml() + (list.length
+        ? secHd(isRecent ? "__recent__" : "__starred__", isRecent ? "Recent" : "Favourites") + cellsFor(list, isRecent ? "Recent" : "Favourite")
+        : emptyNote(isRecent ? "No recent stickers yet — send one and it lands here." : "No favourites yet — touch and hold a sticker to add it here."));
+      return;
+    }
+    const singlePack = packs.find((pk) => pk.id === activePackId);
+    if (singlePack) {
+      const stks = singlePack.stickers || [];
+      grid.innerHTML = createTileHtml() + (stks.length
+        ? secHd(singlePack.id, singlePack.title) + cellsFor(stks, singlePack.title)
+        : emptyNote("This pack is empty."));
+      return;
+    }
+
     let html = createTileHtml();
     if (recent.length) {
-      html += `<div class="wa-stk-sec-hd" data-stk-sec="__recent__"><span>Recent</span></div>`;
-      html += recent.map((s) => {
-        if (s.image_url) seenUrls.add(s.image_url);
-        return stickerCellHtml(s, "Recent");
-      }).join("");
+      html += secHd("__recent__", "Recent");
+      html += cellsFor(recent, "Recent");
     }
     packs.forEach((pk) => {
       const stks = pk.stickers || [];
       if (!stks.length) return;
-      html += `<div class="wa-stk-sec-hd" data-stk-sec="${esc(pk.id)}"><span>${esc(pk.title)}</span></div>`;
-      html += stks.map((s) => {
-        if (s.image_url) seenUrls.add(s.image_url);
-        return stickerCellHtml({ ...s, pack_title: pk.title }, pk.title);
-      }).join("");
+      html += secHd(pk.id, pk.title);
+      html += cellsFor(stks, pk.title);
     });
 
     const paintKlipyCutouts = (items) => {

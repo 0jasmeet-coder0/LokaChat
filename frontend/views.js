@@ -567,8 +567,38 @@
   // ============================================================ Home hub
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
+  const activateFeedPane = (tab) => {
+    const t = tab || "recommended";
+    const host = $("#feed-host");
+    if (!host) return $("#feed");
+    let active = null;
+    Array.from(host.children).forEach((pane) => {
+      if (!pane.dataset || !pane.dataset.homeFeed) return;
+      const on = pane.dataset.homeFeed === t;
+      if (on) {
+        pane.id = "feed";
+        pane.style.display = "block";
+        active = pane;
+      } else {
+        if (pane.id === "feed") pane.removeAttribute("id");
+        pane.style.display = "none";
+      }
+    });
+    if (!active) {
+      active = document.createElement("div");
+      active.className = "home-subpane";
+      active.dataset.homeFeed = t;
+      active.id = "feed";
+      active.style.display = "block";
+      host.appendChild(active);
+    }
+    return active;
+  };
   const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), (d, fromCache) => {
-    if (!fromCache && (S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(true);
+    if (!fromCache && (S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") {
+      activateFeedPane(S.homeTab);
+      App.paintFeed(true);
+    }
   }, { force, fresh: App.TTL_15M, skipFreshRender: true });
   App.loadFeedTab = loadFeed;
   App.pullRefreshHome = async () => {
@@ -580,6 +610,7 @@
     await Promise.allSettled(tasks);
     if (S.route === "home") {
       if (App.paintHomeStories) App.paintHomeStories(true);
+      activateFeedPane(S.homeTab);
       App.paintFeed(true);
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
     }
@@ -587,8 +618,10 @@
   App.prefetchHome = () => { ["recommended", "following", "community", "clips"].forEach((t) => loadFeed(t).catch(() => {})); App.loadStories().catch(() => {}); App.loadSuggestedUsers().catch(() => {}); };
 
   App.paintFeed = (forcePaint) => {
-    const box = $("#feed"); if (!box) return;
-    const tab = S.homeTab, posts = App.cacheGet("feed:" + tab);
+    const tab = S.homeTab || "recommended";
+    const box = activateFeedPane(tab) || $("#feed");
+    if (!box) return;
+    const posts = App.cacheGet("feed:" + tab);
     $$("#home-tabs button").forEach((b) => {
       const on = b.dataset.tab === tab;
       b.classList.toggle("on", on);
@@ -596,8 +629,14 @@
     });
     const ht = $("#home-tabs");
     if (ht && window.LokaMotion && window.LokaMotion.syncTabBar) window.LokaMotion.syncTabBar(ht, true);
-    if (tab === "live") { stopPreview(); box.dataset.tab = tab; box._p1Sig = ""; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
-    if (!posts) { box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
+    if (tab === "live") {
+      if (!forcePaint && box.dataset.tab === tab && $(".empty, .v26-home-live", box)) return;
+      stopPreview(); box.dataset.tab = tab; box._p1Sig = ""; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return;
+    }
+    if (!posts) {
+      if ($(".p1-feed, .grid, .community, .x-feed", box)) return;
+      box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return;
+    }
     const sig = `${tab}|${App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + tab) : ""}|${posts.length}|${posts[0] ? posts[0].id : ""}`;
     if (!forcePaint && box.dataset.tab === tab && box._renderedSig === sig && $(".p1-feed, .grid, .community, .x-feed", box)) return;
     box.dataset.tab = tab;
@@ -615,10 +654,12 @@
   };
   App.routes.home = {
     mount(pane) {
+      const cur = S.homeTab || "recommended";
+      const subPanes = TABS.map(([k]) => `<div class="home-subpane" data-home-feed="${k}"${k === cur ? ' id="feed"' : ""} style="display:${k === cur ? "block" : "none"}"></div>`).join("");
       pane.innerHTML = `<div class="page"><div class="story-bar hscroll" id="story-bar"></div>
         <div class="sticky-tabs"><div class="subtabs hscroll" id="home-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-nolock data-action="home-tab" data-tab="${k}" class="${k === S.homeTab ? "on" : ""}" aria-selected="${k === S.homeTab ? "true" : "false"}">${l}</button>`).join("")}</div>
         <button type="button" class="dock-plus" data-action="create-type" data-type="post" aria-label="Create">+</button></div>
-        <div id="feed"></div></div>`;
+        <div id="feed-host" class="home-feed-host">${subPanes}</div></div>`;
     },
     async show(ctx) {
       const paintStories = (force) => {
@@ -639,11 +680,12 @@
       if (!App.swrIsFresh("people:suggested", App.TTL_15M)) {
         App.loadSuggestedUsers().then(() => { if (!ctx.stale()) paintStories(false); }).catch(() => {});
       }
+      activateFeedPane(S.homeTab);
       App.paintFeed(false);
       if (["recommended", "following", "live"].includes(S.homeTab) && !App.swrIsFresh("feed:clips", App.TTL_15M)) loadFeed("clips").catch(() => {});
       if (!App.swrIsFresh("feed:" + S.homeTab, App.TTL_15M)) {
         await loadFeed(S.homeTab);
-        if (!ctx.stale()) App.paintFeed(false);
+        if (!ctx.stale()) { activateFeedPane(S.homeTab); App.paintFeed(false); }
       }
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
       const ht = $("#home-tabs");
@@ -652,11 +694,23 @@
   };
   App.actions["home-tab"] = (el) => {
     if (!el || !el.dataset || !el.dataset.tab) return;
+    if (S.homeTab === el.dataset.tab) return;
     S.homeTab = el.dataset.tab;
+    activateFeedPane(S.homeTab);
     App.paintFeed(false);
     loadFeed(S.homeTab).catch(fail);
     if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
   };
+  document.addEventListener("DOMContentLoaded", () => {
+    const outer = App.paintFeed;
+    if (!outer || outer._subPaneWrapped) return;
+    const fn = function () {
+      if (S.route === "home") activateFeedPane(S.homeTab || "recommended");
+      return outer.apply(this, arguments);
+    };
+    fn._subPaneWrapped = true;
+    App.paintFeed = fn;
+  }, { once: true });
   App.actions["v9-search"] = () => App.go("/search");
 
   // ============================================================ Notifications page (v35.0 pure #000000 + native push)

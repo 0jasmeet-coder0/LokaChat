@@ -168,26 +168,29 @@
     }
     $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
 
-    // v35.0: Smooth auto-hiding top header & search bar on Messages/Channels scroll
-    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), searchWrap = $(".chat-search", pane), qIn = $("#chat-q", pane);
+    // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
+    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), qIn = $("#chat-q", pane);
     let lastScrollY = { chats: 0, channels: 0 };
-    const syncTopHeight = () => {
-      if (!listWrap || listWrap.classList.contains("v35-head-hidden")) return;
-      const lr = listWrap.getBoundingClientRect();
-      const target = searchWrap || head;
-      if (!lr.height || !target) return;
-      const sr = target.getBoundingClientRect();
-      const h = Math.max(76, Math.round(sr.bottom - lr.top + 14));
-      if (h > 40) listWrap.style.setProperty("--v35-top-h", h + "px");
+    // v23.js injects #v23-tray in place of #notes-row; either one is "the Notes row".
+    const notesRow = () => {
+      const tray = $("#v23-tray", pane);
+      if (tray && tray.offsetHeight) return tray;
+      return $("#notes-row", pane);
     };
-    const setHeadHidden = (hide) => {
+    const syncNotesHeight = () => {
+      if (!listWrap || listWrap.classList.contains("v35-notes-hidden")) return;
+      const el = notesRow();
+      if (!el) return;
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (h > 20) listWrap.style.setProperty("--v35-notes-h", h + 2 + "px");
+    };
+    const setNotesHidden = (hide) => {
       if (!listWrap) return;
       if (hide && ((qIn && (document.activeElement === qIn || qIn.value.trim())) || document.body.classList.contains("in-chat"))) hide = false;
-      if (!hide) syncTopHeight();
-      else syncTopHeight();
-      listWrap.classList.toggle("v35-head-hidden", !!hide);
+      syncNotesHeight();                          // capture the natural height before collapsing
+      listWrap.classList.toggle("v35-notes-hidden", !!hide);
     };
-    pane._v35SetHeadHidden = setHeadHidden;
+    pane._v35SetNotesHidden = setNotesHidden;
     const bindInboxScroll = (el, key) => {
       if (!el) return;
       el.addEventListener("scroll", () => {
@@ -195,15 +198,15 @@
         const y = Math.max(0, el.scrollTop);
         const dy = y - (lastScrollY[key] || 0);
         lastScrollY[key] = y;
-        if (y <= 8) setHeadHidden(false);
-        else if (dy > 8 && y > 18) setHeadHidden(true);
-        else if (dy < -6) setHeadHidden(false);
+        if (y <= 8) setNotesHidden(false);
+        else if (dy > 8 && y > 18) setNotesHidden(true);
+        else if (dy < -6) setNotesHidden(false);
       }, { passive: true });
     };
     bindInboxScroll(v17List, "chats");
     bindInboxScroll(src, "channels");
-    if (qIn) qIn.addEventListener("focus", () => setHeadHidden(false));
-    requestAnimationFrame(syncTopHeight);
+    if (qIn) qIn.addEventListener("focus", () => setNotesHidden(false));
+    requestAnimationFrame(syncNotesHeight);
   };
   App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs, fromCache) => {
     followReqs = reqs || [];
@@ -217,7 +220,7 @@
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();
     const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
+    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
     return r;
   };
   App.actions["v17-tab"] = (el) => {
@@ -225,14 +228,14 @@
     App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });
     sync();
     const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
+    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
   };
   App.actions["v17-requests"] = () => {
     view = view === "requests" ? "main" : "requests";
     App.actions["msg-tab"]({ dataset: { tab: "chats" } });
     sync();
     const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetHeadHidden) pane._v35SetHeadHidden(false);
+    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
   };
   App.actions["v17-all"] = () => { allSugg = !allSugg; sync(); };
   App.actions["v17-fr"] = async (el, ev) => {

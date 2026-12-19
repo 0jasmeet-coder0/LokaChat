@@ -397,3 +397,45 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
   .v23-item, .v23-share .v23-badge, .v313-l { transition: none; }
   .v23-cinema-stage .v23-fx *, .v23-bub .m b.mq > i { animation: none; }
 }
+
+/* Note sheets: NEVER show close X cross; close cleanly via backdrop tap or swipe down */
+.v23-comp [data-bs="close"], .v23-comp .m-close, .v23-comp .v23-close, .v23-comp .x, .v23-comp [data-action="close-modal"], .v23-comp [data-k="x"],
+.v23-viewer [data-bs="close"], .v23-viewer .m-close, .v23-viewer .v23-close, .v23-viewer .x, .v23-viewer [data-action="close-modal"], .v23-viewer [data-k="x"],
+.v23-set [data-bs="close"], .v23-set .m-close, .v23-set .v23-close, .v23-set .x, .v23-set [data-action="close-modal"], .v23-set [data-k="x"],
+.v23-msheet [data-bs="close"], .v23-msheet .m-close, .v23-msheet .v23-close, .v23-msheet .x, .v23-msheet [data-action="close-modal"], .v23-msheet [data-k="x"] {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* Prevent child SVGs/icons inside Note controls from swallowing or misrouting clicks */
+.v23-comp button svg, .v23-comp [role="button"] svg, .v23-comp [data-k] svg,
+.v23-viewer button svg, .v23-viewer [role="button"] svg, .v23-viewer [data-k] svg, .v23-viewer .v254-song svg,
+.v23-set button svg, .v23-msheet button svg, .v23-msheet [role="button"] svg {
+  pointer-events: none !important;
+}
+.v23-comp button, .v23-comp [role="button"], .v23-comp [data-k],
+.v23-viewer button, .v23-viewer [role="button"], .v23-viewer [data-k], .v23-viewer .v254-song {
+  position: relative;
+  z-index: 2;
+  touch-action: manipulation;
+}
+.v23-head-sp { width: 34px; height: 34px; flex: 0 0 34px; }
+
+/* Note Music sheet (Trending Now & For You / Recommended immediately on open) */
+.v23-msheet { max-height: 82dvh; display: flex; flex-direction: column; overflow: hidden; }
+.v23-mhead { display: flex; align-items: center; justify-content: center; padding: 6px 16px 10px; font-size: 16px; }
+.v23-msheet .v23-find { margin: 0 14px 10px; }
+.v23-mbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 20px; }
+.v23-msec { margin-bottom: 16px; }
+.v23-msec h4 { margin: 8px 2px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; opacity: 0.72; }
+.v23-mrow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); margin-bottom: 6px; cursor: pointer; touch-action: manipulation; }
+.v23-mrow:hover, .v23-mrow.v23-playing { background: rgba(255, 255, 255, 0.1); }
+.v23-mrow.cur { outline: 1.5px solid rgba(56, 189, 248, 0.65); }
+.v23-mrow .pt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v23-mrow .pt b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v23-mrow .pt small { font-size: 12px; opacity: 0.68; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v23-mplay { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.12); color: inherit; display: grid; place-items: center; cursor: pointer; }
+.v23-mplay.v23-playing { background: #38bdf8; color: #0b1120; }
+.v23-muse { flex: 0 0 auto; border: 0; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.14); color: inherit; cursor: pointer; }
+.v23-mrow.cur .v23-muse { background: #38bdf8; color: #0b1120; }
+.v23-mempty { padding: 28px 12px; text-align: center; opacity: 0.65; font-size: 13px; }

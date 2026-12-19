@@ -26,10 +26,17 @@
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
   const swr = (key, fetcher, render, force) => App.swr(key, fetcher, (d, fromCache) => { if (!fromCache) render(d); }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: true }).catch(() => {});
   const clearScrollLocks = () => {
+    const modalOpen = !!document.querySelector(".modal-back:not(.v34-closing), .drawer-back:not(.v34-closing), #loka-cam, .story-view");
     document.documentElement.classList.remove("v34-subpage-lock");
     document.body.classList.remove("v34-subpage-lock", "v31-fs-open");
-    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
-      if (!el) return;
+    const els = [
+      ...(modalOpen ? [] : [document.documentElement, document.body]),
+      $("#app"), $("#main"), $("#view"),
+      $("#v18-you"), $("#v18-channel"), $("#v18-user"), $("#v18-hist"),
+      ...$$(".v18-page"),
+    ];
+    els.forEach((el) => {
+      if (!el || !el.style) return;
       if (el.style.overflow === "hidden") el.style.overflow = "";
       if (el.style.overflowY === "hidden") el.style.overflowY = "";
       if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";
@@ -462,11 +469,13 @@
 
   const stripProfileBanners = (root) => {
     if (!root) return;
-    root.classList.remove("v27-has-banner");
-    $$(".v18-banner, .v27-banner, .v27-you-banner-wrap", root).forEach((n) => n.remove());
+    if (root.classList.contains("v27-has-banner")) root.classList.remove("v27-has-banner");
+    const banners = $$(".v18-banner, .v27-banner, .v27-you-banner-wrap", root);
+    if (banners.length) banners.forEach((n) => n.remove());
   };
   if (window.LokaBus && typeof window.LokaBus.onDomChange === "function") {
-    window.LokaBus.onDomChange(() => {
+    window.LokaBus.onDomChange((batch) => {
+      if (!batch || !batch.added || !batch.added.length) return;
       ["#v18-you", "#v18-channel", "#v18-user"].forEach((sel) => {
         const el = $(sel);
         if (el) stripProfileBanners(el);

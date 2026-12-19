@@ -605,10 +605,17 @@
     });
   }
   const clearScrollLocks = () => {
+    const modalOpen = !!document.querySelector(".modal-back:not(.v34-closing), .drawer-back:not(.v34-closing), #loka-cam, .story-view");
     document.documentElement.classList.remove("v34-subpage-lock");
     document.body.classList.remove("v34-subpage-lock", "v31-fs-open");
-    [document.documentElement, document.body, $("#app"), $("#main"), $("#view")].forEach((el) => {
-      if (!el) return;
+    const els = [
+      ...(modalOpen ? [] : [document.documentElement, document.body]),
+      $("#app"), $("#main"), $("#view"),
+      $("#v32-set"), $("#v32-lib"), $("#v32-prem"),
+      ...$$(".v32-page"),
+    ];
+    els.forEach((el) => {
+      if (!el || !el.style) return;
       if (el.style.overflow === "hidden") el.style.overflow = "";
       if (el.style.overflowY === "hidden") el.style.overflowY = "";
       if (el.style.height === "100%" || el.style.height === "100dvh") el.style.height = "";

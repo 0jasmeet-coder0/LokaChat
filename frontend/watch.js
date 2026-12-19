@@ -447,6 +447,7 @@
     const cc = App.attachCC(root, v);
     const undock = () => {
       docked = false; tuckedSide = "";
+      delete root.dataset.tucked;
       root.classList.remove("mini", "p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
       root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
       box.style.minHeight = "";
@@ -461,6 +462,7 @@
       root.style.transform = "";
       if (on) box.style.minHeight = box.getBoundingClientRect().height + "px";
       docked = on; tuckedSide = ""; mpos = { left: false, top: false };
+      delete root.dataset.tucked;
       root.classList.toggle("mini", on);
       root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
       root.style.left = root.style.top = root.style.right = root.style.bottom = "";
@@ -587,6 +589,7 @@
     /** Flick down on the miniplayer: slide it off screen and stop the video. */
     const closeDown = () => {
       tuckedSide = "";
+      delete root.dataset.tucked;
       const done = () => {
         if (floated) { App.closeFloat(); return; }
         dismissed = true; try { v.pause(); } catch (er) { /* ignore */ } undock();
@@ -780,27 +783,24 @@
     };
     var mpos = { left: false, top: false }, followRaf = 0, followT = 0;
     function tuck(side, atY) {
-      if (side && side !== "l") {
-        tuckedSide = "";
-        root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging");
-        mpos.left = false;
-        rest();
-        return;
-      }
+      // Never tuck on the right; any edge tuck lands on the LEFT tuck tab at that Y height.
       const hTuck = 96;
       const maxY = Math.max(12, window.innerHeight - hTuck - 12 - targetNavClear());
       const baseY = typeof atY === "number" ? atY : curY;
       tuckY = Math.round(Math.max(12, Math.min(baseY, maxY)));
       tuckedSide = "l";
+      root.dataset.tucked = "left";
       releasedFromDrag = Date.now();
       try { v.pause(); } catch (er) { /* ignore */ }
       root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging");
+      void root.offsetWidth; // commit non-dragging transition so right-edge release glides to left tab
       root.classList.add("p1-tuck-l");
       place(0, tuckY);
     }
     function untuck() {
       const savedY = tuckY || curY;
       tuckedSide = "";
+      delete root.dataset.tucked;
       releasedFromDrag = Date.now();
       const prevTrans = root.style.transition;
       root.style.transition = "none";
@@ -824,10 +824,11 @@
       if (!root.classList.contains("mini") || pdrag) return;
       if (root.classList.contains("p1-tuck-r")) {
         root.classList.remove("p1-tuck-r");
-        if (tuckedSide !== "l") { tuckedSide = ""; mpos.left = false; }
+        if (tuckedSide !== "l") { tuckedSide = ""; delete root.dataset.tucked; mpos.left = false; }
       }
       if (tuckedSide === "l" || root.classList.contains("p1-tuck-l")) {
         tuckedSide = "l";
+        root.dataset.tucked = "left";
         root.classList.remove("p1-tuck-r");
         root.classList.add("p1-tuck-l");
         const maxY = Math.max(12, window.innerHeight - 96 - 12 - targetNavClear());
@@ -885,8 +886,9 @@
       const dx = e.clientX - pdrag.sx, dy = e.clientY - pdrag.sy;
       if (!pdrag.moved && Math.hypot(dx, dy) < 8) return;    // a small wobble is still a tap
       if (!pdrag.moved) { pdrag.moved = true; root.classList.add("dragging", "dragged"); try { ctl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } }
-      // allow sliding past left edge for left-only edge-tuck; keep right side inside the margin
-      const minDragX = -pdrag.w * 0.45, maxDragX = Math.max(10, window.innerWidth - pdrag.w - 10);
+      // allow pushing past BOTH left and right edges so either edge push tucks into the LEFT tab
+      const maxX = Math.max(10, window.innerWidth - pdrag.w - 10);
+      const minDragX = -pdrag.w * 0.45, maxDragX = maxX + pdrag.w * 0.45;
       pdrag.rawX = Math.min(Math.max(minDragX, pdrag.ox + dx), maxDragX);
       place(pdrag.rawX, Math.min(Math.max(8, pdrag.oy + dy), pdrag.maxY));
     });
@@ -899,7 +901,6 @@
       releasedFromDrag = Date.now();                          // suppress the click that follows the drag
       const box2 = root.getBoundingClientRect();
       const startedTop = startY + h / 2 < window.innerHeight / 2;
-      const startedLeft = startX + w / 2 < window.innerWidth / 2;
       let toTop = box2.top + h / 2 < window.innerHeight / 2;
       let vx = 0, vy = 0;
       const from = e && e.type === "pointerup" && trail.find((s) => e.timeStamp - s.t <= 120);
@@ -913,15 +914,21 @@
         if (vy > 0 && !startedTop) { closeDown(); return; }   // downward flick from bottom closes
         toTop = vy < 0;
       }
-      // Left edge ONLY: tuck cleanly on the LEFT when dragged past x < -28 or fast leftward flick near left edge (x < 24 && vx < -0.45)
-      if (rawX < -28 || (rawX < 24 && vx < -0.45 && Math.abs(vx) > Math.abs(vy))) {
+      // Left edge push or leftward flick near left edge -> tuck LEFT
+      if (rawX < -24 || (rawX < 24 && vx < -0.45 && Math.abs(vx) > Math.abs(vy))) {
         tuck("l", box2.top);
         return;
       }
-      // Right edge or rightward drag/flick: NEVER tuck; clamp x = maxX and snap to right-side corner
+      // Right edge push or rightward flick past right side -> glide across and tuck into LEFT tab at that Y height
+      if (rawX > maxX + 24 || (rawX >= maxX - 16 && vx > 0.45 && Math.abs(vx) > Math.abs(vy))) {
+        tuck("l", box2.top);
+        return;
+      }
+      // Normal drag inside bounds: snap to nearest corner as usual
       tuckedSide = "";
+      delete root.dataset.tucked;
       root.classList.remove("p1-tuck-l", "p1-tuck-r");
-      if (rawX >= maxX - 2 || (vx > 0.35 && Math.abs(vx) > Math.abs(vy))) {
+      if (vx > 0.35 && Math.abs(vx) > Math.abs(vy)) {
         mpos.left = false;
       } else if (vx < -0.35 && Math.abs(vx) > Math.abs(vy)) {
         mpos.left = true;
@@ -974,6 +981,7 @@
         const shell = document.getElementById("app"); if (shell) shell.scrollTop = 0;
         floated = docked = true;
         tuckedSide = ""; mpos = { left: false, top: false };
+        delete root.dataset.tucked;
         const from = root.getBoundingClientRect();
         root.style.transform = "";
         root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
@@ -988,6 +996,7 @@
       unfloat(host) {
         floated = docked = dismissed = false;
         tuckedSide = "";
+        delete root.dataset.tucked;
         root.classList.remove("mini", "p1-tuck-l", "p1-tuck-r", "v9-float", "v9-tall", "dragging", "dragged");
         root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         if (root._p1ResetMini) root._p1ResetMini();

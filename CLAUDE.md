@@ -822,3 +822,20 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Standardized `.modal`, `.sheet11`, `.drawer`, `.p1-bs`, `#picker`, and Options slides to `240ms cubic-bezier(0.32, 0.72, 0, 1)` open / `180ms cubic-bezier(0.32, 0, 0.67, 0)` close with soft `rgba(0, 0, 0, 0.58)` scrim.
 - **Service Worker & Verification**:
   - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v35-0"` and verified every modified JS file with `node --check`.
+
+## v35.1 (2026-12-20): Clean Sticker Dock, Notes-Only Scroll Tuck, Interactive Chat Polish, Camera/Miniplayer/Note/Scroll Fixes
+- **Default Sticker Pack Removal & Clean Bottom Dock (`backend/v31_media_engine.py`, `frontend/v31_uploader.js`, `frontend/v28_clean.css`)**:
+  - Retired `_ensure_default_loka_stickers()` and added `_is_legacy_default_pack` / `isLegacyDefaultPack` to permanently exclude legacy `"Loka Stickers"` / `"Outline"` default packs from `/stickers/mine` and the picker; removed hardcoded `"Loka Stickers"` priority sorting.
+  - Added the `#v31-stk-dock` bottom dock (`Recent | Fav | user packs | +`) inside `#picker` when on the Sticker tab so users switch views or tap `+` (`openCreator`) directly.
+- **Notes-Only Scroll Tuck (`frontend/v17.js`, `frontend/v28_clean.css`)**:
+  - Replaced `v35-head-hidden` with `v35-notes-hidden` on `#chat-list` so scrolling down Messages/Channels tucks only the Notes row (`#v23-tray` / `#notes-row`) while keeping the header bar, search bar, and `Messages | Channels | Requests` tabs visible.
+- **Interactive Chatting: Soft Send Sound & 3-Dot Wave Typing Bubble (`frontend/v34_motion.js`, `frontend/v34_motion.css`, `frontend/chat.js`)**:
+  - Added `App.playSendSound` (`760Hz -> 520Hz`, `90ms` Web Audio tick gated by `isNotifMuted()`) in `v34_motion.js`, called from `chat.js` `sendPayload` on optimistic placement for text messages, GIFs, and stickers (`App.forms.send`, `App.actions["pk-gif"]`, `v31_uploader.js` `sendGifUrl` / `sendPackSticker`).
+  - Added staggered 3-dot vertical wave-bounce keyframes (`@keyframes v35TypingWave`, `0ms` / `140ms` / `280ms` delays) for `#conv .typing` / `.typing` in `v34_motion.css` with `prefers-reduced-motion` support.
+- **Miniplayer, Home Camera Swipe, Notes Sheets & Subpage Scroll Fixes (`frontend/watch.js`, `frontend/v30_camera.js`, `frontend/v23.js`, `frontend/v23.css`, `frontend/v18.js`, `frontend/v32_screens.js`, `frontend/v34_motion.js`, `frontend/v28_core_perf.js`, `frontend/views.js`)**:
+  - Miniplayer (`watch.js`): dragging or flicking past the right screen edge now glides across and tucks cleanly onto the left tab (`tuck("l", box2.top)`).
+  - Home camera swipe (`v30_camera.js`): removed the blocking `#loka-cam-edge` overlay and bound `touchstart` / `touchmove` / `touchend` on `#main` for left-half (`<= 48vw`) swipes on `#/home`.
+  - Notes (`v23.js`, `v23.css`): stripped `X` close buttons across Note composer, viewer, settings, and music sheets (`stripNoteClose`), guarded SVG pointer events on Note controls, and pre-seeded `Trending Now` & `For You / Recommended` tracks (hydrated by live Apple charts) immediately when Note Music opens.
+  - Subpage scrolling (`v28_core_perf.js`, `v34_motion.js`, `v18.js`, `v32_screens.js`): skipped class-churn DOM batches during scroll and on mounted pages, gated `restoreScroll` against user scroll (`userScrollSeq`), and cleared scroll locks across subpage containers (`View Channel`, `History`, `Playlists`, `Settings`).
+- **Service Worker & Verification**:
+  - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v35-1"` and verified all modified JS files with `node --check`.

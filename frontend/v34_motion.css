@@ -804,6 +804,34 @@ html[data-theme="light"] #home-tabs > .v34-line-ind {
   100% { opacity: 1; transform: scale(1); }
 }
 
+/* v35.1: Live typing bubble — smooth staggered 3-dot vertical wave-bounce */
+#conv .typing,
+.typing {
+  align-items: center;
+  animation: v34OutText 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#conv .typing i,
+.typing i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  opacity: 0.55;
+  transform: translate3d(0, 0, 0);
+  animation: v35TypingWave 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform, opacity;
+}
+#conv .typing i:nth-child(1),
+.typing i:nth-child(1) { animation-delay: 0ms; }
+#conv .typing i:nth-child(2),
+.typing i:nth-child(2) { animation-delay: 140ms; }
+#conv .typing i:nth-child(3),
+.typing i:nth-child(3) { animation-delay: 280ms; }
+@keyframes v35TypingWave {
+  0%, 60%, 100% { transform: translate3d(0, 0, 0); opacity: 0.5; }
+  30%           { transform: translate3d(0, -4.5px, 0); opacity: 1; }
+}
+
 .v34-arc-heart {
   position: fixed;
   left: 0;
@@ -3218,6 +3246,10 @@ html[data-theme="light"] body #set-page .set-row .chev {
 }
 @media (prefers-reduced-motion: reduce) {
   .v32-empty > :first-child,
-  .v34-empty-teach > .v34-empty-ic { animation: none !important; }
+  .v34-empty-teach > .v34-empty-ic,
+  #conv .typing,
+  .typing,
+  #conv .typing i,
+  .typing i { animation: none !important; }
   .v32-sw::after { transition: none !important; }
 }

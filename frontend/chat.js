@@ -2406,6 +2406,8 @@
     const enriched = disSec > 0 && !payload.exp ? { ...payload, exp: Date.now() + disSec * 1000 } : payload;
     const tmp = { id: "tmp-" + uid(), conversation_id: chat.id, sender_id: S.user.id, created_at: new Date().toISOString(), encrypted: chat.type !== "channel", payload: enriched, pending: true, failed: false, reactions: [], ...extra };
     appendMessage(chat, tmp);
+    // v35.1: soft send confirmation the instant the message is optimistically placed (mute-gated)
+    if (App.playSendSound) App.playSendSound();
     previews.set(chat.id, "You: " + previewOf(enriched)); paintList();
     await transmit(chat, tmp);
     return tmp;
