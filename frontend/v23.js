@@ -85,9 +85,101 @@
   const VB_FX = {
     disco: '<div class="v23-ball"><i></i></div><div class="v23-rays"></div><div class="v23-sparks"></div>',
     heart: '<div class="v23-spot"></div><div class="v23-fl-hearts"></div><div class="v23-dust"></div>',
-    chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div>',
+    // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles
+    chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
     fire: '<div class="v23-dusk"></div><div class="v23-embers"></div>',
   };
+  // v35.3: Disco / Heart / Fire play a looping .mp4 whose baked-in grey/white checkerboard is keyed out live onto a canvas.
+  // Chill is deliberately absent (pure code). If a file is missing or fails to decode, the CSS stage above simply stays.
+  const VB_MP4 = { disco: "assets/vibes/disco.mp4", heart: "assets/vibes/heart.mp4", fire: "assets/vibes/fire.mp4" };
+  /** Mounts the hidden <video> + keyed <canvas class="v23-mp4-canvas"> inside `fx`. Returns a teardown that stops the rAF loop and releases the video. */
+  function mountVibeMp4(fx, vb) {
+    const src = VB_MP4[vb];
+    if (!fx || !src || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return () => {};
+    const video = document.createElement("video");
+    video.className = "v23-mp4-src";
+    video.muted = true; video.defaultMuted = true; video.loop = true; video.autoplay = true; video.playsInline = true;
+    ["muted", "loop", "playsinline", "webkit-playsinline", "autoplay"].forEach((a) => video.setAttribute(a, ""));
+    video.preload = "auto";
+    const canvas = document.createElement("canvas");
+    canvas.className = "v23-mp4-canvas";
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return () => {};
+    fx.appendChild(video); fx.appendChild(canvas);
+    let alive = true, raf = 0, last = 0, shown = false, W = 0, H = 0, K = null, state = null, queue = null;
+    const stop = () => {
+      if (!alive) return;
+      alive = false; cancelAnimationFrame(raf);
+      try { video.pause(); video.removeAttribute("src"); video.load(); } catch (e) { /* ignore */ }
+      video.remove(); canvas.remove(); fx.classList.remove("has-mp4");
+    };
+    const size = () => {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) return false;
+      const s = Math.min(1, 320 / vw), w = Math.max(2, Math.round(vw * s)), h = Math.max(2, Math.round(vh * s));
+      if (w !== W || h !== H) {
+        W = w; H = h; canvas.width = w; canvas.height = h;
+        K = new Uint8Array(w * h); state = new Uint8Array(w * h); queue = new Int32Array(w * h);
+      }
+      return true;
+    };
+    // Neutral near-white / light-grey (max-min < 22 and min > 165) is the checkerboard. Pixels get a feathered key (0..255);
+    // connected key regions that are large or touch the frame edge are the backdrop (alpha -> 0), while small enclosed regions
+    // (the white sparkle cores inside the glow) and every saturated colour pixel are kept.
+    const keyFrame = (d) => {
+      const N = W * H, maxCore = Math.max(60, Math.round(N * 0.012));
+      for (let p = 0, i = 0; p < N; p++, i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b), sat = mx - mn;
+        const ns = sat >= 22 ? 0 : sat <= 10 ? 1 : (22 - sat) / 12;
+        const bs = mn <= 165 ? 0 : mn >= 185 ? 1 : (mn - 165) / 20;
+        K[p] = (ns * bs * 255 + 0.5) | 0;
+      }
+      state.fill(0);
+      for (let s = 0; s < N; s++) {
+        if (K[s] <= 127 || state[s] !== 0) continue;
+        let head = 0, tail = 0, edge = false;
+        queue[tail++] = s; state[s] = 3;
+        while (head < tail) {
+          const p = queue[head++], x = p % W, y = (p / W) | 0;
+          if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+          if (x > 0 && K[p - 1] > 127 && state[p - 1] === 0) { state[p - 1] = 3; queue[tail++] = p - 1; }
+          if (x < W - 1 && K[p + 1] > 127 && state[p + 1] === 0) { state[p + 1] = 3; queue[tail++] = p + 1; }
+          if (y > 0 && K[p - W] > 127 && state[p - W] === 0) { state[p - W] = 3; queue[tail++] = p - W; }
+          if (y < H - 1 && K[p + W] > 127 && state[p + W] === 0) { state[p + W] = 3; queue[tail++] = p + W; }
+        }
+        const bg = edge || tail > maxCore ? 2 : 1;
+        for (let q = 0; q < tail; q++) state[queue[q]] = bg;
+      }
+      for (let p = 0; p < N; p++) {
+        const k = K[p];
+        if (state[p] === 2) { d[p * 4 + 3] = k >= 200 ? 0 : (255 * (1 - (k - 110) / 90)) | 0; continue; }   // backdrop: feathered to fully clear
+        if (k > 0 && state[p] !== 1) {                                                                         // soft fringe next to the backdrop
+          const x = p % W, y = (p / W) | 0;
+          if ((x > 0 && state[p - 1] === 2) || (x < W - 1 && state[p + 1] === 2) || (y > 0 && state[p - W] === 2) || (y < H - 1 && state[p + W] === 2)) d[p * 4 + 3] = (255 * (1 - k / 255)) | 0;
+        }
+      }
+    };
+    const frame = (t) => {
+      if (!alive) return;
+      raf = requestAnimationFrame(frame);
+      if (t - last < 30 || video.readyState < 2 || !size()) return;   // ~30 fps is plenty for a decorative loop
+      last = t;
+      try {
+        ctx.drawImage(video, 0, 0, W, H);
+        const img = ctx.getImageData(0, 0, W, H);
+        keyFrame(img.data);
+        ctx.putImageData(img, 0, 0);
+      } catch (e) { stop(); return; }
+      if (!shown) { shown = true; fx.classList.add("has-mp4"); }
+    };
+    video.addEventListener("error", stop);      // missing / undecodable file: the CSS stage stays
+    video.src = src;
+    const go = video.play();
+    if (go && go.catch) go.catch(() => {});
+    raf = requestAnimationFrame(frame);
+    return stop;
+  }
   const stripNoteClose = (m) => {
     if (!m) return;
     [m.back, m.el].forEach((root) => {
@@ -1231,8 +1323,9 @@
       stage.innerHTML = `<div class="v23-scrim"></div><div class="v23-fx vb-${vb}">${VB_FX[vb] || ""}</div><div class="v313-lyr v23-cinema-lyr" data-lyr hidden style="display:none"><div class="v313-track"></div></div>`;
       document.body.appendChild(stage);
     }
+    const stopMp4 = stage && VB_MP4[vb] ? mountVibeMp4($(".v23-fx", stage), vb) : () => {};
     const m = modal(`<div class="v23-view vb-${vb}">${vibeBadge(vb)}${own ? mineHtml : theirHtml}</div>`, { cls: "v23-viewer sheet11 v24-sheet", noFocus: true, onClose: () => {
-      unfollow(); stopPreview();
+      unfollow(); stopPreview(); stopMp4();
       if (stage) { stage.classList.add("is-out"); setTimeout(() => stage.remove(), 180); }
     } });
     stripNoteClose(m);

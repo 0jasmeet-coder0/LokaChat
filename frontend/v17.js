@@ -170,7 +170,7 @@
 
     // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
     const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), qIn = $("#chat-q", pane);
-    let lastScrollY = { chats: 0, channels: 0 };
+    let lastScrollY = { chats: 0, channels: 0 }, scrollTravel = { chats: 0, channels: 0 };
     // v23.js injects #v23-tray in place of #notes-row; either one is "the Notes row".
     const notesRow = () => {
       const tray = $("#v23-tray", pane);
@@ -178,29 +178,47 @@
       return $("#notes-row", pane);
     };
     const syncNotesHeight = () => {
-      if (!listWrap || listWrap.classList.contains("v35-notes-hidden")) return;
+      if (!listWrap || listWrap.classList.contains("notes-tucked")) return;
       const el = notesRow();
       if (!el) return;
       const h = Math.round(el.getBoundingClientRect().height);
       if (h > 20) listWrap.style.setProperty("--v35-notes-h", h + 2 + "px");
     };
+    // Binary snap: the class flips once and the 240ms CSS transition plays the whole tuck / untuck. While it plays the scroller
+    // is resized by the collapsing row (which clamps scrollTop), so scroll events are ignored until it settles and then re-baselined.
+    let tuckLockUntil = 0, rebaseT = 0;
+    const rebase = () => {
+      [[v17List, "chats"], [src, "channels"]].forEach(([el, k]) => { if (el) { lastScrollY[k] = Math.max(0, el.scrollTop); scrollTravel[k] = 0; } });
+    };
     const setNotesHidden = (hide) => {
       if (!listWrap) return;
       if (hide && ((qIn && (document.activeElement === qIn || qIn.value.trim())) || document.body.classList.contains("in-chat"))) hide = false;
-      syncNotesHeight();                          // capture the natural height before collapsing
-      listWrap.classList.toggle("v35-notes-hidden", !!hide);
+      const want = !!hide;
+      syncNotesHeight();                          // capture the natural height before collapsing (no-op while tucked)
+      if (want === listWrap.classList.contains("notes-tucked")) return;
+      tuckLockUntil = performance.now() + 320;
+      listWrap.classList.toggle("notes-tucked", want);
+      clearTimeout(rebaseT); rebaseT = setTimeout(rebase, 340);
+    };
+    // only tuck when enough list remains below to keep scrollTop > 10 after the scroller grows by the Notes height
+    const canTuck = (el) => {
+      const nr = notesRow();
+      return el.scrollHeight - el.clientHeight > ((nr && nr.offsetHeight) || 0) + 24;
     };
     pane._v35SetNotesHidden = setNotesHidden;
     const bindInboxScroll = (el, key) => {
       if (!el) return;
       el.addEventListener("scroll", () => {
         if (el.hidden) return;
+        if (performance.now() < tuckLockUntil) { lastScrollY[key] = Math.max(0, el.scrollTop); scrollTravel[key] = 0; return; }
         const y = Math.max(0, el.scrollTop);
         const dy = y - (lastScrollY[key] || 0);
         lastScrollY[key] = y;
-        if (y <= 8) setNotesHidden(false);
-        else if (dy > 8 && y > 18) setNotesHidden(true);
-        else if (dy < -6) setNotesHidden(false);
+        if (dy && Math.sign(dy) !== Math.sign(scrollTravel[key])) scrollTravel[key] = 0;
+        scrollTravel[key] += dy;
+        if (y <= 10) { setNotesHidden(false); scrollTravel[key] = 0; }
+        else if (scrollTravel[key] > 4 && y > 18) { if (listWrap.classList.contains("notes-tucked") || canTuck(el)) setNotesHidden(true); }
+        else if (scrollTravel[key] < -6) setNotesHidden(false);
       }, { passive: true });
     };
     bindInboxScroll(v17List, "chats");

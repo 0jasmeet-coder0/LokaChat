@@ -127,6 +127,21 @@
     ${p.title ? `<b>${esc(p.title)}</b>` : ""}${p.caption ? `<p class="x-text">${esc(p.caption)}</p>` : ""}${p.media_url ? `<img class="x-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}
     <div class="row">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button></div></article>`;
 
+  const reelFillRequested = new WeakSet();
+  // Top-up pool for the 2x2 Reels shelf: filled from the clips + explore feeds when the Home slice has < 4 reels.
+  let reelTopUp = [], reelTopUpAt = 0, reelTopUpBusy = false;
+  function topUpReels() {
+    if (reelTopUpBusy || Date.now() - reelTopUpAt < 60000) return;
+    reelTopUpBusy = true;
+    Promise.allSettled(["clips", "explore"].map((t) => api.get("/posts/feed?limit=40&tab=" + t))).then((rs) => {
+      const posts = rs.flatMap((r) => (r.status === "fulfilled" && r.value && Array.isArray(r.value.posts) ? r.value.posts : []));
+      const before = reelTopUp.length;
+      try { App.remember(posts); } catch (e) { /* ignore */ }
+      reelTopUp = posts.filter((p) => !p.is_sponsored && isReel(p));
+      reelTopUpAt = Date.now(); reelTopUpBusy = false;
+      if (reelTopUp.length !== before && S.route === "home") App.paintPage1(true);
+    });
+  }
   App.paintPage1 = (forcePaint) => {
     const tab = S.homeTab, key = tab === "following" ? "following" : "recommended";
     const box = $("#feed"), main = App.cacheGet("feed:" + key);
@@ -140,6 +155,7 @@
       fewer ? 1 : 0,
       main.length,
       main[0] ? main[0].id : "",
+      reelTopUp.length,
     ].join("|");
     if (!forcePaint && box._p1Sig === sig && $(".p1-feed", box)) return;
     box._p1Sig = sig;
@@ -147,10 +163,22 @@
     const mineOnly = (l) => (tab === "following" ? l.filter((p) => followed.has(p.author && p.author.id)) : l);
     const hidden = new Set(read("loka_hidden_posts", [])), seen = new Set();
     const uniq = (l) => l.filter((p) => !hidden.has(p.id) && !seen.has(p.id) && seen.add(p.id));
-    const clips = mineOnly(App.cacheGet("feed:clips") || []);
+    const clips = App.cacheGet("feed:clips") || [];
     const comm = uniq(mineOnly(App.cacheGet("feed:community") || [])).slice(0, 3);
     const ads = uniq(main.concat(clips).filter((p) => p.is_sponsored));
-    const reels = uniq(clips.concat(main).filter((p) => !p.is_sponsored && isReel(p)));
+    const isShelfReel = (p) => p && !p.is_sponsored && isReel(p);
+    const reels = uniq(clips.concat(main).filter(isShelfReel));
+    if (reels.length < 4) {   // top up from every other cached source so the 2x2 grid is full whenever 4 reels exist
+      const pool = [].concat(App.cacheGet("explore") || [], App.cacheGet("feed:recommended") || [], App.cacheGet("feed:following") || [], reelTopUp);
+      reels.push(...uniq(pool.filter(isShelfReel)));
+    }
+    if (reels.length < 4) {
+      if (!reelFillRequested.has(main) && App.loadFeedTab) {
+        reelFillRequested.add(main);
+        App.loadFeedTab("clips", true).catch(() => {});
+      }
+      topUpReels();
+    }
     const videos = uniq(main.filter((p) => !p.is_sponsored && !isReel(p) && p.type !== "community"));
     if (!ads.length && reels.length < 2 && !comm.length && !videos.length) { box._p1Sig = ""; return; }   // keep the empty state
     App.remember(ads.concat(reels, comm, videos));
@@ -158,7 +186,7 @@
     let html = ads.length ? adCard(ads.shift()) : "";
     html += document.getElementById("v28-ad-slot") ? '<div class="v28-ad-slot home-ad-slot" data-placement="home"></div>' : '<div id="v28-ad-slot" class="v28-ad-slot home-ad-slot" data-placement="home"></div>';
     if (tab === "live") html += '<p class="muted center p1-note">No one is live right now. Here is what to watch meanwhile.</p>';
-    html += reelShelf(reels, fewer ? 2 : 4);
+    html += reelShelf(reels, 4);
     const tunes = [];
     main.concat(clips).forEach((p) => { const t = App.parseMusic(p.music); if (t && t.url && !tunes.some((x) => x.url === t.url)) tunes.push(t); });
     if (tunes.length) html += `<section class="p1-box"><h3 class="x-h">${icon("music")}Music</h3><div class="x-carousel hscroll">${tunes.slice(0, 6).map((t) => `<div class="x-tune"><b class="ellipsis">${esc(t.title)}</b><span class="muted small ellipsis">${esc(t.artist || "")}</span>${App.audioChip(t.url, { start: t.start, len: t.len })}</div>`).join("")}</div></section>`;
@@ -172,40 +200,58 @@
     watch(box);
   };
 
-  // ---------- inline autoplay: one muted video, the most centred one, once scrolling stops ----------
-  let io = null, settle = 0;
-  const ratios = new Map();
+  // Inline autoplay is restricted to the middle of the viewport.
+  let io = null, frame = 0, current = null, userPlay = null;
+  const candidates = new Set(), inBand = new WeakSet();
   const muteLabel = (v) => {
     const b = $('[data-action="p1-mute"]', v.closest(".x-ad")); if (!b) return;
     b.innerHTML = icon(v.muted ? "mute" : "volume"); b.setAttribute("aria-label", v.muted ? "Unmute" : "Mute");
   };
   function pick() {
     let best = null, dist = Infinity;
-    ratios.forEach((r, v) => {
-      if (r < 0.65 || !v.isConnected || S.route !== "home") return;
-      const b = v.getBoundingClientRect(), d = Math.abs(b.top + b.height / 2 - window.innerHeight / 2);
-      if (d < dist) { best = v; dist = d; }
+    candidates.forEach((v) => {
+      if (!v.isConnected || S.route !== "home" || document.hidden) return;
+      const b = (v.closest(".p1-card, .p1-ad") || v).getBoundingClientRect();
+      const center = b.top + b.height / 2, d = Math.abs(center - window.innerHeight / 2);
+      if (b.height && (!io || inBand.has(v)) && center >= window.innerHeight * 0.30 && center <= window.innerHeight * 0.70 && d < dist) {
+        best = v; dist = d;
+      }
     });
-    ratios.forEach((r, v) => {
+    current = best;
+    if (userPlay && userPlay !== best) userPlay = null;
+    candidates.forEach((v) => {
       if (v === best) { if (v.paused) { v.muted = true; muteLabel(v); v.play().catch(() => {}); } }
       else if (!v.paused) v.pause();
     });
   }
-  const later = () => { clearTimeout(settle); settle = setTimeout(pick, 220); };
+  const later = () => {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; pick(); });
+  };
   function watch(box) {
     if (io) io.disconnect();
-    ratios.clear();
-    if (!window.IntersectionObserver) return;
-    io = new IntersectionObserver((es) => { es.forEach((e) => ratios.set(e.target, e.isIntersecting ? e.intersectionRatio : 0)); later(); }, { threshold: [0, 0.65, 1] });
-    $$("video[data-auto]", box).forEach((v) => io.observe(v));
+    candidates.forEach((v) => v.pause());
+    candidates.clear(); current = null;
+    io = window.IntersectionObserver
+      ? new IntersectionObserver((es) => { es.forEach((en) => { if (en.isIntersecting) inBand.add(en.target); else { inBand.delete(en.target); if (en.target === current) en.target.pause(); } }); later(); }, { rootMargin: "-28% 0px -28% 0px", threshold: 0 })
+      : null;
+    $$("video[data-auto]", box).forEach((v) => { candidates.add(v); if (io) io.observe(v); });
+    later();
   }
-  document.addEventListener("scroll", () => { if (S.route === "home") later(); }, { capture: true, passive: true });
+  document.addEventListener("scroll", () => { if (S.route === "home") { pick(); later(); } }, { capture: true, passive: true });
+  window.addEventListener("resize", later);
+  document.addEventListener("visibilitychange", pick);
+  // Catch-all: only pick() (middle band) or an explicit unmute tap may start a Home feed video; anything else is paused at once.
+  document.addEventListener("play", (e) => {
+    const v = e.target;
+    if (!(v instanceof HTMLVideoElement) || !v.hasAttribute("data-auto") || S.route !== "home" || !candidates.has(v)) return;
+    if (v !== current && v !== userPlay) v.pause();
+  }, true);
   window.addEventListener("hashchange", () => $$("#feed video").forEach((v) => v.pause()));
 
   App.actions["p1-mute"] = (el, ev) => {
     if (ev) ev.stopPropagation();
     const v = $("video", el.closest(".x-ad")); if (!v) return;
-    v.muted = !v.muted; muteLabel(v); if (!v.muted) v.play().catch(() => {});
+    v.muted = !v.muted; muteLabel(v); if (!v.muted) { userPlay = v; v.play().catch(() => {}); }
   };
   const ccMap = new WeakMap();
   App.actions["p1-cc"] = (el, ev) => {

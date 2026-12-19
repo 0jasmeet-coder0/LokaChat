@@ -379,6 +379,21 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 }
 .v23-cinema-stage .v23-fx.vb-chill .v23-stars { inset: 0; opacity: .8; background-repeat: repeat; background-size: 220px 220px; background-image: radial-gradient(1.4px 1.4px at 30px 40px, #fff, transparent), radial-gradient(1.2px 1.2px at 140px 90px, #c7d2fe, transparent), radial-gradient(1.6px 1.6px at 90px 170px, #fff, transparent), radial-gradient(1.2px 1.2px at 190px 30px, #a5b4fc, transparent); animation: v23-twinkle 5s ease-in-out infinite; }
 .v23-cinema-stage .v23-fx.vb-chill .v23-shoot { top: 15%; left: -22%; width: 150px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff); filter: drop-shadow(0 0 7px #fff); transform: rotate(16deg); animation: v23-shoot 8s ease-in infinite; }
+/* extra small comets from varied sky positions / angles (--a = travel angle, --dx/--dy = travel vector) */
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 { opacity: 0; height: 1.6px; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2 { top: 33%; left: 106%; width: 96px; --a: 164deg; --dx: -620px; --dy: 178px; transform: rotate(164deg); animation: v23-comet 9s ease-in 2.5s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3 { top: 6%; left: 34%; width: 74px; --a: 32deg; --dx: 440px; --dy: 275px; transform: rotate(32deg); animation: v23-comet 11s ease-in 5s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 { top: 24%; left: 94%; width: 62px; --a: 140deg; --dx: -322px; --dy: 270px; transform: rotate(140deg); animation: v23-comet 13s ease-in 7.5s infinite; }
+@keyframes v23-comet { 0%, 78% { opacity: 0; transform: translate3d(0, 0, 0) rotate(var(--a)); } 82% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--a)); } }
+
+/* v35.3: keyed .mp4 vibe stage (Disco / Heart / Fire): hidden source <video> + transparent canvas drawn behind the scrim-free lyrics and the bottom Note sheet */
+.v23-cinema-stage .v23-fx > .v23-mp4-src { left: -9999px; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+.v23-cinema-stage .v23-fx > .v23-mp4-canvas {
+  left: 0; top: 0; width: 100%; height: 66%; z-index: 0; pointer-events: none; object-fit: cover; object-position: 50% 30%;
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent 100%); mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+}
+.v23-cinema-stage .v23-fx.has-mp4 > :not(.v23-mp4-canvas):not(.v23-mp4-src) { display: none !important; }
+
 @keyframes v23-aurora { from { transform: translateX(-4%) skewY(-4deg) scaleY(1); opacity: .65; } to { transform: translateX(4%) skewY(5deg) scaleY(1.14); opacity: .95; } }
 @keyframes v23-twinkle { 0%, 100% { opacity: .55; } 50% { opacity: .9; } }
 @keyframes v23-shoot { 0%, 80% { opacity: 0; transform: translate3d(0, 0, 0) rotate(16deg); } 84% { opacity: 1; } 100% { opacity: 0; transform: translate3d(760px, 240px, 0) rotate(16deg); } }

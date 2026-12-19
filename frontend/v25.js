@@ -2074,12 +2074,33 @@
   // v32.4: Home page scroll behavior: hide #topbar on scroll down, keep hidden while scrolling up mid-feed,
   // and only reveal #topbar when completely back at the top (scrollTop <= 10). Keep feed tabs pinned at top: 0.
   let homeLastY = 0, homeAcc = 0, homeTopHidden = false;
+  let homeTabsSpacer = null, homeTabsAnimation = null;
   const setHomeTopHidden = (on) => {
+    if (homeTopHidden === !!on) return;
+    const tabs = $('.sticky-tabs', $('[data-pane="home"]'));
+    const before = tabs && tabs.getBoundingClientRect();
+    if (homeTabsAnimation) { homeTabsAnimation.cancel(); homeTabsAnimation = null; }
     homeTopHidden = !!on;
+    if (tabs && on) {
+      const rect = tabs.getBoundingClientRect();
+      homeTabsSpacer = document.createElement("div");
+      homeTabsSpacer.style.height = rect.height + "px";
+      homeTabsSpacer.style.marginBottom = getComputedStyle(tabs).marginBottom;
+      tabs.before(homeTabsSpacer);
+      tabs.style.setProperty("--home-tabs-left", rect.left + "px");
+      tabs.style.setProperty("--home-tabs-width", rect.width + "px");
+    }
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
+    if (!on && homeTabsSpacer) { homeTabsSpacer.remove(); homeTabsSpacer = null; }
+    if (tabs && before && tabs.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const after = tabs.getBoundingClientRect();
+      homeTabsAnimation = tabs.animate(
+        [{ transform: `translateY(${before.top - after.top}px)` }, { transform: "translateY(0)" }],
+        { duration: 240, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+      );
+    }
   };
   const getHomeScrollY = () => {
-    const youPg = $('[data-pane="you"] > .page');
     const homePg = $('[data-pane="home"] > .page');
     return Math.max(
       window.scrollY || 0,
@@ -2088,8 +2109,7 @@
       document.body ? document.body.scrollTop || 0 : 0,
       ($("#view") && $("#view").scrollTop) || 0,
       ($("#main") && $("#main").scrollTop) || 0,
-      (homePg && homePg.scrollTop) || 0,
-      (youPg && youPg.scrollTop) || 0
+      (homePg && homePg.scrollTop) || 0
     );
   };
   const hasScrolledAncestor = (target) => {
@@ -2099,13 +2119,13 @@
     return false;
   };
   function syncHomeChrome() {
-    if (document.body.dataset.route !== "home" || !window.matchMedia("(max-width: 767px)").matches) {
+    if (document.body.dataset.route !== "home") {
       homeLastY = 0; homeAcc = 0;
       setHomeTopHidden(false);
       return;
     }
     const y = getHomeScrollY();
-    if (y <= 8) {
+    if (y <= 10) {
       homeLastY = y; homeAcc = 0;
       setHomeTopHidden(false);
       return;
@@ -2114,7 +2134,7 @@
     homeLastY = y;
     if (dy > 0) {
       homeAcc += dy;
-      if (homeAcc > 10 || y > 28) { setHomeTopHidden(true); homeAcc = 0; }
+      if (homeAcc > 4 && y > 18) { setHomeTopHidden(true); homeAcc = 0; }
     } else if (dy < 0) {
       homeAcc = 0;
       // Intentionally keep #topbar hidden while scrolling up mid-feed until scrollTop <= 10

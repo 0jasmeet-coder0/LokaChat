@@ -863,7 +863,37 @@
       if (offBusRoute) offBusRoute();
       if (navEl) navEl.removeEventListener("transitionend", onNavTrans);
     };
+    // Untuck on release so the first tap survives drag click suppression.
+    let tabPress = null, tabClickUntil = 0;
+    const isTucked = () => !!tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r");
+    root.addEventListener("pointerdown", (e) => {
+      if (!root.classList.contains("mini") || (e.button && e.button !== 0) || !isTucked() ||
+          e.target.closest('[data-p="mini-close"]')) return;
+      tabPress = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      try { root.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    }, true);
+    root.addEventListener("pointermove", (e) => {
+      if (tabPress && e.pointerId === tabPress.id && (Math.abs(e.clientX - tabPress.x) >= 8 || Math.abs(e.clientY - tabPress.y) >= 8)) tabPress.moved = true;
+    }, true);
+    // One tap (dx < 8 && dy < 8) untucks at once. A pointercancel with no real movement (finger wobble) counts as the tap too,
+    // so the first tap is never eaten by the browser taking over the gesture.
+    const finishTabTap = (e, cancelled) => {
+      if (!tabPress || e.pointerId !== tabPress.id) return;
+      const p = tabPress; tabPress = null;
+      try { root.releasePointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+      const tap = !p.moved && (cancelled || (Math.abs(e.clientX - p.x) < 8 && Math.abs(e.clientY - p.y) < 8));
+      if (tap && root.classList.contains("mini") && isTucked()) {
+        tabClickUntil = Date.now() + 500;
+        e.stopPropagation();
+        untuck();
+      }
+    };
+    root.addEventListener("pointerup", (e) => finishTabTap(e, false), true);
+    root.addEventListener("pointercancel", (e) => finishTabTap(e, true), true);
     root.addEventListener("click", (e) => {
+      if (Date.now() < tabClickUntil) {
+        tabClickUntil = 0; e.stopImmediatePropagation(); e.preventDefault(); return;
+      }
       if (!root.classList.contains("mini")) return;
       if ((tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) && !e.target.closest('[data-p="mini-close"]')) {
         e.stopImmediatePropagation();

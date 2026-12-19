@@ -540,6 +540,11 @@
 
   // ---------- hover-to-preview (muted live preview inside the thumbnail) ----------
   let hov = null, hovTimer = 0;
+  const inHomePreviewBand = (el) => {
+    if (S.route !== "home") return true;
+    const r = el.getBoundingClientRect(), center = r.top + r.height / 2;
+    return el.isConnected && r.height > 0 && center >= window.innerHeight * 0.30 && center <= window.innerHeight * 0.70;
+  };
   const stopPreview = () => {
     clearTimeout(hovTimer);
     if (!hov) return;
@@ -552,10 +557,10 @@
     const t = e.target.closest && e.target.closest(".thumb[data-prev]");
     if (t === hov) return;
     stopPreview();
-    if (!t) return;
+    if (!t || !inHomePreviewBand(t)) return;
     hov = t;
     hovTimer = setTimeout(() => {
-      if (hov !== t) return;
+      if (hov !== t || !inHomePreviewBand(t)) { stopPreview(); return; }
       const v = document.createElement("video");
       v.className = "prev"; v.muted = true; v.loop = true; v.playsInline = true; v.preload = "metadata"; v.src = t.dataset.prev;
       t.appendChild(v);
@@ -563,6 +568,7 @@
     }, 250);
   });
   document.addEventListener("mouseout", (e) => { if (hov && !hov.contains(e.relatedTarget)) stopPreview(); });
+  document.addEventListener("scroll", () => { if (hov && !inHomePreviewBand(hov)) stopPreview(); }, { capture: true, passive: true });
 
   // ============================================================ Home hub
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
