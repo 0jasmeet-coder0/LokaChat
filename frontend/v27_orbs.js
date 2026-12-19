@@ -2405,9 +2405,11 @@
   };
   const onBatch = (batch) => {
     if (!S.user) return;
+    const r = (Bus && Bus.route && Bus.route().name) || S.route || document.body.dataset.route;
+    if (r === "settings" || r === "premium" || r === "lib") return;
     const hasRelevantAdd = batch.added.some((n) => !isOptNode(n) && ((n.nodeType === 1 && !isV27Node(n))
         || (n.nodeType === 3 && n.parentNode && n.parentNode.classList && n.parentNode.classList.contains("avatar"))));
-    const hasRelevantRem = batch.removed.some((r) => !isOptNode(r.parent) && isV27Node(r.node) && r.parent && r.parent.isConnected);
+    const hasRelevantRem = batch.removed.some((rm) => !isOptNode(rm.parent) && isV27Node(rm.node) && rm.parent && rm.parent.isConnected);
     if (!hasRelevantAdd && !hasRelevantRem) return;
     // When an options sheet is open and only the options modal was added/updated, sync its labels without rescanning the DOM
     const optSheetOpen = !!$(".v25-opt-sheet, .v25-opts-sheet");
@@ -2460,7 +2462,7 @@
   }, true);
 
   if (Bus) {
-    Bus.onDomChange(onBatch);
+    Bus.onDomChange(onBatch, { pauseOnBusy: true });
     Bus.onRoute(() => scheduleScan(true));
   } else {
     // fallback only if v28_core_perf.js failed to load
@@ -2472,7 +2474,7 @@
   // Refresh expired peer cosmetics (>45s TTL) on tab return or passive idle
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user) scheduleScan(false); });
   window.addEventListener("focus", () => { if (S.user) scheduleScan(false); });
-  setInterval(() => { if (S.user && !document.hidden) scheduleScan(false); }, COS_TTL);
+  setInterval(() => { if (S.user && document.visibilityState === "visible" && (S.route === "messages" || S.route === "you" || S.route === "u")) scheduleScan(false); }, COS_TTL);
   if (S.user) {
     hydrateCache();
     ensureCatalog();

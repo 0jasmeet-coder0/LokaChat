@@ -23,87 +23,7 @@
     if (old) old.replaceWith(me); else a.prepend(me);
   };
 
-  // ============================================================ 2.2 Search bookmark -> Saved collections
-  const search = App.routes.search;
-  if (search && search.mount) {
-    const mount0 = search.mount;
-    search.mount = function (pane) {
-      const r = mount0.apply(this, arguments);
-      const q = $("#q", pane);
-      if (q && !$(".v17-searchrow", pane)) {
-        const row = document.createElement("div");
-        row.className = "v17-searchrow";
-        q.before(row); row.appendChild(q);
-        row.insertAdjacentHTML("beforeend", `<button type="button" class="v17-icbtn" data-action="v17-saved" aria-label="Saved collections">${icon("bookmark")}</button>`);
-      }
-      return r;
-    };
-  }
-  App.actions["v17-saved"] = () => App.go("/saved");
-
-  const collKey = () => "loka_collections:" + S.user.id;
-  const colls = () => read(collKey(), []);
-  const thumb = (p) => App.postThumb(p) || "";
-  const tile = (p) => `<div class="v17-tile" data-action="open-post" data-id="${esc(p.id)}">${thumb(p) ? `<img src="${esc(thumb(p))}" alt="" loading="lazy">` : `<span>${esc((p.title || p.caption || "Post").slice(0, 80))}</span>`}</div>`;
-  const cover = (posts) => {
-    const t = posts.map(thumb).filter(Boolean).slice(0, 4);
-    return t.length ? `<span class="v17-cover ${t.length < 4 ? "one" : ""}">${(t.length < 4 ? t.slice(0, 1) : t).map((u) => `<img src="${esc(u)}" alt="">`).join("")}</span>` : `<span class="v17-cover one">${icon("bookmark")}</span>`;
-  };
-  let savedOpen = "";        // "" = overview, "all", "audio" or a collection id
-  function paintSaved() {
-    const box = $("#v17-saved"); if (!box) return;
-    const posts = App.cacheGet("feed:saved"), audios = App.cacheGet("audios") || [];
-    if (!posts) { box.innerHTML = '<div class="spinner"></div>'; return; }
-    const list = colls(), coll = list.find((c) => c.id === savedOpen);
-    const inColl = (c) => posts.filter((p) => c.ids.includes(p.id));
-    const title = savedOpen === "all" ? "All posts" : savedOpen === "audio" ? "Audio" : coll ? coll.name : "Saved";
-    const head = `<div class="v17-top"><button type="button" class="v17-icbtn" data-action="v17-saved-back" aria-label="Back">${icon("back")}</button><h3 class="ellipsis">${esc(title)}</h3>
-      ${coll ? `<button type="button" class="v17-icbtn" data-action="v17-coll-del" aria-label="Delete collection">${icon("trash")}</button>` : savedOpen ? "" : `<button type="button" class="v17-icbtn" data-action="v17-coll-new" aria-label="New collection">${icon("add")}</button>`}</div>`;
-    let body;
-    if (savedOpen === "audio") {
-      body = audios.length ? `<div class="aud-list">${audios.map((t) => `<div class="aud-row card"><span class="cv">${t.cover ? `<img src="${esc(t.cover)}" alt="">` : ""}</span><div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { label: "30s" })}</div></div>`).join("")}</div>`
-        : App.emptyBox("music", "No saved audio", "Songs you save appear here.");
-    } else if (savedOpen === "all" || coll) {
-      const items = coll ? inColl(coll) : posts;
-      body = items.length ? `<div class="v17-grid">${items.map(tile).join("")}</div>` : App.emptyBox("bookmark", "Nothing here yet", "Posts, reels and videos you save appear here.");
-    } else {
-      const card = (id, name, art, n) => `<button type="button" class="v17-coll" data-action="v17-coll-open" data-id="${esc(id)}">${art}<b class="ellipsis">${esc(name)}</b><small class="muted">${n}</small></button>`;
-      body = `<div class="v17-colls">${card("all", "All posts", cover(posts), posts.length)}${card("audio", "Audio", `<span class="v17-cover one">${icon("music")}</span>`, audios.length)}${list.map((c) => card(c.id, c.name, cover(inColl(c)), inColl(c).length)).join("")}</div>`;
-    }
-    box.innerHTML = head + body;
-  }
-  App.routes.saved = {
-    mount(pane) { pane.innerHTML = '<div class="page narrow" id="v17-saved"></div>'; },
-    show() {
-      paintSaved();
-      App.swr("feed:saved", async () => App.remember((await api.get("/posts/feed?tab=saved&limit=60")).posts), () => paintSaved(), { fresh: 5000 })
-        .then(paintSaved).catch((e) => fail(e, "Couldn't load saved items"));
-      App.loadAudios().then(paintSaved).catch(() => {});
-    },
-  };
-  App.actions["v17-saved-back"] = () => { if (savedOpen) { savedOpen = ""; paintSaved(); } else if (history.length > 1) history.back(); else App.go("/search"); };
-  App.actions["v17-coll-open"] = (el) => { savedOpen = el.dataset.id; paintSaved(); };
-  App.actions["v17-coll-del"] = () => {
-    const prev = colls(), removed = prev.find((c) => c.id === savedOpen);
-    const prevId = savedOpen;
-    write(collKey(), prev.filter((c) => c.id !== savedOpen)); savedOpen = ""; paintSaved();
-    if (App.toastUndo && removed) {
-      App.toastUndo(`Deleted "${removed.name || "collection"}"`, () => { write(collKey(), prev); savedOpen = prevId; paintSaved(); });
-    }
-  };
-  App.actions["v17-coll-new"] = () => {
-    const posts = App.cacheGet("feed:saved") || [];
-    const m = modal(`<h3>New collection</h3><p class="muted small">Collections are stored on this device.</p><input type="text" maxlength="30" placeholder="Collection name">
-      <div class="v17-pick">${posts.map((p) => `<label>${thumb(p) ? `<img src="${esc(thumb(p))}" alt="">` : ""}<input type="checkbox" value="${esc(p.id)}"></label>`).join("")}</div>
-      <div class="modal-actions"><button type="button" class="btn primary" data-v17="save">Create</button></div>`);
-    m.el.addEventListener("click", (e) => {
-      if (!e.target.closest('[data-v17="save"]')) return;
-      const name = $('input[type="text"]', m.el).value.trim();
-      if (!name) { toast("Give the collection a name", "err"); return; }
-      write(collKey(), colls().concat({ id: crypto.randomUUID(), name, ids: $$(".v17-pick input:checked", m.el).map((i) => i.value) }));
-      m.close(); paintSaved();
-    });
-  };
+  // search.mount bookmark button is built natively by v6.js; App.routes.saved is owned by v32_screens.js.
 
   // ============================================================ people suggestions (Messages + New message)
   let sugg = null, suggFlight = null, followReqs = [], view = "main", allSugg = false;
@@ -111,7 +31,7 @@
   const dismissed = () => read(dismissKey(), []);
   const visibleSugg = () => (sugg || []).filter((u) => !dismissed().includes(u.username));
   function loadSugg(force) {
-    if (!force && sugg) return Promise.resolve(sugg);
+    if (!force && sugg && App.swrIsFresh("people:suggested", App.TTL_15M)) return Promise.resolve(sugg);
     if (!force && suggFlight) return suggFlight;
     const p = App.swr("people:suggested", async () => {
       let users = [];
@@ -122,10 +42,10 @@
         explorePosts.forEach((pItem) => { const a = pItem && pItem.author; if (a && !seen.has(a.username) && !S.following.has(a.username)) { seen.add(a.username); users.push(a); } });
       }
       return users;
-    }, (users) => {
+    }, (users, fromCache) => {
       sugg = Array.isArray(users) ? users : [];
-      sync();
-    }, { force, fresh: Infinity }).then((users) => {
+      if (!fromCache) sync();
+    }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).then((users) => {
       sugg = Array.isArray(users) ? users : [];
       return sugg;
     }).finally(() => { if (suggFlight === p) suggFlight = null; });
@@ -231,21 +151,31 @@
     $("#chat-q", pane).placeholder = "Search or ask Aurora AI";
     src.insertAdjacentHTML("beforebegin", `<div class="v17-mh"><button type="button" class="on" data-action="v17-tab" data-v17tab="chats">Messages</button><button type="button" data-action="v17-tab" data-v17tab="channels">Channels</button><button type="button" class="v17-req" data-action="v17-requests">Requests</button></div>
       <button type="button" class="btn sm" id="v17-newch" data-action="new-channel" hidden>New channel</button><div id="v17-list"></div>`);
-    // chat.js keeps painting #chat-scroll; mirror it into the new list whenever it changes
-    new MutationObserver(sync).observe(src, { childList: true, subtree: true });
-    new MutationObserver(decorateNotes).observe(notes, { childList: true });
+    // Shared LokaBus batching (route-gated to messages) instead of two private MutationObservers
+    if (window.LokaBus) {
+      window.LokaBus.onDomChange((batch) => {
+        if (!src.isConnected) return;
+        const touched = (n) => src.contains(n) || notes.contains(n);
+        if ((batch.added || []).some(touched) || (batch.removed || []).some((x) => touched(x.parent))) {
+          sync();
+          decorateNotes();
+        }
+      }, { route: "messages", pauseOnBusy: true });
+    } else {
+      new MutationObserver(sync).observe(src, { childList: true, subtree: true });
+      new MutationObserver(decorateNotes).observe(notes, { childList: true });
+    }
     $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
   };
-  App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs) => {
+  App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs, fromCache) => {
     followReqs = reqs || [];
-    sync();
-  }, { force, fresh: Infinity }).catch(() => {});
+    if (!fromCache) sync();
+  }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
   App.loadMessagesSugg = loadSugg;
   const show1 = msgs.show;
   msgs.show = function (ctx) {
-    App.loadFollowRequests(false);
-    loadSugg(false).catch(() => {});
-    sync();   // v32: paint the list from what is already cached before anything is fetched
+    if (!App.swrIsFresh("follow-requests", App.TTL_15M)) App.loadFollowRequests(false);
+    if (!App.swrIsFresh("people:suggested", App.TTL_15M)) loadSugg(false).catch(() => {});
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();
     return r;
@@ -276,19 +206,7 @@
     };
   }
   const reset0 = App.resetChat;
-  App.resetChat = function () { try { if (S.user) localStorage.removeItem("loka_chat_prev:" + S.user.id); } catch (e) { /* ignore */ } sugg = null; followReqs = []; view = "main"; allSugg = false; savedOpen = ""; return reset0 ? reset0.apply(this, arguments) : undefined; };
-
-  // ============================================================ 3.2 note reply sheet
-  const noteView = App.actions["note-view"];
-  App.actions["note-view"] = function (el) {
-    noteView.apply(this, arguments);
-    const n = (App.cacheGet("notes") || []).find((x) => x.user.id === el.dataset.id);
-    const top = App.topModal();
-    if (!n || n.user.id === S.user.id || !top) return;
-    $$('.s-reply [data-action="note-emoji"]', top.el).forEach((b, i) => { const e = ["✨", "😷", "😍"][i]; if (e) { b.dataset.e = e; b.textContent = e; } });
-    const disc = $(".s-disc", top.el), t = App.safeTrack(n.track);
-    if (disc && t && t.cover) { disc.classList.add("v17-disc"); disc.innerHTML = `<img src="${esc(t.cover)}" alt="">`; }
-  };
+  App.resetChat = function () { try { if (S.user) localStorage.removeItem("loka_chat_prev:" + S.user.id); } catch (e) { /* ignore */ } sugg = null; followReqs = []; view = "main"; allSugg = false; return reset0 ? reset0.apply(this, arguments) : undefined; };
 
   // ============================================================ 3.3 New message / Group chat
   const channelForm = App.actions["new-chat"];

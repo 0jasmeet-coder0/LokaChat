@@ -13,7 +13,7 @@
   const esc = App.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const Bus = window.LokaBus;
 
-  const EXIT_MS = 175;
+  const EXIT_MS = 160;
   const THEME_KEY = "loka_theme_mode";
   const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
     || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -50,7 +50,7 @@
   }
 
   // =====================================================================
-  // 1. Origin-Aware Dropdowns, Popups & Shorter Exits (175ms)
+  // 1. Origin-Aware Dropdowns, Popups & Shorter Exits (160ms)
   // =====================================================================
   const closeTimers = new WeakMap();
 
@@ -73,35 +73,24 @@
     closeTimers.set(el, t);
   }
 
-  // Dropdown menus (.menu)
-  const origToggleMenu = App.actions["toggle-menu"];
-  const origCloseMenus = App.closeMenus;
-  App.closeMenus = () => {
-    try {
-      $$(".menu.open").forEach((m) => {
-        closeWithExit(m, () => m.classList.remove("open"));
-      });
-    } catch (e) {
-      if (origCloseMenus) origCloseMenus();
-    }
+  // Dropdown menus (.menu): single owner without wrapping origToggleMenu (prevents double-tap race during EXIT_MS)
+  App.closeMenus = (except) => {
+    $$(".menu.open").forEach((m) => {
+      if (m !== except) closeWithExit(m, () => m.classList.remove("open"));
+    });
   };
   App.actions["toggle-menu"] = function (el, ev) {
-    try {
-      const target = el && el.dataset && $("#" + el.dataset.target);
-      const wasOpen = target && target.classList.contains("open") && !target.classList.contains("v34-closing");
-      if (wasOpen) {
-        App.closeMenus();
-        return;
-      }
-      if (target) cancelClosing(target);
-      if (origToggleMenu) origToggleMenu.apply(this, arguments);
-      else if (origCloseMenus) origCloseMenus();
-      if (target && target.classList.contains("open")) {
-        applyOrigin(target, pointFrom(el, ev));
-      }
-    } catch (e) {
-      if (origToggleMenu) origToggleMenu.apply(this, arguments);
+    const target = el && el.dataset && $("#" + el.dataset.target);
+    if (!target) { App.closeMenus(); return; }
+    const isOpen = target.classList.contains("open") && !target.classList.contains("v34-closing");
+    if (isOpen) {
+      App.closeMenus();
+      return;
     }
+    App.closeMenus(target);
+    cancelClosing(target);
+    target.classList.add("open");
+    applyOrigin(target, pointFrom(el, ev));
   };
 
   // Origin on attachment menu, player menu, messages pill popover & DM context menus
@@ -119,19 +108,27 @@
     });
   }, { passive: true });
 
-  // Wrap App.closeCtx for DM context menu shorter exit
+  // Wrap App.closeCtx for DM context menu shorter exit (cancels safely if another menu opens)
+  let ctxExitT = 0;
   function hookCloseCtx() {
     if (!App.closeCtx || App.closeCtx._v34) return;
     const orig = App.closeCtx;
     const wrapped = function () {
       try {
+        clearTimeout(ctxExitT);
         const els = $$(".mctx-back, .mctx-pill, .mctx-menu, .mctx-more, .mctx-clone");
         if (!els.length || reducedMotion()) return orig.apply(this, arguments);
         els.forEach((n) => {
           n.classList.add("v34-closing");
           n.style.pointerEvents = "none";
         });
-        setTimeout(() => { try { orig.apply(this, arguments); } catch (e) {} }, EXIT_MS);
+        ctxExitT = setTimeout(() => {
+          ctxExitT = 0;
+          try {
+            if (!document.querySelector(".mctx-menu:not(.v34-closing)")) orig.apply(this, arguments);
+            else $$(".v34-closing.mctx-back, .v34-closing.mctx-pill, .v34-closing.mctx-menu, .v34-closing.mctx-more, .v34-closing.mctx-clone").forEach((n) => n.remove());
+          } catch (e) {}
+        }, EXIT_MS);
       } catch (e) {
         return orig.apply(this, arguments);
       }
@@ -141,23 +138,32 @@
   }
   hookCloseCtx();
 
-  // Origin-aware popups via #modal-root observer (covers both App.modal and destructured modal() closures, without ever delaying or trapping close)
+  // Origin-aware popups via App.modal wrap + shared LokaBus batching (zero private MutationObserver)
+  const seenModalNodes = new WeakSet();
   function applyModalOrigin(root) {
     if (!root) return;
     const pt = { x: lastPtr.x, y: lastPtr.y };
-    $$(".modal:not(.sheet11), .v25-opt-sheet, .v25-opts-sheet", root).forEach((el) => applyOrigin(el, pt));
+    const targets = root.matches && root.matches(".modal:not(.sheet11), .v25-opt-sheet, .v25-opts-sheet")
+      ? [root]
+      : $$(".modal:not(.sheet11), .v25-opt-sheet, .v25-opts-sheet", root);
+    targets.forEach((el) => {
+      if (seenModalNodes.has(el)) return;
+      seenModalNodes.add(el);
+      applyOrigin(el, pt);
+    });
   }
-  const modalRootEl = $("#modal-root");
-  if (modalRootEl && typeof MutationObserver === "function") {
-    try {
-      new MutationObserver((list) => {
-        for (const m of list) {
-          m.addedNodes.forEach((n) => {
-            if (n.nodeType === 1) requestAnimationFrame(() => safeCall(() => applyModalOrigin(n)));
-          });
-        }
-      }).observe(modalRootEl, { childList: true });
-    } catch (e) { /* ignore */ }
+  function scanModalOrigins() {
+    const root = $("#modal-root");
+    if (root && root.firstElementChild) applyModalOrigin(root);
+  }
+  if (typeof App.modal === "function" && !App.modal._v34) {
+    const origModal = App.modal;
+    App.modal = function () {
+      const h = origModal.apply(this, arguments);
+      if (h && h.el) requestAnimationFrame(() => safeCall(() => applyModalOrigin(h.el)));
+      return h;
+    };
+    App.modal._v34 = true;
   }
 
   if (typeof App.drawer === "function" && !App.drawer._v34) {
@@ -491,6 +497,15 @@
     </svg>`;
   }
 
+  function likeParticlesHtml(spread) {
+    const pts = [
+      [0, -spread], [Math.round(spread * 0.86), -Math.round(spread * 0.5)],
+      [Math.round(spread * 0.86), Math.round(spread * 0.5)], [0, spread],
+      [-Math.round(spread * 0.86), Math.round(spread * 0.5)], [-Math.round(spread * 0.86), -Math.round(spread * 0.5)],
+    ];
+    return pts.map(([px, py], i) => `<i class="v34-like-pt" style="--px:${px}px;--py:${py}px;--pd:${i * 18}ms"></i>`).join("");
+  }
+
   function spawnLiquidBurst(box, point) {
     if (!box || reducedMotion()) return;
     const host = box.tagName === "IMG" ? (box.parentElement || document.body) : box;
@@ -501,7 +516,7 @@
     h.className = "v34-liquid-burst";
     h.style.left = x + "px";
     h.style.top = y + "px";
-    h.innerHTML = liquidHeartSvg(96, 96, "v34hb");
+    h.innerHTML = liquidHeartSvg(96, 96, "v34hb") + likeParticlesHtml(42);
     host.appendChild(h);
     setTimeout(() => h.remove(), 800);
   }
@@ -512,7 +527,7 @@
     h.className = "v34-liquid-burst mini";
     h.style.left = pt.x + "px";
     h.style.top = pt.y + "px";
-    h.innerHTML = liquidHeartSvg(52, 52, "v34hm");
+    h.innerHTML = liquidHeartSvg(52, 52, "v34hm") + likeParticlesHtml(26);
     document.body.appendChild(h);
     setTimeout(() => h.remove(), 780);
   }
@@ -702,6 +717,8 @@
   }
 
   function scanCounters(animate) {
+    if (animate && isTypingActive()) return;
+    if ((App.S && App.S.route || (document.body && document.body.dataset.route)) === "search") animate = false;
     $$(COUNTER_SEL).forEach((el) => safeCall(() => {
       if (el.querySelector(".v34-odo")) return;
       const txt = el.textContent.trim();
@@ -779,14 +796,21 @@
 
     let p = 0.18;
     if (fill) fill.style.setProperty("--v34-p", String(p));
-    const trickle = setInterval(() => {
-      if (!btn.isConnected || !btn._v34Prog) { clearInterval(trickle); return; }
-      p = Math.min(0.88, p + (0.9 - p) * 0.18);
-      if (fill) fill.style.setProperty("--v34-p", p.toFixed(3));
-    }, 180);
+    let trickleRaf = 0, trickleAlive = true, lastTick = performance.now();
+    const tickTrickle = (now) => {
+      if (!trickleAlive || !btn.isConnected || !btn._v34Prog) return;
+      if (now - lastTick >= 180) {
+        lastTick = now;
+        p = Math.min(0.88, p + (0.9 - p) * 0.18);
+        if (fill) fill.style.setProperty("--v34-p", p.toFixed(3));
+      }
+      trickleRaf = requestAnimationFrame(tickTrickle);
+    };
+    trickleRaf = requestAnimationFrame(tickTrickle);
 
+    const stopTrickle = () => { trickleAlive = false; if (trickleRaf) { cancelAnimationFrame(trickleRaf); trickleRaf = 0; } };
     const restore = () => {
-      clearInterval(trickle);
+      stopTrickle();
       btn._v34Prog = false;
       if (!btn.isConnected) return;
       btn.classList.remove("v34-btn-prog", "v34-btn-done");
@@ -801,7 +825,7 @@
         if (fill) fill.style.setProperty("--v34-p", p.toFixed(3));
       },
       succeed() {
-        clearInterval(trickle);
+        stopTrickle();
         if (!btn.isConnected) { btn._v34Prog = false; return; }
         if (fill) fill.style.setProperty("--v34-p", "1");
         setTimeout(() => {
@@ -819,15 +843,25 @@
     };
   }
 
-  function isActionMorphBtn(btn) {
-    if (!btn || btn.classList.contains("v32-row")) return false;
-    if (btn.matches('[data-action="download-post"], .v32-dlb, [data-action="save-post"], .v18-send, .v21-send')) return true;
-    if (btn.matches('form button[type="submit"], .btn.primary')) {
-      const t = (btn.textContent || "").trim();
-      return /^(publish|post|upload|save|create|send|download|update|submit)/i.test(t);
-    }
-    return false;
+  function isTypingActive() {
+    const ae = document.activeElement;
+    return !!(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable));
   }
+
+  function triggerErrShake(target) {
+    if (!target || reducedMotion()) return;
+    const host = target.closest(".v32-inp, .field, label, .composer, .wa-comp, .srch, .modal, form") || target;
+    host.classList.remove("v34-err-shake");
+    void host.offsetWidth;
+    host.classList.add("v34-err-shake");
+    clearTimeout(host._v34ShT);
+    host._v34ShT = setTimeout(() => host.classList.remove("v34-err-shake"), 320);
+  }
+
+  let activeBusyCtrl = null, activeBusyBtn = null;
+  App.onUploadProgress = (frac, b) => {
+    if (activeBusyCtrl && (!b || b === activeBusyBtn)) activeBusyCtrl.setProgress(frac);
+  };
 
   if (typeof App.busy === "function" && !App.busy._v34) {
     const origBusy = App.busy;
@@ -836,31 +870,78 @@
         return origBusy.apply(this, arguments);
       }
       const ctrl = startBtnProgress(btn);
-      const form = btn.closest && btn.closest("form");
-      const crBar = form && $("#cr-prog b", form);
-      let obs = null;
-      if (crBar && ctrl) {
-        obs = new MutationObserver(() => {
-          const w = parseFloat(crBar.style.width);
-          if (!isNaN(w)) ctrl.setProgress(w / 100);
-        });
-        obs.observe(crBar, { attributes: true, attributeFilter: ["style"] });
-      }
+      activeBusyCtrl = ctrl;
+      activeBusyBtn = btn;
       let ok = true;
       try {
         btn.disabled = true;
         return await fn();
       } catch (e) {
         ok = false;
+        triggerErrShake(btn.closest("form, .modal") || btn);
         App.fail(e);
       } finally {
-        if (obs) obs.disconnect();
+        if (activeBusyCtrl === ctrl) { activeBusyCtrl = null; activeBusyBtn = null; }
         btn.disabled = false;
         if (ctrl) { if (ok) ctrl.succeed(); else ctrl.fail(); }
       }
     };
     App.busy._v34 = true;
   }
+
+  // Blur crossfade icon swaps (Play/Pause, Mute, Copy->Check, Send/Mic) + invalid form shake + search clear dissolve
+  function blurSwapIcon(el) {
+    if (!el || reducedMotion()) return;
+    const ic = el.matches("svg, .ic") ? el : ($("svg, .ic", el) || el);
+    ic.classList.remove("v34-ic-swap");
+    void ic.offsetWidth;
+    ic.classList.add("v34-ic-swap");
+    clearTimeout(ic._v34SwT);
+    ic._v34SwT = setTimeout(() => ic.classList.remove("v34-ic-swap"), 210);
+  }
+
+  document.addEventListener("click", (e) => {
+    safeCall(() => {
+      const mediaCtl = e.target.closest('[data-p="play"], [data-p="mute"], [data-p="unmute"], .p1-unmute, [data-r="mute"], [data-r="mini-mute"], .reel-mute, .r-mute, [data-action="rec-toggle"]');
+      if (mediaCtl) { requestAnimationFrame(() => blurSwapIcon(mediaCtl)); return; }
+      const copyBtn = e.target.closest('[data-k="copy"], [data-a="copy"], [data-action="copy"], [data-action="copy-link"], .v25-copy-btn');
+      if (copyBtn) { blurSwapIcon(copyBtn); }
+    });
+  }, { capture: true, passive: true });
+
+  document.addEventListener("invalid", (e) => {
+    safeCall(() => triggerErrShake(e.target));
+  }, true);
+
+  document.addEventListener("submit", (e) => {
+    safeCall(() => {
+      const f = e.target;
+      if (f && typeof f.checkValidity === "function" && !f.checkValidity()) {
+        const bad = f.querySelector(":invalid");
+        if (bad) triggerErrShake(bad);
+      }
+    });
+  }, true);
+
+  document.addEventListener("input", (e) => {
+    safeCall(() => {
+      const inp = e.target;
+      if (!inp || (inp.tagName !== "INPUT" && inp.tagName !== "TEXTAREA")) return;
+      const hasVal = !!inp.value.trim();
+      const wrap = inp.closest(".composer, .wa-comp, .wa-row");
+      if (wrap && wrap._v34Has !== undefined && wrap._v34Has !== hasVal) {
+        const micOrSend = $(".wa-mic-btn, [data-action='rec-toggle'], .wa-send-btn, button[type='submit']", wrap);
+        if (micOrSend) blurSwapIcon(micOrSend);
+      }
+      if (wrap) wrap._v34Has = hasVal;
+
+      const srch = inp.closest(".srch, .search-bar, .v32-srch, .v29-hbar");
+      if (srch) {
+        const clr = $(".v32-clr, [data-v32-clr], [data-clear], .srch-clear, .v29-clr", srch);
+        if (clr) clr.classList.toggle("v34-has-q", hasVal);
+      }
+    });
+  }, { passive: true });
 
   if (App.actions["download-post"] && !App.actions["download-post"]._v34) {
     const origDl = App.actions["download-post"];
@@ -1147,31 +1228,8 @@
   App.toast = (msg, type) => {
     pushTopToast({ msg, err: type === "err" });
   };
-
-  // Intercept raw .toast nodes created by scripts that cached `const { toast } = App` before v34 loaded
-  const toastRootEl = $("#toast-root");
-  if (toastRootEl && typeof MutationObserver === "function") {
-    try {
-      new MutationObserver((list) => {
-        for (const m of list) {
-          m.addedNodes.forEach((n) => {
-            if (n.nodeType !== 1 || n.classList.contains("v34-toast-item")) return;
-            if (!n.classList.contains("toast")) return;
-            const isAct = n.classList.contains("toast-act");
-            const err = n.classList.contains("err");
-            const actBtn = $(".toast-act-btn", n);
-            const msg = isAct ? ($("span", n)?.textContent || n.textContent || "") : (n.textContent || "");
-            n.remove();
-            if (isAct && actBtn) {
-              App.promptPremiumGif();
-            } else if (msg.trim()) {
-              pushTopToast({ msg: msg.trim(), err });
-            }
-          });
-        }
-      }).observe(toastRootEl, { childList: true });
-    } catch (e) { /* ignore */ }
-  }
+  App.onToast = App.toast;
+  App.onPromptPremiumGif = () => App.promptPremiumGif();
 
   App.promptPremiumGif = () => {
     pushTopToast({
@@ -1326,6 +1384,7 @@
       runInkWipe(next, pointFrom(btn, ev));
     }
     syncDialControls();
+    scheduleNextDialTick();
   }
 
   function dayDialHtml(compact) {
@@ -1371,16 +1430,29 @@
     };
   }
 
-  // Initial theme application & 60s Day Dial timer for Auto mode
-  applyResolvedTheme(resolveTheme(getThemeMode()));
-  setInterval(() => {
+  // Initial theme application & exact boundary-scheduled Day Dial timer (zero polling interval)
+  let dialTimer = 0;
+  function syncAutoDial() {
     if (getThemeMode() !== "auto") return;
     const next = resolveTheme("auto");
     if (next !== document.documentElement.dataset.theme) {
       applyResolvedTheme(next);
       syncDialControls();
     }
-  }, 60000);
+  }
+  function scheduleNextDialTick() {
+    clearTimeout(dialTimer);
+    if (getThemeMode() !== "auto") return;
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const nextBoundaryMin = mins < 390 ? 390 : mins < 1110 ? 1110 : 1440 + 390;
+    const ms = Math.max(1000, ((nextBoundaryMin - mins) * 60 - now.getSeconds()) * 1000);
+    dialTimer = setTimeout(() => { syncAutoDial(); scheduleNextDialTick(); }, ms);
+  }
+  applyResolvedTheme(resolveTheme(getThemeMode()));
+  scheduleNextDialTick();
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { syncAutoDial(); scheduleNextDialTick(); } });
+  window.addEventListener("focus", () => { syncAutoDial(); scheduleNextDialTick(); });
 
   // =====================================================================
   // 13. Shared Undo Toast, Delete Collapse, Forgiving Search, Empty States,
@@ -1812,23 +1884,36 @@
   }, { capture: true, passive: true });
 
   // =====================================================================
-  // 14. Shared LokaBus DOM Observer Wiring (Zero Extra Observers)
+  // 14. Shared LokaBus rAF-Coalesced DOM Wiring (Paused While Busy)
   // =====================================================================
   function onDomBatch() {
+    if (Bus && Bus.isBusy && Bus.isBusy()) { scheduleDomBatch(); return; }
     safeCall(hookCloseCtx);
+    safeCall(scanModalOrigins);
     safeCall(interceptLegacySaveToast);
     safeCall(applyPendingSquash);
     safeCall(syncAllTabs);
     safeCall(scanScrollMasks);
     safeCall(() => wireMediaImages(document));
     safeCall(checkSkeletonHandoffs);
-    safeCall(() => scanCounters(true));
+    safeCall(() => scanCounters(!isTypingActive()));
     safeCall(syncDialControls);
     safeCall(() => { if (typeof App.wireV34Lists === "function") App.wireV34Lists(); });
   }
 
+  let batchRaf = 0, batchBusyT = 0;
+  function scheduleDomBatch() {
+    if (Bus && Bus.isBusy && Bus.isBusy()) {
+      clearTimeout(batchBusyT);
+      batchBusyT = setTimeout(scheduleDomBatch, 140);
+      return;
+    }
+    if (batchRaf) return;
+    batchRaf = requestAnimationFrame(() => { batchRaf = 0; onDomBatch(); });
+  }
+
   if (Bus && typeof Bus.onDomChange === "function") {
-    Bus.onDomChange(onDomBatch);
+    Bus.onDomChange(scheduleDomBatch, { pauseOnBusy: true });
   }
   if (Bus && typeof Bus.onRoute === "function") {
     Bus.onRoute(() => {

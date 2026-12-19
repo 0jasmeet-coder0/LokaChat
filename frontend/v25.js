@@ -6,10 +6,10 @@
   const svg = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const face = (mouth) => `<circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01${mouth}"/>`;
 
-  // ============================================================ 0. Single-fire 220ms tap lock on interactive buttons
+  // ============================================================ 0. Single-fire 220ms tap lock on heavy action buttons (fast toggles stay instant)
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("button, [role=button], [data-action], [data-dock], [data-item], [data-g], [data-qpri], [data-qcta], [data-dbuy], [data-deq], [data-duneq], [data-mb], [data-k], a.rail-item, #bottomnav a");
-    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock], [role='switch'], [data-opt-mute]")) return;
+    if (!btn || btn.disabled || btn.matches("input, textarea, select, [data-nolock], [role='switch'], [data-opt-mute], [data-p], [data-action='toggle-menu'], [data-action='close-modal'], [data-action='like'], .v312-play, .vp-b, .ap-b")) return;
     const now = Date.now(), until = Number(btn.dataset.v28Lock || 0);
     if (until > now) {
       e.stopImmediatePropagation();
@@ -83,20 +83,32 @@
     const el = n && n.nodeType === 3 ? n.parentElement : n;
     return !!(el && el.closest && el.closest(".v25-opt-sheet, .v25-opts-sheet"));
   };
-  const onDom = (fn) => {
-    if (Bus) return Bus.onDomChange(fn);
+  const onDom = (fn, opts) => {
+    if (Bus) return Bus.onDomChange(fn, opts);
     let t = 0;   // fallback only if v28_core_perf.js failed to load
     const mo = new MutationObserver(() => { if (!t) t = setTimeout(() => { t = 0; mo.disconnect(); try { fn({ added: [document.body], text: [], removed: [], attrs: true }); } finally { mo.observe(document.body, { subtree: true, childList: true }); } }, 120); });
     mo.observe(document.body, { subtree: true, childList: true });
   };
   const onRoute = (fn) => (Bus ? Bus.onRoute(fn) : window.addEventListener("hashchange", () => fn(document.body.dataset.route)));
+  const SKIP_SCRUB_ROUTES = new Set(["home", "reels", "watch", "you"]);
+  const inModalNode = (n) => {
+    const el = n && n.nodeType === 3 ? n.parentElement : n;
+    return !!(el && el.closest && el.closest("#modal-root, .modal"));
+  };
   onDom((batch) => {
+    const r = (Bus && Bus.route && Bus.route().name) || document.body.dataset.route || "";
+    const skipFeedScrub = SKIP_SCRUB_ROUTES.has(r);
     batch.added.forEach((n) => {
       if (!n.isConnected || isInOptSheet(n)) return;
+      if (skipFeedScrub && !inModalNode(n)) return;
       if (n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains("v25-i"))) scrub(n);
     });
-    batch.text.forEach((n) => { if (n.isConnected && !isInOptSheet(n)) scrub(n); });
-  });
+    batch.text.forEach((n) => {
+      if (!n.isConnected || isInOptSheet(n)) return;
+      if (skipFeedScrub && !inModalNode(n)) return;
+      scrub(n);
+    });
+  }, { pauseOnBusy: true });
   if (Bus) Bus.mute(() => scrub(document.body)); else scrub(document.body);
 
   // ============================================================ 2. bottom sheets: never above the open point, swipe down anywhere
@@ -206,8 +218,21 @@
   };
   document.addEventListener("fullscreenchange", syncModalRootFs);
   document.addEventListener("webkitfullscreenchange", syncModalRootFs);
-  if (modalRoot) new MutationObserver(() => $$(".modal", modalRoot).forEach(wire)).observe(modalRoot, { childList: true, subtree: true });
-  new MutationObserver(() => $$(".vplayer .modal.sheet11").forEach(wire)).observe(document.body, { childList: true, subtree: true });
+  const wireVisibleSheets = () => {
+    if (modalRoot) $$(".modal", modalRoot).forEach(wire);
+    $$(".vplayer .modal.sheet11").forEach(wire);
+  };
+  if (typeof App.modal === "function" && !App.modal._v25Wire) {
+    const origModal = App.modal;
+    App.modal = function () {
+      const h = origModal.apply(this, arguments);
+      if (h && h.el) wire(h.el);
+      return h;
+    };
+    App.modal._v25Wire = true;
+  }
+  onDom(() => wireVisibleSheets());
+  wireVisibleSheets();
 
   // ============================================================ 3. 1:1 circular cropper (JPEG + animated GIF) -> Blob (null when cancelled)
   function openCircleCropper({ natW, natH, size, mediaEl, draw, onSave }) {
@@ -1039,35 +1064,58 @@
   const P_PALETTE = svg('<path d="M12 3a9 9 0 1 0 0 18c2.6 0 1.4-3.4 3.4-4.6 1.6-1 5.6.4 5.6-4.4a9 9 0 0 0-9-9z"/><circle cx="8.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="15.5" cy="10.5" r="1" fill="currentColor" stroke="none"/>');
   const P_SEASON = svg('<path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93 4.93 19.07"/>');
 
-  // ============================================================ 5b. Free Seasonal Chat Backgrounds
-  const SEASON_DEF_KEY = "loka_chat_season_default";
-  const seasonKey = (id) => "loka_chat_season:" + id;
+  // ============================================================ 5b. Auto Location + Date Seasonal Chat Effects (Settings & activity controlled)
+  const SEASON_ON_KEY = "loka_season_fx_enabled";
+  const SEASON_MODE_KEY = "loka_season_fx_mode";
   const SEASONS = [
-    { id: "none", label: "None", desc: "Off", ico: svg('<circle cx="12" cy="12" r="8"/><path d="m7 7 10 10"/>') },
     { id: "winter", label: "Winter — Snowfall", desc: "Soft drifting snow particles", ico: P_SEASON },
+    { id: "spring", label: "Spring — Soft Wind", desc: "Gentle breeze with sparse drifting leaves", ico: svg('<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>') },
     { id: "monsoon", label: "Monsoon — Rain", desc: "Sleek diagonal falling raindrops", ico: svg('<path d="M4 14.5A4.5 4.5 0 0 1 8.2 7a5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 19.5 15"/><path d="m9 17-1.5 4M13.5 17 12 21M17.5 17 16 21"/>') },
     { id: "autumn", label: "Autumn — Falling Leaves", desc: "Warm amber & russet tumbling leaves", ico: svg('<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.8-5.4 5.1-6.7C9.5 13.3 12 12 13 10"/>') },
-    { id: "spring", label: "Spring — Soft Wind", desc: "Gentle breeze with sparse drifting leaves", ico: svg('<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>') },
   ];
   const SEASON_IDS = new Set(SEASONS.map((s) => s.id));
-  const normSeason = (v) => (SEASON_IDS.has(v) ? v : "none");
-  const getDefaultSeason = () => { try { return normSeason(localStorage.getItem(SEASON_DEF_KEY) || "none"); } catch (e) { return "none"; } };
-  const getChatSeason = (id) => {
-    try {
-      const perChat = id ? localStorage.getItem(seasonKey(id)) : null;
-      if (perChat && SEASON_IDS.has(perChat)) return perChat;
-      return getDefaultSeason();
-    } catch (e) { return "none"; }
+  const SEASON_MODES = new Set(["auto", ...SEASONS.map((s) => s.id)]);
+  const SOUTH_TZ_RX = /^(?:Australia|Antarctica)\/|^Pacific\/(?:Auckland|Chatham|Fiji|Guadalcanal|Noumea|Pago_Pago|Port_Moresby|Tahiti|Tongatapu|Apia|Norfolk|Niue|Pitcairn|Rarotonga|Wallis)|^America\/(?:Argentina|Buenos_Aires|Catamarca|Cordoba|Jujuy|La_Rioja|Mendoza|Rio_Gallegos|Salta|San_Juan|San_Luis|Tucuman|Ushuaia|Asuncion|Campo_Grande|Cuiaba|La_Paz|Lima|Montevideo|Porto_Velho|Punta_Arenas|Rio_Branco|Santiago|Sao_Paulo|Araguaina|Bahia|Fortaleza|Maceio|Noronha|Recife|Santarem)|^Africa\/(?:Blantyre|Brazzaville|Bujumbura|Gaborone|Harare|Johannesburg|Kigali|Kinshasa|Luanda|Lubumbashi|Lusaka|Maputo|Maseru|Mbabane|Windhoek)|^Indian\/(?:Antananarivo|Christmas|Cocos|Comoro|Kerguelen|Mauritius|Mayotte|Reunion)|^Atlantic\/(?:South_Georgia|St_Helena|Stanley)/i;
+
+  function detectAutoSeason(now = new Date()) {
+    let tz = "";
+    try { tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").trim(); } catch (e) { tz = ""; }
+    const south = SOUTH_TZ_RX.test(tz);
+    const m = now.getMonth();
+    const eff = south ? (m + 6) % 12 : m;
+    const season = (eff === 11 || eff <= 1) ? "winter"
+      : (eff >= 2 && eff <= 4) ? "spring"
+      : (eff >= 5 && eff <= 8) ? "monsoon"
+      : "autumn";
+    const meta = SEASONS.find((s) => s.id === season) || SEASONS[0];
+    return { season, meta, tz: tz || "Local time", hemisphere: south ? "Southern Hemisphere" : "Northern Hemisphere" };
+  }
+  const isSeasonEnabled = () => { try { return localStorage.getItem(SEASON_ON_KEY) !== "0"; } catch (e) { return true; } };
+  const getSeasonMode = () => { try { const v = localStorage.getItem(SEASON_MODE_KEY) || "auto"; return SEASON_MODES.has(v) ? v : "auto"; } catch (e) { return "auto"; } };
+  const resolveSeasonState = () => {
+    const enabled = isSeasonEnabled(), mode = getSeasonMode(), auto = detectAutoSeason();
+    const season = !enabled ? "none" : (mode === "auto" ? auto.season : mode);
+    const meta = SEASONS.find((s) => s.id === season) || null;
+    return { enabled, mode, season, meta, auto };
   };
-  const seasonLabel = (id) => (SEASONS.find((s) => s.id === getChatSeason(id)) || SEASONS[0]).label;
-  const setChatSeason = (id, season, asDefault = false) => {
-    const val = normSeason(season);
+  const setSeasonEnabled = (on) => {
+    try { localStorage.setItem(SEASON_ON_KEY, on ? "1" : "0"); } catch (e) {}
+    syncSeasonFx();
+    return isSeasonEnabled();
+  };
+  const setSeasonMode = (mode) => {
+    const val = SEASON_MODES.has(mode) ? mode : "auto";
     try {
-      if (id) localStorage.setItem(seasonKey(id), val);
-      if (asDefault) localStorage.setItem(SEASON_DEF_KEY, val);
-    } catch (e) { /* storage full */ }
-    syncSeasonFx(id);
+      localStorage.setItem(SEASON_MODE_KEY, val);
+      localStorage.setItem(SEASON_ON_KEY, "1");
+    } catch (e) {}
+    syncSeasonFx();
     return val;
+  };
+  const getChatSeason = () => resolveSeasonState().season;
+  const seasonLabel = () => {
+    const st = resolveSeasonState();
+    return st.enabled && st.meta ? st.meta.label : "Off";
   };
 
   const seasonFxState = { raf: 0, canvas: null, ctx: null, season: "none", w: 0, h: 0, dpr: 1, lastTs: 0, items: [], streams: [], ro: null };
@@ -1373,71 +1421,16 @@
   App.syncSeasonFx = syncSeasonFx;
   App.getChatSeason = getChatSeason;
   App.seasonLabel = seasonLabel;
-
-  function openSeasonPicker(chatId) {
-    const cid = chatId || activeOpenChatId();
-    if (!cid) return;
-    const renderModal = () => {
-      const cur = getChatSeason(cid);
-      const isDef = getDefaultSeason() === cur && cur !== "none";
-      const m = App.modal(`<h3>Chat Season</h3>
-        <p class="muted small" style="margin:-4px 0 12px">Free seasonal effects rendered behind your message bubbles.</p>
-        <div class="v25-season-list">
-          ${SEASONS.map((s) => `<button type="button" class="v25-season-opt ${s.id === cur ? "on" : ""}" data-pick-season="${s.id}">
-            <span class="v25-season-ico">${s.ico}</span>
-            <span class="grow"><b>${esc(s.label)}</b><small>${esc(s.desc)}</small></span>
-            <span class="v25-season-ck">${s.id === cur ? svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : ""}</span>
-          </button>`).join("")}
-        </div>
-        <button type="button" class="v25-season-def" data-season-default="${cur}">
-          <span>Apply to all chats as default</span>
-          <small class="muted">${isDef ? "Default active" : "Save default"}</small>
-        </button>`, { cls: "sheet11", noFocus: true });
-
-      m.el.addEventListener("click", (ev) => {
-        const pick = ev.target.closest("[data-pick-season]");
-        if (pick) {
-          const val = pick.dataset.pickSeason;
-          setChatSeason(cid, val, false);
-          $$(".v25-season-opt", m.el).forEach((b) => {
-            const on = b.dataset.pickSeason === val;
-            b.classList.toggle("on", on);
-            const ck = $(".v25-season-ck", b);
-            if (ck) ck.innerHTML = on ? svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>') : "";
-          });
-          const defBtn = $("[data-season-default]", m.el);
-          if (defBtn) {
-            defBtn.dataset.seasonDefault = val;
-            const sm = $("small", defBtn);
-            if (sm) sm.textContent = getDefaultSeason() === val && val !== "none" ? "Default active" : "Save default";
-          }
-          $$(`[data-opt-season="${CSS.escape(cid)}"] small`).forEach((sm) => { sm.textContent = seasonLabel(cid); });
-          const pickedMeta = SEASONS.find((x) => x.id === val);
-          toast(val === "none" ? "Chat season turned off" : `Chat season: ${pickedMeta ? pickedMeta.label : val}`);
-          return;
-        }
-        const def = ev.target.closest("[data-season-default]");
-        if (def) {
-          const val = getChatSeason(cid);
-          setChatSeason(cid, val, true);
-          const sm = $("small", def);
-          if (sm) sm.textContent = val === "none" ? "Default: None" : "Default active";
-          toast(val === "none" ? "Default chat season cleared" : "Saved as default for all chats");
-        }
-      });
-    };
-    renderModal();
-  }
-  App.openSeasonPicker = openSeasonPicker;
-
-  document.addEventListener("click", (e) => {
-    const sBtn = e.target.closest && e.target.closest("[data-opt-season]");
-    if (!sBtn) return;
-    const cid = sBtn.dataset.optSeason;
-    const optSheet = sBtn.closest(".v25-opt-sheet, .v25-opts-sheet");
-    if (optSheet && App.actions && App.actions["close-modal"]) App.actions["close-modal"](optSheet);
-    openSeasonPicker(cid);
-  });
+  App.seasonalFx = {
+    SEASONS,
+    isEnabled: isSeasonEnabled,
+    setEnabled: setSeasonEnabled,
+    getMode: getSeasonMode,
+    setMode: setSeasonMode,
+    detectAuto: detectAutoSeason,
+    resolved: resolveSeasonState,
+    sync: syncSeasonFx,
+  };
   document.addEventListener("visibilitychange", () => syncSeasonFx());
   window.addEventListener("resize", () => {
     const conv = $("#conv");
@@ -1501,9 +1494,6 @@
       <div class="v25-grp">${isDm ? `<button type="button" class="v25-opt-row" data-opt-theme="${esc(chat.id)}">
         ${P_PALETTE}<span class="grow"><b>Wallpaper &amp; Chat Theme</b><small>Customize bubble colors &amp; backdrop</small></span>${P_CHEV}
       </button>` : ""}
-      <button type="button" class="v25-opt-row" data-opt-season="${esc(chat.id)}">
-        ${P_SEASON}<span class="grow"><b>Chat Season</b><small>${esc(seasonLabel(chat.id))}</small></span>${P_CHEV}
-      </button>
       <button type="button" class="v25-opt-row" ${disAction}>
         ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
       </button>
@@ -1681,7 +1671,12 @@
     const hit = find(); if (hit) { fire(hit); return; }
     App.go("/messages/" + id);
     let n = 0;
-    const t = setInterval(() => { const b = find(); if (b) { clearInterval(t); fire(b); } else if (++n > 20) clearInterval(t); }, 60);
+    const waitInfo = () => {
+      const b = find();
+      if (b) { fire(b); return; }
+      if (++n <= 18) setTimeout(waitInfo, 60);
+    };
+    setTimeout(waitInfo, 60);
   }
   let pfpEl = null;
   const closePfp = () => { if (pfpEl) { pfpEl.remove(); pfpEl = null; } };
@@ -2265,22 +2260,23 @@
   // v28.7: runs on the shared LokaBus batch (observer paused during the callback) instead of a private body observer
   onDom((batch) => {
     try {
+      const r = document.body.dataset.route;
       if (batch) {
         const hasExternalAdd = (batch.added || []).some((n) => !isInOptSheet(n));
         const hasExternalText = (batch.text || []).some((n) => !isInOptSheet(n));
         if (!hasExternalAdd && !hasExternalText && $(".v25-opt-sheet, .v25-opts-sheet")) return;
       }
-      const r = document.body.dataset.route;
       paint();                       // v25.4 #2: always re-evaluate FAB visibility on any DOM/route change
       if (r === "messages" || r === "you") paintPresenceBadges();
-      if (r === "messages") { tidyChat(); syncSeasonFx(); }
-      else stopSeasonFx();
-      if (r === "settings") { paintDndRow(); paintSyncRow(); }
-      if (r === "messages") loadMeta();
-      else if (r === "home") { $$(".p1-media").forEach(dressVideo); armMediaFade(document); }
-      else if (r === "reels") { fitReelBox(); armMediaFade(document); }
+      if (r === "messages") { tidyChat(); syncSeasonFx(); loadMeta(); }
+      else {
+        stopSeasonFx();
+        if (r === "settings") { paintDndRow(); paintSyncRow(); }
+        else if (r === "home") { $$(".p1-media").forEach(dressVideo); armMediaFade(document); }
+        else if (r === "reels") { fitReelBox(); armMediaFade(document); }
+      }
     } catch (e) { console.warn("v25 paint", e); }
-  });
+  }, { pauseOnBusy: true });
 
   // v25.4 #2: re-evaluate FAB visibility on route changes, tab switches, and bottom-nav taps (immediate, no observer delay).
   onRoute((name) => { paint(); paintPresenceBadges(); syncHomeChrome(); armMediaFade(document); if (name === "messages") syncSeasonFx(); else stopSeasonFx(); });

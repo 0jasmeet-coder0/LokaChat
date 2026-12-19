@@ -11,102 +11,17 @@
 
   const hasV18 = () => !!(App._v18 || (App.routes.you && App.routes.you._v18));
 
-  // ============================================================ profile page
-  const tile = (p) => {
-    const t = App.postThumb(p);
-    return `<div class="gtile" data-action="open-post" data-id="${esc(p.id)}">${t ? `<img src="${esc(t)}" alt="" loading="lazy">` : `<span class="c-ph">${esc((p.caption || p.title || "").slice(0, 80))}</span>`}
-      <span class="gk">${icon(p.type === "clip" ? "clips" : p.type === "photo" ? "image" : p.type === "community" ? "users" : "play")}</span>
-      ${p.type !== "community" ? `<span class="gv">${icon("eye")}${App.num(p.views)}</span>` : ""}</div>`;
-  };
-  const histCard = (i) => `<div class="hcard" data-action="open-post" data-id="${esc(i.post.id)}"><div class="thumb">${App.postThumb(i.post) ? `<img src="${esc(App.postThumb(i.post))}" alt="" loading="lazy">` : ""}
-    ${i.duration ? `<div class="hprog"><b style="width:${Math.min(100, (i.position / i.duration) * 100)}%"></b></div>` : ""}</div>
-    <div class="vtitle">${esc(i.post.title || i.post.caption || "Post")}</div><div class="muted small ellipsis">${esc(i.post.author.display_name)}</div></div>`;
-
-  App.routes.you = {
-    mount(pane) {
-      if (hasV18()) return;
-      pane.innerHTML = `<div class="page profile-page"><div id="you-head"></div>
-        <div class="tabs prof-tabs hscroll" id="you-tabs">${[["posts", "Posts", "image"], ["reels", "Reels", "clips"], ["saved", "Saved", "bookmark"], ["liked", "Liked Videos", "heart"], ["likedreels", "Liked Reels", "heart"], ["audios", "Saved Audios", "music"]].map(([k, l, ic]) => `<button data-action="you-tab" data-tab="${k}">${icon(ic)}${l}</button>`).join("")}</div>
-        <div id="you-grid"></div>
-        <div class="sec-title row"><h3 class="grow">History</h3><button class="btn sm" data-action="more-history">View all</button></div><div class="hscroll hist" id="you-hist"></div></div>`;
-    },
-    async show(ctx) {
-      if (hasV18()) return;
-      paintHead(); paintHistory(); paintGrid();
-      // refresh counts + lists in the background
-      api.get("/auth/me").then((u) => { if (!S.user || hasV18()) return; S.user = { ...S.user, ...u }; if (!ctx.stale()) paintHead(); }).catch(() => {});
-      App.swr("history", async () => (await api.get("/history")).items, () => paintHistory(), { fresh: 30000 }).catch(() => {});
-      loadGrid(false);
-      if (S.scrollTo) { const t = $(S.scrollTo === "hist" ? "#you-hist" : "#you-tabs"); S.scrollTo = null; if (t) t.scrollIntoView({ block: "start" }); else window.scrollTo(0, 0); }
-    },
-  };
-  App.refreshYou = () => { if (!hasV18() && S.route === "you") { paintHead(); paintHistory(); loadGrid(true); } };
-
-  function paintHead() {
-    if (hasV18()) return;
-    const box = $("#you-head"); if (!box) return;
-    if (App.paintProfileHead) return App.paintProfileHead(box);   // v11.js
-    const u = S.user;
-    const switcher = App.acctBtn ? App.acctBtn() : "";
-    box.innerHTML = `<div class="profile-head" style="position:relative"><div class="ph-tools">${switcher}<button class="icon-btn set-mobile" data-action="open-settings" aria-label="Settings & Activity">${icon("gear")}</button></div>${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name)}</h2><div class="muted">@${esc(u.username)}</div>
-      <div class="stats"><div><b>${App.num(u.posts)}</b><span class="muted small">Posts</span></div><div><b>${App.num(u.followers)}</b><span class="muted small">Followers</span></div><div><b>${App.num(u.following)}</b><span class="muted small">Following</span></div></div>
-      ${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ""}
-      <div class="ph-actions">
-        <button class="btn sm" data-action="edit-profile">Edit profile</button>
-        <button class="btn sm" data-action="share-profile">Share profile</button>
-        <button class="btn sm icon" data-action="add-contact" aria-label="Add contact" title="Add contact">${icon("add")}</button>
-      </div></div></div>`;
-  }
-  function paintHistory() {
-    if (hasV18()) return;
-    const box = $("#you-hist"); if (!box) return;
-    const items = App.cacheGet("history");
-    if (!items) { box.innerHTML = '<div class="spinner"></div>'; return; }
-    items.forEach((i) => App.remember([i.post]));
-    box.innerHTML = items.length ? items.map(histCard).join("") : `<p class="muted small" style="padding:8px 2px">Videos you watch are logged here.</p>`;
-  }
-  function paintGrid() {
-    if (hasV18()) return;
-    $$("#you-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.youTab));
-    const box = $("#you-grid"); if (!box) return;
-    if (S.youTab === "audios") { paintAudios(box); return; }
-    const mine = App.cacheGet("mine:all"), saved = App.cacheGet("feed:saved");
-    const src = S.youTab === "saved" ? saved : S.youTab === "liked" ? App.cacheGet("feed:liked") : S.youTab === "likedreels" ? App.cacheGet("feed:liked_reels") : mine && (S.youTab === "reels" ? mine.filter((p) => p.type === "clip") : mine.filter((p) => ["video", "photo", "community"].includes(p.type)));
-    if (!src) { box.innerHTML = '<div class="spinner"></div>'; return; }
-    const none = { liked: ["heart", "No liked videos", "Videos you like show up here.", null], likedreels: ["heart", "No liked reels", "Reels you like show up here.", null], posts: ["image", "No posts yet", "Videos, photos and community posts you share live here.", "video"], reels: ["clips", "No reels yet", "Short vertical videos you post appear here.", "clip"], saved: ["bookmark", "Nothing saved", "Tap the bookmark on any post to keep it here.", null] }[S.youTab];
-    box.innerHTML = src.length ? `<div class="gridp">${src.map(tile).join("")}</div>` : App.emptyBox(none[0], none[1], none[2], none[3] ? `<button class="btn primary" data-action="create-type" data-type="${none[3]}">Create</button>` : "");
-  }
-  function loadGrid(force) {
-    if (hasV18()) return;
-    App.swr("mine:all", async () => App.remember((await api.get("/posts/feed?tab=mine&limit=60")).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
-    App.swr("feed:saved", async () => App.remember((await api.get("/posts/feed?tab=saved&limit=60")).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
-    loadTab(force);
-  }
-  /** Liked Videos / Liked Reels / Saved Audios load on demand. */
-  function loadTab(force) {
-    if (hasV18()) return;
-    const t = { liked: "liked", likedreels: "liked_reels" }[S.youTab];
-    if (t) App.swr("feed:" + t, async () => App.remember((await api.get(`/posts/feed?tab=${t}&limit=60`)).posts), () => paintGrid(), { force, fresh: 20000 }).catch(() => {});
-    else if (S.youTab === "audios") App.loadAudios(force).then(() => { if (S.youTab === "audios") paintGrid(); }).catch(() => {});
-  }
-  function paintAudios(box) {
-    if (hasV18()) return;
-    const list = App.cacheGet("audios");
-    if (!list) { box.innerHTML = '<div class="spinner"></div>'; return; }
-    box.innerHTML = list.length ? `<div class="aud-list">${list.map((t) => `<div class="aud-row card"><span class="cv">${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : ""}</span><div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { label: "30s" })}</div>
-      <button type="button" class="icon-btn mlib-heart on acc" data-action="aud-save" data-title="${esc(t.title)}" data-artist="${esc(t.artist)}" data-url="${esc(t.url)}" data-cover="${esc(t.cover || "")}" aria-label="Remove from saved audios">${icon("heart")}</button></div>`).join("")}</div>`
-      : App.emptyBox("music", "No saved audios", "Tap the heart on a song in the music library to keep it here.");
-  }
-  App.paintYouAudios = () => { if (!hasV18() && S.route === "you" && S.youTab === "audios") paintGrid(); };
-  App.actions["you-tab"] = (el) => { if (hasV18()) return; S.youTab = el.dataset.tab; paintGrid(); loadTab(false); };
+  // Classic/fallback you helpers preserved while v18.js owns App.routes.you & v32_screens.js owns App.routes.settings.
+  App.refreshYou = () => { if (!hasV18() && S.route === "you") { paintSettings(); } };
+  App.paintYouAudios = () => {};
 
   // ============================================================ profile editing
   // ---------- sidebar: Settings + More ----------
-  // v7: Settings is now a full page (Settings & Activity) rather than a small modal.
+  // v7: Settings is now a full page (Settings & Activity); classic settings kept on /settings-classic.
   App.actions["open-settings"] = () => { App.closeMenus(); App.go("/settings"); };
   App.actions["settings-back"] = () => { if (history.length > 1) history.back(); else App.go("/you"); };
   App.actions["more-liked"] = () => goYou("tabs", "liked");
-  App.routes.settings = {
+  App.routes["settings-classic"] = {
     mount(pane) { pane.innerHTML = '<div class="page settings-page" id="set-page"></div>'; },
     show() { paintSettings(); },
   };
@@ -178,7 +93,6 @@
     if (tab) S.youTab = tab; S.scrollTo = scroll;
     if (S.route === "you") { if (tab) paintGrid(); const t = $(scroll === "hist" ? "#you-hist" : "#you-tabs"); S.scrollTo = null; if (t) t.scrollIntoView({ block: "start" }); } else location.hash = "#/you";
   };
-  App.actions["more-saved"] = () => goYou("tabs", "saved");
   App.actions["more-history"] = () => goYou("hist");
   App.actions["more-vault"] = () => { App.closeMenus(); App.openSecurity("vault"); };
 
@@ -192,41 +106,6 @@
     catch (e) { if (!e || e.name !== "AbortError") await copy(); }
   };
   App.actions["add-contact"] = () => { App.closeMenus(); if (App.actions["new-chat"]) App.actions["new-chat"](); };
-  App.actions["edit-profile"] = () => {
-    const u = S.user;
-    modal(`<h3>Edit profile</h3><form data-form="edit-profile">
-      <div class="row">${avatar(u, "l")}<div class="field grow"><label>Profile photo</label><input type="file" name="avatar" accept="image/*"></div></div>
-      <div class="field"><label>Display name</label><input name="display_name" maxlength="40" required value="${esc(u.display_name)}"></div>
-      <div class="field"><label>Bio</label><textarea name="bio" maxlength="160">${esc(u.bio)}</textarea></div>
-      <div class="field"><label>Cosmetics</label>
-        <div class="v27-edit-cosmetics">
-          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="avatar_decor" data-action="v27-locker" data-kind="avatar_decor">
-            <span class="grow">Avatar Decor</span><small class="muted" data-v27-eq-label="avatar_decor">None</small>
-          </button>
-          <button type="button" class="set-row v27-locker-row" data-v27-locker-row="nameplate" data-action="v27-locker" data-kind="nameplate">
-            <span class="grow">Nameplate</span><small class="muted" data-v27-eq-label="nameplate">None</small>
-          </button>
-        </div>
-      </div>
-      <div class="modal-actions"><button class="btn primary" type="submit">Save</button></div></form>`);
-    if (App.syncCosmeticLabels) App.syncCosmeticLabels();
-    if (App.refreshCosmetics) App.refreshCosmetics();
-  };
-  App.forms["edit-profile"] = async (form, data) => {
-    const body = { display_name: data.display_name.trim(), bio: (data.bio || "").trim() };
-    const fileInp = form.querySelector("input[type=file]");
-    const file = fileInp && fileInp.files[0];
-    if (file) {
-      const up = await App.prepareAvatarUpload(file, "avatar");
-      if (!up) { if (fileInp) fileInp.value = ""; return; }
-      body.avatar_path = await api.upload(up.path, up.file, up.contentType);
-    }
-    const u = await api.patch("/users/me", body);
-    S.user = { ...S.user, ...u };
-    App.setRailAvatar(); App.closeAllModals();
-    if (hasV18()) { if (App.refreshYou) App.refreshYou(); } else paintHead();
-    toast("Profile updated");
-  };
 
   // ============================================================ Security & 2FA modal
   let vault = null; // { key, salt, data:{entries:[]} } while unlocked (memory only)

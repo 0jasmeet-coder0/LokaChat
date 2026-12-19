@@ -194,11 +194,19 @@
     });
   }
 
-  // ---------- one throttled observer ----------
-  let raf = 0;
+  // ---------- one throttled LokaBus observer (route-gated & idle-deferred) ----------
   function scan() {
-    if (raf) return;
-    raf = requestAnimationFrame(() => { raf = 0; if (!S.user) return; decorate(); addJoin(); reelPills(); });
+    if (!S.user) return;
+    decorate();
+    addJoin();
+    if (S.route === "reels") reelPills();
   }
-  new MutationObserver(scan).observe(document.body, { subtree: true, childList: true });
+  if (window.LokaBus) {
+    window.LokaBus.onDomChange(scan, { pauseOnBusy: true });
+    window.LokaBus.onRoute(scan);
+  } else {
+    let raf = 0;
+    const sched = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; scan(); }); };
+    new MutationObserver(sched).observe(document.body, { subtree: true, childList: true });
+  }
 })();

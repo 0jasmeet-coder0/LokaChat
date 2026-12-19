@@ -15,144 +15,6 @@
   const isVideoPost = (p) => !isReel(p) && p.type === "video";
   const titleOf = (p) => p.title || p.caption || "Post";
   const img = (src) => (src ? `<img src="${esc(src)}" alt="" loading="lazy">` : "");
-  const getPost = async (id) => S.postCache.get(id) || App.remember([await api.get("/posts/" + encodeURIComponent(id))])[0];
-
-  // ============================================================ 1. Ask / Summarize (no backend AI call)
-  const transcript = () => {
-    const v = $("#w-stage video");
-    if (!v) return "";
-    return Array.from(v.textTracks || []).flatMap((t) => {
-      if (t.mode === "disabled") t.mode = "hidden";
-      return Array.from(t.cues || []).map((c) => c.text);
-    }).join(" ");
-  };
-  const sentences = (text) => String(text || "").split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter((s) => s.length > 3);
-  const chaptersOf = (p) => String(p.caption || "").split("\n").map((l) => l.trim()).filter((l) => /^(\d{1,2}:)?\d{1,2}:\d{2}\b/.test(l));
-  const tagsOf = (p) => Array.from(new Set((p.tags || []).map((t) => "#" + String(t).replace(/^#/, "")).concat(`${p.title || ""} ${p.caption || ""}`.match(/#[\p{L}\p{N}_]+/gu) || [])));
-
-  function localSummary(p) {
-    const body = sentences(p.caption).filter((s) => !/^(\d{1,2}:)?\d{1,2}:\d{2}\b/.test(s) && !/^#/.test(s));
-    const spoken = sentences(transcript()), chapters = chaptersOf(p), tags = tagsOf(p);
-    const out = [`${p.title || "Untitled"}`, `By ${(p.author && p.author.display_name) || "unknown"}${p.duration ? " · " + App.dur(p.duration) : ""}`];
-    if (body.length) out.push("", "About", ...body.slice(0, 4).map((s) => "• " + s));
-    if (chapters.length) out.push("", "Chapters", ...chapters.slice(0, 12));
-    if (spoken.length) out.push("", "From the captions", ...spoken.slice(0, 5).map((s) => "• " + s));
-    if (tags.length) out.push("", "Tags: " + tags.join(" "));
-    if (!body.length && !chapters.length && !spoken.length) out.push("", "This video has no description or captions, so there is little to summarize here.");
-    return out.join("\n");
-  }
-  function localAnswer(p, q) {
-    if (/summar|about|overview/i.test(q)) return localSummary(p);
-    const words = (q.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []);
-    const hits = sentences(`${p.title || ""}\n${p.caption || ""}\n${transcript()}`).filter((s) => words.some((w) => s.toLowerCase().includes(w)));
-    return hits.length ? "Matching lines from this video's text:\n" + hits.slice(0, 5).map((s) => "• " + s).join("\n")
-      : "I couldn't find that in the title, description or captions. Try Continue in Gemini.";
-  }
-  const promptFor = (p, q) => `${q}\n\nVideo title: ${p.title || "Untitled"}\nCreator: ${(p.author && p.author.display_name) || ""}\nDescription: ${(p.caption || "").slice(0, 2000)}\nCaptions: ${transcript().slice(0, 4000) || "none"}`;
-
-  /** Chrome's built-in model, only when it is already downloaded. Returns "" when unavailable. */
-  async function builtIn(prompt) {
-    const LM = window.LanguageModel;
-    if (!LM || !LM.create) return "";
-    let session = null;
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
-    try {
-      if (LM.availability && (await LM.availability()) !== "available") return "";
-      session = await LM.create({ signal: ctl.signal });
-      return String(await session.prompt("Answer briefly, using only the video details given.\n\n" + prompt, { signal: ctl.signal })).trim();
-    } catch (e) { return ""; } finally { clearTimeout(timer); if (session && session.destroy) session.destroy(); }
-  }
-
-  App.actions["v13-ask"] = async (el) => {
-    let p;
-    try { p = await getPost(el.dataset.id); } catch (e) { fail(e); return; }
-    let lastQ = "Summarize this video";
-    const sheet = App.p1Sheet({
-      title: "Ask about this video", cls: "v13-ask-sheet",
-      info: "Answers come from Chrome's built-in AI when this browser has it, otherwise they are put together on your device from the video's title, description and captions.",
-      html: `<div class="v13-ask-wrap"><div class="v13-ask-body"></div>
-        <button type="button" class="v18-gemini" data-v18-gemini>Continue in Gemini</button>
-        <form class="v13-askbar"><input class="v13-ask-inp" name="q" placeholder="Ask a question..." autocomplete="off">
-          <button type="submit" class="v13-send" aria-label="Send">${icon("send")}</button></form></div>`,
-    });
-    const body = $(".v13-ask-body", sheet.el), form = $("form", sheet.el);
-    const ask = async (q) => {
-      lastQ = q;
-      body.insertAdjacentHTML("beforeend", `<div class="v13-q-msg">${esc(q)}</div><div class="v13-ai-msg v18-ans">Thinking…</div>`);
-      const out = body.lastElementChild;
-      body.scrollTop = body.scrollHeight;
-      out.textContent = (await builtIn(promptFor(p, q))) || localAnswer(p, q);
-      body.scrollTop = body.scrollHeight;
-    };
-    form.addEventListener("submit", (e) => { e.preventDefault(); const q = form.elements.q.value.trim(); if (!q) return; form.elements.q.value = ""; ask(q); });
-    $("[data-v18-gemini]", sheet.el).addEventListener("click", () => {
-      const copied = navigator.clipboard ? navigator.clipboard.writeText(promptFor(p, lastQ)) : Promise.reject(new Error("no clipboard"));
-      copied.then(() => toast("Prompt copied — paste in Gemini"), () => toast("Couldn't copy the prompt", "err"));
-      window.open("https://gemini.google.com/app", "_blank", "noopener,noreferrer");
-    });
-    ask(lastQ);
-  };
-  document.addEventListener("click", (e) => {          // tapping the "Ask" heading on the flip card also asks
-    const head = e.target.closest && e.target.closest(".v13-ask-h");
-    const btn = head && $('[data-action="v13-ask"]', head.parentNode);
-    if (btn) btn.click();
-  });
-
-  // ============================================================ 2. multi-select share sheet
-  App.actions.share = async (el, ev) => {
-    if (ev) ev.stopPropagation();
-    let p;
-    try { p = await getPost(el.dataset.id); } catch (e) { fail(e); return; }
-    const url = location.origin + location.pathname + "#/watch/" + p.id;
-    const m = modal(`<h3>Share</h3><input type="search" class="v18-sq" placeholder="Search" autocomplete="off">
-      <div class="v18-people"><div class="spinner"></div></div>
-      <div class="v18-links"><button type="button" data-sh="copy">Copy link</button><button type="button" data-sh="wa">WhatsApp</button><button type="button" data-sh="x">X</button><button type="button" data-sh="more">More</button></div>
-      <button type="button" class="v18-send">Send</button>`, { cls: "sheet11 v18-share", noFocus: true });
-    const grid = $(".v18-people", m.el), send = $(".v18-send", m.el), q = $(".v18-sq", m.el);
-    const people = new Map(), picked = new Set();
-    S.chats.filter((c) => c.type === "direct").forEach((c) => { const o = c.members.find((u) => u.id !== S.user.id); if (o) people.set(o.username, o); });
-    const paint = () => {
-      const rawTerm = q.value, norm = App.normQuery ? App.normQuery(rawTerm) : rawTerm.trim().toLowerCase();
-      const list = Array.from(people.values()).filter((u) => !norm || (App.fuzzyMatch ? App.fuzzyMatch(`${u.username} ${u.display_name || ""}`, rawTerm) : `${u.username} ${u.display_name}`.toLowerCase().includes(norm)));
-      grid.innerHTML = list.map((u) => `<button type="button" class="v18-person ${picked.has(u.username) ? "on" : ""}" data-u="${esc(u.username)}" aria-pressed="${picked.has(u.username)}">
-        <span class="v18-pav">${avatar(u, "l")}<i>✓</i></span><span class="ellipsis">${esc(u.display_name)}</span></button>`).join("")
-        || (App.emptyTeach ? App.emptyTeach({ icon: "users", title: norm ? `No one matched "${rawTerm.trim()}"` : "No contacts yet", text: norm ? "Try a shorter name or check the spelling." : "Follow friends or search by @username to share directly.", target: ".v18-sq" }) : '<p class="muted small">No people found.</p>');
-      send.classList.toggle("show", picked.size > 0);
-      send.textContent = picked.size > 1 ? `Send (${picked.size})` : "Send";
-    };
-    q.addEventListener("input", App.debounce(async () => {
-      paint();
-      const term = App.normQuery ? App.normQuery(q.value) : q.value.trim();
-      if (term.length < 2) return;
-      try { (await api.get("/users/search?q=" + encodeURIComponent(term))).users.forEach((u) => { if (!u.is_me) people.set(u.username, u); }); paint(); } catch (e) { /* keep local matches */ }
-    }, 250));
-    m.el.addEventListener("click", async (e) => {
-      const person = e.target.closest(".v18-person"), link = e.target.closest("[data-sh]");
-      if (person) { const u = person.dataset.u; picked.has(u) ? picked.delete(u) : picked.add(u); paint(); return; }
-      if (link) {
-        const k = link.dataset.sh;
-        if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent(titleOf(p) + " " + url), "_blank", "noopener,noreferrer");
-        else if (k === "x") window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(titleOf(p)) + "&url=" + encodeURIComponent(url), "_blank", "noopener,noreferrer");
-        else {
-          try {
-            if (k === "more" && navigator.share) await navigator.share({ title: titleOf(p), url });
-            else { await navigator.clipboard.writeText(url); toast("Link copied"); }
-          } catch (er) { if (!er || er.name !== "AbortError") toast("Couldn't share the link", "err"); }
-        }
-        return;
-      }
-      if (!e.target.closest(".v18-send") || !picked.size) return;
-      await App.busy(send, async () => {
-        const payload = { k: "share", t: titleOf(p).slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" };
-        let sent = 0;
-        for (const u of Array.from(picked)) { if (await App.sendToUser(u, payload)) { sent++; picked.delete(u); } }
-        if (sent) toast("Sent to " + sent + (sent > 1 ? " people" : " person"));
-        if (!picked.size) m.close(); else paint();
-      });
-    });
-    api.get("/users/following").then((r) => { r.users.forEach((u) => { if (!people.has(u.username)) people.set(u.username, u); }); paint(); }).catch(() => paint());
-    if (people.size) paint();
-  };
 
   // follow requests are only shown while the account is private (CSS reads this class)
   const markPrivacy = () => document.body.classList.toggle("v18-public", !!S.user && S.user.account_privacy !== "private");
@@ -162,7 +24,7 @@
   // ============================================================ 3. shared bits
   const myId = () => S.user.id;
   const feed = (tab, extra) => api.get(`/posts/feed?tab=${tab}&limit=60${extra || ""}`).then((r) => App.remember(r.posts));
-  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, () => render(), { force, fresh: Infinity }).catch(() => {});
+  const swr = (key, fetcher, render, force) => App.swr(key, fetcher, (d, fromCache) => { if (!fromCache) render(d); }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
   const cardThumb = (p) => {
     const t = App.postThumb(p);
     if (t) return img(t);
@@ -258,11 +120,12 @@
         if (u[k] == null && c.user[k] != null) u[k] = c.user[k];
       });
     }
+    const cat = Number(c.fetchedAt || c.at || 0);
     [["history", "history"], ["mine:all", "mine"], ["feed:saved", "saved"], ["feed:liked", "liked"], ["feed:liked_reels", "liked_reels"], ["audios", "audios"]].forEach(([ck, prop]) => {
       if (!App.cacheGet(ck) && Array.isArray(c[prop])) {
         if (prop === "history") App.remember(c[prop].map((i) => i && i.post).filter(Boolean));
         else if (prop !== "audios") App.remember(c[prop]);
-        S.cache[ck] = { data: c[prop], at: 0 };
+        S.cache[ck] = { data: c[prop], at: cat, fetchedAt: cat };
       }
     });
   }
@@ -402,141 +265,56 @@
     if (libBox && box._libHtml !== library) { box._libHtml = library; libBox.innerHTML = library; }
     wireYouPlaylists();
   }
+  const YOU_KEYS = ["auth:me", "history", "mine:all", "feed:saved", "feed:liked", "feed:liked_reels", "audios"];
+  const youCacheSig = () => {
+    const u = S.user || {};
+    return [u.id, u.display_name, u.avatar_url, u.posts, u.followers, u.following,
+      ...YOU_KEYS.map((k) => App.cacheFetchedAt ? App.cacheFetchedAt(k) : 0), libFilter].join("|");
+  };
   App.routes.you = {
     _v18: true,
     mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-you"></div>'; hydrateYouCache(); },
     show() {
       S.youTab = S.youTab || "posts"; S.scrollTo = null;
       hydrateYouCache();
+      const box = $("#v18-you"), allFresh = YOU_KEYS.every((k) => App.swrIsFresh && App.swrIsFresh(k, App.TTL_15M));
+      const sig = youCacheSig();
+      if (allFresh && box && box.dataset.youReady === "1" && box._youSig === sig) return;
       paintYou();
-      const syncAndPaint = () => { saveYouCache(); paintYou(); };
-      App.swr("auth:me", () => api.get("/auth/me"), (u) => { if (S.user && u) { S.user = { ...S.user, ...u }; syncAndPaint(); } }, { fresh: Infinity }).catch(() => {});
-      loadHistory(syncAndPaint);
-      swr("mine:all", () => feed("mine"), syncAndPaint);
-      swr("feed:saved", () => feed("saved"), syncAndPaint);
-      swr("feed:liked", () => feed("liked"), syncAndPaint);
-      swr("feed:liked_reels", () => feed("liked_reels"), syncAndPaint);
-      if (!App.swrIsFresh || !App.swrIsFresh("audios", Infinity)) {
-        App.swr("audios", () => App.loadAudios(), syncAndPaint, { fresh: Infinity }).catch(() => {});
+      if (box) box._youSig = youCacheSig();
+      const syncAndPaint = () => { saveYouCache(); paintYou(); const b = $("#v18-you"); if (b) b._youSig = youCacheSig(); };
+      if (!App.swrIsFresh || !App.swrIsFresh("auth:me", App.TTL_15M)) {
+        App.swr("auth:me", () => api.get("/auth/me"), (u, fromCache) => { if (!fromCache && S.user && u) { S.user = { ...S.user, ...u }; syncAndPaint(); } }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+      }
+      if (!App.swrIsFresh || !App.swrIsFresh("history", App.TTL_15M)) loadHistory(syncAndPaint);
+      if (!App.swrIsFresh || !App.swrIsFresh("mine:all", App.TTL_15M)) swr("mine:all", () => feed("mine"), syncAndPaint);
+      if (!App.swrIsFresh || !App.swrIsFresh("feed:saved", App.TTL_15M)) swr("feed:saved", () => feed("saved"), syncAndPaint);
+      if (!App.swrIsFresh || !App.swrIsFresh("feed:liked", App.TTL_15M)) swr("feed:liked", () => feed("liked"), syncAndPaint);
+      if (!App.swrIsFresh || !App.swrIsFresh("feed:liked_reels", App.TTL_15M)) swr("feed:liked_reels", () => feed("liked_reels"), syncAndPaint);
+      if (!App.swrIsFresh || !App.swrIsFresh("audios", App.TTL_15M)) {
+        App.swr("audios", () => App.loadAudios(), (d, fromCache) => { if (!fromCache) syncAndPaint(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
       }
     },
   };
   App.pullRefreshYou = async () => {
-    const syncAndPaint = () => { saveYouCache(); paintYou(); };
+    const syncAndPaint = () => { saveYouCache(); paintYou(); const b = $("#v18-you"); if (b) b._youSig = youCacheSig(); };
     await Promise.allSettled([
-      App.swr("auth:me", () => api.get("/auth/me"), (u) => { if (S.user && u) { S.user = { ...S.user, ...u }; } }, { force: true, fresh: Infinity }),
+      App.swr("auth:me", () => api.get("/auth/me"), (u) => { if (S.user && u) { S.user = { ...S.user, ...u }; } }, { force: true, fresh: App.TTL_15M || Infinity }),
       loadHistory(() => {}, true),
-      App.swr("mine:all", () => feed("mine"), () => {}, { force: true, fresh: Infinity }),
-      App.swr("feed:saved", () => feed("saved"), () => {}, { force: true, fresh: Infinity }),
-      App.swr("feed:liked", () => feed("liked"), () => {}, { force: true, fresh: Infinity }),
-      App.swr("feed:liked_reels", () => feed("liked_reels"), () => {}, { force: true, fresh: Infinity }),
-      App.swr("audios", () => App.loadAudios(true), () => {}, { force: true, fresh: Infinity }),
+      App.swr("mine:all", () => feed("mine"), () => {}, { force: true, fresh: App.TTL_15M || Infinity }),
+      App.swr("feed:saved", () => feed("saved"), () => {}, { force: true, fresh: App.TTL_15M || Infinity }),
+      App.swr("feed:liked", () => feed("liked"), () => {}, { force: true, fresh: App.TTL_15M || Infinity }),
+      App.swr("feed:liked_reels", () => feed("liked_reels"), () => {}, { force: true, fresh: App.TTL_15M || Infinity }),
+      App.swr("audios", () => App.loadAudios(true), () => {}, { force: true, fresh: App.TTL_15M || Infinity }),
     ]);
     syncAndPaint();
   };
-  App.refreshYou = () => { if (S.route === "you") { saveYouCache(); paintYou(); } };
-  App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); };
-  App.actions["v18-premium"] = () => {
-    if (App.openPremium) App.openPremium(); else toast("Premium isn't available yet");
-  };
+  App.refreshYou = () => { if (S.route === "you") { saveYouCache(); paintYou(); const b = $("#v18-you"); if (b) b._youSig = youCacheSig(); } };
+  App.actions["v18-lib"] = (el) => { libFilter = el.dataset.k; paintYou(); const b = $("#v18-you"); if (b) b._youSig = youCacheSig(); };
   App.actions["v18-google"] = () => window.open("https://myaccount.google.com/", "_blank", "noopener,noreferrer");
-  App.actions["more-saved"] = () => { App.closeMenus(); App.go("/saved"); };
   App.actions["more-liked"] = () => { App.closeMenus(); App.go("/lib/liked"); };
 
-  // ---------- one library folder ----------
-  App.routes.lib = {
-    mount(pane) { pane.innerHTML = '<div class="page narrow v18-page" id="v18-lib"><div class="spinner"></div></div>'; },
-    async show(ctx) {
-      hydrateYouCache();
-      const kind = ctx.args[0], box = $(".v18-page", ctx.pane);
-      const pl = kind === "pl" && playlists().find((c) => c.id === ctx.args[1]);
-      const title = kind === "liked" ? "Liked videos"
-        : kind === "downloads" ? "Downloads"
-        : kind === "later" ? "Watch later"
-        : kind === "reels" ? "Saved Reels"
-        : pl ? pl.name : "Library";
-      const reorderable = kind === "later" || kind === "pl" || kind === "reels";
-      const renderList = (list) => {
-        if (ctx.stale()) return;
-        const nextHtml = backBar(title) + rows(list, reorderable);
-        if (box._v18LibHtml === nextHtml) return;
-        box._v18LibHtml = nextHtml;
-        box.innerHTML = nextHtml;
-        const listWrap = $(".v18-lib-rows", box);
-        if (listWrap && window.LokaMotion) {
-          if (reorderable && window.LokaMotion.wireDragList) {
-            window.LokaMotion.wireDragList(listWrap, (orderedIds) => {
-              if (kind === "pl" && pl) {
-                write("loka_collections:" + myId(), playlists().map((c) => (c.id === pl.id ? { ...c, ids: orderedIds } : c)));
-              } else {
-                writePlOrder(kind, orderedIds);
-              }
-            });
-          }
-          if (window.LokaMotion.wireSwipeHost) {
-            $$(".v18-row[data-id]", listWrap).forEach((rEl) => {
-              window.LokaMotion.wireSwipeHost(rEl, {
-                label: "Remove",
-                onDelete: (host) => {
-                  const pid = host.dataset.id;
-                  if (kind === "pl" && pl) {
-                    const prev = playlists();
-                    write("loka_collections:" + myId(), prev.map((c) => (c.id === pl.id ? { ...c, ids: c.ids.filter((x) => x !== pid) } : c)));
-                    const done = () => { renderList(list.filter((x) => x.id !== pid)); paintYou(); };
-                    if (App.collapseAndRemove) App.collapseAndRemove(host, done); else done();
-                    if (App.toastUndo) App.toastUndo("Removed from playlist", () => { write("loka_collections:" + myId(), prev); renderList(list); paintYou(); });
-                  } else if (kind === "later" || kind === "reels") {
-                    const prevDm = defMeta();
-                    const nextDm = { laterAdd: (prevDm.laterAdd || []).slice(), laterHide: (prevDm.laterHide || []).slice(), reelsAdd: (prevDm.reelsAdd || []).slice(), reelsHide: (prevDm.reelsHide || []).slice() };
-                    if (kind === "later") { nextDm.laterAdd = nextDm.laterAdd.filter((x) => x !== pid); if (!nextDm.laterHide.includes(pid)) nextDm.laterHide.push(pid); }
-                    else { nextDm.reelsAdd = nextDm.reelsAdd.filter((x) => x !== pid); if (!nextDm.reelsHide.includes(pid)) nextDm.reelsHide.push(pid); }
-                    write("loka_save_defaults:" + myId(), nextDm);
-                    const done = () => { renderList(list.filter((x) => x.id !== pid)); paintYou(); };
-                    if (App.collapseAndRemove) App.collapseAndRemove(host, done); else done();
-                    if (App.toastUndo) App.toastUndo("Removed from " + title, () => { write("loka_save_defaults:" + myId(), prevDm); renderList(list); paintYou(); });
-                  }
-                },
-              });
-            });
-          }
-        }
-      };
-      if (kind === "liked") {
-        const paintLiked = () => {
-          const orders = readPlOrders();
-          renderList(applyOrder((App.cacheGet("feed:liked") || []).concat(App.cacheGet("feed:liked_reels") || []), orders.liked));
-        };
-        if (App.cacheGet("feed:liked") || App.cacheGet("feed:liked_reels")) paintLiked();
-        swr("feed:liked", () => feed("liked"), () => { saveYouCache(); paintLiked(); });
-        swr("feed:liked_reels", () => feed("liked_reels"), () => { saveYouCache(); paintLiked(); });
-      } else if (kind === "downloads") {
-        const cDls = downloads().map((id) => S.postCache.get(id)).filter(Boolean);
-        if (cDls.length) renderList(cDls);
-        const missing = downloads().filter((id) => !S.postCache.has(id));
-        if (missing.length) {
-          await Promise.all(missing.map((id) => getPost(id).catch(() => null)));
-          renderList(downloads().map((id) => S.postCache.get(id)).filter(Boolean));
-        } else if (!cDls.length) {
-          renderList([]);
-        }
-      } else {
-        const dm = defMeta();
-        const extract = (saved) => {
-          const orders = readPlOrders();
-          if (kind === "later") return applyOrder(saved.filter((p) => inLater(p, dm)), orders.later);
-          if (kind === "reels") return applyOrder(saved.filter((p) => inReels(p, dm)), orders.reels);
-          if (pl) {
-            const byId = new Map(saved.map((p) => [p.id, p]));
-            return pl.ids.map((id) => byId.get(id) || S.postCache.get(id)).filter(Boolean);
-          }
-          return [];
-        };
-        const cachedSaved = App.cacheGet("feed:saved");
-        if (Array.isArray(cachedSaved)) renderList(extract(cachedSaved));
-        swr("feed:saved", () => feed("saved"), () => { saveYouCache(); renderList(extract(App.cacheGet("feed:saved") || [])); });
-      }
-    },
-  };
+  // App.routes.lib, App.actions["v18-premium"], and App.actions["more-saved"] are owned by v32_screens.js.
 
   // ============================================================ full History
   let histFilter = "all", histQuery = "";
@@ -637,7 +415,7 @@
         const el = $(sel);
         if (el) stripProfileBanners(el);
       });
-    });
+    }, { route: ["you", "channel", "u"], pauseOnBusy: true });
   }
 
   let tabRenderSeq = 0;
@@ -1032,7 +810,6 @@
   }
   App.actions["v29-edit"] = editChannel;
   App.actions["edit-profile"] = editChannel;
-  window.addEventListener("load", () => { App.actions["edit-profile"] = editChannel; });   // after later layers
   App.forms["v29-edit"] = async (form, data) => {
     const name = (data.display_name || "").trim();
     if (!name) {

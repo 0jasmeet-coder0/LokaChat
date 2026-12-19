@@ -91,21 +91,29 @@
     if (!S.user || hydrated === uid()) return;
     hydrated = uid();
     const own = read(CK(), {}), v18 = read("loka_v18_you:" + uid(), {});
+    const v18At = Number((v18 && (v18.fetchedAt || v18.at)) || 0);
+    const ownAt = Number((own && (own.fetchedAt || own.at)) || 0);
     SLOTS.forEach(([ck, prop]) => {
-      const src = Array.isArray(own[prop]) && own[prop].length ? own[prop] : v18[prop];
-      if (!App.cacheGet(ck) && Array.isArray(src)) { App.remember(src); App.cacheSet(ck, src); }
+      const fromOwn = Array.isArray(own[prop]) && own[prop].length;
+      const src = fromOwn ? own[prop] : v18[prop];
+      const ts = fromOwn ? ownAt : v18At;
+      if (!App.cacheGet(ck) && Array.isArray(src)) {
+        App.remember(src);
+        if (App.pageCache && App.pageCache.set) App.pageCache.set(ck, src, ts);
+        else App.cacheSet(ck, src);
+      }
     });
   }
   function persist() {
-    const o = {};
+    const o = { at: Date.now(), fetchedAt: Date.now() };
     SLOTS.forEach(([ck, prop]) => { const d = App.cacheGet(ck); if (Array.isArray(d)) o[prop] = d.slice(0, 40); });
     write(CK(), o);
   }
-  /** Paint cached data at once, refresh in the background, repaint after it lands. */
+  /** Paint cached data at once; refresh only when expired (>= 15m) or forced. */
   function load(ck, tab, cb, force) {
     hydrate();
     try {
-      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { cb(); if (!fromCache) persist(); }, { force: !!force, fresh: Infinity });
+      const r = App.swr(ck, () => feed(tab), (d, fromCache) => { cb(); if (!fromCache) persist(); }, { force: !!force, fresh: App.TTL_15M || Infinity, skipFreshRender: true });
       if (r && r.catch) r.catch(() => {});
     } catch (e) { /* ignore */ }
   }
@@ -278,7 +286,48 @@
   App.actions["v32-word-rm"] = (el) => { setP("words", getP("words", []).filter((w) => w !== el.dataset.w)); paintNow(); };
   App.actions["v32-clear"] = () => { try { if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))); localStorage.removeItem(CK()); } catch (e) { /* ignore */ } toast("Cached data cleared"); };
 
-  // ---- time management
+  const sfxState = () => (App.seasonalFx ? App.seasonalFx.resolved() : { enabled: true, mode: "auto", season: "none", meta: null, auto: { season: "none", meta: null, tz: "", hemisphere: "" } });
+  const seasonSubLabel = () => {
+    const st = sfxState();
+    if (!st.enabled) return "Off";
+    const sName = (st.meta && st.meta.label) || "Active";
+    return st.mode === "auto" ? `Auto · ${sName}` : sName;
+  };
+  function seasonPage() {
+    const st = sfxState(), auto = st.auto || {};
+    const modes = [
+      ["auto", "Auto (Location & Date)", `Detected: ${(auto.meta && auto.meta.label) || "Seasonal"} · ${auto.tz || "Local"} (${auto.hemisphere || "Auto"})`],
+      ["winter", "Winter — Snowfall", "Soft drifting snow particles"],
+      ["spring", "Spring — Soft Wind", "Gentle breeze with sparse drifting leaves"],
+      ["monsoon", "Monsoon — Rain", "Sleek diagonal falling raindrops"],
+      ["autumn", "Autumn — Falling Leaves", "Warm amber & russet tumbling leaves"],
+    ];
+    return {
+      title: "Seasonal Chat Effects",
+      body: sec("", `<button type="button" class="v32-row" role="switch" aria-checked="${st.enabled}" data-action="v32-sfx-tog">
+          <span class="v32-ri">${ic("sparkle")}</span>
+          <span class="v32-rl"><b>Seasonal Chat Effects</b><small>${st.enabled ? "Playing behind chat bubbles above your wallpaper" : "Turned off across all chats"}</small></span>
+          <span class="v32-sw"></span>
+        </button>`)
+        + sec("Season selection", modes.map(([val, label, sub]) => `<button type="button" class="v32-opt ${st.mode === val ? "on" : ""}" data-action="v32-sfx-mode" data-mode="${val}">
+          <span class="v32-rl"><b>${esc(label)}</b><small>${esc(sub)}</small></span><i></i>
+        </button>`).join(""))
+        + note("Applies globally across 1-on-1, Group, and Channel chats behind message bubbles.")
+    };
+  }
+  App.actions["v32-sfx-tog"] = (el) => {
+    const next = el.getAttribute("aria-checked") !== "true";
+    if (App.seasonalFx) App.seasonalFx.setEnabled(next);
+    paintNow();
+    toast(next ? `Seasonal Chat Effects: ${(sfxState().meta && sfxState().meta.label) || "On"}` : "Seasonal Chat Effects turned off");
+  };
+  App.actions["v32-sfx-mode"] = (el) => {
+    const mode = el.dataset.mode || "auto";
+    if (App.seasonalFx) App.seasonalFx.setMode(mode);
+    paintNow();
+    const st = sfxState();
+    toast(mode === "auto" ? `Auto season: ${(st.meta && st.meta.label) || "Updated"}` : `Season set to ${(st.meta && st.meta.label) || mode}`);
+  };
   function timePage() {
     const t = read(TK(), {}), now = Date.now(), days = [];
     for (let i = 6; i >= 0; i--) { const d = new Date(now - i * 86400000); days.push({ k: dayKey(d), l: d.toLocaleDateString(undefined, { weekday: "short" }).slice(0, 3), s: t[dayKey(d)] || 0 }); }
@@ -371,7 +420,7 @@
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
-      + sec("Your app and media", (window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + [R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
+      + sec("Your app and media", (window.LokaMotion && window.LokaMotion.dayDialHtml ? window.LokaMotion.dayDialHtml(false) : "") + [R("Seasonal Chat Effects", "/settings/season", "sparkle", seasonSubLabel()), R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
       + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Encryption keys, AI tools & restricted accounts", "shield")))
       + sec("Login", rowHtml(A("Add account", "open-switcher", "", "", "userplus")) + rowHtml(A("Log out", "logout", "", "", "logout", "danger")));
   }
@@ -417,6 +466,7 @@
     if (a === "archive") return archivePage();
     if (a === "activity") return activityPage(b);
     if (a === "time") return timePage();
+    if (a === "season") return seasonPage();
     if (a === "blocked") return blockedPage();
     if (a === "words") return wordsPage();
     if (PPL[a]) return pplPage(a);
@@ -714,7 +764,7 @@
       if (kind === "liked") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); }
       else if (kind === "downloads") {
         downloads().filter((i) => !pcache().has(i)).forEach((i) => api.get("/posts/" + encodeURIComponent(i)).then((r) => { App.remember([r.post || r]); paintNow(); }).catch(() => {}));
-        if (!recommended().length) App.swr("feed:recommended", () => api.get("/posts/feed?tab=recommended&limit=20").then((r) => App.remember(r.posts)), paintNow, { fresh: Infinity }).catch(() => {});
+        if (!recommended().length) App.swr("feed:recommended", () => api.get("/posts/feed?tab=recommended&limit=20").then((r) => App.remember(r.posts)), (d, fromCache) => { if (!fromCache) paintNow(); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
       } else load("feed:saved", "saved", paintNow);
     },
   };
@@ -771,5 +821,5 @@
   App.routes.saved = { show() { location.replace("#/settings/saved"); } };
 
   window.addEventListener("hashchange", () => setTimeout(warm, 1800));
-  setInterval(() => { if (S.user && warmed !== uid()) warm(); }, 3000);
+  ric(warm);
 })();

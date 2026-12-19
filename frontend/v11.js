@@ -66,10 +66,7 @@
     img.src = url;
   });
 
-  const chatInfo = App.actions["chat-info"];
-  App.actions["chat-info"] = function (el) {
-    chatInfo.apply(this, arguments);
-  };
+  // chat-info is owned by v25.js + v27_orbs.js; note-view is owned by v23.js.
   App.actions["car-toggle"] = (el) => { const box = $(`[data-carbox="${el.dataset.car}"]`, el.parentNode); if (box) box.hidden = !box.hidden; };
   /** Restrict is device-only: it mutes that chat's alerts here. The other person is not blocked. */
   App.actions.restrict = (el) => {
@@ -78,41 +75,6 @@
     try { on ? localStorage.setItem("loka_mute:" + el.dataset.id, "1") : localStorage.removeItem("loka_mute:" + el.dataset.id); } catch (e) { /* ignore */ }
     el.lastChild.textContent = on ? "Unrestrict" : "Restrict";
     toast(on ? "Restricted on this device: alerts from this chat are muted" : "Restriction removed");
-  };
-
-  // ============================================================ note viewer sheets
-  const eq = '<span class="eq"><i></i><i></i><i></i></span>';
-  App.actions["note-view"] = (el, ev) => {
-    if (ev) ev.stopPropagation();
-    const n = (App.cacheGet("notes") || []).find((x) => x.user.id === el.dataset.id); if (!n) return;
-    const mine = n.user.id === S.user.id, t = App.safeTrack(n.track), bg = App.noteBg ? App.noteBg(n.color) : "";
-    const paintBg = bg ? ` style="background:${esc(bg)}"` : "";
-    const song = t ? `${esc(t.title)}${t.artist ? " · " + esc(t.artist) : ""}` : "";
-    const likers = (n.likers || []).map((u) => `<div class="user-row"><span class="liker">${avatar(u, "m")}<i>❤️</i></span><div class="grow"><b>${esc(u.display_name)}</b></div>
-      <button type="button" class="icon-btn" data-action="dm" data-user="${esc(u.username)}" aria-label="Reply">${icon("send")}</button></div>`).join("");
-    const body = mine
-      ? `${avatar(n.user, "xl")}${t ? `<div class="s-song">${eq}<span class="ellipsis">${song}</span></div>` : ""}
-        ${n.text ? `<div class="s-text"${paintBg}>${esc(n.text)}</div>` : ""}
-        <div class="muted small">Shared with friends · ${App.timeAgo(n.created_at)}</div>
-        <div class="s-likers">${likers}</div>
-        <button type="button" class="s-primary" data-action="note-new">Leave a new note</button>
-        <button type="button" class="s-delete" data-action="note-del">Delete note</button>`
-      : `<div class="muted small">@${esc(n.user.username)} · ${App.timeAgo(n.created_at)}</div>
-        <div class="s-head">${avatar(n.user, "l")}${t ? `<div class="s-pill"${paintBg}><span class="s-disc">${icon("music")}</span><span class="ellipsis">${song}</span></div>` : ""}</div>
-        ${n.text ? `<div class="s-big"${!t ? paintBg : ""}>${esc(n.text)}</div>` : ""}
-        <form class="s-reply" data-form="note-reply" data-user="${esc(n.user.username)}"><input name="text" maxlength="500" placeholder="Reply to @${esc(n.user.username)}" autocomplete="off" required>
-          ${["🔥", "😢", "🎧"].map((e) => `<button type="button" data-action="note-emoji" data-e="${e}" data-user="${esc(n.user.username)}">${e}</button>`).join("")}
-          <button type="button" class="s-heart ${n.liked ? "on" : ""}" data-action="note-heart" data-id="${esc(n.user.id)}" aria-label="Like" aria-pressed="${!!n.liked}">❤️</button></form>`;
-    modal(`<div class="sheet-body">${body}</div>`, { cls: "sheet11", noFocus: true, onClose: () => App.stopClip() });
-    if (t) App.playClip(t);
-  };
-  App.actions["note-emoji"] = (el) => App.busy(el, () => App.forms["note-reply"]({ dataset: { user: el.dataset.user } }, { text: el.dataset.e }));
-  App.actions["note-heart"] = async (el) => {
-    const n = (App.cacheGet("notes") || []).find((x) => x.user.id === el.dataset.id); if (!n) return;
-    const like = !n.liked, set = (v) => { n.liked = v; el.classList.toggle("on", v); el.setAttribute("aria-pressed", String(v)); };
-    set(like);
-    try { await api.post("/notes/like", { username: n.user.username, like }); }
-    catch (e) { set(!like); fail(e, "Couldn't like this note"); }
   };
 
   // ============================================================ profile header

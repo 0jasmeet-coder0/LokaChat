@@ -450,10 +450,10 @@
     } catch (e) { /* storage full: skip */ }
   }
   async function loadChats(force) {
-    if (!force && S.chats.length && App.swrIsFresh && App.swrIsFresh("chats", Infinity) && S.chats.every((c) => previews.has(c.id))) {
+    if (!force && S.chats.length && App.swrIsFresh && App.swrIsFresh("chats", App.TTL_15M) && S.chats.every((c) => previews.has(c.id))) {
       return S.chats;
     }
-    const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: Infinity });
+    const chats = await App.swr("chats", async () => (await api.get("/chats")).chats, () => {}, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true });
     S.chats = chats;
     seedPreviews();
     paintList(); App.updateBadge();          // instant: cached list + last known previews
@@ -578,7 +578,7 @@
         const merged = await mergeDeltaMessages(chat, fresh);
         if (openId === chat.id) paintMessages(chat, merged);
       },
-      { force, fresh: Infinity }
+      { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }
     );
     if (Array.isArray(messages) && messages.length < PAGE) {
       getHistoryState(chat.id).hasMoreHistory = false;
@@ -666,7 +666,7 @@
     }, { passive: true });
   }
   App.prefetchMessages = (n) => Promise.allSettled((S.chats || []).slice(0, n).map((c) => loadMessages(c)));
-  App.loadNotes = (force) => App.swr("notes", async () => (await api.get("/notes")).notes, () => {}, { force, fresh: Infinity });
+  App.loadNotes = (force) => App.swr("notes", async () => (await api.get("/notes")).notes, () => {}, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true });
 
   // ---------- layout ----------
   App.routes.messages = {
@@ -692,17 +692,25 @@
           computePreviews(S.chats).then(() => { if (!ctx.stale()) { savePreviews(S.chats); paintList(); } }).catch(() => {});
         }
       }
-      paintNotes();
-      App.loadNotes().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
-      App.loadStories().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
+      if (!App.swrIsFresh || !App.swrIsFresh("notes", App.TTL_15M) || !$("#notes-row .nt-item")) paintNotes();
+      if (!App.swrIsFresh || !App.swrIsFresh("notes", App.TTL_15M)) {
+        App.loadNotes().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
+      }
+      if (!App.swrIsFresh || !App.swrIsFresh("stories", App.TTL_15M)) {
+        App.loadStories().then(() => { if (!ctx.stale()) paintNotes(); }).catch(() => {});
+      }
       if (id) {
         const c = find(id);
         if (!c) $("#conv").innerHTML = '<div class="spinner"></div>';
         else if (openId !== id || !$("#msgs")) openConv(c, ctx);   // already open: don't rebuild it
-        else loadMessages(c).then((list) => { if (openId === c.id) paintMessages(c, list); }).catch(() => {});
+        else if (!App.swrIsFresh || !App.swrIsFresh("msgs:" + c.id, App.TTL_15M)) {
+          loadMessages(c).then((list) => { if (openId === c.id) paintMessages(c, list); }).catch(() => {});
+        }
       } else { openId = null; paintEmptyConv(); }
-      await loadChats();
-      if (ctx.stale()) return;
+      if (!S.chats.length || !App.swrIsFresh || !App.swrIsFresh("chats", App.TTL_15M)) {
+        await loadChats();
+        if (ctx.stale()) return;
+      }
       startChatPresence();
       if (id) { const c = find(id); if (!c) { App.go("/messages"); return; } if (openId !== id || !$("#msgs")) openConv(c, ctx); }
     },
@@ -799,62 +807,7 @@
     wireTrackSearch(m.el, "Send", (t) => { m.close(); sendPayload(chat, { k: "music", t: t.title, a: t.artist, u: t.url, c: t.cover, ...(replyTo ? { r: replyTo } : {}) }); clearReply(); });
   };
 
-  // ---------- notes (text + optional song) ----------
-  let noteTrack = null;
-  const noteOf = (id) => (App.cacheGet("notes") || []).find((n) => n.user.id === id);
-  const trackChip = () => (noteTrack ? `<div class="trk-chip">${coverHtml(noteTrack)}<div class="grow"><b class="ellipsis" style="display:block">${esc(noteTrack.title)}</b><span class="muted small">${esc(noteTrack.artist)}</span></div>${eqHtml}<button type="button" class="icon-btn" data-action="note-track-clear" aria-label="Remove song">${icon("close")}</button></div>` : "");
-  App.actions["note-track-clear"] = () => { noteTrack = null; const c = $("#note-track"); if (c) c.innerHTML = ""; };
-  App.actions["note-menu"] = () => {
-    const mine = noteOf(S.user.id);
-    noteTrack = mine ? safeTrack(mine.track) : null;
-    const m = modal(`<h3>${mine ? "Leave a new note" : "New note"}</h3><form data-form="note">
-      <div class="field"><label>Share a thought (24h, 60 characters)</label><input name="text" maxlength="60" value="${esc(mine ? mine.text : "")}" placeholder="What's on your mind?" autocomplete="off"></div>
-      <div id="note-track">${trackChip()}</div>
-      <div class="field"><label>Add a song (optional)</label>${trackSearchHtml()}</div>
-      <div class="modal-actions"><button class="btn primary" type="submit">Share</button></div></form>
-      <div class="note-alt"><button class="btn block" data-action="add-story">Add to your story</button></div>`, { onClose: stopPreview });
-    wireTrackSearch(m.el, "Use", (t) => { noteTrack = t; const c = $("#note-track"); if (c) c.innerHTML = trackChip(); });
-  };
-  App.forms.note = async (form, data) => {
-    const text = (data.text || "").trim();
-    if (!text && !noteTrack) throw new Error("Write something or pick a song");
-    stopPreview();
-    const track = noteTrack;
-    const list = (App.cacheGet("notes") || []).filter((n) => n.user.id !== S.user.id);
-    list.unshift({ user: { id: S.user.id, username: S.user.username, display_name: S.user.display_name, avatar_url: S.user.avatar_url }, text, music: "", track, created_at: new Date().toISOString() });
-    App.cacheSet("notes", list); paintNotes(); App.closeAllModals();
-    try { await api.put("/users/me/note", { text, music: "", track }); toast("Note shared"); } catch (e) { App.cacheDrop("notes"); App.loadNotes().then(paintNotes); throw e; }
-  };
-  App.actions["note-del"] = async () => {
-    App.closeAllModals();
-    App.cacheSet("notes", (App.cacheGet("notes") || []).filter((n) => n.user.id !== S.user.id)); paintNotes();
-    try { await api.del("/users/me/note"); toast("Note deleted"); } catch (e) { fail(e); }
-  };
-  /** Opens a note: shows it, plays the 30 s preview, and offers reply (friends) or new/delete (own). */
-  App.actions["note-view"] = (el, ev) => {
-    if (ev) ev.stopPropagation();
-    const n = noteOf(el.dataset.id); if (!n) return;
-    const mine = n.user.id === S.user.id, t = safeTrack(n.track);
-    const m = modal(`<div class="note-card">${avatar(n.user, "l")}<b>${esc(mine ? "Your note" : n.user.display_name)}</b>
-      ${n.text ? `<div class="nc-text">${esc(n.text)}</div>` : ""}
-      ${t ? `<div class="trk-chip big">${coverHtml(t)}<div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><span class="muted small">${esc(t.artist)}</span></div>${eqHtml}</div>${App.audioChip(t.url, { start: t.start, len: t.len, label: "30s" })}`
-        : n.music ? `<div class="muted">♪ ${esc(n.music)}</div>` : ""}
-      <div class="muted small">${App.timeAgo(n.created_at)}</div>
-      ${mine ? `<div class="modal-actions"><button class="btn danger" data-action="note-del">Delete note</button><button class="btn primary" data-action="note-new">Leave a new note</button></div>`
-        : `<form data-form="note-reply" data-user="${esc(n.user.username)}"><div class="row"><input name="text" maxlength="500" placeholder="Reply to ${esc(n.user.display_name)}'s note..." autocomplete="off" required><button class="btn primary sm" type="submit">Send message</button></div></form>`}</div>`, { onClose: () => { if (App.stopChip) App.stopChip(); } });
-    const ab = $(".ap-b", m.el); if (ab) ab.click();
-  };
-  App.actions["note-new"] = () => { App.closeAllModals(); App.actions["note-menu"](); };
-  App.forms["note-reply"] = async (form, data) => {
-    const username = form.dataset.user, text = (data.text || "").trim(); if (!text) return;
-    const n = (App.cacheGet("notes") || []).find((x) => x.user.username === username);
-    const res = await createChat("direct", "", "", [username]);
-    await loadChats(true);
-    const chat = find(res.id); if (!chat) throw new Error("Couldn't open the chat");
-    App.closeAllModals();
-    sendPayload(chat, { k: "text", t: text, r: { id: "note", n: n ? n.user.display_name : username, p: "Note: " + ((n && (n.text || (n.track && n.track.title))) || "").slice(0, 70) } });
-    toast("Reply sent");
-  };
+  // Notes UI actions (note-menu, note-new, note-view, note-del) are owned singly by v23.js.
 
   // ---------- chat theme + details panel (Direct, Channel Info, Group Info) ----------
   const THEMES = [["aurora", "Digital Aurora", "linear-gradient(135deg,#00F0FF 0%,#2E6BFF 50%,#A833FF 100%)"], ["sky", "Classic Sky", "#38BDF8"], ["mono", "Monochrome", "#FFFFFF"], ["indigo", "Midnight Indigo", "linear-gradient(135deg,#6366F1,#4338CA)"], ["rose", "Crimson Rose", "#F43F5E"], ["mint", "Emerald Mint", "#10B981"], ["violet", "Royal Violet", "#A855F7"], ["amber", "Amber Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"], ["forest", "Forest Green", "linear-gradient(135deg,#047857,#10B981)"], ["teal", "Ocean Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"], ["neon", "Neon Punch", "linear-gradient(135deg,#22D3EE,#E879F9)"], ["dual", "Dual-Color", "linear-gradient(135deg,#38BDF8,#FF3B6B)"]];
@@ -1026,11 +979,6 @@
         </div>
 
         <div class="loka-info-card">
-          <button type="button" class="loka-set-row" data-opt-season="${id}">
-            <span class="loka-set-ico">${SVGI.spark}</span>
-            <span class="grow"><b>Chat Season</b><small>${esc(App.seasonLabel ? App.seasonLabel(chat.id) : "None")}</small></span>
-            <span class="loka-set-chev">${SVGI.chevR}</span>
-          </button>
           <button type="button" class="loka-set-row" data-action="ch-clear-media" data-id="${id}">
             <span class="loka-set-ico">${icon("image")}</span>
             <span class="grow"><b>Clear media files</b><small>Free up cached media from this device</small></span>
@@ -1186,11 +1134,6 @@
           <button type="button" class="loka-set-row" data-action="grp-customize" data-id="${id}">
             <span class="loka-set-ico">${SVGI.palette}</span>
             <span class="grow"><b>Theme &amp; wallpaper</b><small>Customize bubble colors &amp; backdrop</small></span>
-            <span class="loka-set-chev">${SVGI.chevR}</span>
-          </button>
-          <button type="button" class="loka-set-row" data-opt-season="${id}">
-            <span class="loka-set-ico">${SVGI.spark}</span>
-            <span class="grow"><b>Chat Season</b><small>${esc(App.seasonLabel ? App.seasonLabel(chat.id) : "None")}</small></span>
             <span class="loka-set-chev">${SVGI.chevR}</span>
           </button>
         </div>
@@ -1584,7 +1527,6 @@
       <button type="button" data-cm="info">${icon("info")}<span>Channel info</span></button>
       <button type="button" data-cm="search">${SVGI.search}<span>Search messages</span></button>
       <button type="button" data-cm="mute">${st.muted ? SVGI.bell : SVGI.bellOff}<span>${st.muted ? "Unmute notifications" : "Mute notifications"}</span></button>
-      <button type="button" data-cm="season">${SVGI.spark}<span>Chat Season</span></button>
       <button type="button" data-cm="share">${SVGI.share}<span>Share channel</span></button>
       ${mgr ? `<button type="button" data-cm="edit">${SVGI.pencil}<span>Edit channel</span></button><button type="button" data-cm="story">${SVGI.spark}<span>Add channel story</span></button>` : ""}
       <button type="button" class="danger-t" data-cm="report">${icon("flag")}<span>Report channel</span></button>
@@ -1596,7 +1538,6 @@
       if (k === "info") openChannelInfo(chat);
       else if (k === "search") App.actions["ci-search"]({ dataset: { id: chat.id } });
       else if (k === "mute") App.actions["ch-mute-toggle"]({ dataset: { id: chat.id } });
-      else if (k === "season" && App.openSeasonPicker) App.openSeasonPicker(chat.id);
       else if (k === "share") App.actions["ch-share-link"]({ dataset: { id: chat.id } });
       else if (k === "edit") openEditChatMetaModal(chat, () => {});
       else if (k === "story" && App.channelMeta) App.channelMeta.addStory(chat.id);
@@ -1794,7 +1735,7 @@
       const mine = S.chats.filter((c) => c.type === "channel");
       const cachedDisc = App.cacheGet("channels:discover");
       setHtml(box, (mine.length ? mine.map(row).join("") : "") + `<div class="muted small" style="padding:14px 10px 6px">Discover channels</div><div id="discover">${channelsDiscoverHtml(cachedDisc)}</div>`);
-      if (!App.swrIsFresh || !App.swrIsFresh("channels:discover", Infinity)) loadDiscover();
+      if (!App.swrIsFresh || !App.swrIsFresh("channels:discover", App.TTL_15M)) loadDiscover();
     } else {
       const groups = App.cacheGet("stories");
       setHtml(box, groups && groups.length ? `<div class="story-grid" style="padding:10px">${App.storyItemsHtml(groups, true)}</div>`
@@ -1840,10 +1781,10 @@
       : '<div class="muted small" style="padding:6px 10px">No channels yet - create the first with the new-message button.</div>';
   }
   function loadDiscover(force) {
-    return App.swr("channels:discover", async () => (await api.get("/channels/discover")).channels || [], (channels) => {
+    return App.swr("channels:discover", async () => (await api.get("/channels/discover")).channels || [], (channels, fromCache) => {
       const box = $("#discover");
-      if (box) setHtml(box, channelsDiscoverHtml(channels));
-    }, { force, fresh: Infinity }).catch((e) => { if (force) fail(e); });
+      if (box && (!fromCache || !box.querySelector(".chat-item"))) setHtml(box, channelsDiscoverHtml(channels));
+    }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch((e) => { if (force) fail(e); });
   }
 
   // ---------- conversation ----------
@@ -2940,10 +2881,12 @@
   /** Send a payload (e.g. a shared post) into the E2EE direct chat with @username; opens the chat first if needed. */
   App.sendToUser = async (username, payload) => {
     try {
+      const p = payload && payload.k === "share" && S.postCache.get(payload.pid);
+      const rich = p && p.author ? { ...payload, au: p.author.username, av: p.author.avatar_url || "" } : payload;
       let chat = S.chats.find((c) => c.type === "direct" && c.members.some((u) => u.username === username));
       if (!chat) { const res = await createChat("direct", "", "", [username]); await loadChats(true); chat = find(res.id); }
       if (!chat) throw new Error("Couldn't open that chat");
-      const tmp = await sendPayload(chat, payload);
+      const tmp = await sendPayload(chat, rich);
       return !tmp.failedSend;
     } catch (e) { fail(e, "Couldn't send"); return false; }
   };
@@ -3650,10 +3593,6 @@
     const stop = () => { if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; } };
     const origClose = m.close.bind(m);
     m.close = () => { stop(); origClose(); };
-    if (m.el.parentElement && window.MutationObserver) {
-      const mo = new MutationObserver(() => { if (!m.el.isConnected) { stop(); mo.disconnect(); } });
-      mo.observe(m.el.parentElement, { childList: true });
-    }
     const vid = $(".loka-cam-preview", m.el), fb = $(".loka-cam-fallback", m.el);
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then((s) => {
       if (!m.el.isConnected) { s.getTracks().forEach((t) => t.stop()); return; }
@@ -4250,4 +4189,55 @@
     if (!c || S.route !== "messages") return;
     try { paintMessages(c, await loadMessages(c, true)); } catch (e) { /* ignore */ }
   };
+
+  // ---------- live typing indicator + edge-swipe back in chat (folded from v9.js) ----------
+  let tRoom = null, tRoomId = null, tHide = 0, tLastSent = 0;
+  const setTypingBubble = (on) => {
+    const old = $("#conv .typing");
+    if (!on) { if (old) old.remove(); return; }
+    const before = $("#reply-bar"); if (old || !before) return;
+    const msgs = $("#msgs"), near = msgs && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80;
+    before.insertAdjacentHTML("beforebegin", '<div class="typing" role="status" aria-label="Typing"><i></i><i></i><i></i></div>');
+    if (near) msgs.scrollTop = msgs.scrollHeight;
+  };
+  const leaveTyping = () => { clearTimeout(tHide); setTypingBubble(false); if (tRoom) tRoom.close(); tRoom = null; tRoomId = null; };
+  const syncTypingRoom = () => {
+    const h = App.parseHash(), id = S.user && h.name === "messages" ? h.args[0] || null : null;
+    if (id === tRoomId) return;
+    leaveTyping();
+    const chat = id && S.chats.find((c) => c.id === id);
+    if (!chat || chat.type === "channel") return;
+    tRoomId = id;
+    tRoom = api.room("typing:" + id, (d) => {
+      if (tRoomId !== id || d.u === S.user.id || !chat.members.some((m) => m.id === d.u)) return;
+      clearTimeout(tHide);
+      setTypingBubble(!!d.on);
+      if (d.on) tHide = setTimeout(() => setTypingBubble(false), 3500);
+    });
+  };
+  const sendTyping = (on) => { if (tRoom && S.user) tRoom.send({ u: S.user.id, on }); };
+  document.addEventListener("input", (e) => {
+    if (e.target.name !== "text" || !e.target.closest("#composer")) return;
+    syncTypingRoom();
+    const on = !!e.target.value.trim();
+    if (!on) { tLastSent = 0; sendTyping(false); }
+    else if (Date.now() - tLastSent > 2000) { tLastSent = Date.now(); sendTyping(true); }
+  });
+  document.addEventListener("submit", (e) => { if (e.target.id === "composer") { tLastSent = 0; sendTyping(false); } }, true);
+  const origRtMsg = App.chatRealtime.onMessage;
+  App.chatRealtime.onMessage = (raw) => { if (raw.conversation_id === tRoomId && S.user && raw.sender_id !== S.user.id) setTypingBubble(false); return origRtMsg.call(App.chatRealtime, raw); };
+  if (window.LokaBus && typeof window.LokaBus.onRoute === "function") window.LokaBus.onRoute(syncTypingRoom);
+  else window.addEventListener("hashchange", syncTypingRoom);
+
+  let chatEdge = null;
+  document.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    chatEdge = e.touches.length === 1 && t.clientX <= 32 && document.body.classList.contains("in-chat") && !e.target.closest(".modal-back,.drawer-back,.mctx-back") ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener("touchend", (e) => {
+    if (!chatEdge) return;
+    const t = e.changedTouches[0], dx = t.clientX - chatEdge.x, dy = Math.abs(t.clientY - chatEdge.y);
+    chatEdge = null;
+    if (dx > 70 && dx > dy * 1.8) { e.stopPropagation(); if (App.closeCtx) App.closeCtx(); App.go("/messages"); }
+  }, { passive: true, capture: true });
 })();

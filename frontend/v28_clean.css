@@ -262,7 +262,7 @@ body #v18-you .v18-folders { display: flex !important; flex-direction: column !i
 
 /* Digital Aurora: Primary Brand Buttons */
 .btn.primary,
-.btn.primary:hover,
+/* hover moved to @media (hover: hover) and (pointer: fine) */
 .ad-cta,
 .s-primary,
 .v17-pill.primary,
@@ -849,7 +849,14 @@ body.v13-clear .reel .reel-side * {
   color: #C7D4EA;
   cursor: pointer;
 }
-.loka-ch-fwd-pill:hover { border-color: rgba(0, 240, 255, 0.45); color: #00F0FF; }
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover {
+    background: var(--loka-grad-aurora);
+    border-color: transparent;
+    color: #FFFFFF;
+  }
+  .loka-ch-fwd-pill:hover { border-color: rgba(0, 240, 255, 0.45); color: #00F0FF; }
+}
 
 .composer.loka-ch-readonly {
   display: flex;
@@ -932,7 +939,9 @@ body.v13-clear .reel .reel-side * {
 #composer textarea[name="text"]::-webkit-scrollbar { display: none; }
 #composer textarea[name="text"]::placeholder { color: #7C879E; }
 #composer .ci { color: #B4C0D6; flex: none; width: 36px; height: 36px; }
-#composer .ci:hover { color: #00F0FF; }
+@media (hover: hover) and (pointer: fine) {
+  #composer .ci:hover { color: #00F0FF; }
+}
 #composer .c-tools { display: flex; align-items: center; gap: 2px; flex: none; }
 #composer .ci.send { display: none; }
 #composer.has-text .c-tools { display: none; }
@@ -963,7 +972,9 @@ body.v13-clear .reel .reel-side * {
 #picker .v31-stk-tab.on { background: #22252E !important; color: #FFFFFF !important; border-color: rgba(255,255,255,0.16) !important; }
 #picker .v31-stk-tab svg, #picker .pk-tabs svg { color: inherit !important; }
 #picker .v31-stk-cell { background: #171920; border: 1px solid rgba(255,255,255,0.05); }
-#picker .v31-stk-cell:hover { background: #22252E; }
+@media (hover: hover) and (pointer: fine) {
+  #picker .v31-stk-cell:hover { background: #22252E; }
+}
 .loka-stk-bubble {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 12px 16px; border-radius: 18px;
@@ -1286,7 +1297,10 @@ body.v13-clear .reel .reel-side * {
 #composer.composer, .composer.loka-ch-readonly { background: #0F1115 !important; }
 #composer.ig .pill-input { min-height: 44px; border-radius: 24px; background: #1A1D24; border: 1px solid rgba(255,255,255,0.07); align-items: center; padding: 4px 12px; }
 #composer.ig .pill-input:focus-within { border-color: rgba(255,255,255,0.16); box-shadow: none; }
-#composer .ci, #composer .ci:hover { color: #D1D5DB; }
+#composer .ci { color: #D1D5DB; }
+@media (hover: hover) and (pointer: fine) {
+  #composer .ci:hover { color: #D1D5DB; }
+}
 #composer.has-text .ci.send { color: #FFFFFF; }
 
 /* calm default wallpaper (custom wallpapers untouched) */
@@ -1321,7 +1335,10 @@ body { background-color: #0B0D12; }
 .loka-att-item, .drawer.info { color: #FFFFFF; }
 .loka-att-orb { background: #171920 !important; border-color: rgba(255,255,255,0.08) !important; color: #FFFFFF !important; }
 .loka-att-cam-tile { background: #1C1F28 !important; border-color: rgba(255,255,255,0.10) !important; color: #FFFFFF !important; }
-.loka-att-cam-ov svg, .loka-ch-privacy svg, .loka-ro-bell svg, .loka-lock-card svg, #composer .ci:hover, .msgs .bubble .who, .loka-set-ico { color: #FFFFFF !important; }
+.loka-att-cam-ov svg, .loka-ch-privacy svg, .loka-ro-bell svg, .loka-lock-card svg, .msgs .bubble .who, .loka-set-ico { color: #FFFFFF !important; }
+@media (hover: hover) and (pointer: fine) {
+  #composer .ci:hover { color: #FFFFFF !important; }
+}
 .loka-rc-ic { background: #262932 !important; color: #FFFFFF !important; }
 .loka-ch-privacy { border-color: rgba(255,255,255,0.07) !important; }
 .loka-date-pill span { color: #9CA3AF; }
@@ -1587,8 +1604,11 @@ body.v31-fs-open .v31-ambient { display: none !important; }
   color: #FFFFFF !important;
   flex: none !important;
 }
-.watch .w-actions .chip-btn:hover,
+/* hover moved below */
 .watch .w-actions .chip-btn.liked { background: transparent !important; color: #FFFFFF !important; }
+@media (hover: hover) and (pointer: fine) {
+  .watch .w-actions .chip-btn:hover { background: transparent !important; color: #FFFFFF !important; }
+}
 .watch .w-actions .chip-btn.liked svg { fill: #FFFFFF; }
 .watch .w-actions .chip-btn .ic,
 .watch .w-actions .chip-btn svg { width: 22px !important; height: 22px !important; }
@@ -1994,12 +2014,12 @@ body.v32-reduce #bottomnav a { transition: none !important; }
   --v27-bd: 1px solid rgba(148, 163, 184, 0.12);
 }
 
-/* Upgraded Aurora wordmark (#topbar, #splash, #auth / #setup) — pure crisp #FFFFFF everywhere */
+/* Upgraded Aurora wordmark (#topbar, #splash, #auth / #setup) — slim pure #FFFFFF everywhere */
 .wordmark,
 .wordmark .w-au {
-  font-family: 'Syne', 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
@@ -2009,10 +2029,12 @@ body.v32-reduce #bottomnav a { transition: none !important; }
 }
 #topbar .wordmark,
 #topbar .wordmark .w-au {
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, sans-serif;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1;
+  color: #FFFFFF !important;
 }
 #topbar .brand-mark { display: none !important; }
 #splash .wordmark,
@@ -2070,13 +2092,19 @@ body .v32-list, body .v32-acc, body .v32-chart, body .v32-empty, body .v32-tblw,
 }
 
 /* 9.0% Electric Sky Blue + subtle Aurora leading shimmer: primary CTAs, active toggles, active nav/tab indicators */
-.btn.primary, .btn.primary:hover, .v25-fab, .v25-primary, .v27-btn-primary, .v27-qbtn-pri, body .v32-cta,
+.btn.primary, .v25-fab, .v25-primary, .v27-btn-primary, .v27-qbtn-pri, body .v32-cta,
 .ad-cta, .s-primary, .v17-pill.primary, .v18-send, .v21-send, .v23-share .v21-sendbox .v21-send,
 .v24-send, .v23-share .v21-send, .v26-btn:not(.ghost):not(.red), .v26-ibt.p, .v27-icon-btn.blurple,
 .v22-fw .btn.primary, .lib10-now button.ok {
   background: var(--aurora-grad) !important;
   color: #FFFFFF !important;
   font-weight: 700;
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover {
+    background: var(--aurora-grad) !important;
+    color: #FFFFFF !important;
+  }
 }
 .v25-fab svg, .v25-primary svg, .btn.primary svg, .v27-btn-primary svg, body .v32-cta svg {
   color: #FFFFFF !important;
@@ -2653,8 +2681,10 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
   font-size: 14.5px;
   font-weight: 600;
 }
-#auth .ig-auth-gbtn:hover {
-  background: #191C22 !important;
+@media (hover: hover) and (pointer: fine) {
+  #auth .ig-auth-gbtn:hover {
+    background: #191C22 !important;
+  }
 }
 #auth .ig-auth-saved {
   margin-top: 20px;
@@ -2683,8 +2713,10 @@ body[data-route="home"].v32-mini-home .vplayer.mini { bottom: 12px; }
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.06);
 }
-#auth .ig-sw-row:hover {
-  background: rgba(255, 255, 255, 0.11);
+@media (hover: hover) and (pointer: fine) {
+  #auth .ig-sw-row:hover {
+    background: rgba(255, 255, 255, 0.11);
+  }
 }
 #auth .ig-sw-names {
   flex: 0 1 auto;
@@ -3122,7 +3154,9 @@ body .v32-search input:focus {
   place-items: center;
   cursor: pointer;
 }
-.wa-fwd-fab:hover { background: rgba(32, 38, 52, 0.92); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-fwd-fab:hover { background: rgba(32, 38, 52, 0.92); }
+}
 .wa-fwd-fab svg { width: 16px; height: 16px; }
 
 .msgs .mrow .bubble.loka-stk-frameless {
@@ -3630,8 +3664,10 @@ body .v32-search input:focus {
   background: transparent !important;
   border: 0 !important;
 }
-#picker #pk-grid.v31-stk-grid .v31-stk-cell:hover {
-  background: rgba(255, 255, 255, 0.06) !important;
+@media (hover: hover) and (pointer: fine) {
+  #picker #pk-grid.v31-stk-grid .v31-stk-cell:hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+  }
 }
 #picker #pk-grid.v31-stk-grid .v31-stk-cell img {
   width: 100% !important;
@@ -3984,7 +4020,9 @@ body .v32-search input:focus {
   text-align: left;
   cursor: pointer;
 }
-.wa-gal-drop button:hover { background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-gal-drop button:hover { background: rgba(255, 255, 255, 0.06); }
+}
 .wa-gal-drop button .grow { flex: 1; min-width: 0; }
 .wa-gal-drop button b { display: block; font-size: 14.5px; font-weight: 600; }
 .wa-gal-drop button small { display: block; font-size: 12px; color: #94A3B8; }
@@ -4337,7 +4375,9 @@ body .v32-search input:focus {
   text-align: left;
   cursor: pointer;
 }
-.wa-addpk-row:hover { background: rgba(255, 255, 255, 0.05); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-addpk-row:hover { background: rgba(255, 255, 255, 0.05); }
+}
 .wa-addpk-ic, .wa-addpk-thumb {
   width: 40px;
   height: 40px;
@@ -4483,7 +4523,9 @@ body .v32-search input:focus {
   cursor: pointer;
   touch-action: manipulation;
 }
-.wa-brw-ybtn:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-brw-ybtn:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.06); }
+}
 .wa-brw-ybtn svg { width: 20px; height: 20px; }
 .wa-brw-hint { text-align: center; font-size: 12.5px; color: #94A3B8; margin: 18px 0 8px; }
 .wa-brw-empty { padding: 36px 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -4591,7 +4633,9 @@ body .v32-search input:focus {
   background: transparent;
   cursor: pointer;
 }
-.wa-srch-stk:hover { background: rgba(255, 255, 255, 0.06); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-srch-stk:hover { background: rgba(255, 255, 255, 0.06); }
+}
 .wa-srch-stk img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .wa-srch-gif-grid {
   display: grid;

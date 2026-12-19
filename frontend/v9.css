@@ -13,8 +13,10 @@
 .ring { background: var(--brand-gradient); }
 .ring.seen { background: var(--ring-seen); }
 .story-add .plus, .notif-btn .dot, .badge, .rail-item .badge, .pill-badge, .unread, .live-pill, .ad-cta { background: var(--brand-gradient); color: #fff; }
-.btn.primary, .btn.primary:hover { background: var(--brand-gradient); border-color: transparent; color: #fff; }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary { background: var(--brand-gradient); border-color: transparent; color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover { background: var(--brand-gradient); border-color: transparent; color: #fff; filter: brightness(1.08); }
+}
 .live-pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .6px; }
 .conv[data-theme="dual"] { --c-bubble: linear-gradient(135deg, #38BDF8, #FF3B6B); --c-bubble-fg: #fff; --c-accent: #FF3B6B; }
 

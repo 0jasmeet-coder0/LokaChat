@@ -488,7 +488,7 @@
     if (st.ad && st.cta !== "Watch" && !isHttps(ctaUrl)) throw new Error("Add an https:// link for the '" + st.cta + "' button");
     const format = kind === "clip" ? "reel" : kind === "video" ? "video" : "post";   // v7: explicit format
     const btn = form.querySelector("button[type=submit]"), prog = $("#cr-prog", m.el), bar = $("b", prog);
-    const step = (p, label) => { prog.hidden = false; bar.style.width = p + "%"; btn.textContent = label; };
+    const step = (p, label) => { prog.hidden = false; bar.style.width = p + "%"; btn.textContent = label; if (typeof App.onUploadProgress === "function") App.onUploadProgress(p / 100, btn); };
     const uploaded = [], f = st.file, music = musicString(kind === "clip" || kind === "story" ? st.music : null);
     let post, storyPost = null;
     try {
@@ -539,7 +539,7 @@
     else App.go(kind === "clip" ? "/reels" : "/home");
   };
 
-  // launcher route + menu actions
+  // launcher route (owned singly by v6.js; add-story & create-type owned by v30_camera.js)
   App.routes.post = {
     fresh: true,
     mount(pane) {
@@ -549,12 +549,6 @@
         <button data-action="create-type" data-type="story">${icon("clock")}Create story<small>Photo or video that lasts 24 hours</small></button></div></div>`;
     },
   };
-  App.actions["create-type"] = (el) => {
-    App.closeMenus();
-    const t = el.dataset.type;
-    App.openCreate(t === "story" ? "story" : t === "community" || t === "post" ? "post" : "reel");
-  };
-  App.actions["add-story"] = (el, ev) => { if (ev) ev.stopPropagation(); App.openCreate("story"); };
 
   // ============================================================ sponsored ads
   App.sponsBadge = (p) => (p && p.is_sponsored ? '<span class="spons">Sponsored</span>' : "");
@@ -566,47 +560,7 @@
     else App.openPost(p);
   };
 
-  // ============================================================ Instagram-style share sheet
-  App.actions.share = async (el, ev) => {
-    if (ev) ev.stopPropagation();
-    const id = el.dataset.id;
-    let p = S.postCache.get(id);
-    if (!p) { try { [p] = App.remember([await api.get("/posts/" + encodeURIComponent(id))]); } catch (e) { fail(e); return; } }
-    const url = location.origin + location.pathname + "#/watch/" + id, text = (p.title || "Watch on Aurora") + " " + url;
-    const m = modal(`<h3>Share</h3><div class="share-row" id="share-row"><div class="spinner" style="margin:10px auto"></div></div>
-      <div class="share-acts"><button data-sh="copy"><span class="ico">${icon("copy")}</span>Copy link</button><button data-sh="wa"><span class="ico">WA</span>WhatsApp</button>
-      <button data-sh="x"><span class="ico">X</span>X</button><button data-sh="more"><span class="ico">•••</span>More</button></div>`, { noFocus: true });
-    const row = $("#share-row", m.el);
-    const people = new Map();
-    S.chats.filter((c) => c.type === "direct").forEach((c) => { const o = c.members.find((u) => u.id !== S.user.id); if (o) people.set(o.username, o); });
-    const paint = () => { row.innerHTML = people.size ? Array.from(people.values()).slice(0, 24).map((u) => `<button class="share-f" data-u="${esc(u.username)}">${avatar(u, "l")}<span class="nm">${esc(u.display_name)}</span></button>`).join("") : '<p class="muted small">Follow people to send them posts instantly.</p>'; };
-    paint();
-    api.get("/users/following").then((r) => { r.users.forEach((u) => { if (!people.has(u.username)) people.set(u.username, u); }); paint(); }).catch(() => {});
-    m.el.addEventListener("click", async (e) => {
-      const f = e.target.closest(".share-f"), b = e.target.closest("[data-sh]");
-      if (f) {
-        if (f.classList.contains("sent") || f.dataset.busy) return;
-        f.dataset.busy = "1";
-        const ok = await App.sendToUser(f.dataset.u, { k: "share", t: (p.title || p.caption || "Post").slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" });
-        delete f.dataset.busy; if (ok) f.classList.add("sent");
-      } else if (b) {
-        const k = b.dataset.sh;
-        if (k === "copy") { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (er) { toast("Couldn't copy the link", "err"); } }
-        else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
-        else if (k === "x") window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(p.title || "Watch on Aurora") + "&url=" + encodeURIComponent(url), "_blank", "noopener,noreferrer");
-        else if (k === "more") { try { if (navigator.share) await navigator.share({ title: p.title || "Aurora", url }); else { await navigator.clipboard.writeText(url); toast("Link copied"); } } catch (er) { if (er && er.name !== "AbortError") toast("Sharing isn't available here", "err"); } }
-      }
-    });
-  };
-  /** A shared Reel opens in the Reels player; a shared Video opens in the Theater player (strict by format). */
-  App.actions["open-shared"] = (el) => {
-    const id = el.dataset.pid; if (!/^[0-9a-f-]{36}$/i.test(id || "")) return;
-    const reel = el.dataset.fmt === "reel" || el.dataset.ty === "clip";
-    App.closeAllModals();
-    App.go(reel ? "/reels/" + id : "/watch/" + id);
-  };
-
-  // ============================================================ Search: explore grid + filters
+  // ============================================================ Search: explore grid + filters (single owner)
   const ex = { f: "all", q: "", users: [], posts: [], audios: [], seq: 0 };
   const exTile = (p) => `<div class="ex-tile t-${p.type === "clip" ? "clip" : p.type === "photo" ? "photo" : "video"}" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : ""}
     <span class="gk">${icon(p.type === "clip" ? "clips" : p.type === "photo" ? "image" : "play")}</span><span class="gv">${icon("eye")}${App.num(p.views)}</span></div>`;
@@ -658,14 +612,14 @@
   App.routes.search = {
     mount(pane) {
       pane.innerHTML = `<div class="page explore-page"><div class="page-head"><h2>Search</h2></div>
-        <input id="q" type="search" placeholder="Search people, reels, videos and audio" autocomplete="off">
+        <div class="v17-searchrow"><input id="q" type="search" placeholder="Search" autocomplete="off"><button type="button" class="v17-icbtn" data-action="v17-saved" aria-label="Saved collections">${icon("bookmark")}</button></div>
         <div class="ex-filters hscroll" id="ex-filters">${[["all", "All"], ["users", "Users"], ["reels", "Reels"], ["audios", "Audio"]].map(([k, l]) => `<button data-action="ex-filter" data-f="${k}" class="${k === ex.f ? "on" : ""}">${l}</button>`).join("")}</div>
         <div id="results"></div></div>`;
       $("#q", pane).addEventListener("input", App.debounce((e) => { ex.rawQ = e.target.value; ex.q = App.normQuery ? App.normQuery(e.target.value) : e.target.value.trim(); runSearch(); }, 280));
     },
     show(ctx) {
       paintExplore();
-      App.swr("explore", async () => App.remember((await api.get("/posts/feed?tab=explore&limit=40")).posts), () => { if (S.route === "search" && ex.q.length < 2) paintExplore(); }, { fresh: 60000 }).catch(() => {});
+      App.swr("explore", async () => App.remember((await api.get("/posts/feed?tab=explore&limit=40")).posts), (d, fromCache) => { if (!fromCache && S.route === "search" && ex.q.length < 2) paintExplore(); }, { fresh: App.TTL_15M || 60000, skipFreshRender: true }).catch(() => {});
       if (App.isDesktop()) setTimeout(() => { const i = $("#q", ctx.pane); if (i) i.focus(); }, 30);
     },
   };

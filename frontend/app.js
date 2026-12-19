@@ -182,7 +182,11 @@
   // ---------- header / shell wiring ----------
   // v7: YouTube/Instagram style "hide-on-scroll" chrome state (top bar + bottom nav)
   let chromeY = 0, chromeAcc = 0;
-  const setChrome = (hidden) => document.body.classList.toggle("chrome-hidden", hidden);
+  const setChrome = (hidden) => {
+    const prev = document.body.classList.contains("chrome-hidden");
+    document.body.classList.toggle("chrome-hidden", !!hidden);
+    if (prev !== !!hidden) window.dispatchEvent(new CustomEvent("loka-chrome", { detail: { hidden: !!hidden } }));
+  };
   const PAGE_TITLE = { home: "Home", reels: "Reels", search: "Search", messages: "Chats", you: "You" };
   App.onRouted = (name) => {
     const pill = $("#msg-pill-wrap");

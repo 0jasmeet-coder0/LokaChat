@@ -891,13 +891,16 @@
       if (s.status !== "live") paintEnded(s);
     }
 
-    const loadTop3 = () => api.get(`/v26/live/${stream.id}/leaderboard?scope=stream`).then((r) => {
-      const box = $('[data-f="top3"]', wrap); if (!box) return;
-      const g = r.gifters || [];
-      if (!g.length) { box.hidden = true; return; }
-      box.hidden = false;
-      box.innerHTML = g.map((x, idx) => `<div class="g r${idx + 1}">${I.crown()}${avHtml(x.user)}<span>${esc((x.user && (x.user.name || x.user.username)) || "")}</span><span>${App.num(x.bits)}</span></div>`).join("");
-    }).catch(() => {});
+    const loadTop3 = () => {
+      if (document.hidden || !wrap.isConnected) return;
+      api.get(`/v26/live/${stream.id}/leaderboard?scope=stream`).then((r) => {
+        const box = $('[data-f="top3"]', wrap); if (!box) return;
+        const g = r.gifters || [];
+        if (!g.length) { box.hidden = true; return; }
+        box.hidden = false;
+        box.innerHTML = g.map((x, idx) => `<div class="g r${idx + 1}">${I.crown()}${avHtml(x.user)}<span>${esc((x.user && (x.user.name || x.user.username)) || "")}</span><span>${App.num(x.bits)}</span></div>`).join("");
+      }).catch(() => {});
+    };
     loadTop3();
     const top3Timer = setInterval(loadTop3, 15000);
 

@@ -74,26 +74,7 @@
     });
   }
 
-  // ============================================================ 2b. composer layout, reply sheet, reply -> DM
-  function composer() {
-    const form = $(".modal.note9 form[data-form=note9]");
-    if (!form || form.dataset.v22) return;
-    const share = $(".n9-share", form), friends = $('[data-action="n9-audience"]', form);
-    if (!share || !friends) return;
-    form.dataset.v22 = "1";
-    const input = $(".n9-bubble", form); if (input) input.placeholder = "Today's hot take...";
-    const foot = document.createElement("div");
-    foot.className = "v22-nfoot";
-    foot.append(friends, share);
-    form.appendChild(foot);
-  }
-  const noteView = App.actions["note-view"];
-  App.actions["note-view"] = function (el) {
-    const r = noteView.apply(this, arguments);
-    const top = App.topModal();
-    if (top) $$('.s-reply [data-action="note-emoji"]', top.el).forEach((b, i) => { const e = ["🔥", "😩", "🎧"][i]; if (e) { b.dataset.e = e; b.textContent = e; } });
-    return r;
-  };
+  // ============================================================ 2b. composer layout & note reply -> DM (note-view/note-new/note-del/note-menu owned by v23.js)
   let replying = false;
   App.forms["note-reply"] = async (form, data) => {
     const username = form.dataset.user, text = (data.text || "").trim();
@@ -116,6 +97,8 @@
   App.musicLibrary = function (opts) {
     const m = library.apply(this, arguments);
     if (!m || !m.el) return m;
+    m.el.classList.remove("wide", "note-win");
+    m.el.classList.add("sheet11", "v24-music");
     const q = $(".lib10-q", m.el); if (q) q.placeholder = "Search...";
     const dock = $(".lib10-dock", m.el), wave = $(".lib10-wave", m.el), now = $(".lib10-now", m.el);
     if (!dock || !wave || !now) return m;
@@ -123,7 +106,7 @@
     let open = false, paused = false;
     const cut = document.createElement("button");
     cut.type = "button"; cut.className = "v22-cut"; cut.innerHTML = SVG('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'); cut.hidden = !canClip;
-    cut.setAttribute("aria-label", "Trim to 30 seconds");
+    cut.setAttribute("aria-label", "Trim clip");
     now.insertBefore(cut, $("[data-ok]", now));
     const pauseButton = () => {
       const cv = $(".cv", now);
@@ -144,40 +127,7 @@
     return m;
   };
 
-  // ============================================================ 3. share sheet
-  let shareId = "";
-  const share = App.actions.share;
-  App.actions.share = function (el) { shareId = el.dataset.id; return share.apply(this, arguments); };
-  function shareSheet() {
-    const box = $(".modal.v21-share:not([data-v22])"); if (!box) return;
-    const acts = $(".v21-idle .v21-acts", box); if (!acts) return;
-    box.dataset.v22 = "1";
-    const id = shareId;
-    const copy = $('[data-s="copy"]', acts); if (copy) copy.remove();
-    const status = document.createElement("button");
-    status.type = "button"; status.innerHTML = "<span>" + SVG('<circle cx="12" cy="12" r="9"/>') + "</span>WhatsApp Status";
-    status.addEventListener("click", () => {
-      const p = S.postCache.get(id) || {};
-      const url = location.origin + location.pathname + (p.type === "clip" || p.format === "reel" ? "#/reels/" : "#/watch/") + id;
-      toast("In WhatsApp, choose My status");
-      window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on Aurora") + " " + url), "_blank", "noopener,noreferrer");
-    });
-    acts.insertBefore(status, $('[data-s="more"]', acts));
-    // drag the handle down to dismiss
-    const grab = document.createElement("div");
-    grab.className = "v22-grab"; grab.dataset.noswipe = "";
-    box.style.position = "relative"; box.appendChild(grab);
-    let y = null;
-    grab.addEventListener("pointerdown", (e) => { y = e.clientY; grab.setPointerCapture(e.pointerId); });
-    grab.addEventListener("pointermove", (e) => { if (y !== null) box.style.transform = `translateY(${Math.max(0, e.clientY - y)}px)`; });
-    const end = (e) => {
-      if (y === null) return;
-      const far = e.clientY - y > 80; y = null; box.style.transform = "";
-      const x = $(":scope > .x", box); if (far && x) x.click();
-    };
-    grab.addEventListener("pointerup", end);
-    grab.addEventListener("pointercancel", end);
-  }
+  // share sheet is owned singly by v23.js
 
   // ============================================================ 4a. header icon group
   function headIcons() {
@@ -354,6 +304,7 @@
       if (sb) { try { sb.removeAllChannels(); } catch (e) { /* ignore */ } sb = null; sbToken = ""; rooms.clear(); groups.clear(); }
       return;
     }
+    if (document.visibilityState === "hidden") return;
     client();
     (S.chats || []).filter((c) => c.type === "direct" && !c.is_request).slice(0, 60).forEach((c) => join(c.id));
     (S.chats || []).filter((c) => c.type !== "direct" && !c.is_request).slice(0, 30).forEach((c) => gjoin(c.id));
@@ -725,7 +676,7 @@
     }
     if (el.dataset.id !== id) { el.dataset.id = id; el.innerHTML = `${SVG(PHONE)}<span>${esc(chat.title || "Ongoing call")}</span><b>Join</b>`; }
   }
-  setInterval(pill, 3000);
+  setInterval(() => { if (S.user && document.visibilityState === "visible") pill(); }, 3000);
   App.actions["v26-gcall"] = (el) => {
     const info = $('.conv-head [data-action="chat-info"]');
     const cid = (el && el.dataset && el.dataset.id) || (info && info.dataset.id);
@@ -761,19 +712,23 @@
   const reset = App.resetChat;
   App.resetChat = function () { finish(true); sugg = null; suggTried = 0; showAll = false; return reset ? reset.apply(this, arguments) : undefined; };
 
-  // ============================================================ one batched observer
-  let queued = false;
-  const steps = [composeIcon, suggestions, notes, composer, shareSheet, headIcons, paintCallCards];
-  const mo = new MutationObserver(() => scan());
+  // ============================================================ route-gated LokaBus observer (skipped on Home/Reels/Watch/You)
   function scan() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      steps.forEach((fn) => { try { fn(); } catch (e) { console.warn("v22 " + fn.name, e); } });
-      mo.takeRecords();
-    });
+    if (!S.user) return;
+    if ((S.route || document.body.dataset.route) !== "messages") return;
+    composeIcon(); suggestions(); notes(); headIcons(); paintCallCards();
   }
-  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+  if (window.LokaBus) {
+    window.LokaBus.onDomChange(scan, { route: "messages", pauseOnBusy: true });
+    window.LokaBus.onRoute(scan);
+  } else {
+    let queued = false;
+    const mo = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; try { scan(); } catch (e) {} mo.takeRecords(); });
+    });
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+  }
   scan();
 })();

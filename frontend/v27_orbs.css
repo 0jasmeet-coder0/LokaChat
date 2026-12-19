@@ -490,7 +490,9 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   cursor: pointer;
   position: relative;
 }
-.v27-icon-btn:hover { background: rgba(255, 255, 255, .07); }
+@media (hover: hover) and (pointer: fine) {
+  .v27-icon-btn:hover { background: rgba(255, 255, 255, .07); }
+}
 .v27-icon-btn.blurple { background: var(--loka-grad-aurora, linear-gradient(135deg, #38BDF8 0%, #0284C7 100%)); color: #06101C; }
 .v27-icon-btn.active { color: var(--v27-coral); }
 .v27-bal-chip {
@@ -854,7 +856,9 @@ body:has(#v18-you, #you-head) #bottomnav { position: fixed; bottom: 0; left: 0; 
   justify-content: center;
   gap: 8px;
 }
-.v27-btn-primary:hover { filter: brightness(1.06); }
+@media (hover: hover) and (pointer: fine) {
+  .v27-btn-primary:hover { filter: brightness(1.06); }
+}
 .v27-btn-primary:disabled { opacity: .5; cursor: default; }
 .v27-btn-gift {
   width: 48px;

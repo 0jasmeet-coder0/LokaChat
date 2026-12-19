@@ -68,7 +68,7 @@
     return `<article class="admin-user"><div class="admin-user-name"><b>${esc(u.display_name || u.username || "Account")}</b><small>@${esc(u.username || "")}</small></div><div class="admin-user-meta"><div class="admin-badges"><span class="admin-pill ${u.is_online ? "online" : ""}">${u.is_online ? "Online" : "Offline"}</span>${u.is_verified ? '<span class="admin-pill verified">Verified</span>' : '<span class="admin-pill">Unverified</span>'}</div><span>${last}</span></div></article>`;
   }
 
-  const settings = App.routes.settings;
+  const settings = App.routes["settings-classic"] || App.routes.settings;
   if (settings && settings.show) {
     const original = settings.show;
     settings.show = async function (ctx) {

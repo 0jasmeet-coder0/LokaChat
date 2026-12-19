@@ -1048,6 +1048,7 @@
   App.actions["v23-note"] = (el, ev) => { if (ev) ev.stopPropagation(); const n = find(el); if (n) openViewer(n); else openComposer(); };
   App.actions["note-view"] = App.actions["v23-note"];
   App.actions["note-new"] = (el, ev) => { if (ev) ev.stopPropagation(); openComposer(); };
+  App.actions["note-menu"] = App.actions["note-new"];
   App.actions["note-del"] = () => {
     const before = notes;
     setNotes(notes.filter((n) => !S.user || n.user.id !== S.user.id)); toast("Note deleted");
@@ -1166,14 +1167,20 @@
     });
   };
 
-  // ============================================================ observer
-  let queued = false;
-  const mo = new MutationObserver(() => {
-    if (queued) return; queued = true;
-    requestAnimationFrame(() => { queued = false; try { ensureTray(); } catch (e) { console.warn("v23 tray", e); } mo.takeRecords(); });
-  });
-  mo.observe(document.body, { subtree: true, childList: true });
-  requestAnimationFrame(() => { try { ensureTray(); } catch (e) { /* mounted by the observer later */ } });
-  window.addEventListener("hashchange", () => { stopPreview(); if (S.user) App.loadNotes(); });
+  // ============================================================ observer (route-gated to messages via LokaBus)
+  const runTray = () => { if ((S.route || document.body.dataset.route) === "messages") try { ensureTray(); } catch (e) {} };
+  if (window.LokaBus) {
+    window.LokaBus.onDomChange(runTray, { route: "messages", pauseOnBusy: true });
+    window.LokaBus.onRoute(runTray);
+  } else {
+    let queued = false;
+    const mo = new MutationObserver(() => {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => { queued = false; runTray(); mo.takeRecords(); });
+    });
+    mo.observe(document.body, { subtree: true, childList: true });
+  }
+  requestAnimationFrame(runTray);
+  window.addEventListener("hashchange", () => { stopPreview(); if (S.user && (S.route || document.body.dataset.route) === "messages") App.loadNotes(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && S.user && $("#v23-tray")) App.loadNotes(); });
 })();

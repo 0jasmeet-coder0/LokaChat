@@ -426,7 +426,9 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
   background: #171920; color: #F4F6FA; text-align: left; cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
-.v25-season-opt:hover { background: #1F232D; }
+@media (hover: hover) and (pointer: fine) {
+  .v25-season-opt:hover { background: #1F232D; }
+}
 .v25-season-opt.on { border-color: rgba(56,189,248,0.55); background: rgba(56,189,248,0.10); }
 .v25-season-ico {
   width: 36px; height: 36px; border-radius: 10px; flex: none;
@@ -443,7 +445,9 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
   border: 1px solid rgba(255,255,255,0.08); background: #14171F; color: #D1D5DB;
   font-size: 13px; font-weight: 600; cursor: pointer;
 }
-.v25-season-def:hover { background: #1B1F29; }
+@media (hover: hover) and (pointer: fine) {
+  .v25-season-def:hover { background: #1B1F29; }
+}
 
 /* v33: Sleek Dark Voice Note Recording Bar (replaces composer while recording) */
 .wa-rec-bar {
@@ -522,7 +526,9 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
   place-items: center;
   cursor: pointer;
 }
-.wa-rec-trash:hover { color: #F43F5E; background: rgba(244, 63, 94, 0.12); }
+@media (hover: hover) and (pointer: fine) {
+  .wa-rec-trash:hover { color: #F43F5E; background: rgba(244, 63, 94, 0.12); }
+}
 .wa-rec-trash svg { width: 22px; height: 22px; }
 .wa-rec-pause {
   display: inline-flex;
@@ -540,7 +546,9 @@ html, body, #app, #main, #view { max-width: 100%; overflow-x: clip !important; }
   cursor: pointer;
 }
 .wa-rec-pause svg { width: 16px; height: 16px; flex: none; }
-.wa-rec-pause:hover { background: #2D3342; }
+@media (hover: hover) and (pointer: fine) {
+  .wa-rec-pause:hover { background: #2D3342; }
+}
 .wa-rec-send {
   width: 46px;
   height: 46px;

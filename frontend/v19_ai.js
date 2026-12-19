@@ -29,58 +29,7 @@
     return out;
   };
 
-  // ---------- Ask about this video ----------
-  const videoEl = () => $("#w-stage video") || $(".vplayer video");
-  const toSec = (t) => t.split(":").reduce((a, n) => a * 60 + Number(n), 0);
-  const withStamps = (text) => esc(text).replace(/\[(\d{1,2}(?::\d{2}){1,2})\]/g,
-    (m, t) => `<button type="button" class="link-btn" data-seek="${toSec(t)}">[${t}]</button>`);
-
-  const askBefore = App.actions["v13-ask"];
-  App.actions["v13-ask"] = async (el) => {
-    const id = el.dataset.id;
-    let info = null;
-    try { info = await get0("/ai/video-index/" + encodeURIComponent(id)); } catch (e) { /* use the on-device flow */ }
-    if (!info || !info.indexed) {
-      if (info && info.can_index) {
-        toast("Indexing this video for timestamped answers…");
-        post0("/ai/ingest/" + id, {}).catch(() => {});
-      }
-      return askBefore(el);
-    }
-    const sheet = App.p1Sheet({
-      title: "Ask about this video", cls: "v13-ask-sheet",
-      info: "Answers are written by Gemini from the indexed speech and scenes of this video. Your question is sent to the server and Gemini.",
-      html: `<div class="v13-ask-wrap"><div class="v13-ask-body"></div>
-        <form class="v13-askbar"><input class="v13-ask-inp" name="q" maxlength="500" placeholder="Ask a question..." autocomplete="off">
-          <button type="submit" class="v13-send" aria-label="Send">${icon("send")}</button></form></div>`,
-    });
-    const body = $(".v13-ask-body", sheet.el), form = $("form", sheet.el);
-    const ask = async (q) => {
-      const v = videoEl(), at = v ? Math.floor(v.currentTime || 0) : 0;   // read at send time
-      body.insertAdjacentHTML("beforeend", `<div class="v13-q-msg">${esc(q)}</div><div class="v13-ai-msg v18-ans">Thinking…</div>`);
-      const out = body.lastElementChild;
-      body.scrollTop = body.scrollHeight;
-      try {
-        const r = await post0("/ai/video-chat", { post_id: id, question: q, current_timestamp_sec: at });
-        out.innerHTML = withStamps(r.answer);
-      } catch (e) { out.textContent = App.errText(e); }
-      body.scrollTop = body.scrollHeight;
-    };
-    body.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-seek]"), v = videoEl();
-      if (!b || !v) return;
-      v.currentTime = Number(b.dataset.seek);
-      v.play().catch(() => {});
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const q = form.elements.q.value.trim();
-      if (!q) return;
-      form.elements.q.value = "";
-      ask(q);
-    });
-    ask("Summarize this video");
-  };
+  // Topics pill + audio picker helpers (v13-ask is owned solely by v31_uploader.js)
 
   // ---------- "Topics" pill in the comments sheet ----------
   const topicsHtml = (list) => list.map((c) => `<div class="w-card"><b>${esc(c.cluster_label)}</b>

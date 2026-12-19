@@ -13,8 +13,11 @@
 
   // ============================================================ mixed Home feed
   const loadExtra = (tab) => App.swr("feed:" + tab, async () => App.remember((await api.get("/posts/feed?limit=40&tab=" + tab)).posts),
-    () => { if (S.route === "home" && ["recommended", "following", "live"].includes(S.homeTab)) App.paintFeed(); }, { fresh: Infinity }).catch(() => {});
-  const loadExtras = () => { loadExtra("clips"); loadExtra("community"); };
+    (d, fromCache) => { if (!fromCache && S.route === "home" && ["recommended", "following", "live"].includes(S.homeTab)) App.paintFeed(true); }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true }).catch(() => {});
+  const loadExtras = () => {
+    if (!App.swrIsFresh("feed:clips", App.TTL_15M)) loadExtra("clips");
+    if (!App.swrIsFresh("feed:community", App.TTL_15M)) loadExtra("community");
+  };
 
   const adCard = (p) => `<article class="x-ad">
     <div class="x-ad-media" data-action="open-post" data-id="${esc(p.id)}">${isVid(p)
@@ -49,8 +52,8 @@
     $$(".x-ad video", box).forEach((v) => io.observe(v));
   }
 
-  function paintMixed() {
-    if (App.paintPage1) return App.paintPage1();      // page1.js owns the Home / Follow / Live layout
+  function paintMixed(forcePaint) {
+    if (App.paintPage1) return App.paintPage1(forcePaint);      // page1.js owns the Home / Follow / Live layout
     const tab = S.homeTab, key = tab === "following" ? "following" : "recommended";
     const box = $("#feed"), main = App.cacheGet("feed:" + key);
     if (!box || !main) return;
@@ -84,7 +87,7 @@
   }
 
   const prevPaint = App.paintFeed;
-  App.paintFeed = function () { prevPaint.apply(this, arguments); if (["recommended", "following", "live"].includes(S.homeTab)) paintMixed(); };
+  App.paintFeed = function (forcePaint) { prevPaint.apply(this, arguments); if (["recommended", "following", "live"].includes(S.homeTab)) paintMixed(forcePaint); };
   const homeShow = App.routes.home.show;
   App.routes.home.show = function (ctx) { loadExtras(); return homeShow.call(this, ctx); };
 
@@ -291,65 +294,6 @@
   App.NOTE_COLORS = NOTE_COLORS;
   /** Shared with the note bubbles in Messages: colour key -> CSS background (empty when unknown). */
   App.noteBg = (key) => NOTE_COLORS[key] || "";
-  const noteMenu = App.actions["note-menu"];
-  App.actions["note-menu"] = async function () {
-    await noteMenu.apply(this, arguments);
-    const box = $(".modal.note9"), row = box && $(".n9-icons", box);
-    if (!box) return;
-    // v11: colour palette badge on the bottom-right of the avatar + a hidden color field for the form
-    const form = $("form[data-form=note9]", box), av = form && $(".avatar.av-xl", form), bubble = $(".n9-bubble", box);
-    const mine = (App.cacheGet("notes") || []).find((n) => n.user.id === S.user.id);
-    const start = mine && NOTE_COLORS[mine.color] ? mine.color : "";
-    if (form && !$('input[name="color"]', form)) {
-      form.insertAdjacentHTML("afterbegin", `<input type="hidden" name="color" value="${esc(start)}">`);
-      const colorsRow = `<div class="n9-colors" hidden>${Object.keys(NOTE_COLORS).map((k) => `<button type="button" class="n9-sw ${k}${k === start ? " on" : ""}" data-action="n9-color" data-nc="${k}" aria-label="${k} note colour"></button>`).join("")}</div>`;
-      if (av) {
-        const wrap = document.createElement("div"); wrap.className = "n9-avwrap";
-        av.parentNode.insertBefore(wrap, av); wrap.appendChild(av);
-        wrap.insertAdjacentHTML("beforeend", `<button type="button" class="n9-pal" data-action="n9-palette" aria-label="Note colour" aria-expanded="false">🎨</button>`);
-        wrap.insertAdjacentHTML("afterend", colorsRow);
-      } else if (bubble) bubble.insertAdjacentHTML("afterend", colorsRow);
-    }
-    if (bubble && start) { bubble.style.background = NOTE_COLORS[start]; bubble.style.borderColor = "transparent"; }
-    if (row && !$(".n10-gif", row)) {
-      const prompt = $('[data-action="n9-prompt"], .n9-prompt', row); if (prompt) prompt.remove();
-      row.insertAdjacentHTML("beforeend", '<button type="button" class="n10-gif" aria-label="Add GIF sticker"><b>GIF</b></button>');
-      row.insertAdjacentHTML("afterend", `<div class="n10-stk" hidden>${(App.STICKERS || []).slice(0, 24).map(([e]) => `<button type="button" data-n10="${esc(e)}">${esc(e)}</button>`).join("")}</div>`);
-    }
-    box.addEventListener("click", (e) => {
-      const stk = $(".n10-stk", box), pick = e.target.closest("[data-n10]");
-      if (e.target.closest(".n10-gif")) { stk.hidden = !stk.hidden; return; }
-      if (!pick) return;
-      const input = $(".n9-bubble", box), next = input.value + pick.dataset.n10;
-      if (next.length <= 60) input.value = next; else toast("Your note is full", "err");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      stk.hidden = true;
-    });
-  };
-  // v11: tapping the palette badge reveals the swatches; tapping a swatch live-updates the bubble preview + the form value
-  App.actions["n9-palette"] = (el) => {
-    const box = el.closest(".modal.note9"); if (!box) return;
-    const row = $(".n9-colors", box); if (!row) return;
-    row.hidden = !row.hidden; el.setAttribute("aria-expanded", String(!row.hidden));
-  };
-  App.actions["n9-color"] = (el) => {
-    const box = el.closest(".modal.note9"); if (!box) return;
-    const key = el.dataset.nc, hidden = $('input[name="color"]', box), bubble = $(".n9-bubble", box);
-    const val = hidden && hidden.value === key ? "" : key;   // tapping the active swatch again clears the colour
-    if (hidden) hidden.value = val;
-    const bg = NOTE_COLORS[val];
-    if (bubble) { bubble.style.background = bg || ""; bubble.style.borderColor = bg ? "transparent" : ""; }
-    $$("[data-nc]", box).forEach((b) => b.classList.toggle("on", b.dataset.nc === val));
-  };
-
-  // ============================================================ Search tab labels
-  const searchMount = App.routes.search.mount;
-  App.routes.search.mount = function (pane) {
-    searchMount.apply(this, arguments);
-    const label = (f, text) => { const b = $(`#ex-filters [data-f="${f}"]`, pane); if (b) b.textContent = text; };
-    label("audios", "Audio");   // v11: Search tabs are All | Users | Reels | Audio
-    const q = $("#q", pane); if (q) q.placeholder = "Search";
-  };
 
   // ============================================================ keyboard-safe full-screen chat
   const vv = window.visualViewport, root = document.documentElement;
@@ -366,53 +310,6 @@
     vv.addEventListener("resize", sync); vv.addEventListener("scroll", sync); sync();
   }
 
-  // ============================================================ History page (grouped by day)
-  const SESSION_GAP = 3 * 60 * 1000;
-  const dayLabel = (d) => {
-    const mid = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = Math.round((mid(new Date()) - mid(d)) / 86400000);
-    return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  };
-  /** items arrive newest first. Back-to-back reels (no video between, gap <= 3 min) form one session. */
-  function groupDays(items) {
-    const days = [];
-    let session = null, last = 0;
-    items.forEach((i) => {
-      if (i.post.type === "story") return;
-      const at = new Date(i.watched_at), label = dayLabel(at);
-      let day = days[days.length - 1];
-      if (!day || day.label !== label) { day = { label, sessions: [], videos: [] }; days.push(day); session = null; }
-      if (isReel(i.post)) {
-        if (session && last - at.getTime() <= SESSION_GAP) session.push(i); else { session = [i]; day.sessions.push(session); }
-        last = at.getTime();
-      } else { day.videos.push(i); session = null; }
-    });
-    return days;
-  }
-  const sessionCard = (s) => `<div class="h10-reel ${s.length > 1 ? "stack" : ""}" data-action="open-post" data-id="${esc(s[0].post.id)}">
-    <div class="th">${img(App.postThumb(s[0].post))}${s.length > 1 ? `<span>${s.length} Reels watched</span>` : ""}</div>
-    <div class="small ellipsis">${esc(s.length > 1 ? "Swipe session" : s[0].post.title || s[0].post.caption || "Reel")}</div></div>`;
-  const videoRow = (i) => `<div class="h10-video" data-action="open-post" data-id="${esc(i.post.id)}">
-    <div class="th">${img(App.postThumb(i.post))}${i.duration ? `<div class="hprog"><b style="width:${Math.min(100, (i.position / i.duration) * 100)}%"></b></div>` : ""}</div>
-    <div class="grow"><div class="vtitle">${esc(i.post.title || i.post.caption || "Post")}</div><div class="muted small ellipsis">${esc(i.post.author.display_name)}</div></div></div>`;
-
-  App.routes.history = {
-    mount(pane) {
-      pane.innerHTML = `<div class="page narrow h10"><div class="row h10-head"><button class="icon-btn" data-action="settings-back" aria-label="Back">${icon("back")}</button><h3 class="grow">History</h3></div><div class="h10-body"><div class="spinner"></div></div></div>`;
-    },
-    async show(ctx) {
-      const box = $(".h10-body", ctx.pane); if (!box) return;
-      try {
-        const { items } = await api.get("/history?limit=200");
-        if (ctx.stale()) return;
-        items.forEach((i) => App.remember([i.post]));
-        const days = groupDays(items);
-        box.innerHTML = days.length ? days.map((d) => `<section><h4>${esc(d.label)}</h4>
-          ${d.sessions.length ? `<div class="h10-reels hscroll">${d.sessions.map(sessionCard).join("")}</div>` : ""}
-          ${d.videos.map(videoRow).join("")}</section>`).join("") : App.emptyBox("clock", "No history yet", "Videos and reels you watch show up here.");
-      } catch (e) { box.innerHTML = ""; fail(e, "Couldn't load history"); }
-    },
-  };
   App.actions["more-history"] = () => { App.closeMenus(); App.go("/history"); };
 
   // ============================================================ splash: Figma-exported animation, CSS fallback

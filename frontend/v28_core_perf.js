@@ -13,10 +13,32 @@
   const WAIT = 120;                                   // debounce window (ms): first mutation opens it, the batch flushes at the end
   const MAX_REMOVED = 400;                            // cap on removed-node records kept per batch
   const OPTS = { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "data-route"] };
-  const domFns = new Set(), routeFns = new Set();
-  const stats = { flushes: 0, lastMs: 0, maxMs: 0, skipped: 0 };
+  const domEntries = new Set(), routeFns = new Set();
+  const stats = { flushes: 0, lastMs: 0, maxMs: 0, skipped: 0, deferred: 0 };
   let added = new Set(), text = new Set(), removed = [], attrs = false;
-  let timer = 0, muteDepth = 0, observing = false;
+  let timer = 0, idleTimer = 0, idleRaf = 0, muteDepth = 0, observing = false;
+  let scrollUntil = 0, typeUntil = 0;
+  let idleAdded = new Set(), idleText = new Set(), idleRemoved = [], idleAttrs = false;
+
+  const isScrolling = () => Date.now() < scrollUntil;
+  const isTyping = () => Date.now() < typeUntil;
+  const isBusy = () => isScrolling() || isTyping();
+
+  const bumpScroll = () => { scrollUntil = Date.now() + 150; };
+  const bumpType = () => { typeUntil = Date.now() + 190; };
+  document.addEventListener("scroll", bumpScroll, { capture: true, passive: true });
+  document.addEventListener("wheel", bumpScroll, { capture: true, passive: true });
+  document.addEventListener("touchmove", bumpScroll, { capture: true, passive: true });
+  document.addEventListener("input", bumpType, { capture: true, passive: true });
+  document.addEventListener("keydown", bumpType, { capture: true, passive: true });
+  document.addEventListener("compositionstart", bumpType, { capture: true, passive: true });
+
+  const matchRoute = (rule, routeName) => {
+    if (!rule) return true;
+    if (typeof rule === "function") return !!rule(routeName);
+    if (Array.isArray(rule)) return rule.includes(routeName);
+    return routeName === rule;
+  };
 
   function collect(list) {
     for (const m of list) {
@@ -35,6 +57,32 @@
   function schedule() {
     if (!timer && pending()) timer = setTimeout(flush, WAIT);
   }
+  function scheduleIdleFlush() {
+    if (idleTimer || idleRaf) return;
+    const delay = Math.max(24, Math.max(scrollUntil, typeUntil) - Date.now() + 16);
+    idleTimer = setTimeout(() => {
+      idleTimer = 0;
+      if (isBusy()) { scheduleIdleFlush(); return; }
+      idleRaf = requestAnimationFrame(() => {
+        idleRaf = 0;
+        if (isBusy()) { scheduleIdleFlush(); return; }
+        const idleEntries = Array.from(domEntries).filter((e) => e.pauseOnBusy);
+        if (!idleEntries.length || (!idleAdded.size && !idleText.size && !idleRemoved.length && !idleAttrs)) {
+          idleAdded.clear(); idleText.clear(); idleRemoved = []; idleAttrs = false;
+          return;
+        }
+        const batch = { added: Array.from(idleAdded), text: Array.from(idleText), removed: idleRemoved, attrs: idleAttrs, at: now() };
+        idleAdded = new Set(); idleText = new Set(); idleRemoved = []; idleAttrs = false;
+        const rName = current().name;
+        mute(() => {
+          for (const entry of idleEntries) {
+            if (!matchRoute(entry.route, rName)) continue;
+            try { entry.fn(batch); } catch (e) { console.warn("LokaBus idle callback", e); }
+          }
+        });
+      });
+    }, delay);
+  }
   const mo = new MutationObserver((list) => { collect(list); schedule(); });
   function connect() {
     if (observing || muteDepth > 0 || !document.body) return;
@@ -51,15 +99,26 @@
   function flush() {
     timer = 0;
     if (!pending()) return;
-    if (!domFns.size) { added = new Set(); text = new Set(); removed = []; attrs = false; stats.skipped++; return; }
+    if (!domEntries.size) { added = new Set(); text = new Set(); removed = []; attrs = false; stats.skipped++; return; }
     muteDepth++;
     disconnect();
     const batch = { added: Array.from(added), text: Array.from(text), removed, attrs, at: now() };
     added = new Set(); text = new Set(); removed = []; attrs = false;
-    const t0 = now();
+    const t0 = now(), rName = current().name, busy = isBusy();
+    let anyIdle = false;
     try {
-      for (const fn of Array.from(domFns)) {
-        try { fn(batch); } catch (e) { console.warn("LokaBus dom callback", e); }
+      for (const entry of Array.from(domEntries)) {
+        if (!matchRoute(entry.route, rName)) continue;
+        if (entry.pauseOnBusy && busy) { anyIdle = true; continue; }
+        try { entry.fn(batch); } catch (e) { console.warn("LokaBus dom callback", e); }
+      }
+      if (anyIdle) {
+        stats.deferred++;
+        batch.added.forEach((n) => idleAdded.add(n));
+        batch.text.forEach((n) => idleText.add(n));
+        if (idleRemoved.length < MAX_REMOVED) batch.removed.forEach((x) => { if (idleRemoved.length < MAX_REMOVED) idleRemoved.push(x); });
+        if (batch.attrs) idleAttrs = true;
+        scheduleIdleFlush();
       }
     } finally {
       muteDepth--;
@@ -127,13 +186,21 @@
   };
 
   window.LokaBus = {
-    /** fn(batch): batch = { added: Node[], text: Node[], removed: {node,parent}[], attrs: boolean, at }. Returns an unsubscribe. */
-    onDomChange(fn) { domFns.add(fn); return () => domFns.delete(fn); },
+    /** fn(batch): batch = { added: Node[], text: Node[], removed: {node,parent}[], attrs: boolean, at }. opts: { route, pauseOnBusy }. Returns an unsubscribe. */
+    onDomChange(fn, opts) {
+      const o = opts || {};
+      const entry = { fn, route: o.route || null, pauseOnBusy: !!o.pauseOnBusy };
+      domEntries.add(entry);
+      return () => domEntries.delete(entry);
+    },
     /** fn(name, {name, hash}) after the route or hash changes. Returns an unsubscribe. */
     onRoute(fn) { routeFns.add(fn); return () => routeFns.delete(fn); },
     mute,
     flush() { clearTimeout(timer); timer = 0; disconnect(); connect(); flush(); },
     route: () => current(),
+    isScrolling,
+    isTyping,
+    isBusy,
     stats,
     WAIT,
   };

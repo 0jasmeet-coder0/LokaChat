@@ -125,69 +125,7 @@
     });
   }
 
-  // ============================================================ 3a. share sheet
-  App.actions.share = async (el, ev) => {
-    if (ev) ev.stopPropagation();
-    const id = el.dataset.id;
-    let p = S.postCache.get(id);
-    if (!p) { try { [p] = App.remember([await api.get("/posts/" + encodeURIComponent(id))]); } catch (e) { fail(e); return; } }
-    const reel = isReel(p), url = location.origin + location.pathname + (reel ? "#/reels/" : "#/watch/") + id;
-    const people = new Map(), picked = new Set();
-    let found = null;
-    const add = (u) => { if (u && u.username && u.username !== S.user.username && !people.has(u.username)) people.set(u.username, u); };
-    S.chats.filter((c) => c.type === "direct").forEach((c) => add(c.members.find((u) => u.id !== S.user.id)));
-    const act = (k, ic, label) => `<button type="button" data-s="${k}"><span>${ic}</span>${label}</button>`;
-    const quick = (k, ic, label, end) => `<button type="button" data-s="${k}"><span>${ic}</span><span class="grow">${label}</span>${end || ""}</button>`;
-    const m = modal(`<div class="v21-top"><input type="search" placeholder="Search" autocomplete="off"><button type="button" data-s="group" aria-label="New group">👥+</button></div>
-      <div class="v21-grid"></div>
-      <div class="v21-sendbox" hidden><input class="v21-msg" maxlength="500" placeholder="Write a message..."><button type="button" class="v21-send" data-s="send">Send</button></div>
-      <div class="v21-idle"><div class="v21-acts">${act("story", "➕", "Add to story")}${act("ai", "✦", "Ask AI")}${act("wa", "WA", "WhatsApp")}${act("copy", icon("copy"), "Copy link")}${act("more", icon("share"), "Share")}</div>
-      <div class="v21-quick">${quick("yours", "◎", "Your story", '<i class="v21-radio"></i>')}${quick("close", "★", "Close Friends")}${quick("message", "✉", "Message")}${quick("lists", "☰", "Custom list / Highlights")}</div></div>`, { cls: "v21-share sheet11", noFocus: true });
-    const grid = $(".v21-grid", m.el), q = $(".v21-top input", m.el);
-    const paint = () => {
-      const list = found || Array.from(people.values());
-      grid.innerHTML = list.length ? list.slice(0, 60).map((u) => `<button type="button" class="v21-p ${picked.has(u.username) ? "on" : ""}" data-u="${esc(u.username)}" aria-pressed="${picked.has(u.username)}"><span class="v21-pa">${avatar(u, "l")}</span><span class="ellipsis">${esc(u.display_name || u.username)}</span></button>`).join("") : '<p class="muted small" style="grid-column:1/-1;text-align:center">No people found.</p>';
-      $(".v21-sendbox", m.el).hidden = !picked.size;
-      $(".v21-idle", m.el).hidden = !!picked.size;
-    };
-    paint();
-    api.get("/users/following").then((r) => { r.users.forEach(add); paint(); }).catch(() => {});
-    q.addEventListener("input", App.debounce(async () => {
-      const text = q.value.trim().toLowerCase();
-      if (!text) { found = null; paint(); return; }
-      const local = Array.from(people.values()).filter((u) => (u.username + " " + (u.display_name || "")).toLowerCase().includes(text));
-      try { const r = await api.get("/users/search?q=" + encodeURIComponent(text)); r.users.filter((u) => !u.is_me).forEach((u) => { if (!local.some((x) => x.username === u.username)) local.push(u); }); } catch (e) { /* local matches only */ }
-      if (q.value.trim().toLowerCase() === text) { found = local; paint(); }
-    }, 300));
-    m.el.addEventListener("click", async (e) => {
-      const person = e.target.closest(".v21-p");
-      if (person) {
-        const name = person.dataset.u, u = (found || []).find((x) => x.username === name); add(u);
-        picked.has(name) ? picked.delete(name) : picked.add(name); paint(); return;
-      }
-      const b = e.target.closest("[data-s]"); if (!b) return;
-      const k = b.dataset.s;
-      if (k === "send") {
-        const note = $(".v21-msg", m.el).value.trim(); b.disabled = true;
-        let sent = 0;
-        for (const name of Array.from(picked)) {
-          const ok = await App.sendToUser(name, { k: "share", t: (p.title || p.caption || "Post").slice(0, 90), pid: p.id, ty: p.type, fmt: p.format || (p.type === "clip" ? "reel" : "video"), th: App.postThumb(p) || "" });
-          if (ok) { sent++; if (note) await App.sendToUser(name, { k: "text", t: note }); }
-        }
-        if (sent) { m.close(); toast("Sent to " + sent); } else b.disabled = false;
-      } else if (k === "story" || k === "yours") {
-        if (k === "yours") b.classList.add("on");
-        m.close(); App.storyEditor({ post: p });
-      } else if (k === "ai") { m.close(); if (App.actions["v13-ask"]) App.actions["v13-ask"]({ dataset: { id } }); }
-      else if (k === "wa") window.open("https://wa.me/?text=" + encodeURIComponent((p.title || "Watch on Aurora") + " " + url), "_blank", "noopener,noreferrer");
-      else if (k === "copy") copy(url);
-      else if (k === "more") nativeShare(p.title || "Aurora", url);
-      else if (k === "group") { m.close(); if (App.actions["new-group"]) App.actions["new-group"](b); }
-      else if (k === "message") q.focus();
-      else if (k === "close") toast("Close Friends isn't available yet.");
-      else toast("Custom lists aren't available yet.");
-    });
-  };
+  // share action is owned by v23.js
 
   // ============================================================ 3b. story editor
   const BGS = [["#111", "#111"], ["#0369A1", "#FB7185"], ["#5B21B6", "#F59E0B"], ["#065F46", "#38BDF8"]];
@@ -291,12 +229,7 @@
     });
     if (!opts.post) input.click();
   };
-  App.actions["add-story"] = (el, ev) => { if (ev) ev.stopPropagation(); App.closeMenus(); App.closeAllModals(); App.storyEditor(); };
-  const createType = App.actions["create-type"];
-  App.actions["create-type"] = function (el) {
-    if (el.dataset.type === "story") { App.closeMenus(); App.closeAllModals(); App.storyEditor(); return undefined; }
-    return createType.apply(this, arguments);
-  };
+  // add-story and create-type actions are owned singly by v30_camera.js
 
   // ============================================================ 4a. message requests screen
   App.actions["v17-requests"] = () => {
@@ -712,43 +645,7 @@
     document.head.appendChild(s);
   }
 
-  // ============================================================ 6b. edit profile page
-  App.actions["edit-profile"] = () => {
-    App.closeAllModals();
-    const u = S.user, extraKey = "loka_v21_profile:" + u.id, x = read(extraKey, {});
-    const field = (label, name, value, attrs) => `<label class="v21-f"><small>${label}</small><input name="${name}" value="${esc(value || "")}" ${attrs || ""}></label>`;
-    const el = full("Edit profile", `<div class="pic">${avatar(u, "xl")}<button type="button" class="v21-link" data-pic>Edit picture or avatar</button><input type="file" accept="image/*" hidden></div>
-      ${field("Name", "display_name", u.display_name, 'maxlength="40"')}${field("Username (can't be changed)", "username", u.username, "readonly")}
-      ${field("Pronouns", "pronouns", x.pronouns, 'maxlength="30"')}
-      <label class="v21-f"><small>Bio</small><textarea name="bio" maxlength="160" rows="3">${esc(u.bio || "")}</textarea></label>
-      ${field("Links (New)", "links", x.links, 'maxlength="200" placeholder="https://"')}
-      <button type="button" class="v21-line" data-banner><span class="grow">Banners (New)</span><span class="muted">Not available yet</span></button>
-      <label class="v21-f"><small>Gender</small><select name="gender">${["Prefer not to say", "Female", "Male", "Non-binary"].map((g) => `<option ${g === x.gender ? "selected" : ""}>${g}</option>`).join("")}</select></label>
-      <label class="v21-line"><span class="grow">AI-generated profile</span><input type="checkbox" name="ai" ${x.ai ? "checked" : ""}></label>
-      <button type="button" class="v21-line" data-pro><span class="grow v21-link">Switch to Professional account</span></button>
-      <p class="muted small">Pronouns, links, gender and the AI label are saved on this device only for now.</p>`, "Save");
-    const file = $("input[type=file]", el), val = (n) => $(`[name="${n}"]`, el).value.trim();
-    $("[data-pic]", el).addEventListener("click", () => file.click());
-    file.addEventListener("change", () => { const f = file.files[0]; if (f) $("[data-pic]", el).textContent = "Picture selected: " + f.name; });
-    $("[data-banner]", el).addEventListener("click", () => toast("Profile banners aren't available yet."));
-    $("[data-pro]", el).addEventListener("click", () => App.actions["v12-ptype"]());
-    $(".save", el).addEventListener("click", async (e) => {
-      const btn = e.currentTarget;
-      if (!val("display_name")) { toast("Name can't be empty", "err"); return; }
-      btn.disabled = true;
-      try {
-        const changes = { display_name: val("display_name"), bio: val("bio") }, f = file.files[0];
-        if (f) {
-          if (f.size > 5 * 1024 * 1024) throw new Error("Pictures can be up to 5 MB");
-          const path = `${u.id}/avatar-${Date.now()}.${(f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5)}`;
-          await api.upload(path, f, f.type); changes.avatar_path = path;
-        }
-        S.user = { ...S.user, ...(await api.patch("/users/me", changes)) };
-        write(extraKey, { pronouns: val("pronouns"), links: val("links"), gender: val("gender"), ai: $('[name="ai"]', el).checked });
-        stats = null; el.remove(); toast("Profile saved"); App.route();
-      } catch (er) { btn.disabled = false; fail(er, "Couldn't save"); }
-    });
-  };
+  // edit-profile is owned singly by v18.js
 
   // ============================================================ 6c. view profile: no empty "For You"
   function decorateChannel() {
@@ -763,19 +660,27 @@
     });
   }
 
-  // ============================================================ one batched observer for everything above
-  let queued = false;
-  const steps = [addSpark, sideFlip, wireReels, badgeReels, composeIcon, decorateHead, decorateMessages, scrollButton, paintNotes, decorateYou, decorateChannel];
-  const mo = new MutationObserver(() => scan());
+  // ============================================================ route-gated batched LokaBus observer
   function scan() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      steps.forEach((fn) => { try { fn(); } catch (e) { console.warn("v21 " + fn.name, e); } });
-      mo.takeRecords();   // our own edits must not schedule another pass
-    });
+    const r = S.route || document.body.dataset.route;
+    if (r === "watch") { addSpark(); sideFlip(); }
+    else if (r === "reels") { wireReels(); }
+    else if (r === "messages") { composeIcon(); decorateHead(); decorateMessages(); scrollButton(); paintNotes(); }
+    else if (r === "you") { decorateYou(); }
+    else if (r === "channel") { decorateChannel(); }
+    if (r === "search" || r === "u" || r === "you" || r === "channel") badgeReels();
   }
-  mo.observe(document.body, { subtree: true, childList: true });
+  if (window.LokaBus) {
+    window.LokaBus.onDomChange(scan, { pauseOnBusy: true });
+    window.LokaBus.onRoute(scan);
+  } else {
+    let queued = false;
+    const mo = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; try { scan(); } catch (e) {} mo.takeRecords(); });
+    });
+    mo.observe(document.body, { subtree: true, childList: true });
+  }
   scan();
 })();

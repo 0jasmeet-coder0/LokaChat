@@ -60,6 +60,7 @@
 
   // ---------- toast + error text ----------
   App.toast = (msg, type) => {
+    if (typeof App.onToast === "function") { App.onToast(msg, type); return; }
     const el = document.createElement("div");
     el.className = "toast" + (type === "err" ? " err" : "");
     el.textContent = msg;
@@ -78,6 +79,7 @@
   };
   App.isGifFile = (f) => !!(f && (String(f.type || "").toLowerCase() === "image/gif" || /\.gif(?:$|\?)/i.test(f.name || "")));
   App.promptPremiumGif = () => {
+    if (typeof App.onPromptPremiumGif === "function") { App.onPromptPremiumGif(); return; }
     const el = document.createElement("div");
     el.className = "toast toast-act";
     el.innerHTML = '<span>Animated GIF avatars require Aurora Premium</span><button type="button" class="toast-act-btn">Get Premium</button>';
@@ -129,7 +131,9 @@
   };
   App.fail = (e, prefix) => { if (e && e.message !== "__silent") App.toast((prefix ? prefix + ": " : "") + App.errText(e), "err"); };
 
-  // ---------- cache: stale-while-revalidate + persistent window.__LokaPageCache ----------
+  // ---------- cache: stale-while-revalidate + persistent 15m TTL cache ----------
+  const TTL_15M = 15 * 60 * 1000;
+  App.TTL_15M = TTL_15M;
   const sessionFetched = new Set();
   const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me", "channels:discover", "follow-requests", "user_posts:", "profile:", "explore"];
   const shouldPersistKey = (k) => PERSIST_PREFIXES.some((p) => k === p || k.startsWith(p));
@@ -151,6 +155,9 @@
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && "data" in parsed) {
+          const ts = Number(parsed.fetchedAt || parsed.at || 0);
+          parsed.fetchedAt = ts;
+          parsed.at = ts;
           if (Array.isArray(parsed.data) && (k.startsWith("feed:") || k.startsWith("mine:") || k === "explore" || k.startsWith("user_posts:"))) App.remember(parsed.data);
           this.mem[mk] = parsed;
           return parsed;
@@ -158,16 +165,17 @@
       } catch (e) { /* storage disabled or corrupt */ }
       return null;
     },
-    set(k, data) {
+    set(k, data, ts) {
       const uid = pageUid();
       const mk = uid ? `${uid}:${k}` : k;
-      const entry = { data, at: Date.now() };
+      const fetchedAt = ts != null ? ts : Date.now();
+      const entry = { data, at: fetchedAt, fetchedAt };
       this.mem[mk] = entry;
       const lk = pageLsKey(k);
       if (!lk || !shouldPersistKey(k)) return;
       try {
         const slim = Array.isArray(data) && data.length > 40 ? data.slice(0, 40) : data;
-        localStorage.setItem(lk, JSON.stringify({ data: slim, at: entry.at }));
+        localStorage.setItem(lk, JSON.stringify({ data: slim, at: fetchedAt, fetchedAt }));
       } catch (e) { /* quota exceeded */ }
     },
     drop(...prefixes) {
@@ -191,12 +199,18 @@
     clearMem() { this.mem = Object.create(null); },
   });
   App.pageCache = pageCache;
-  App.swrIsFresh = (key, maxAge = Infinity) => {
+  App.cacheFetchedAt = (key) => {
+    const hit = App.S.cache[key] || pageCache.get(key);
+    return hit ? Number(hit.fetchedAt || hit.at || 0) : 0;
+  };
+  App.swrIsFresh = (key, maxAge = TTL_15M) => {
     const hit = App.S.cache[key] || pageCache.get(key);
     if (!hit) return false;
-    return maxAge === Infinity ? sessionFetched.has(key) : (Date.now() - hit.at < maxAge);
+    const ts = Number(hit.fetchedAt || hit.at || 0);
+    if (maxAge === Infinity) return sessionFetched.has(key) || (ts > 0 && Date.now() - ts < TTL_15M);
+    return ts > 0 && (Date.now() - ts < maxAge);
   };
-  /** Render the cached copy immediately, refresh at most once per session unless forced. */
+  /** Render the cached copy immediately, refresh only when expired (>= 15m / maxAge) or forced. */
   App.swr = async (key, fetcher, render, opts) => {
     opts = opts || {};
     const cache = App.S.cache;
@@ -205,16 +219,18 @@
       const pHit = pageCache.get(key);
       if (pHit) { cache[key] = pHit; hit = pHit; }
     }
-    if (hit) render(hit.data, true);
-    const maxAge = opts.fresh == null ? 20000 : opts.fresh;
-    const isFresh = maxAge === Infinity ? sessionFetched.has(key) : (!!hit && Date.now() - hit.at < maxAge);
+    const maxAge = opts.fresh == null ? 20000 : (opts.fresh === Infinity ? TTL_15M : opts.fresh);
+    const hitAt = Number((hit && (hit.fetchedAt || hit.at)) || 0);
+    const isFresh = !!hit && !opts.force && hitAt > 0 && (Date.now() - hitAt < maxAge);
+    if (hit && !opts.skipRender && !(opts.skipFreshRender && isFresh)) render(hit.data, true);
     if (hit && !opts.force && isFresh) return hit.data;
     try {
       const data = await fetcher();
       sessionFetched.add(key);
       const changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(data);
-      cache[key] = { data, at: Date.now() };
-      pageCache.set(key, data);
+      const ts = Date.now();
+      cache[key] = { data, at: ts, fetchedAt: ts };
+      pageCache.set(key, data, ts);
       if (changed) render(data, false);
       return data;
     } catch (e) {
@@ -229,8 +245,9 @@
     return undefined;
   };
   App.cacheSet = (key, data) => {
-    App.S.cache[key] = { data, at: Date.now() };
-    pageCache.set(key, data);
+    const ts = Date.now();
+    App.S.cache[key] = { data, at: ts, fetchedAt: ts };
+    pageCache.set(key, data, ts);
   };
   App.cacheDrop = (...prefixes) => {
     Object.keys(App.S.cache).forEach((k) => { if (prefixes.some((p) => k.startsWith(p))) delete App.S.cache[k]; });

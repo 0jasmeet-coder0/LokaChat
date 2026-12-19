@@ -115,8 +115,10 @@ body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) #vi
   place-items: center;
   cursor: pointer;
 }
-.v32-hb:hover {
-  background: rgba(255, 255, 255, 0.08);
+@media (hover: hover) and (pointer: fine) {
+  .v32-hb:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 /* ---------- Main Body Container ---------- */
@@ -217,8 +219,10 @@ body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) #vi
 .v32-row + .v32-row {
   border-top: 1px solid rgba(255, 255, 255, 0.055);
 }
-.v32-row:not(.static):hover {
-  background: rgba(255, 255, 255, 0.04);
+@media (hover: hover) and (pointer: fine) {
+  .v32-row:not(.static):hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
 }
 .v32-row:not(.static):active {
   background: rgba(255, 255, 255, 0.07);

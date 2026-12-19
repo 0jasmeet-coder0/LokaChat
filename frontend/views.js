@@ -59,7 +59,7 @@
         const mine = (g) => (g.author.id === S.user.id ? 0 : 1);
         return mine(a) - mine(b) || groupSeen(a) - groupSeen(b);
       });
-    }, () => {}, { force, fresh: Infinity });
+    }, () => {}, { force, fresh: App.TTL_15M, skipFreshRender: true });
   };
 
   const STORY_PLUS_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
@@ -85,7 +85,7 @@
         });
       }
       return users.filter((u) => u && u.id !== S.user.id && u.username && !S.following.has(u.username));
-    }, () => {}, { force, fresh: Infinity });
+    }, () => {}, { force, fresh: App.TTL_15M, skipFreshRender: true });
   };
 
   App.actions["story-follow"] = async (el, ev) => {
@@ -158,7 +158,6 @@
     });
     return html;
   };
-  App.actions["add-story"] = (el, ev) => { ev.stopPropagation(); S.postPreset = "story"; App.go("/post"); };
   App.actions["open-story"] = async (el) => {
     const groups = await App.loadStories();
     const i = groups.findIndex((g) => g.author.id === el.dataset.id);
@@ -527,15 +526,6 @@
       fail(e, "Couldn't save");
     }
   };
-  App.actions.share = async (el, ev) => {
-    ev.stopPropagation();
-    const url = location.origin + location.pathname + "#/watch/" + el.dataset.id;
-    const p = S.postCache.get(el.dataset.id);
-    try {
-      if (navigator.share && !App.isDesktop()) { await navigator.share({ title: p ? p.title || "Aurora" : "Aurora", url }); return; }
-      await navigator.clipboard.writeText(url); toast("Link copied");
-    } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't copy the link", "err"); }
-  };
   App.actions["delete-post"] = async (el) => {
     if (!(await confirmBox("Delete this post?", "It will be removed permanently.", "Delete", true))) return;
     await App.busy(el, async () => {
@@ -577,7 +567,9 @@
   // ============================================================ Home hub
   const TABS = [["recommended", "Home"], ["following", "Follow"], ["live", "Live"], ["community", "More"]];
   const feedUrl = (tab) => "/posts/feed?limit=40&tab=" + tab;
-  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), () => { if ((S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(); }, { force, fresh: Infinity });
+  const loadFeed = (tab, force) => tab === "live" ? Promise.resolve([]) : App.swr("feed:" + tab, async () => App.remember((await api.get(feedUrl(tab))).posts), (d, fromCache) => {
+    if (!fromCache && (S.homeTab === tab || (tab === "clips" && ["recommended", "following", "live"].includes(S.homeTab))) && S.route === "home") App.paintFeed(true);
+  }, { force, fresh: App.TTL_15M, skipFreshRender: true });
   App.loadFeedTab = loadFeed;
   App.pullRefreshHome = async () => {
     const tasks = [App.loadStories(true), App.loadSuggestedUsers(true), loadFeed(S.homeTab, true)];
@@ -587,8 +579,8 @@
     }
     await Promise.allSettled(tasks);
     if (S.route === "home") {
-      if (App.paintHomeStories) App.paintHomeStories();
-      App.paintFeed();
+      if (App.paintHomeStories) App.paintHomeStories(true);
+      App.paintFeed(true);
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
     }
   };
@@ -598,11 +590,12 @@
     const box = $("#feed"); if (!box) return;
     const tab = S.homeTab, posts = App.cacheGet("feed:" + tab);
     $$("#home-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    if (tab === "live") { stopPreview(); box.dataset.tab = tab; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
-    if (!posts) { box.dataset.tab = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
-    if (!forcePaint && box.dataset.tab === tab && box._renderedPosts === posts && $(".p1-feed, .grid, .community, .x-feed", box)) return;
+    if (tab === "live") { stopPreview(); box.dataset.tab = tab; box._p1Sig = ""; box.innerHTML = App.emptyBox("play", "No one is live right now", "Live streams will show up here."); return; }
+    if (!posts) { box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return; }
+    const sig = `${tab}|${App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + tab) : ""}|${posts.length}|${posts[0] ? posts[0].id : ""}`;
+    if (!forcePaint && box.dataset.tab === tab && box._renderedSig === sig && $(".p1-feed, .grid, .community, .x-feed", box)) return;
     box.dataset.tab = tab;
-    box._renderedPosts = posts;
+    box._renderedSig = sig;
     stopPreview();
     const list = posts;
     if (tab === "community") {
@@ -622,149 +615,35 @@
         <div id="feed"></div></div>`;
     },
     async show(ctx) {
-      const paintStories = () => {
+      const paintStories = (force) => {
         const b = $("#story-bar");
         if (!b) return;
         const groups = App.cacheGet("stories") || [];
         const sugg = App.cacheGet("people:suggested") || [];
+        const sSig = `${App.cacheFetchedAt ? App.cacheFetchedAt("stories") : 0}|${groups.length}|${App.cacheFetchedAt ? App.cacheFetchedAt("people:suggested") : 0}|${sugg.length}`;
+        if (!force && b._storySig === sSig && $(".story-item", b)) return;
+        b._storySig = sSig;
         b.innerHTML = App.storyItemsHtml(groups, true, { suggest: sugg });
       };
       App.paintHomeStories = paintStories;
-      const hadStories = !!$("#story-bar .story-item");
-      const prevStories = App.cacheGet("stories"), prevSugg = App.cacheGet("people:suggested");
-      if (!hadStories) paintStories();
-      App.loadStories().then((g) => { if (!ctx.stale() && (!hadStories || g !== prevStories)) paintStories(); }).catch(() => {});
-      App.loadSuggestedUsers().then((u) => { if (!ctx.stale() && (!hadStories || u !== prevSugg)) paintStories(); }).catch(() => {});
-      App.paintFeed();
-      if (!App.cacheGet("feed:clips")) loadFeed("clips").catch(() => {});
-      await loadFeed(S.homeTab);
-      if (!ctx.stale()) App.paintFeed();
+      paintStories(false);
+      if (!App.swrIsFresh("stories", App.TTL_15M)) {
+        App.loadStories().then(() => { if (!ctx.stale()) paintStories(false); }).catch(() => {});
+      }
+      if (!App.swrIsFresh("people:suggested", App.TTL_15M)) {
+        App.loadSuggestedUsers().then(() => { if (!ctx.stale()) paintStories(false); }).catch(() => {});
+      }
+      App.paintFeed(false);
+      if (["recommended", "following", "live"].includes(S.homeTab) && !App.swrIsFresh("feed:clips", App.TTL_15M)) loadFeed("clips").catch(() => {});
+      if (!App.swrIsFresh("feed:" + S.homeTab, App.TTL_15M)) {
+        await loadFeed(S.homeTab);
+        if (!ctx.stale()) App.paintFeed(false);
+      }
       if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome);
     },
   };
-  App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(); loadFeed(S.homeTab).catch(fail); if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome); };
-
-  // ============================================================ Create
-  const TYPES = [["video", "Video"], ["clip", "Reel"], ["photo", "Photo"], ["story", "Story"], ["community", "Community"]];
-  const accept = (t) => (t === "photo" || t === "community" ? "image/*" : t === "story" ? "image/*,video/*" : "video/*");
-  const HINT = { story: "Stories are visible to your followers for 24 hours.", clip: "Reels are public short vertical videos.", community: "Community posts appear in the Community tab. An image is optional.", video: "", photo: "" };
-  App.actions["create-type"] = (el) => { S.postPreset = el.dataset.type; App.closeMenus(); App.go("/post"); };
-
-  App.routes.post = {
-    fresh: true,
-    mount(pane) {
-      const t = S.postPreset || "video", needFile = t !== "community";
-      pane.innerHTML = `<div class="page narrow"><div class="page-head"><h2>Create</h2></div>
-        <form class="card section" data-form="post" id="post-form" style="display:grid;gap:14px">
-          <div class="tabs hscroll" style="margin:0">${TYPES.map(([k, l]) => `<button type="button" data-action="post-type" data-type="${k}" class="${k === t ? "on" : ""}">${l}</button>`).join("")}</div>
-          <input type="hidden" name="type" value="${t}">
-          <div class="field"><label>${t === "community" ? "Image (optional)" : "File (max 50 MB)"}</label><input type="file" name="file" accept="${accept(t)}" ${needFile ? "required" : ""} id="post-file"></div>
-          <div id="post-preview"></div>
-          ${t === "story" ? "" : `<div class="field"><label>${t === "community" ? "Headline (optional)" : "Title"}</label><input name="title" maxlength="100" placeholder="${t === "community" ? "Add a headline" : "Give it a title"}" ${t === "community" ? "" : "required"}></div>`}
-          <div class="field"><label>${t === "story" ? "Caption (optional)" : t === "community" ? "What's on your mind?" : "Description (optional)"}</label><textarea name="caption" maxlength="${t === "community" ? 1000 : 500}" ${t === "community" ? "required" : ""}></textarea></div>
-          ${t === "clip" ? `<div class="field"><label>Audio / music tag (optional)</label><input name="music" maxlength="80" placeholder="e.g. Original audio - song name"></div>` : ""}
-          ${t === "clip" || t === "story" ? "" : `<div class="field"><label>Who can see it</label><select name="visibility"><option value="public">Everyone</option><option value="followers">Followers only</option></select></div>`}
-          <p class="muted small">${HINT[t]}</p>
-          <button class="btn primary block" type="submit">Publish</button></form></div>`;
-      $("#post-file", pane).addEventListener("change", (e) => {
-        const f = e.target.files[0], box = $("#post-preview", pane);
-        if (!f) { box.innerHTML = ""; return; }
-        if (f.size > MAX_BYTES) { toast("That file is over 50 MB", "err"); e.target.value = ""; box.innerHTML = ""; return; }
-        const url = URL.createObjectURL(f);
-        box.innerHTML = f.type.startsWith("video/") ? `<video src="${url}" controls muted style="width:100%;max-height:260px;border-radius:12px;background:#000"></video>`
-          : `<img src="${url}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#000">`;
-      });
-    },
-  };
-  App.actions["post-type"] = (el) => { S.postPreset = el.dataset.type; App.route(); };
-
-  /** Read duration and grab a poster frame from a video File. */
-  function probeVideo(file) {
-    return new Promise((resolve) => {
-      const url = URL.createObjectURL(file), v = document.createElement("video");
-      let settled = false;
-      const done = (r) => { if (settled) return; settled = true; URL.revokeObjectURL(url); resolve(r); };
-      v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url;
-      v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) * 0.1); };
-      v.onseeked = () => {
-        try {
-          const w = Math.min(640, v.videoWidth || 640), h = Math.round(w * ((v.videoHeight || 360) / (v.videoWidth || 640)));
-          const c = document.createElement("canvas"); c.width = w; c.height = h;
-          c.getContext("2d").drawImage(v, 0, 0, w, h);
-          c.toBlob((b) => done({ duration: v.duration || 0, poster: b }), "image/jpeg", 0.8);
-        } catch (e) { done({ duration: v.duration || 0, poster: null }); }
-      };
-      v.onerror = () => done({ duration: 0, poster: null });
-      setTimeout(() => done({ duration: v.duration || 0, poster: null }), 8000);
-    });
-  }
-  const extOf = (file) => (file.name.split(".").pop() || file.type.split("/")[1] || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin";
-
-  App.forms.post = async (form, data) => {
-    const file = $("#post-file").files[0], type = data.type;
-    if (type !== "community" && !file) throw new Error("Choose a file first");
-    if (file && file.size > MAX_BYTES) throw new Error("That file is over 50 MB");
-    if ((type === "video" || type === "clip") && !file.type.startsWith("video/")) throw new Error("Please choose a video file");
-    if ((type === "photo" || type === "community") && file && !file.type.startsWith("image/")) throw new Error("Please choose an image");
-    const btn = form.querySelector("button[type=submit]");
-    btn.textContent = "Uploading...";
-    const id = crypto.randomUUID(), base = `${S.user.id}/${id}`, uploaded = [];
-    let post;
-    try {
-      let duration = 0, poster = null, mediaPath = null, posterPath = null;
-      if (file) {
-        if (file.type.startsWith("video/")) ({ duration, poster } = await probeVideo(file));
-        mediaPath = `${base}/media.${extOf(file)}`;
-        await api.upload(mediaPath, file); uploaded.push(mediaPath);
-        if (poster) { posterPath = `${base}/poster.jpg`; await api.upload(posterPath, new File([poster], "poster.jpg", { type: "image/jpeg" })); uploaded.push(posterPath); }
-      }
-      post = await api.post("/posts/create", {
-        type, title: (data.title || "").trim(), caption: (data.caption || "").trim(), visibility: data.visibility || "public",
-        media_path: mediaPath, poster_path: posterPath, mime: file ? file.type || "application/octet-stream" : null,
-        music: (data.music || "").trim(), duration: Math.round(duration * 10) / 10, size: file ? file.size : 0,
-      });
-    } catch (e) { api.removeFiles(uploaded); btn.textContent = "Publish"; throw e; }
-    const [p] = App.remember([post]);
-    App.cacheDrop("stories", "mine:", "profile:");
-    // show it immediately in the cached feeds, then refresh in the background
-    const prepend = (key) => { const c = App.cacheGet(key); if (c && !c.some((x) => x.id === p.id)) c.unshift(p); };
-    if (type === "community") { prepend("feed:community"); prepend("feed:following"); }
-    else if (type !== "story") { prepend("feed:recommended"); if (type === "clip") prepend("feed:clips"); }
-    toast(type === "story" ? "Story posted for 24 hours" : "Published!");
-    S.postPreset = "video";
-    S.user.posts = (S.user.posts || 0) + 1;
-    App.go(type === "clip" ? "/reels" : type === "community" ? "/home" : "/home");
-    if (type === "community") { S.homeTab = "community"; if (App.paintFeed) App.paintFeed(); }
-  };
-
-  // ============================================================ Search
-  App.routes.search = {
-    mount(pane) {
-      pane.innerHTML = `<div class="page narrow"><div class="page-head"><h2>Search</h2></div>
-        <input id="q" type="search" placeholder="Search people and videos" autocomplete="off">
-        <div id="results" style="margin-top:18px"><div class="empty">${icon("search")}<h3>Find people and videos</h3><p>Type at least 2 characters.</p></div></div></div>`;
-      const input = $("#q", pane);
-      let seq = 0;
-      input.addEventListener("input", App.debounce(async () => {
-        const rawQ = input.value, q = (App.normQuery ? App.normQuery(rawQ) : rawQ.trim()), my = ++seq;
-        if (q.length < 2) return;
-        try {
-          const [u, p] = await Promise.all([api.get("/users/search?q=" + encodeURIComponent(q)), api.get("/posts/feed?tab=recommended&limit=24&q=" + encodeURIComponent(q))]);
-          if (my !== seq) return;
-          App.remember(p.posts);
-          $("#results", pane).innerHTML = (u.users.length ? `<h3 style="margin-bottom:8px">People</h3><div class="list-card card">${u.users.map((x) =>
-            `<div class="user-row" data-action="open-profile" data-user="${esc(x.username)}">${avatar(x, "m")}<div class="grow"><b>${esc(x.display_name)}</b><div class="muted small">@${esc(x.username)}</div></div>${App.followBtn(x)}</div>`).join("")}</div>` : "")
-            + (p.posts.length ? `<h3 style="margin:20px 0 8px">Videos & posts</h3><div class="grid">${p.posts.map(vcard).join("")}</div>` : "");
-          if (!u.users.length && !p.posts.length) {
-            $("#results", pane).innerHTML = App.emptyTeach
-              ? App.emptyTeach({ icon: "search", title: `Nothing matched "${rawQ.trim()}"`, text: "Search ignores case and punctuation. Try one of these topics:", chips: ["Music", "Travel", "Trending", "Creators"], target: "#q" })
-              : App.emptyBox("search", "No results", `Nothing matched "${q}".`);
-          }
-        } catch (e) { fail(e); }
-      }, 300));
-    },
-    show(ctx) { if (App.isDesktop()) setTimeout(() => { const i = $("#q", ctx.pane); if (i) i.focus(); }, 30); },
-  };
+  App.actions["home-tab"] = (el) => { S.homeTab = el.dataset.tab; App.paintFeed(false); loadFeed(S.homeTab).catch(fail); if (App.syncHomeChrome) requestAnimationFrame(App.syncHomeChrome); };
+  App.actions["v9-search"] = () => App.go("/search");
 
   // ============================================================ Notifications drawer
   let notifTimer = 0;

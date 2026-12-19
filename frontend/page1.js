@@ -125,10 +125,22 @@
     ${p.title ? `<b>${esc(p.title)}</b>` : ""}${p.caption ? `<p class="x-text">${esc(p.caption)}</p>` : ""}${p.media_url ? `<img class="x-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}
     <div class="row">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button></div></article>`;
 
-  App.paintPage1 = () => {
+  App.paintPage1 = (forcePaint) => {
     const tab = S.homeTab, key = tab === "following" ? "following" : "recommended";
     const box = $("#feed"), main = App.cacheGet("feed:" + key);
     if (!box || !main) return;
+    const fewer = !!read("loka_fewer_reels", false);
+    const sig = [
+      tab,
+      App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + key) : main.length,
+      App.cacheFetchedAt ? App.cacheFetchedAt("feed:clips") : 0,
+      App.cacheFetchedAt ? App.cacheFetchedAt("feed:community") : 0,
+      fewer ? 1 : 0,
+      main.length,
+      main[0] ? main[0].id : "",
+    ].join("|");
+    if (!forcePaint && box._p1Sig === sig && $(".p1-feed", box)) return;
+    box._p1Sig = sig;
     const followed = new Set(main.map((p) => p.author && p.author.id));
     const mineOnly = (l) => (tab === "following" ? l.filter((p) => followed.has(p.author && p.author.id)) : l);
     const hidden = new Set(read("loka_hidden_posts", [])), seen = new Set();
@@ -138,9 +150,8 @@
     const ads = uniq(main.concat(clips).filter((p) => p.is_sponsored));
     const reels = uniq(clips.concat(main).filter((p) => !p.is_sponsored && isReel(p)));
     const videos = uniq(main.filter((p) => !p.is_sponsored && !isReel(p) && p.type !== "community"));
-    if (!ads.length && reels.length < 2 && !comm.length && !videos.length) return;   // keep the empty state
+    if (!ads.length && reels.length < 2 && !comm.length && !videos.length) { box._p1Sig = ""; return; }   // keep the empty state
     App.remember(ads.concat(reels, comm, videos));
-    const fewer = !!read("loka_fewer_reels", false);
 
     let html = ads.length ? adCard(ads.shift()) : "";
     html += document.getElementById("v28-ad-slot") ? '<div class="v28-ad-slot home-ad-slot" data-placement="home"></div>' : '<div id="v28-ad-slot" class="v28-ad-slot home-ad-slot" data-placement="home"></div>';
@@ -515,12 +526,10 @@
     ctl.addEventListener("touchcancel", endPinch);
     root.addEventListener("pointermove", (e) => { if (pinch) e.stopPropagation(); }, true);
 
-    // leaving miniplayer mode forgets custom size and tuck
-    new MutationObserver(() => {
-      if (!root.classList.contains("mini")) {
-        if (tucked()) root.classList.remove("p1-tuck-l", "p1-tuck-r");
-        if (root.style.width) root.style.width = "";
-      }
-    }).observe(root, { attributes: true, attributeFilter: ["class"] });
+    // reset custom size and tuck directly when watch.js leaves miniplayer mode (no MutationObserver)
+    root._p1ResetMini = () => {
+      if (tucked()) root.classList.remove("p1-tuck-l", "p1-tuck-r");
+      if (root.style.width) root.style.width = "";
+    };
   }
 })();

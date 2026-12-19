@@ -464,8 +464,9 @@
       root.classList.toggle("mini", on);
       root.classList.remove("p1-tuck-l", "p1-tuck-r", "dragging", "dragged");
       root.style.left = root.style.top = root.style.right = root.style.bottom = "";
-      if (!on) box.style.minHeight = "";
+      if (!on) { box.style.minHeight = ""; if (root._p1ResetMini) root._p1ResetMini(); }
       else { rest(); flip(from); follow(); }
+      syncMiniHome();
     };
     const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
     const SPRING_MS = 320;
@@ -828,24 +829,29 @@
       place(p2.x, p2.y);
     }
     root._miniRest = rest;
+    const syncMiniHome = () => document.body.classList.toggle("v32-mini-home", !!(S.route === "home" && (docked || floated || root.classList.contains("mini"))));
     function follow() {
-      if (!root.isConnected) { bodyObs.disconnect(); navObs.disconnect(); return; }
+      syncMiniHome();
+      if (!root.isConnected) { offFollow(); return; }
       if (!root.classList.contains("mini") || pdrag) return;
       if (!followRaf) followRaf = requestAnimationFrame(() => { followRaf = 0; rest(); });
       clearTimeout(followT); followT = setTimeout(rest, 540);
     }
     const FOLLOW_ON = ["resize", "hashchange", "popstate"];
     FOLLOW_ON.forEach((n) => window.addEventListener(n, follow, { passive: true }));
-    const bodyObs = new MutationObserver(() => follow());
-    bodyObs.observe(document.body, { attributes: true, attributeFilter: ["class", "data-route"] });
-    const navObs = new MutationObserver(() => follow());
+    window.addEventListener("loka-chrome", follow, { passive: true });
+    const offBusRoute = window.LokaBus ? window.LokaBus.onRoute(follow) : null;
     const navEl = document.getElementById("bottomnav");
-    if (navEl) {
-      navObs.observe(navEl, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
-      navEl.addEventListener("transitionend", (e) => {
-        if (e.propertyName === "transform" || e.propertyName === "opacity") follow();
-      });
-    }
+    const onNavTrans = (e) => {
+      if (e.propertyName === "transform" || e.propertyName === "opacity") follow();
+    };
+    if (navEl) navEl.addEventListener("transitionend", onNavTrans);
+    const offFollow = () => {
+      FOLLOW_ON.forEach((n) => window.removeEventListener(n, follow));
+      window.removeEventListener("loka-chrome", follow);
+      if (offBusRoute) offBusRoute();
+      if (navEl) navEl.removeEventListener("transitionend", onNavTrans);
+    };
     root.addEventListener("click", (e) => {
       if (!root.classList.contains("mini")) return;
       if ((tuckedSide || root.matches(".p1-tuck-l, .p1-tuck-r")) && !e.target.closest('[data-p="mini-close"]')) {
@@ -924,7 +930,7 @@
       const paint = () => { skip.textContent = left > 0 ? "Skip in " + left : "Skip Ad"; skip.disabled = left > 0; if (count) count.textContent = left > 0 ? "Ad · " + left + "s" : "Skip to continue"; };
       const finish = () => { if (finished) return; finished = true; clearInterval(adTick); if (adNode) { adNode.remove(); adNode = null; } if (done) done(); };
       paint();
-      adTick = setInterval(() => { left -= 1; paint(); if (left <= 0) { clearInterval(adTick); setTimeout(finish, 2000); } }, 1000);
+      adTick = setInterval(() => { if (document.hidden) return; left -= 1; paint(); if (left <= 0) { clearInterval(adTick); setTimeout(finish, 2000); } }, 1000);
       skip.addEventListener("click", () => { if (!skip.disabled) finish(); });
     }
     function startPreRoll() { if (preDone || adNode) return; try { v.pause(); } catch (er) { /* ignore */ } runAd(() => { preDone = true; v.play().catch(() => {}); }); }
@@ -960,7 +966,7 @@
         root.style.left = root.style.top = root.style.right = root.style.bottom = "";
         box.style.minHeight = "";
         document.body.appendChild(root);           // moved synchronously, so playback continues
-        rest(); flip(from); follow();
+        rest(); flip(from); follow(); syncMiniHome();
         return true;
       },
       unfloat(host) {
@@ -968,9 +974,11 @@
         tuckedSide = "";
         root.classList.remove("mini", "p1-tuck-l", "p1-tuck-r", "v9-float", "v9-tall", "dragging", "dragged");
         root.style.transform = root.style.left = root.style.top = root.style.right = root.style.bottom = "";
+        if (root._p1ResetMini) root._p1ResetMini();
         host.appendChild(root);
         box = host;
         showCtl();
+        syncMiniHome();
       },
       isFloating: () => floated,
       isFull: () => !!fsMode,
@@ -1009,8 +1017,8 @@
         scaler.destroy();
         cc.destroy();
         document.removeEventListener("keydown", key);
-        FOLLOW_ON.forEach((n) => window.removeEventListener(n, follow));
-        bodyObs.disconnect();
+        offFollow();
+        document.body.classList.remove("v32-mini-home");
         cancelAnimationFrame(followRaf); clearTimeout(followT);
         clearTimeout(clickT); clearTimeout(idleT); clearInterval(adTick);
         if (adNode) { adNode.remove(); adNode = null; }
@@ -1049,12 +1057,16 @@
       img.onload = () => { if (amb.isConnected && actx) { try { actx.drawImage(img, 0, 0, 32, 18); amb.classList.add("on"); } catch (e) { /* ignore */ } } };
       img.src = p.poster_url;
     }
-    const tick = setInterval(() => { if (v && !v.paused && !document.hidden) drawFrame(); }, 260);
-    if (v) { v.addEventListener("loadeddata", drawFrame); v.addEventListener("seeked", drawFrame); v.addEventListener("play", drawFrame); }
+    let tick = 0;
+    const stopTick = () => { if (tick) { clearInterval(tick); tick = 0; } };
+    const startTick = () => { if (!tick && v && !v.paused && !document.hidden) tick = setInterval(() => { if (!v || v.paused || document.hidden || !amb.isConnected) { stopTick(); return; } drawFrame(); }, 260); };
+    const onPlay = () => { drawFrame(); startTick(); };
+    if (v) { v.addEventListener("loadeddata", drawFrame); v.addEventListener("seeked", drawFrame); v.addEventListener("play", onPlay); v.addEventListener("pause", stopTick); v.addEventListener("ended", stopTick); }
     drawFrame();
+    if (v && !v.paused) startTick();
     ambientStop = () => {
-      clearInterval(tick);
-      if (v) { v.removeEventListener("loadeddata", drawFrame); v.removeEventListener("seeked", drawFrame); v.removeEventListener("play", drawFrame); }
+      stopTick();
+      if (v) { v.removeEventListener("loadeddata", drawFrame); v.removeEventListener("seeked", drawFrame); v.removeEventListener("play", onPlay); v.removeEventListener("pause", stopTick); v.removeEventListener("ended", stopTick); }
       amb.remove();
     };
   }
@@ -1145,7 +1157,7 @@
       }
       if (p.type === "community") { App.go("/home"); App.openComments(p.id); return; }
       paintWatch(ctx.pane, p);
-      if (!App.cacheGet("feed:recommended")) App.swr("feed:recommended", async () => App.remember((await api.get("/posts/feed?limit=40&tab=recommended")).posts), () => { const n = $(".w-next", ctx.pane); if (n && !ctx.stale()) n.innerHTML = "<h3>Up next</h3>" + upNext(p); }, { fresh: Infinity }).catch(() => {});
+      if (!App.swrIsFresh("feed:recommended", App.TTL_15M)) App.swr("feed:recommended", async () => App.remember((await api.get("/posts/feed?limit=40&tab=recommended")).posts), () => { const n = $(".w-next", ctx.pane); if (n && !ctx.stale()) n.innerHTML = "<h3>Up next</h3>" + upNext(p); }, { fresh: App.TTL_15M, skipFreshRender: true }).catch(() => {});
       // refresh counts (likes / comments) in the background
       api.get("/posts/" + encodeURIComponent(id)).then((fresh) => { if (!ctx.stale()) { const [q] = App.remember([fresh]); App.paintLike(q); } }).catch(() => {});
     },
@@ -1668,7 +1680,7 @@
       syncMute();
       const tp = await targetPost(target);
       if (ctx.stale()) return;
-      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale() && !$$("video").some((v) => !v.paused && v.currentTime > 0 && v.offsetParent)) paintReels(withTarget(d, tp)); }, { fresh: Infinity });
+      const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), (d) => { if (S.route === "reels" && !ctx.stale() && !$$("video").some((v) => !v.paused && v.currentTime > 0 && v.offsetParent)) paintReels(withTarget(d, tp)); }, { fresh: App.TTL_15M, skipFreshRender: true });
       if (ctx.stale()) return;
       const wrap = $("#reels");
       if (tp) { if (!$(`.reel[data-id="${CSS.escape(tp.id)}"]`, wrap)) { wrap.scrollTop = 0; paintReels(withTarget(posts, tp)); wrap.scrollTop = 0; } }
@@ -1695,9 +1707,9 @@
     }
   };
   // make the clips feed prefetch with the rest
-  App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { fresh: Infinity }).catch(() => {});
+  App.prefetchReels = () => App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { fresh: App.TTL_15M, skipFreshRender: true }).catch(() => {});
   App.pullRefreshReels = async () => {
-    const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { force: true, fresh: Infinity });
+    const posts = await App.swr("feed:clips", async () => App.remember((await api.get("/posts/feed?tab=clips&limit=30")).posts), () => {}, { force: true, fresh: App.TTL_15M });
     if (S.route === "reels") {
       const wrap = $("#reels");
       if (wrap) wrap.scrollTop = 0;

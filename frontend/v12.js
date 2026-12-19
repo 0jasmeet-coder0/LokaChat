@@ -82,12 +82,16 @@
       seeded.add(key);
       const c = stored(), data = c && (key === "chats" ? c.chats : c.msgs && c.msgs[key.slice(5)]);
       if (data) {
-        S.cache[key] = { data, at: Date.now() };                     // counts as fresh, so the caller gets it immediately
-        swr0(key, fetcher, () => {}, { force: true }).then((fresh) => {   // silent sync behind the scenes
-          if (JSON.stringify(fresh) === JSON.stringify(data)) return;
-          persist();
-          if (key === "chats") { if (App.loadChats) App.loadChats().catch(() => {}); } else if (App.realtimeResync) App.realtimeResync();
-        }).catch(() => {});
+        const ts = Number(c.fetchedAt || c.at || 0);
+        S.cache[key] = { data, at: ts || Date.now(), fetchedAt: ts || Date.now() };
+        const age = ts > 0 ? (Date.now() - ts) : Infinity;
+        if (age >= (App.TTL_15M || 900000)) {
+          swr0(key, fetcher, () => {}, { force: true }).then((fresh) => {
+            if (JSON.stringify(fresh) === JSON.stringify(data)) return;
+            persist();
+            if (key === "chats") { if (App.loadChats) App.loadChats().catch(() => {}); } else if (App.realtimeResync) App.realtimeResync();
+          }).catch(() => {});
+        }
         return data;
       }
     }
@@ -144,7 +148,11 @@
       r.style.top = Math.round(window.innerHeight - rect.height - navGap()) + "px";
     });
   }
-  new MutationObserver(settleMini).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  if (window.LokaBus) {
+    window.LokaBus.onRoute(() => settleMini());
+  } else {
+    new MutationObserver(settleMini).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  }
   window.addEventListener("resize", settleMini);
 
   // ============================================================ C: Gemini helpers
@@ -340,12 +348,19 @@
     } catch (e) { $(".v12-an", m.el).innerHTML = `<p class="muted">${esc(App.errText(e))}</p>`; }
   };
 
-  // ============================================================ shared observer (pills + summarize bar)
-  let raf = 0;
+  // ============================================================ shared observer via LokaBus (pills + summarize bar)
   function scan() {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => { $$('[data-action="follow"]').forEach(paintPill); try { injectSum(); } catch (e) { /* ignore */ } });
+    const r = S.route || document.body.dataset.route;
+    $$('[data-action="follow"]').forEach(paintPill);
+    if (r === "messages") { try { injectSum(); } catch (e) { /* ignore */ } }
+    settleMini();
   }
-  new MutationObserver(scan).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-following"] });
+  if (window.LokaBus) {
+    window.LokaBus.onDomChange(scan, { pauseOnBusy: true });
+    window.LokaBus.onRoute(scan);
+  } else {
+    let raf = 0;
+    new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(scan); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-following"] });
+  }
   scan();
 })();

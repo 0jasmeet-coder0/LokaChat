@@ -638,11 +638,13 @@
   /** Redesign Sign in / Create account forms into sleek Instagram-style OLED screen + Google + Saved Accounts. */
   App.authDecorate = (body, tab) => {
     ensureAuthHero();
-    if (!authBodyObserved && window.MutationObserver) {
+    if (!authBodyObserved) {
       authBodyObserved = true;
-      new MutationObserver(() => {
+      const syncFooter = () => {
         if (!body.querySelector('form[data-form="login"], form[data-form="signup"], form[data-form="signup-step1"]')) setAuthFooterSwitch(null);
-      }).observe(body, { childList: true });
+      };
+      if (window.LokaBus) window.LokaBus.onDomChange(syncFooter, { pauseOnBusy: true });
+      else window.addEventListener("hashchange", syncFooter);
     }
 
     const errEl = body.querySelector(".notice.err");

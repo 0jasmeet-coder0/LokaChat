@@ -1168,12 +1168,12 @@
     App.openCamera("STORY");
   };
 
-  const prevCreateType = App.actions["create-type"];
   App.actions["create-type"] = function (el) {
     const t = el && el.dataset && el.dataset.type;
-    if (t === "story") { App.closeMenus(); App.closeAllModals(); App.openCamera("STORY"); return; }
-    if (t === "post") { App.closeMenus(); App.closeAllModals(); App.openCamera("POST"); return; }
-    if (prevCreateType) return prevCreateType.apply(this, arguments);
+    App.closeMenus(); App.closeAllModals();
+    if (t === "story") { App.openCamera("STORY"); return; }
+    if (t === "post") { App.openCamera("POST"); return; }
+    if (App.openCreate) App.openCreate(t === "community" ? "post" : "reel");
   };
 
   // Swipe left-to-right from far left edge (<=36px, matching v6.js) ONLY on the main Home sub-tab
