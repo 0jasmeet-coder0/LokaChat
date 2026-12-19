@@ -327,6 +327,57 @@
     });
   }
 
+  // Cloudinary signed direct upload: multipart POST with live XHR progress.
+  // Resolves with the returned secure_url so callers can confirm it via /media/confirm.
+  function xhrCloudinaryUpload(presign, file, onProgress) {
+    return new Promise((resolve, reject) => {
+      const cfg = presign.cloudinary || {};
+      const form = new FormData();
+      form.append("file", file);
+      form.append("api_key", cfg.api_key || "");
+      form.append("timestamp", String(cfg.timestamp || ""));
+      if (cfg.folder) form.append("folder", cfg.folder);
+      if (cfg.public_id) form.append("public_id", cfg.public_id);
+      if (cfg.signature) form.append("signature", cfg.signature);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", presign.upload_url, true);
+      xhr.upload.onprogress = (ev) => {
+        if (!ev.lengthComputable) return;
+        const frac = ev.loaded / Math.max(1, ev.total);
+        emitProgress(onProgress, 38 + frac * 57, {
+          stage: "uploading",
+          provider: "cloudinary",
+          loaded: ev.loaded,
+          total: ev.total,
+          message: "Uploading...",
+        });
+      };
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(`Cloudinary upload failed (${xhr.status})`));
+          return;
+        }
+        let body = {};
+        try {
+          body = JSON.parse(xhr.responseText || "{}");
+        } catch (e) {
+          reject(new Error("Cloudinary returned an invalid response"));
+          return;
+        }
+        const url = body.secure_url || body.url || "";
+        if (!url) {
+          reject(new Error("Cloudinary did not return a secure_url"));
+          return;
+        }
+        resolve(url);
+      };
+      xhr.onerror = () => reject(new Error("Network error during Cloudinary upload"));
+      xhr.onabort = () => reject(new Error("Upload aborted"));
+      xhr.send(form);
+    });
+  }
+
   /**
    * Main v31 Upload API:
    *   await window.LokaUploader.upload(file, mediaType, onProgress)
@@ -371,7 +422,12 @@
       filename: readyFile.name || `upload.${finalMime.split("/")[1] || "bin"}`,
     });
 
-    if (presign.upload_url) {
+    let confirmedPublicUrl = presign.public_url;
+    if (presign.provider === "cloudinary") {
+      // Multipart POST direct to Cloudinary; server-predicted URL is replaced by the real secure_url.
+      const secureUrl = await xhrCloudinaryUpload(presign, readyFile, onProgress);
+      if (secureUrl) confirmedPublicUrl = secureUrl;
+    } else if (presign.upload_url) {
       await xhrPut(presign.upload_url, readyFile, finalMime, presign.provider, onProgress);
     } else if (presign.provider === "supabase") {
       emitProgress(onProgress, 55, { stage: "uploading", provider: "supabase", message: "Uploading..." });
@@ -386,7 +442,7 @@
       media_type: kind,
       storage_provider: presign.provider,
       object_key: presign.object_key,
-      public_url: presign.public_url,
+      public_url: confirmedPublicUrl,
       bytes: readyFile.size,
       duration_sec: durationSec,
     });
@@ -396,7 +452,7 @@
       asset: confirmed && confirmed.asset ? confirmed.asset : null,
       provider: presign.provider,
       object_key: presign.object_key,
-      public_url: presign.public_url,
+      public_url: confirmedPublicUrl,
       bytes: readyFile.size,
       duration_sec: durationSec,
       content_type: finalMime,
@@ -545,7 +601,8 @@
     { id: "haha", label: "Haha", kw: ["haha", "lol", "laugh", "funny", "lmao", "rofl", "smile", "😂", "🤣", "😆"], icon: '<span class="pk-mood-emo" aria-hidden="true">😂</span>' },
     { id: "love", label: "Love", kw: ["love", "heart", "kiss", "cute", "adore", "crush", "❤️", "😍", "🥰", "😘", "💕"], icon: '<span class="pk-mood-emo" aria-hidden="true">❤️</span>' },
     { id: "sad", label: "Sad", kw: ["sad", "cry", "sob", "sorry", "miss", "tears", "hurt", "😢", "😭", "🥺", "💔"], icon: '<span class="pk-mood-emo" aria-hidden="true">😢</span>' },
-    { id: "wow", label: "Wow", kw: ["wow", "omg", "shock", "amazing", "cool", "mind", "fire", "😮", "🤯", "🤩", "🔥"], icon: '<span class="pk-mood-emo" aria-hidden="true">😮</span>' },
+    { id: "wow", label: "Wow", kw: ["wow", "omg", "shock", "amazing", "cool", "mind", "😮", "🤯", "🤩"], icon: '<span class="pk-mood-emo" aria-hidden="true">😮</span>' },
+    { id: "fire", label: "Fire", kw: ["fire", "lit", "hot", "🔥", "burn", "flame", "hype", "dope"], icon: '<span class="pk-mood-emo" aria-hidden="true">🔥</span>' },
   ];
 
   let myPacksCache = null;
@@ -1355,9 +1412,6 @@
         <div class="wa-srch-seg" role="tablist">
           <button type="button" class="${mode === "gif" ? "on" : ""}" data-srch-mode="gif">GIF</button>
           <button type="button" class="${mode === "sticker" ? "on" : ""}" data-srch-mode="sticker">${ICO_STK_TAB}</button>
-        </div>
-        <div class="pk-moods hscroll wa-srch-moods">
-          ${MOODS.map((m) => `<button type="button" class="pk-mood-chip" data-srch-mood="${m.id}">${m.icon}<span>${m.label}</span></button>`).join("")}
         </div>
         <div class="wa-srch-cats hscroll" id="wa-srch-cats"></div>
       </div>

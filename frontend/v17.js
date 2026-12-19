@@ -82,10 +82,11 @@
       ? (App.presenceAvatar ? App.presenceAvatar(peerOf(c), "m") : avatar(peerOf(c), "m"))
       : `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon(c.type === "channel" ? "hash" : "users")}</span>`;
     return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
-      <div class="grow"><b>${esc(name)}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
+      <div class="grow"><b>${esc(name)}${c.type === "direct" ? App.verifiedBadge(peerOf(c)) : ""}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
       ${unread ? `<span class="unread">${unread}</span>` : ""}</div>`;
   }
-  const personRow = (u, extra) => `<div class="v17-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}</b><span class="sub">${esc(extra || "@" + u.username)}</span></div>`;
+  // v34.8: plain username on the bold line (never "@username"), display name below
+  const personRow = (u, extra) => `<div class="v17-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}${App.verifiedBadge(u)}</b><span class="sub">${esc(extra || u.username)}</span></div>`;
 
   function sync() {
     const list = $("#v17-list"), src = $("#chat-scroll"); if (!list || !src || !S.user) return;
@@ -236,7 +237,7 @@
       }
       body.innerHTML = (group || query ? "" : `<div class="v17-row" data-v17="group"><span class="v17-gic">${icon("users")}</span><div class="grow"><b>Group chat</b></div></div>`)
         + `<div class="v17-sec">${query ? "Results" : "Suggested"}</div>`
-        + (users.map((u) => `<div class="v17-row" data-v17="person" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}</b><span class="sub">@${esc(u.username)}</span></div>
+        + (users.map((u) => `<div class="v17-row" data-v17="person" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}</b><span class="sub">${esc(u.username)}</span></div>
           ${group ? `<span class="v17-check ${picked.has(u.username) ? "on" : ""}">${picked.has(u.username) ? icon("check") : ""}</span>` : query ? "" : `<button type="button" class="v17-x" data-action="v17-dismiss" data-user="${esc(u.username)}" aria-label="Dismiss">${icon("close")}</button>`}</div>`).join("")
           || '<div class="v17-empty">No people found.</div>');
     };

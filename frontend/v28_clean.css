@@ -3558,23 +3558,35 @@ body .v32-search input:focus {
   border-color: transparent;
 }
 #picker #pk-grid.gifgrid {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  grid-auto-rows: 92px;
-  gap: 4px !important;
+  display: block !important;
+  grid-template-columns: none !important;
+  grid-auto-rows: auto !important;
+  gap: 0 !important;
   padding: 4px 10px 8px !important;
   max-height: 230px;
+  overflow-y: auto;
+}
+/* Organic 3-lane masonry: each GIF keeps its real natural aspect ratio (tall / square / compact) */
+#picker #pk-grid.gifgrid .klipy-masonry {
+  column-count: 3;
+  column-gap: 6px;
 }
 #picker #pk-grid.gifgrid .gifc {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
   padding: 0 !important;
   border: 0 !important;
-  border-radius: 8px !important;
+  border-radius: 10px !important;
   overflow: hidden;
   background: #1B202C !important;
+  aspect-ratio: auto !important;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
 }
 #picker #pk-grid.gifgrid .gifc img {
   width: 100%;
-  height: 100%;
+  height: auto;
   object-fit: cover;
   display: block;
 }
@@ -4616,21 +4628,27 @@ body .v32-search input:focus {
   .wa-srch-stk:hover { background: rgba(255, 255, 255, 0.06); }
 }
 .wa-srch-stk img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* Organic 3-lane masonry for search GIF results (natural aspect ratios, rounded 10px corners) */
 .wa-srch-gif-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  display: block;
+  column-count: 3;
+  column-gap: 6px;
 }
 .wa-srch-gif {
-  aspect-ratio: 1;
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+  aspect-ratio: auto;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   background: #1B202C;
   cursor: pointer;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
 }
-.wa-srch-gif img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.wa-srch-gif img { width: 100%; height: auto; object-fit: cover; display: block; }
 
 
 /* ---- v34.4: Chat page search bar sits closer to the header ---- */
@@ -4649,3 +4667,78 @@ body .v32-page {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y !important;
 }
+
+/* ============================================================ v34.8
+   Open, airy, borderless Chat Inbox & Notes Tray on pure #000000.
+   Strip heavy borders, divider lines and boxed clutter so everything breathes.
+   ============================================================ */
+body[data-route="messages"] [data-pane="messages"] :is(.chat-wrap, .chat-list),
+body[data-route="chats"] [data-pane="messages"] :is(.chat-wrap, .chat-list),
+[data-pane="messages"] :is(.chat-wrap, .chat-list) {
+  background: #000000 !important; border: 0 !important; box-shadow: none !important;
+}
+body[data-route="messages"] [data-pane="messages"] .chat-head,
+[data-pane="messages"] .chat-head {
+  background: #000000 !important; border: 0 !important; box-shadow: none !important;
+}
+
+/* Search pill: single clean 999px capsule */
+[data-pane="messages"] .chat-search,
+body[data-route="messages"] .chat-search {
+  height: 42px !important; min-height: 42px !important;
+  border-radius: 999px !important;
+  background: #1A1C22 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  margin: 6px 16px 14px !important;
+  padding: 0 16px !important;
+  display: flex !important; align-items: center !important;
+}
+[data-pane="messages"] .chat-search input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+/* Notes tray: roomy borderless clouds + 72px circular PFPs */
+#v23-tray { padding: 14px 16px 18px !important; gap: 18px !important; }
+#v23-tray .v23-item { min-width: 84px !important; max-width: 92px !important; }
+#v23-tray .v23-item .v23-av { width: 72px !important; height: 72px !important; }
+#v23-tray .v23-bub { border: 0 !important; }
+#v23-tray .v23-item .nm { max-width: 84px; }
+
+/* Chat rows: borderless, roomy, zero divider lines, 54px PFPs */
+#v17-list .v17-row:not(.v27-has-np):not(.v27-row-np) {
+  padding: 10px 16px !important; gap: 14px !important;
+  border: 0 !important; box-shadow: none !important; background: transparent !important;
+}
+#v17-list .v17-row + .v17-row { border-top: 0 !important; }
+#v17-list .v17-row .avatar,
+#v17-list .v17-row .v23-av { width: 54px !important; height: 54px !important; }
+#v17-list .v17-sec { padding: 16px 16px 6px !important; background: transparent !important; border: 0 !important; }
+
+/* Note sheet underneath: spacious breathing room */
+.v23-viewer .v254-their,
+.v23-viewer .v254-own { padding: 24px 20px !important; }
+
+/* ============================================================ v35
+   Official Verified Blue Tick badge (scalloped seal, Electric Aurora Blue).
+   ============================================================ */
+.v34-vbadge {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-left: 4px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+.v34-vbadge .v34-vbadge-seal { fill: #1D9BF0; }
+.v34-vbadge.static { pointer-events: auto; }
+
+/* Glowing variant used on the "Your account is verified" card */
+.v34-vbadge.glow { filter: drop-shadow(0 0 6px rgba(29, 155, 240, 0.65)); }
+
+/* Request-verification screen (settings -> Your account) */
+.v35-seal { display: inline-flex; line-height: 0; }
+.v35-seal .v34-vbadge { width: 46px; height: 46px; margin: 0; vertical-align: middle; }
+.v35-vhero h2 { margin-top: 4px; }
+.v35-form { display: grid; gap: 14px; margin-top: 4px; }
+.v35-form textarea { min-height: 110px; }
+

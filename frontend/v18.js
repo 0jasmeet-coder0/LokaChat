@@ -62,8 +62,8 @@
     return list.slice().sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 1e9) - (rank.has(b.id) ? rank.get(b.id) : 1e9));
   };
   const DRAG_EQ = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
-  const row = (p, progress, reorderable) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}"><div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
-    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div>${reorderable ? `<button type="button" class="v34-drag-handle" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}</div>`;
+  const row = (p, progress, reorderable) => `<div class="v18-row" data-action="open-post" data-id="${esc(p.id)}">${reorderable ? `<button type="button" class="v34-drag-handle v34-drag-front" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_EQ}</button>` : ""}<div class="th">${rowThumb(p)}${progress ? `<i style="width:${progress}%"></i>` : ""}</div>
+    <div class="grow"><b>${esc(titleOf(p))}</b><small>${esc((p.author && p.author.display_name) || "")} · ${App.num(p.views)} views</small></div></div>`;
   const strip = (list) => (list.length ? `<div class="v18-strip hscroll" data-noswipe>${list.map(card).join("")}</div>` : '<p class="muted small v18-pad">Nothing here yet.</p>');
   const rows = (list, reorderable) => (list.length ? `<div class="v18-lib-rows"${reorderable ? ' data-drag-list="1"' : ""}>${list.map((p) => row(p, 0, reorderable)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: "Nothing here yet", text: "Save videos or add them to this list to see them here.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" }) : '<p class="muted small v18-pad">Nothing here yet.</p>'));
   const chips = (action, items, on, cls = "") => `<div class="v18-chips${cls ? " " + cls : ""} hscroll" data-noswipe>${items.map(([k, l]) => `<button type="button" data-nolock data-action="${action}" data-k="${k}" class="${k === on ? "on active" : ""}" aria-selected="${k === on ? "true" : "false"}">${l}</button>`).join("")}</div>`;
@@ -235,7 +235,7 @@
       box._histHtml = histHtml;
       box._chipsHtml = chipsHtml;
       box._libHtml = library;
-      box.innerHTML = `<div class="v18-me"><span data-you-av>${avatar(u, "xl")}</span><div class="grow"><h2 data-you-name>${esc(u.display_name)}</h2><span class="muted" data-you-handle>@${esc(u.username)}</span>
+      box.innerHTML = `<div class="v18-me"><span data-you-av>${avatar(u, "xl")}</span><div class="grow"><h2 data-you-name>${esc(u.display_name)}${App.verifiedBadge(u)}</h2><span class="muted" data-you-handle>@${esc(u.username)}</span>
           <div class="v29-stats"><div><b data-stat="posts">${postCount}</b><span>Posts</span></div><div><b data-stat="followers">${followersCount}</b><span>Followers</span></div><div><b data-stat="following">${followingCount}</b><span>Following</span></div></div></div></div>
         <div class="v18-two v31-acts"><button type="button" class="v18-pill v31-white" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill v31-dark" data-action="v18-premium">Get Premium</button></div>
         <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div>
@@ -250,7 +250,10 @@
 
     // Refresh counts and changed sections in place (never tear down the header or History chevron)
     const nameEl = $("[data-you-name]", box), handleEl = $("[data-you-handle]", box), avEl = $("[data-you-av]", box);
-    if (nameEl && nameEl.textContent !== String(u.display_name || "")) nameEl.textContent = u.display_name || "";
+    if (nameEl) {
+      const want = String(u.display_name || ""), sig = want + "|" + (App.verifiedBadge(u) ? 1 : 0);
+      if (nameEl.dataset.vsig !== sig) { nameEl.dataset.vsig = sig; nameEl.innerHTML = esc(want) + App.verifiedBadge(u); }
+    }
     if (handleEl && handleEl.textContent !== `@${u.username}`) handleEl.textContent = `@${u.username}`;
     if (avEl && box._avKey !== avKey) { box._avKey = avKey; avEl.innerHTML = avatar(u, "xl"); }
     const pEl = $('[data-stat="posts"]', box), frEl = $('[data-stat="followers"]', box), fgEl = $('[data-stat="following"]', box);
@@ -441,7 +444,7 @@
 
   // ============================================================ View profile + other users
   const links = (text) => (String(text || "").match(/https:\/\/[^\s]+/g) || []).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https:\/\//, ""))}</a>`).join("");
-  const identity = (u, count) => `<div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}</h2><span class="muted">@${esc(u.username)}</span>
+  const identity = (u, count) => `<div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}${App.verifiedBadge(u)}</h2><span class="muted">@${esc(u.username)}</span>
       <div class="muted small"><b class="v34-fc" data-followers-of="${esc(u.username)}">${App.num(u.followers || 0)}</b> followers · ${App.num(count)} posts</div></div></div>
     ${u.bio ? `<p class="v18-bio">${esc(u.bio)}</p>` : ""}<div class="v18-links2">${links(u.bio)}</div>`;
   function tabBody(tab, posts, own) {
@@ -638,9 +641,24 @@
   App.actions["v18-ot"] = (el) => { other.tab = el.dataset.k; paintOther(true); };
   App.actions["v18-more"] = () => {
     const u = other.u; if (!u) return;
+    const me = S.user || {};
+    const owner = App.isAdmin(me) || String(me.username || "").toLowerCase() === "jxss_oni";
+    const tick = owner ? `<button type="button" data-action="owner-verify" data-uid="${esc(u.id)}" data-want="${u.is_verified ? "0" : "1"}">${u.is_verified ? "Remove Blue Tick" : "Give Blue Tick"}</button>` : "";
     modal(`<h3>@${esc(u.username)}</h3><div class="v18-menu">
+      ${tick}
       <button type="button" data-action="report" data-type="user" data-id="${esc(u.id)}" data-label="@${esc(u.username)}">Report</button>
       <button type="button" data-action="block" data-user="${esc(u.username)}">Block</button></div>`, { cls: "sheet11", noFocus: true });
+  };
+  App.actions["owner-verify"] = async (el) => {
+    if (!el || el.disabled) return;
+    const want = el.dataset.want === "1";
+    el.disabled = true;
+    try {
+      await api.post(`/admin/users/${encodeURIComponent(el.dataset.uid)}/verify`, { is_verified: want });
+      toast(want ? "Blue tick granted" : "Blue tick removed");
+      const m = App.topModal(); if (m) m.close();
+      if (other.u) { other.u = { ...other.u, is_verified: want }; paintOther(true); }
+    } catch (e) { el.disabled = false; App.fail(e); }
   };
 
   // ---------- v29.3 / v32.4: profile & channel avatar picker (GIFs + Photos tabs) + edit channel ----------

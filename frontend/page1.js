@@ -104,7 +104,7 @@
     ${isVid(p) ? pills() : ""}
     <div class="p1-meta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
       <div class="grow" data-action="open-post" data-id="${esc(p.id)}"><b>${esc(p.title || p.caption || "Untitled")}</b>
-        <div class="muted small p1-line"><span class="ellipsis">${esc(p.author.display_name)}</span>${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span></div></div>
+        <div class="muted small p1-line"><span class="ellipsis">${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</span>${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span></div></div>
       <div class="p1-acts">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button>
         ${App.saveBtn(p)}<button class="chip-btn" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="More">${icon("more")}</button></div></div></article>`;
 
@@ -121,7 +121,7 @@
       <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;
   }
 
-  const communitySlide = (p) => `<article class="x-comm card" data-dbl="like-post" data-id="${esc(p.id)}"><div class="row">${avatar(p.author, "s")}<b class="grow">${esc(p.author.display_name)}</b></div>
+  const communitySlide = (p) => `<article class="x-comm card" data-dbl="like-post" data-id="${esc(p.id)}"><div class="row">${avatar(p.author, "s")}<b class="grow">${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</b></div>
     ${p.title ? `<b>${esc(p.title)}</b>` : ""}${p.caption ? `<p class="x-text">${esc(p.caption)}</p>` : ""}${p.media_url ? `<img class="x-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}
     <div class="row">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button></div></article>`;
 

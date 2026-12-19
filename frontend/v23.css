@@ -237,4 +237,159 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
   height: 0 !important;
 }
 
-@media (prefers-reduced-motion: reduce) { .t-gold, .v23-item.glow .v23-ring, .v23-bub.glow { animation: none; } .v23-item, .v23-share .v23-badge, .v313-l { transition: none; } }
+/* ---------- v34.7: Instagram-style note Vibe Modes + top-left special badge ---------- */
+.v23-bub.vb-heart { background: linear-gradient(135deg, #FF7A9C, #FF3B6B); box-shadow: 0 2px 14px rgba(255, 59, 107, .45); }
+.v23-bub.vb-disco { background: linear-gradient(120deg, #00F0FF, #A833FF 45%, #FF3B6B); background-size: 220% 100%; animation: v23-vibe-disco 3.6s linear infinite; box-shadow: 0 2px 14px rgba(168, 51, 255, .45); }
+.v23-bub.vb-chill { background-color: #0C1030; background-image: radial-gradient(1.6px 1.6px at 22% 26%, rgba(255,255,255,.9), transparent 60%), radial-gradient(1.4px 1.4px at 74% 20%, rgba(199,210,254,.85), transparent 60%), radial-gradient(1.5px 1.5px at 58% 72%, rgba(255,255,255,.7), transparent 60%), linear-gradient(160deg, #0B1026, #1E1B4B 55%, #312E81); }
+.v23-bub.vb-fire { background: linear-gradient(135deg, #FBBF24, #F97316 48%, #EF4444); box-shadow: 0 2px 14px rgba(239, 68, 68, .45); }
+@keyframes v23-vibe-disco { from { background-position: 0 0; } to { background-position: -220% 0; } }
+/* Floating micro-hearts (Heart / Love vibe) */
+.v23-bub.vb-heart::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff' fill-opacity='0.85'%3E%3Cpath d='M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-size: 11px 11px;
+  animation: v23-vibe-hearts 3.6s linear infinite;
+}
+@keyframes v23-vibe-hearts {
+  0%   { background-position: 22% 118%, 76% 132%; opacity: 0; }
+  18%  { opacity: .9; }
+  60%  { opacity: .9; }
+  100% { background-position: 22% -18%, 76% -6%; opacity: 0; }
+}
+.v23-bub.vb-heart::after { background-position: 22% 118%, 76% 132%; }
+.v23-bub.big.vb-heart::after { background-size: 14px 14px; }
+
+/* Top-left special badge (Heart / Disco / Chill / Fire) */
+.v23-vb {
+  position: absolute; top: -7px; left: -7px; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; line-height: 0; z-index: 3; color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, .92); box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+  animation: v23-vb-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.v23-vb svg { width: 12px; height: 12px; }
+@keyframes v23-vb-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.vb-b-heart { background: linear-gradient(135deg, #FF7A9C, #FF3B6B); }
+.vb-b-disco { background: conic-gradient(from 0deg, #00F0FF, #A833FF, #FF3B6B, #00F0FF); }
+.vb-b-chill { background: linear-gradient(135deg, #1E1B4B, #4C1D95); }
+.vb-b-fire { background: linear-gradient(135deg, #FBBF24, #EF4444); }
+
+/* Badge anchors on the composer stage, viewer & DM snapshot */
+.v23-bub.big { position: relative; }
+.v23-bub.big .v23-vb { top: -8px; left: -8px; width: 24px; height: 24px; }
+.v23-bub.big .v23-vb svg { width: 14px; height: 14px; }
+.v23-view { position: relative; }
+.v23-view .v23-vb { top: 12px; left: 16px; }
+.v23-snap { position: relative; }
+.v23-snap .v23-vb { top: -6px; left: -6px; }
+.v23-view.vb-disco .v254-song, .v23-view.vb-heart .v254-song { box-shadow: 0 0 0 1px rgba(255, 255, 255, .16) inset; }
+
+/* Vibe picker chips in the composer */
+.v23-vrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.v23-vchip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 8px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .08); color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.v23-vchip.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
+.v23-vchip-ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; line-height: 0; color: #fff; }
+.v23-vchip-ic svg { width: 13px; height: 13px; }
+.v23-vchip.vb-classic .v23-vchip-ic { background: linear-gradient(135deg, #2f2f34, #1b1b1e); }
+
+/* ============================================================ v34.8
+   Strict split: a Classic Note stays 100% calm (dark thought-cloud + inline lyrics, no badge, no stage).
+   The four themed vibes become an expressive world-sharing moment: atmospheric cloud + marquee on the tray,
+   then on open a soft upper-screen scrim, floating upper-middle cinema lyrics and a living vibe backdrop.
+   ============================================================ */
+
+/* ---- (tray) soft borderless atmospheric cloud + smooth marquee song title ---- */
+#v23-tray .v23-bub.vb-heart, #v23-tray .v23-bub.vb-disco,
+#v23-tray .v23-bub.vb-chill, #v23-tray .v23-bub.vb-fire { border: 0; box-shadow: 0 6px 18px rgba(0, 0, 0, .34); }
+.v23-bub .m b.mq { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.v23-bub .m b.mq > i { display: inline-block; font-style: normal; padding-right: 16px; animation: v23-marquee 8s ease-in-out infinite alternate; }
+@keyframes v23-marquee { 0%, 12% { transform: translateX(0); } 88%, 100% { transform: translateX(calc(-100% + 62px)); } }
+
+/* ---- full-screen cinema stage for an emotional Vibe Note (self or others) ---- */
+.v23-stage { position: fixed; inset: 0; z-index: 210; pointer-events: none; overflow: hidden; transition: opacity 180ms ease; }
+.v23-stage.is-out { opacity: 0; }
+.v23-stage .v23-scrim { position: absolute; inset: 0 0 auto 0; height: 62%; pointer-events: none; background: linear-gradient(180deg, rgba(6, 8, 16, 0.82) 0%, rgba(6, 8, 16, 0.58) 55%, transparent 100%); }
+.v23-stage .v23-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.v23-stage .v23-fx > * { position: absolute; pointer-events: none; }
+
+/* floating upper-middle cinema lyrics: large, expressive, dim-to-white karaoke */
+.v23-stage .v23-cinema-lyr {
+  position: absolute !important; left: 0; right: 0; top: 26% !important;
+  width: 100% !important; height: 108px !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 28px !important; box-sizing: border-box;
+  overflow: visible !important; place-items: center;
+}
+.v23-stage .v23-cinema-lyr[hidden], .v23-stage .v23-cinema-lyr:not(.has-lyrics) { display: none !important; }
+.v23-stage .v23-cinema-lyr .v313-track { height: 100% !important; }
+.v23-stage .v23-cinema-lyr .v313-l {
+  font-size: 24px !important; font-weight: 800 !important; line-height: 1.28 !important; letter-spacing: -0.01em;
+  color: #fff !important; white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+  text-shadow: 0 3px 26px rgba(0, 0, 0, .55), 0 0 34px rgba(150, 180, 255, .30);
+  transition: opacity 340ms cubic-bezier(0.22, 1, 0.36, 1), transform 340ms cubic-bezier(0.22, 1, 0.36, 1), filter 340ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.v23-stage .v23-cinema-lyr .v313-l.is-in { opacity: 0; transform: translate3d(0, 22px, 0) !important; filter: blur(6px); }
+.v23-stage .v23-cinema-lyr .v313-l.is-active { opacity: 1; transform: translate3d(0, 0, 0) !important; filter: none; }
+.v23-stage .v23-cinema-lyr .v313-l.is-out { opacity: 0; transform: translate3d(0, -22px, 0) !important; filter: blur(6px); }
+
+/* ---- Disco: faceted aurora disco ball drops in, rays sweep, sparkles drift ---- */
+.v23-stage .v23-fx.vb-disco .v23-ball {
+  top: 0; left: 50%; width: 96px; height: 96px; margin-left: -48px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 34% 30%, #ffffff, #bae6fd 16%, #22d3ee 40%, #a855f7 70%, #ec4899 100%);
+  box-shadow: 0 0 60px 12px rgba(168, 85, 247, .42), inset 0 0 26px rgba(255, 255, 255, .7);
+  transform: translateY(-140%); animation: v23-ball-drop 900ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+}
+.v23-stage .v23-fx.vb-disco .v23-ball i {
+  position: absolute; inset: 0; border-radius: 50%; opacity: .45; animation: v23-ball-spin 6s linear infinite;
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, .5) 0 1px, transparent 1px 12px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .35) 0 1px, transparent 1px 12px);
+}
+.v23-stage .v23-fx.vb-disco .v23-rays {
+  top: 46px; left: 50%; width: 560px; height: 560px; margin-left: -280px; border-radius: 50%; filter: blur(7px); opacity: .7;
+  transform-origin: 50% 14%; animation: v23-ball-spin 15s linear infinite;
+  background: conic-gradient(from 0deg, rgba(34, 211, 238, .34), transparent 16%, rgba(168, 85, 247, .34) 32%, transparent 50%, rgba(236, 72, 153, .30) 66%, transparent 84%, rgba(34, 211, 238, .34));
+  -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 72%); mask-image: radial-gradient(circle, #000 0%, transparent 72%);
+}
+.v23-stage .v23-fx.vb-disco .v23-sparks {
+  inset: 0; opacity: .85; background-repeat: no-repeat;
+  background-image: radial-gradient(1.6px 1.6px at 18% 34%, #fff, transparent), radial-gradient(1.7px 1.7px at 42% 66%, #a5f3fc, transparent), radial-gradient(1.6px 1.6px at 68% 24%, #f0abfc, transparent), radial-gradient(1.8px 1.8px at 84% 58%, #fff, transparent), radial-gradient(1.4px 1.4px at 30% 12%, #fbcfe8, transparent);
+  background-position: 18% 34%, 42% 66%, 68% 24%, 84% 58%, 30% 12%; animation: v23-spark-drift 9s ease-in-out infinite alternate;
+}
+@keyframes v23-ball-drop { from { transform: translateY(-140%); } to { transform: translateY(28px); } }
+@keyframes v23-ball-spin { to { transform: rotate(360deg); } }
+@keyframes v23-spark-drift { from { background-position: 18% 34%, 42% 66%, 68% 24%, 84% 58%, 30% 12%; } to { background-position: 22% 40%, 38% 60%, 72% 30%, 80% 64%, 26% 18%; } }
+
+/* ---- Heart: warm rose-coral spotlight + glowing hearts & stardust rising ---- */
+.v23-stage .v23-fx.vb-heart .v23-spot { top: -6%; left: 0; width: 100%; height: 70%; background: radial-gradient(46% 54% at 50% 26%, rgba(255, 122, 156, .42), rgba(255, 59, 107, .16) 46%, transparent 74%); filter: blur(10px); }
+.v23-stage .v23-fx.vb-heart .v23-fl-hearts {
+  inset: 0; opacity: .85; background-repeat: no-repeat; background-size: 18px 18px, 14px 14px, 22px 22px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff' fill-opacity='0.85'%3E%3Cpath d='M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff' fill-opacity='0.7'%3E%3Cpath d='M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ffffff' fill-opacity='0.6'%3E%3Cpath d='M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z'/%3E%3C/svg%3E");
+  animation: v23-rise-a 11s linear infinite;
+}
+.v23-stage .v23-fx.vb-heart .v23-dust { inset: 0; opacity: .7; background-repeat: no-repeat; background-size: 2px 2px, 1.6px 1.6px, 2px 2px; background-image: radial-gradient(circle, #fff, transparent), radial-gradient(circle, #fbcfe8, transparent), radial-gradient(circle, #fff, transparent); animation: v23-rise-b 13s linear infinite; }
+
+/* ---- Chill: slow aurora borealis ribbon, starfield + occasional shooting star ---- */
+.v23-stage .v23-fx.vb-chill .v23-aurora {
+  top: 1%; left: -12%; width: 124%; height: 44%; border-radius: 50%; filter: blur(30px); opacity: .8;
+  background: linear-gradient(96deg, rgba(34, 211, 238, .30), rgba(99, 102, 241, .34) 38%, rgba(52, 211, 153, .30) 66%, rgba(168, 85, 247, .30));
+  animation: v23-aurora 16s ease-in-out infinite alternate;
+}
+.v23-stage .v23-fx.vb-chill .v23-stars { inset: 0; opacity: .8; background-repeat: repeat; background-size: 220px 220px; background-image: radial-gradient(1.4px 1.4px at 30px 40px, #fff, transparent), radial-gradient(1.2px 1.2px at 140px 90px, #c7d2fe, transparent), radial-gradient(1.6px 1.6px at 90px 170px, #fff, transparent), radial-gradient(1.2px 1.2px at 190px 30px, #a5b4fc, transparent); animation: v23-twinkle 5s ease-in-out infinite; }
+.v23-stage .v23-fx.vb-chill .v23-shoot { top: 15%; left: -22%; width: 150px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff); filter: drop-shadow(0 0 7px #fff); transform: rotate(16deg); animation: v23-shoot 8s ease-in infinite; }
+@keyframes v23-aurora { from { transform: translateX(-4%) skewY(-4deg) scaleY(1); opacity: .65; } to { transform: translateX(4%) skewY(5deg) scaleY(1.14); opacity: .95; } }
+@keyframes v23-twinkle { 0%, 100% { opacity: .55; } 50% { opacity: .9; } }
+@keyframes v23-shoot { 0%, 80% { opacity: 0; transform: translate3d(0, 0, 0) rotate(16deg); } 84% { opacity: 1; } 100% { opacity: 0; transform: translate3d(760px, 240px, 0) rotate(16deg); } }
+
+/* ---- Fire: warm amber-crimson dusk glow + delicate golden embers drifting up ---- */
+.v23-stage .v23-fx.vb-fire .v23-dusk { inset: 0; background: radial-gradient(58% 50% at 50% 30%, rgba(251, 146, 60, .34), rgba(239, 68, 68, .18) 48%, transparent 76%); filter: blur(6px); }
+.v23-stage .v23-fx.vb-fire .v23-embers { inset: 0; opacity: .9; background-repeat: no-repeat; background-size: 3px 3px, 2.4px 2.4px, 3.4px 3.4px; background-image: radial-gradient(circle, #fcd34d, transparent), radial-gradient(circle, #fbbf24, transparent), radial-gradient(circle, #f59e0b, transparent); animation: v23-rise-b 9s linear infinite; }
+
+/* rising particles (hearts & embers); two phases keep them out of sync */
+@keyframes v23-rise-a { 0% { background-position: 20% 122%, 62% 146%, 84% 114%; opacity: 0; } 16% { opacity: .9; } 84% { opacity: .9; } 100% { background-position: 20% -18%, 62% 4%, 84% -24%; opacity: 0; } }
+@keyframes v23-rise-b { 0% { background-position: 34% 128%, 74% 118%, 56% 140%; opacity: 0; } 18% { opacity: .95; } 82% { opacity: .95; } 100% { background-position: 34% -12%, 74% -22%, 56% -10%; opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .t-gold, .v23-item.glow .v23-ring, .v23-bub.glow { animation: none; }
+  .v23-bub.vb-disco, .v23-bub.vb-heart::after, .v23-vb { animation: none; }
+  .v23-item, .v23-share .v23-badge, .v313-l { transition: none; }
+  .v23-stage .v23-fx *, .v23-bub .m b.mq > i { animation: none; }
+}

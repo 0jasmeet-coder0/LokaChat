@@ -649,12 +649,115 @@ html[data-theme="light"] #home-tabs > .v34-line-ind {
 
 .v34-like-pop .ic,
 .v34-like-pop svg {
-  animation: v34LikeIconPop 340ms var(--v34-ease-enter);
+  animation: v34LikeIconPop 240ms var(--v34-ease-enter);
+  will-change: transform, filter;
 }
+/* Elastic heart pop 1 -> 0.82 -> 1.22 -> 1 with a blurred icon fill crossfade */
 @keyframes v34LikeIconPop {
-  0% { transform: scale(0.84); }
-  45% { transform: scale(1.22); }
+  0%   { transform: scale(1);    filter: blur(0); }
+  22%  { transform: scale(0.82); filter: blur(1.6px); }
+  58%  { transform: scale(1.22); filter: blur(0); }
+  100% { transform: scale(1);    filter: blur(0); }
+}
+
+/* =====================================================================
+   v34.7 — Everyday action micro-motions (< 240ms, transform/opacity only)
+   ===================================================================== */
+/* Single-tap Like radial micro-particles host */
+.v34-like-micro {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 340;
+}
+
+/* Repost (⇄): 180deg rotational snap + aurora tint swap */
+.v34-repost-snap .ic,
+.v34-repost-snap svg {
+  animation: v34RepostSnap 200ms var(--v34-ease-enter);
+  will-change: transform;
+}
+@keyframes v34RepostSnap {
+  0%   { transform: rotate(0deg) scale(1); }
+  55%  { transform: rotate(190deg) scale(1.16); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+.v34-repost-snap { animation: v34RepostTint 240ms ease-out; }
+@keyframes v34RepostTint {
+  0%   { color: inherit; }
+  45%  { color: #A833FF; }
+  100% { color: inherit; }
+}
+
+/* Save / Bookmark: downward ribbon snap-in + blurred outline-to-filled morph */
+.v34-save-snap .ic,
+.v34-save-snap svg {
+  animation: v34SaveRibbon 260ms var(--v34-ease-enter);
+  will-change: transform, filter;
+}
+@keyframes v34SaveRibbon {
+  0%   { transform: translate3d(0, -8px, 0) scale(0.82); filter: blur(2.2px); opacity: 0.35; }
+  55%  { transform: translate3d(0, 2px, 0) scale(1.1);   filter: blur(0);     opacity: 1; }
+  100% { transform: translate3d(0, 0, 0) scale(1);       filter: blur(0);     opacity: 1; }
+}
+
+/* Video / Reel card: tactile press + 180ms expand/crossfade into the player */
+.v34-press {
+  transform: scale(0.975);
+  transition: transform 120ms var(--v34-ease-enter);
+  will-change: transform;
+}
+.v34-card-expand {
+  animation: v34CardExpand 180ms var(--v34-ease-enter);
+  will-change: transform, opacity;
+}
+@keyframes v34CardExpand {
+  0%   { transform: scale(1);     opacity: 1; }
+  45%  { transform: scale(1.035); opacity: 0.7; }
+  100% { transform: scale(1);     opacity: 1; }
+}
+
+/* Send chat: Mic <-> Send blurred swap + send button pulse */
+.wa-comp .v34-mic-send-swap {
+  animation: v34MicSendSwap 190ms var(--v34-ease-enter);
+  will-change: transform, opacity, filter;
+}
+@keyframes v34MicSendSwap {
+  0%   { opacity: 0.2; transform: scale(0.86); filter: blur(3px); }
+  100% { opacity: 1;   transform: scale(1);    filter: blur(0); }
+}
+.wa-comp .v34-send-pulse {
+  animation: v34SendPulse 240ms var(--v34-ease-enter);
+  will-change: transform;
+}
+@keyframes v34SendPulse {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(0.84); }
   100% { transform: scale(1); }
+}
+
+/* Outgoing chat messages: text pops from bottom-right; GIF/sticker mid-air pop-in */
+.msgs .mrow.v34-out-text {
+  transform-origin: 100% 100%;
+  animation: v34OutText 200ms var(--v34-ease-enter) both;
+  will-change: transform, opacity;
+}
+@keyframes v34OutText {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+.msgs .mrow.v34-out-pop {
+  transform-origin: 100% 100%;
+  animation: v34OutPop 220ms var(--v34-ease-enter) both;
+  will-change: transform, opacity;
+}
+@keyframes v34OutPop {
+  0%   { opacity: 0; transform: scale(0.88); }
+  55%  { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 .v34-arc-heart {
@@ -827,14 +930,19 @@ html[data-theme="light"] #home-tabs > .v34-line-ind {
   to { opacity: 1; filter: blur(0); }
 }
 
-/* Universal Directional Page Follow-Through across ALL full pages (210ms cubic-bezier(0.16, 1, 0.3, 1)) */
+/* Universal Directional Page Follow-Through across ALL full pages (170ms cubic-bezier(0.16, 1, 0.3, 1))
+   pointer-events / touch-action stay live from 0ms so View Channel & Playlists can be scrolled instantly. */
 .v34-nav-fwd {
-  animation: v34SlideFwd 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: v34SlideFwd 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
+  pointer-events: auto !important;
+  touch-action: pan-y !important;
 }
 .v34-nav-back {
-  animation: v34SlideBack 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: v34SlideBack 170ms cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: transform, opacity;
+  pointer-events: auto !important;
+  touch-action: pan-y !important;
 }
 @keyframes v34SlideFwd {
   from { opacity: 0; transform: translate3d(24px, 0, 0); }
@@ -923,11 +1031,11 @@ html[data-theme="light"] #home-tabs > .v34-line-ind {
 #toast-root .v34-toast-item.err[data-slot="2"] { background: #1C0C11; }
 #toast-root .v34-toast-item.v34-toast-enter {
   opacity: 0 !important;
-  transform: translate3d(var(--v34-from-x, 110px), var(--v34-from-y, -12px), 0) scale(0.32) !important;
+  transform: translate3d(0, -120%, 0) !important;
 }
 #toast-root .v34-toast-item.v34-toast-exit {
   opacity: 0 !important;
-  transform: translate3d(var(--v34-from-x, 110px), -14px, 0) scale(0.92) !important;
+  transform: translate3d(0, -125%, 0) !important;
   pointer-events: none !important;
   transition:
     transform var(--v34-t-exit) var(--v34-ease-exit),
@@ -1559,7 +1667,7 @@ html[data-theme="light"] .v34-drag-handle {
 }
 .v34-drag-lift {
   will-change: transform;
-  transform: scale(1.02) translateZ(0);
+  transform: scale(1.025) translateZ(0);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(56, 189, 248, 0.38) !important;
   background: rgba(21, 30, 48, 0.96) !important;
   border-radius: 14px !important;
@@ -2091,6 +2199,19 @@ html[data-theme="light"] .v34-try-chip {
   .v34-pulse-wave,
   .v34-liquid-burst,
   .msgs .mrow.v34-msg-enter,
+  .v34-like-pop .ic,
+  .v34-like-pop svg,
+  .v34-repost-snap,
+  .v34-repost-snap .ic,
+  .v34-repost-snap svg,
+  .v34-save-snap .ic,
+  .v34-save-snap svg,
+  .v34-card-expand,
+  .v34-press,
+  .v34-mic-send-swap,
+  .v34-send-pulse,
+  .msgs .mrow.v34-out-text,
+  .msgs .mrow.v34-out-pop,
   .v34-collapse {
     animation: none !important;
     transition: none !important;
@@ -2109,6 +2230,19 @@ body.v32-reduce .v32-page.v34-nav-back,
 body.v32-reduce .v18-page.v34-nav-fwd,
 body.v32-reduce .v18-page.v34-nav-back,
 body.v32-reduce .msgs .mrow.v34-msg-enter,
+body.v32-reduce .v34-like-pop .ic,
+body.v32-reduce .v34-like-pop svg,
+body.v32-reduce .v34-repost-snap,
+body.v32-reduce .v34-repost-snap .ic,
+body.v32-reduce .v34-repost-snap svg,
+body.v32-reduce .v34-save-snap .ic,
+body.v32-reduce .v34-save-snap svg,
+body.v32-reduce .v34-card-expand,
+body.v32-reduce .v34-press,
+body.v32-reduce .v34-mic-send-swap,
+body.v32-reduce .v34-send-pulse,
+body.v32-reduce .msgs .mrow.v34-out-text,
+body.v32-reduce .msgs .mrow.v34-out-pop,
 body.v32-reduce .v34-collapse {
   animation: none !important;
   transition: none !important;
@@ -2804,11 +2938,11 @@ body #toast-root .v34-toast-stack > .v34-toast-item.err:nth-child(2) { backgroun
 body #toast-root .v34-toast-stack > .v34-toast-item.err:nth-child(3) { background: #150C10; }
 body #toast-root .v34-toast-item.v34-toast-enter {
   opacity: 0 !important;
-  transform: translate3d(var(--v34-from-x, 110px), var(--v34-from-y, -12px), 0) scale(0.32) !important;
+  transform: translate3d(0, -120%, 0) !important;
 }
 body #toast-root .v34-toast-item.v34-toast-exit {
   opacity: 0 !important;
-  transform: translate3d(var(--v34-from-x, 110px), -14px, 0) scale(0.92) !important;
+  transform: translate3d(0, -125%, 0) !important;
   pointer-events: none !important;
   transition:
     transform var(--v34-t-exit) var(--v34-ease-exit),

@@ -66,7 +66,7 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #1E293B; border-radius: 3px; }
 ::-webkit-scrollbar-corner { background: transparent; }
-.ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .muted { color: var(--text-muted); }
 .small { font-size: 13px; }
 .center { text-align: center; }

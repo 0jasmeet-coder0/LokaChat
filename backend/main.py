@@ -99,6 +99,26 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def blue_tick(u: Optional[dict]) -> bool:
+    """v35: Official Verified Blue Tick flag.
+
+    Uses the dedicated `is_official` column (NOT the account email/OTP `is_verified`
+    gate), plus admins and the owner handle. Every access is defensive so a missing
+    column/row just yields False instead of a 500 before the migration has run.
+    """
+    if not isinstance(u, dict):
+        return False
+    try:
+        if u.get("is_official") is True or u.get("is_admin") is True:
+            return True
+        if str(u.get("role") or "").strip().lower() in ("admin", "owner"):
+            return True
+        return str(u.get("username") or "").strip().lower() == "jxss_oni"
+    except Exception:
+        log.exception("blue_tick check failed")
+        return False
+
+
 def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
     """Whitelisted public profile - never leaks hashes, secrets or contact info."""
     if not isinstance(u, dict):
@@ -111,6 +131,8 @@ def pub(u: Optional[dict], key: bool = False) -> Optional[dict]:
         d["creator_badge"] = True
     if u.get("verified_business_badge"):
         d["business_badge"] = True
+    # v35: expose the Blue Tick to the frontend as `is_verified` (JSON contract)
+    d["is_verified"] = blue_tick(u)
     if key:
         d["public_key"] = u.get("public_key")
     return d
@@ -578,7 +600,7 @@ def admin_users(
     total_query = table("users").select("id", count="exact", head=True).execute()
     verified_query = table("users").select("id", count="exact", head=True).eq("is_verified", True).execute()
     online_query = table("users").select("id", count="exact", head=True).gte("last_seen_at", cutoff).execute()
-    query = table("users").select("id,username,display_name,is_verified,created_at,last_seen_at", count="exact")
+    query = table("users").select("*", count="exact")
     cleaned = re.sub(r"[%_,]", "", q.strip())
     if cleaned:
         query = query.ilike("username", f"%{cleaned}%")
@@ -596,11 +618,135 @@ def admin_users(
                 pass
         users.append({"id": row.get("id"), "username": row.get("username") or "",
                       "display_name": row.get("display_name") or row.get("username") or "",
-                      "is_verified": bool(row.get("is_verified")), "created_at": row.get("created_at"),
+                      "is_verified": bool(row.get("is_verified")),  # account email/OTP gate
+                      "is_official": blue_tick(row),  # v35 Blue Tick
+                      "created_at": row.get("created_at"),
                       "last_seen_at": stamp, "is_online": online})
     return {"summary": {"registered": total_query.count or 0, "verified": verified_query.count or 0,
                          "online": online_query.count or 0},
             "users": users, "total": result.count or 0, "offset": offset, "limit": limit}
+
+
+# ====================================================== v35: Official Verified Blue Tick
+VERIFY_CATEGORIES = ("Creator", "Artist", "Music", "Gaming", "Brand", "Public Figure")
+
+
+class VerificationApplyIn(BaseModel):
+    full_name: str = ""
+    category: str = ""
+    reason: str = ""
+    proof_link: str = ""
+
+
+class VerificationDecideIn(BaseModel):
+    action: Literal["approve", "reject"]
+
+
+class VerifyToggleIn(BaseModel):
+    is_verified: bool
+
+
+@app.get("/verification/my-status")
+def verification_my_status(user: dict = Depends(current_user)):
+    """Latest Blue Tick application for the caller (null when they never applied)."""
+    request = None
+    try:
+        request = first(table("verification_requests").select("*").eq("user_id", user["id"]).order("created_at", desc=True))
+    except Exception:
+        log.exception("verification status lookup failed")
+    return {"is_verified": blue_tick(user), "request": request}
+
+
+@app.post("/verification/apply")
+def verification_apply(body: VerificationApplyIn, user: dict = Depends(current_user)):
+    """Create or refresh the caller's 'pending' Blue Tick application (no duplicate spam)."""
+    if blue_tick(user):
+        raise HTTPException(400, "You are already verified")
+    reason = (body.reason or "").strip()[:1000]
+    if not reason:
+        raise HTTPException(400, "Please tell us why you should be verified")
+    category = (body.category or "").strip()
+    if category and category not in VERIFY_CATEGORIES:
+        category = category[:40]
+    payload = {
+        "user_id": user["id"], "username": user.get("username") or "",
+        "full_name": (body.full_name or "").strip()[:80], "category": category[:40],
+        "reason": reason, "proof_link": (body.proof_link or "").strip()[:300],
+        "status": "pending", "updated_at": iso(now()),
+    }
+    try:
+        existing = first(table("verification_requests").select("*").eq("user_id", user["id"]).eq("status", "pending").order("created_at", desc=True))
+    except Exception:
+        existing = None
+    if existing:
+        table("verification_requests").update(payload).eq("id", existing["id"]).execute()
+        return {"ok": True, "request": {**existing, **payload}}
+    payload["created_at"] = iso(now())
+    try:
+        result = table("verification_requests").insert(payload).execute()
+        saved = (result.data or [payload])[0]
+    except Exception as exc:
+        raise HTTPException(400, f"Verification requests are not available yet ({error_tag(exc)})")
+    return {"ok": True, "request": saved}
+
+
+@app.get("/admin/verifications")
+def admin_verifications(status: str = Query("pending", max_length=20), _admin: dict = Depends(admin_user)):
+    """Admin-only listing of Blue Tick applications with applicant profile + follower count."""
+    query = table("verification_requests").select("*")
+    wanted = (status or "").strip().lower()
+    if wanted and wanted != "all":
+        query = query.eq("status", wanted)
+    try:
+        reqs = rows(query.order("created_at", desc=True).limit(100))
+    except Exception as exc:
+        raise HTTPException(400, f"Verification requests are not available yet ({error_tag(exc)})")
+    uids = list({r["user_id"] for r in reqs if r.get("user_id")})
+    people = {u["id"]: u for u in rows(table("users").select("*").in_("id", uids))} if uids else {}
+    out = []
+    for r in reqs:
+        u = people.get(r.get("user_id")) or {}
+        out.append({
+            "id": r.get("id"), "user_id": r.get("user_id"),
+            "username": r.get("username") or u.get("username") or "",
+            "full_name": r.get("full_name") or "", "category": r.get("category") or "",
+            "reason": r.get("reason") or "", "proof_link": r.get("proof_link") or "",
+            "status": r.get("status") or "pending", "created_at": r.get("created_at"),
+            "user": pub(u) if u else None,
+            "followers": safe_count("follows", "following_id", r.get("user_id")) if r.get("user_id") else 0,
+        })
+    return {"requests": out}
+
+
+@app.post("/admin/verifications/{req_id}/decide")
+def admin_decide_verification(req_id: str, body: VerificationDecideIn, admin: dict = Depends(admin_user)):
+    """Approve (grants the Blue Tick) or reject a Blue Tick application."""
+    rid = check_uuid(req_id)
+    req = first(table("verification_requests").select("*").eq("id", rid))
+    if not req:
+        raise HTTPException(404, "Request not found")
+    reviewer = admin.get("username") or admin.get("id") or ""
+    if body.action == "approve":
+        try:
+            table("users").update({"is_official": True}).eq("id", req["user_id"]).execute()
+        except Exception as exc:
+            raise HTTPException(400, f"Users table is not ready for the Blue Tick ({error_tag(exc)})")
+    table("verification_requests").update({"status": "approved" if body.action == "approve" else "rejected",
+                                           "reviewed_by": reviewer, "updated_at": iso(now())}).eq("id", rid).execute()
+    return {"ok": True, "action": body.action, "user_id": req["user_id"]}
+
+
+@app.post("/admin/users/{target_user_id}/verify")
+def admin_verify_user(target_user_id: str, body: VerifyToggleIn, _admin: dict = Depends(admin_user)):
+    """Owner/admin 1-tap manual grant or revoke of the Blue Tick on ANY user."""
+    uid = check_uuid(target_user_id)
+    if not get_user(uid):
+        raise HTTPException(404, "User not found")
+    try:
+        table("users").update({"is_official": bool(body.is_verified)}).eq("id", uid).execute()
+    except Exception as exc:
+        raise HTTPException(400, f"Users table is not ready for the Blue Tick ({error_tag(exc)})")
+    return {"ok": True, "is_verified": bool(body.is_verified)}
 
 
 class SyncIn(BaseModel):

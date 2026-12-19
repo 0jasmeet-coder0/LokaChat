@@ -35,7 +35,7 @@
     const gif = c.gif_url ? (c.gif_url.startsWith("sticker:") ? `<div class="cm-sticker">${esc(c.gif_url.slice(8))}</div>` : `<img class="cm-gif" src="${esc(c.gif_url)}" alt="GIF" loading="lazy">`) : "";
     return `<div class="cm ${tmp ? "pending" : ""} ${c.pinned ? "is-pinned" : ""}" data-cid="${esc(c.id)}"><span data-action="open-profile" data-user="${esc(a.username || "")}">${avatar(a, "s")}</span><div class="grow">
       ${c.pinned ? `<div class="cm-pinned">${icon("pin")}Pinned by @${esc((by && by.username) || "creator")}</div>` : ""}
-      <div class="cm-h"><b class="${c.pinned ? "cm-pill" : ""}" data-action="open-profile" data-user="${esc(a.username)}">@${esc(a.username)}</b> <span class="muted small">${App.timeAgo(c.created_at)}</span></div>
+      <div class="cm-h"><b class="${c.pinned ? "cm-pill" : ""}" data-action="open-profile" data-user="${esc(a.username)}">@${esc(a.username)}${App.verifiedBadge(a)}</b> <span class="muted small">${App.timeAgo(c.created_at)}</span></div>
       ${c.body ? `<div class="cm-b">${esc(c.body)}</div>` : ""}${gif}
       <div class="cm-a"><button type="button" class="${c.liked ? "on" : ""}" data-action="c-like" ${ids} aria-label="Like">${icon("thumbup")}<span>${c.likes ? App.num(c.likes) : ""}</span></button>
         <button type="button" class="${cDisliked.has(c.id) ? "on" : ""}" data-action="c-dislike" ${ids} aria-label="Dislike">${icon("thumbdown")}</button>
@@ -382,7 +382,7 @@
     const root = $(".vplayer", box), v = $("video", root), seek = $(".vp-seek", root), vol = $(".vp-vol", root), time = $(".vp-time", root);
     const fitBtn = $('[data-v31="fit"]', root);
     // v31.5: fullscreen HUD (outline SVGs)
-    const svg = (d, c) => `<svg class="${c || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const svg = (d, c) => `<svg class="${c || ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const THUMB = '<path d="M7 10v10H3V10h4zm0 0 4-7c2 0 3 1 2.5 3L13 9h6a2 2 0 0 1 2 2.3l-1.4 7A2 2 0 0 1 17.600 20H7"/>';
     const hud = document.createElement("div");
     hud.className = "v315-q";
@@ -1086,7 +1086,7 @@
       <div id="v28-ad-slot" data-post="${esc(p.id)}"></div>
       <h1 class="w-title">${esc(p.title || "Untitled")}</h1>
       ${p.is_sponsored ? `<div class="w-sponsor"><span class="spons">Sponsored</span><span class="muted small grow">Promoted by ${esc(p.author.display_name)}</span>${p.cta_label && p.cta_label !== "Watch" ? App.adCta(p) : ""}</div>` : ""}
-      <div class="w-meta"><span class="row" data-action="open-profile" data-user="${esc(p.author.username)}" style="cursor:pointer">${avatar(p.author, "m")}<span><b>${esc(p.author.display_name)}</b><div class="muted small">@${esc(p.author.username)}</div></span></span>
+      <div class="w-meta"><span class="row" data-action="open-profile" data-user="${esc(p.author.username)}" style="cursor:pointer">${avatar(p.author, "m")}<span><b>${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</b><div class="muted small">@${esc(p.author.username)}</div></span></span>
         ${App.followBtn(p.author, "btn")}
         <span class="grow"></span>
         <div class="w-actions">${App.likeBtn(p)}<button class="chip-btn ${disliked.has(p.id) ? "liked" : ""}" data-action="dislike" data-id="${esc(p.id)}" aria-label="Dislike">${icon("thumbdown")}</button>
@@ -1364,7 +1364,7 @@
     <div class="reel-info">
       <div class="v30-rbubs" data-rbubs="${esc(p.id)}">${activityBubblesHtml(p)}</div>
       ${isMine(p) ? `<div class="v15-own"><button type="button" class="v15-pill" data-action="v15-promote">Promote this Reel</button></div>` : ""}<div class="row v16-author"><span class="v13-av ${isMine(p) ? "" : "v16-pill"}"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>${p.author.is_me || p.author.id === S.user.id ? "" : `<button class="v13-badge ${App.isFollowing(p.author) ? "on" : ""}" data-action="v13-follow" data-user="${esc(p.author.username)}" aria-label="${App.isFollowing(p.author) ? "Following" : "Follow"}">${App.isFollowing(p.author) ? icon("check") : "+"}</button>`}</span>
-      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}</b>${isMine(p) ? `<button type="button" class="v15-pill v16-analytics" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button>` : ""}</div>
+      <b data-action="open-profile" data-user="${esc(p.author.username)}">@${esc(p.author.username)}${App.verifiedBadge(p.author)}</b>${isMine(p) ? `<button type="button" class="v15-pill v16-analytics" data-action="v15-analytics" data-id="${esc(p.id)}">Analytics</button>` : ""}</div>
       ${p.is_sponsored ? `<div class="reel-ad"><span class="spons">Sponsored</span>${App.adCta(p)}</div>` : ""}
       <div class="reel-cap">${esc(p.title)}${p.caption ? " - " + esc(p.caption) : ""}</div>
       <div class="ticker"><span>${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp; ${icon("music", "p1-eye")} ${esc(App.musicLabel(p.music) || "Original audio - " + p.author.display_name)} &nbsp;&nbsp;&nbsp;&nbsp;</span></div>${isMine(p) ? `<div class="v16-ownfoot"><span class="v15-vis">${p.visibility && p.visibility !== "public" ? esc(p.visibility.charAt(0).toUpperCase() + p.visibility.slice(1)) : "Public"} · ${App.num(p.views)} views</span><button type="button" class="v15-sharebtn" data-action="share" data-id="${esc(p.id)}">Share your video</button></div>` : ""}</div></section>`;

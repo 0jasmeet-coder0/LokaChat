@@ -1,10 +1,11 @@
-"""LokaChat v31: Zero-Budget Hybrid Media (R2 + B2 + Supabase fallback),
+"""LokaChat v31: Zero-Budget Hybrid Media (R2 + B2 + Cloudinary + Supabase fallback),
 Cost-Controlled On-Demand AI Guardrails, and Shared WhatsApp-Style Sticker Packs.
 
 Registered in main.py via `app.include_router(v31_media_engine.build_router(_helpers))`.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -94,6 +95,16 @@ def _b2_config() -> Optional[dict[str, str]]:
         "public_base": pub_base or f"{endpoint}/{bucket}",
         "region": region,
     }
+
+
+def _cloudinary_config() -> Optional[dict[str, str]]:
+    """Card-free Cloudinary account config (signed direct uploads)."""
+    cloud = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
+    key = os.getenv("CLOUDINARY_API_KEY", "").strip()
+    secret = os.getenv("CLOUDINARY_API_SECRET", "").strip()
+    if not (cloud and key and secret):
+        return None
+    return {"provider": "cloudinary", "cloud_name": cloud, "api_key": key, "api_secret": secret}
 
 
 def _ext_from(filename: str, content_type: str) -> str:
@@ -220,7 +231,7 @@ class PresignIn(BaseModel):
 
 class MediaConfirmIn(BaseModel):
     media_type: Literal["reel", "chat_media", "long_video", "sticker", "image", "story", "post", "other"]
-    storage_provider: Literal["r2", "b2", "supabase"]
+    storage_provider: Literal["r2", "b2", "cloudinary", "supabase"]
     object_key: str = Field(min_length=3, max_length=500)
     public_url: str = Field(min_length=8, max_length=1000)
     bytes: int = Field(default=0, ge=0)
@@ -396,6 +407,37 @@ def build_router(h) -> APIRouter:
             except Exception:
                 log.exception("S3 presign failed for provider=%s; falling back to Supabase", target_cfg["provider"])
 
+        # Secondary path: Cloudinary signed direct upload (100% card-free, SHA-1 signed with built-in hashlib).
+        # Used only when R2/B2 are unset, matching the zero-budget hybrid fallback chain.
+        cld = _cloudinary_config()
+        if cld and not target_cfg:
+            resource_type = "video" if ct.startswith("video/") else ("image" if ct.startswith("image/") else "auto")
+            uid = uuid.uuid4().hex
+            folder = f"aurora/{body.media_type}"
+            public_id = f"{user['id']}/{uid}"
+            cld_key = f"{folder}/{public_id}.{ext}"
+            timestamp = int(time.time())
+            # Cloudinary signs the alphabetically-sorted params (excluding file/api_key) + api_secret.
+            to_sign = f"folder={folder}&public_id={public_id}&timestamp={timestamp}"
+            signature = hashlib.sha1((to_sign + cld["api_secret"]).encode("utf-8")).hexdigest()
+            return {
+                "provider": "cloudinary",
+                "fallback": False,
+                "method": "POST",
+                "upload_url": f"https://api.cloudinary.com/v1_1/{cld['cloud_name']}/{resource_type}/upload",
+                "object_key": cld_key,
+                "public_url": f"https://res.cloudinary.com/{cld['cloud_name']}/{resource_type}/upload/{cld_key}",
+                "max_bytes": max_bytes,
+                "expires_in": PRESIGN_TTL_SEC,
+                "cloudinary": {
+                    "api_key": cld["api_key"],
+                    "timestamp": timestamp,
+                    "folder": folder,
+                    "public_id": public_id,
+                    "signature": signature,
+                },
+            }
+
         # Graceful fallback: Supabase Storage (own <user_id>/ folder so RLS works)
         sb_key = f"{user['id']}/v31/{body.media_type}/{uuid.uuid4().hex}.{ext}"
         signed_url = None
@@ -427,10 +469,12 @@ def build_router(h) -> APIRouter:
         owns_key = (
             (len(parts) >= 2 and parts[0] == user["id"])
             or (len(parts) >= 3 and parts[0] in ("chat_media", "reels", "stickers", "videos", "media") and parts[1] == user["id"])
+            # Cloudinary stores under aurora/<media_type>/<user_id>/<uuid>.<ext>
+            or (len(parts) >= 3 and parts[0] == "aurora" and user["id"] in parts)
         )
         if ".." in key or "//" in key or not owns_key:
             raise HTTPException(400, "Invalid object_key for this user")
-        if body.storage_provider in ("r2", "supabase") and body.bytes > R2_MAX_BYTES and body.media_type != "long_video":
+        if body.storage_provider in ("r2", "supabase", "cloudinary") and body.bytes > R2_MAX_BYTES and body.media_type != "long_video":
             raise HTTPException(413, "Media exceeds 50 MB policy")
         if body.storage_provider == "b2" and body.bytes > B2_MAX_BYTES:
             raise HTTPException(413, "Long video exceeds 250 MB policy")

@@ -300,6 +300,52 @@
   App.actions["v32-word-rm"] = (el) => { setP("words", getP("words", []).filter((w) => w !== el.dataset.w)); paintNow(); };
   App.actions["v32-clear"] = () => { try { if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k))); localStorage.removeItem(CK()); } catch (e) { /* ignore */ } toast("Cached data cleared"); };
 
+  // ---- request verification (blue tick)
+  const V_CATS = ["Creator", "Artist", "Music", "Gaming", "Brand", "Public Figure"];
+  let VRF = null, vrfFetched = false, VCAT = "Creator";
+  const vSeal = (cls) => `<span class="v35-seal${cls ? " " + cls : ""}">${App.verifiedBadge({ is_verified: true })}</span>`;
+  const vStatic = (label, value) => value ? `<div class="v32-row static"><span class="v32-rl"><b>${esc(label)}</b><small>${esc(value)}</small></span></div>` : "";
+  function verifyPage() {
+    if (!vrfFetched) {
+      vrfFetched = true;
+      App.swr("verif:me", () => api.get("/verification/my-status"), (d, fromCache) => {
+        VRF = d || { is_verified: false, request: null };
+        if (!fromCache) paintNow();
+      }, { fresh: App.TTL_15M || Infinity, skipFreshRender: true, skipRender: VRF !== null }).catch(() => { if (VRF === null) { VRF = { is_verified: false, request: null }; paintNow(); } });
+    }
+    if (VRF === null) return { title: "Request verification", body: '<div class="v32-load"></div>' };
+    const req = VRF.request || null, on = !!(VRF.is_verified || App.verifiedBadge(S.user));
+    if (on) return { title: "Request verification", body:
+      `<section class="v32-hero v35-vhero">${vSeal("glow")}<h2>Your account is verified</h2><p>Your profile shows the official blue tick so people know this is the real you.</p></section>`
+      + note("Your blue tick stays with your account if you change your display name or photo.") };
+    if (req && req.status === "pending") return { title: "Request verification", body:
+      `<section class="v32-hero v35-vhero">${vSeal()}<h2>Application under review</h2><p>We've received your application${req.category ? " for " + esc(req.category) : ""}. We'll add the blue tick to your profile once it's approved.</p></section>`
+      + sec("Your application", vStatic("Known as", req.full_name) + vStatic("Category", req.category) + vStatic("Why you", req.reason) + vStatic("Link", req.proof_link)) };
+    const form = `<form class="v35-form" data-form="vrf-apply">
+      <div class="field"><label for="v35-name">Full name / Known as</label><input id="v35-name" name="full_name" maxlength="80" value="${esc(S.user.display_name || "")}" placeholder="Your full name or the name you're known by" autocomplete="name"></div>
+      <div class="field"><label>Category</label><div class="v32-chips hscroll" data-noswipe>${V_CATS.map((c) => `<button type="button" data-nolock data-action="vrf-cat" data-k="${c}" class="${c === VCAT ? "on" : ""}" aria-selected="${c === VCAT}">${c}</button>`).join("")}</div></div>
+      <div class="field"><label for="v35-reason">Why should you be verified?</label><textarea id="v35-reason" name="reason" maxlength="1000" required placeholder="Tell us about yourself and what makes your account noteworthy"></textarea></div>
+      <div class="field"><label for="v35-link">Social / Portfolio link (optional)</label><input id="v35-link" name="proof_link" maxlength="300" inputmode="url" placeholder="https://" autocomplete="url"></div>
+      <button type="submit" class="v32-cta">Submit application</button>
+    </form>`;
+    return { title: "Request verification", body:
+      `<section class="v32-hero v35-vhero">${vSeal()}<h2>Get verified</h2><p>Request the official blue tick so people know your account is authentic. We review every application by hand.</p></section>`
+      + (req && req.status === "rejected" ? note("Your last application wasn't approved. You can apply again with more detail.") : "")
+      + form };
+  }
+  App.actions["vrf-cat"] = (el) => { VCAT = el.dataset.k; paintNow(); };
+  App.forms["vrf-apply"] = async (_form, data) => {
+    const reason = String(data.reason || "").trim();
+    if (!reason) { toast("Tell us why you should be verified"); return; }
+    try {
+      const payload = { full_name: String(data.full_name || "").trim(), category: VCAT, reason, proof_link: String(data.proof_link || "").trim() };
+      const r = await api.post("/verification/apply", payload);
+      VRF = { is_verified: false, request: r.request || { status: "pending", ...payload } };
+      toast("Application submitted");
+      paintNow();
+    } catch (e) { fail(e, "Couldn't submit your application"); }
+  };
+
   const sfxState = () => (App.seasonalFx ? App.seasonalFx.resolved() : { enabled: true, mode: "auto", season: "none", meta: null, auto: { season: "none", meta: null, tz: "", hemisphere: "" } });
   const seasonSubLabel = () => {
     const st = sfxState();
@@ -406,7 +452,7 @@
 
   // ---- activity
   const ACT = [["likes", "heart", "Likes"], ["comments", "comment", "Comments"], ["reposts", "share", "Reposts"], ["tags", "at", "Tags"], ["deleted", "trash", "Recently deleted"], ["archived", "archive", "Archived"], ["posts", "grid", "Posts"], ["reels", "play", "Reels"], ["watch", "clock", "Watch history"], ["account", "user", "Account history"], ["searches", "search", "Recent searches"]];
-  const vrow = (p, extra) => `<div class="v32-vr" data-action="open-post" data-id="${esc(p.id)}"><div class="v32-th">${thumb(p)}${p.duration && App.dur ? `<span class="v32-dur">${App.dur(p.duration)}</span>` : ""}</div><div class="v32-vm"><b>${esc(titleOf(p))}</b><small>${esc(creatorOf(p))}</small><small>${App.num ? App.num(p.views || 0) : p.views || 0} views${p.created_at && App.timeAgo ? " · " + App.timeAgo(p.created_at) : ""}</small></div>${extra !== undefined ? extra : `<button type="button" class="v32-dots" data-action="v30-more" data-id="${esc(p.id)}" aria-label="More options">${ic("dots", 22)}</button>`}</div>`;
+  const vrow = (p, extra, lead) => `<div class="v32-vr" data-action="open-post" data-id="${esc(p.id)}">${lead || ""}<div class="v32-th">${thumb(p)}${p.duration && App.dur ? `<span class="v32-dur">${App.dur(p.duration)}</span>` : ""}</div><div class="v32-vm"><b>${esc(titleOf(p))}</b><small>${esc(creatorOf(p))}</small><small>${App.num ? App.num(p.views || 0) : p.views || 0} views${p.created_at && App.timeAgo ? " · " + App.timeAgo(p.created_at) : ""}</small></div>${extra !== undefined ? extra : `<button type="button" class="v32-dots" data-action="v30-more" data-id="${esc(p.id)}" aria-label="More options">${ic("dots", 22)}</button>`}</div>`;
   const postRows = (ps, none) => ps.length ? `<div class="v32-vrs">${ps.map((p) => vrow(p)).join("")}</div>` : none;
   function activityPage(k) {
     if (!k) return { title: "Your activity", body: sec("", ACT.map(([id, i, l]) => rowHtml(N(l, id === "watch" ? "/history" : id === "archived" ? "/settings/archive" : "/settings/activity/" + id, "", i))).join("")) };
@@ -427,8 +473,11 @@
   function hubBody() {
     const u = S.user, prem = !!(u.is_platform_premium || u.is_premium || u.is_admin || (App.isPremium && App.isPremium(u)));
     const R = (label, to, icn, val, sub) => rowHtml(N(label, to, sub, icn, val));
+    const vrfSub = App.verifiedBadge(u) ? "Your account is verified" : "Apply for the official blue tick";
+    const vrfBadge = App.verifiedBadge({ is_verified: true });
     return `<div class="v32-search">${ic("search", 18)}<input type="search" placeholder="Search" data-v32-q value="${esc(hubQ)}" autocomplete="off"></div>`
-      + sec("Your account", rowHtml({ t: "n", label: "Accounts Center", to: "/settings/accounts", ic: "accounts", sub: "Password, security, personal details, connected experiences", mark: MORVEX }))
+      + sec("Your account", rowHtml({ t: "n", label: "Accounts Center", to: "/settings/accounts", ic: "accounts", sub: "Password, security, personal details, connected experiences", mark: MORVEX })
+        + `<button type="button" class="v32-row" data-action="v32-go" data-to="/settings/verify"><span class="v32-ri">${vrfBadge}</span><span class="v32-rl"><b>Request verification</b><small>${esc(vrfSub)}</small></span><span class="v32-ch">${ic("chev", 16)}</span></button>`)
       + sec("How you use Aurora", [R("Saved", "/settings/saved", "bookmark"), R("Archive", "/settings/archive", "archive"), R("Your activity", "/settings/activity", "activity"), R("Notifications", "/settings/notifications", "bell"), R("Time management", "/settings/time", "clock")].join(""))
       + sec("Subscriptions", R("Aurora Premium", "/premium", "crown", prem ? "Subscribed" : "Not subscribed"))
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
@@ -488,6 +537,7 @@
     if (a === "season") return seasonPage();
     if (a === "blocked") return blockedPage();
     if (a === "words") return wordsPage();
+    if (a === "verify") return verifyPage();
     if (PPL[a]) return pplPage(a);
     if (PAGES[a]) return PAGES[a]();
     return { title: "Settings and activity", body: hubBody(), hub: true };
@@ -567,6 +617,7 @@
       if (a === "archive") load("mine:all", "mine", paintNow);
       if (a === "activity") { if (b === "likes") { load("feed:liked", "liked", paintNow); load("feed:liked_reels", "liked_reels", paintNow); } else if (b === "posts" || b === "reels") load("mine:all", "mine", paintNow); }
       if (a === "blocked") blkFetched = false;
+      if (a === "verify") vrfFetched = false;
     },
   };
 
@@ -633,7 +684,7 @@
     });
   };
   const DRAG_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
-  const dragHandleBtn = () => `<button type="button" class="v34-drag-handle" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_SVG}</button>`;
+  const dragHandleBtn = () => `<button type="button" class="v34-drag-handle v34-drag-front" data-drag-handle data-nolock aria-label="Drag to reorder">${DRAG_SVG}</button>`;
 
   function plData(kind, id) {
     const saved = cached("feed:saved"), dm = defMeta(), pl = kind === "pl" ? playlists().find((c) => c.id === id) : null;
@@ -661,7 +712,7 @@
         <button type="button" class="v32-circ" data-action="v32-pl-add" aria-label="Add videos">${ic("plus", 22)}</button><button type="button" class="v32-circ" data-action="v32-pl-dl" aria-label="Download all">${ic("download", 22)}</button></div>
       <div class="v32-plbar"><button type="button" class="v32-sort" data-action="v32-pl-sort">${sortLab}${ic("down", 16)}</button></div>
       ${chipRow("v32-pl-filter", [["all", "All"], ["videos", "Videos"], ["reels", "Reels"]], PL.filter)}
-      ${list.length ? `<div class="v32-vrs"${reorderable ? ' data-drag-list="1"' : ""} data-v34-pl-list="${esc(kind)}" data-v34-pl-id="${esc(id || "")}">${list.map((p) => vrow(p, reorderable ? dragHandleBtn() : undefined)).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: d.list.length ? "No matches for this filter" : `${d.title} is empty`, text: d.list.length ? "Try switching back to All to see every saved video." : "Save videos from your feed or tap + above to add them here.", ctaLabel: d.list.length ? "Show all" : "Explore videos", ctaAction: d.list.length ? "v32-pl-resetf" : "v32-go", ctaTo: d.list.length ? "" : "/home" }) : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here."))}</div>`;
+      ${list.length ? `<div class="v32-vrs"${reorderable ? ' data-drag-list="1"' : ""} data-v34-pl-list="${esc(kind)}" data-v34-pl-id="${esc(id || "")}">${list.map((p) => vrow(p, undefined, reorderable ? dragHandleBtn() : "")).join("")}</div>` : (App.emptyTeach ? App.emptyTeach({ icon: "play", title: d.list.length ? "No matches for this filter" : `${d.title} is empty`, text: d.list.length ? "Try switching back to All to see every saved video." : "Save videos from your feed or tap + above to add them here.", ctaLabel: d.list.length ? "Show all" : "Explore videos", ctaAction: d.list.length ? "v32-pl-resetf" : "v32-go", ctaTo: d.list.length ? "" : "/home" }) : empty("play", d.list.length ? "No matches" : "This playlist is empty", d.list.length ? "Try a different filter." : "Save videos to see them here."))}</div>`;
   }
   App.actions["v32-pl-resetf"] = () => { PL.filter = "all"; paintLib(); };
   const dlBtn = (p, done) => `<button type="button" class="v32-dlb ${done ? "done" : ""}" ${done ? `data-action="v32-dl-rm" data-id="${esc(p.id)}" aria-label="Remove download"` : `data-action="download-post" data-id="${esc(p.id)}" aria-label="Download"`}>${ic(done ? "check" : "download", 20)}</button>`;

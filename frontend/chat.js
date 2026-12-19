@@ -74,8 +74,8 @@
     sliders: mkSvg('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
     waForward: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 7 5 5-5 5"/><path d="m10 7 5 5-5 5"/><path d="M15 12H9a5 5 0 0 0-5 5v1"/></svg>',
     waPlay: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>',
-    waChecks: '<svg class="wa-checks" viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.2 6.5 4.5 9.8 11.2 2.2"/><path d="M6.2 6.5 9.5 9.8 16.2 2.2"/></svg>',
-    waCheckSingle: '<svg class="wa-check-1" viewBox="0 0 14 12" width="12" height="10" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4.8 9.8 11.5 2.2"/></svg>',
+    waChecks: '<svg class="wa-checks" viewBox="0 0 18 12" width="15" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.2 6.5 4.5 9.8 11.2 2.2"/><path d="M6.2 6.5 9.5 9.8 16.2 2.2"/></svg>',
+    waCheckSingle: '<svg class="wa-check-1" viewBox="0 0 14 12" width="12" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4.8 9.8 11.5 2.2"/></svg>',
     waCallOut: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/><path d="M15 9l5-5m0 0h-4m4 0v4"/></svg>',
     waCallMissed: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5c5.2-4 12.8-4 18 0l-1.8 2.4c-.4.5-1.1.6-1.6.2-1.6-1-3.4-1.6-5.6-1.6s-4 .6-5.6 1.6c-.5.4-1.2.3-1.6-.2z" fill="currentColor" stroke="none"/><path d="M16 5l-4 4-3.5-3.5M12 9V4"/></svg>',
     waStickerTab: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h6l9-9V6a3 3 0 0 0-3-3z"/><path d="M15 21v-6a3 3 0 0 1 3-3h3"/></svg>',
@@ -92,7 +92,7 @@
     arrowLeft: mkSvg('<path d="M20 12H5M11 6l-6 6 6 6"/>', { w: 22 }),
     moodHi: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-2-2z"/></svg>',
     moodHaha: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#FBBF24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 3 4 3 4-3 4-3H8z"/><path d="M8.5 9.5l1.5 1-1.5 1M15.5 9.5l-1.5 1 1.5 1"/></svg>',
-    moodLove: '<svg viewBox="0 0 24 24" width="15" height="15" fill="#F84878" stroke="#F84878" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>',
+    moodLove: '<svg viewBox="0 0 24 24" width="15" height="15" fill="#F84878" stroke="#F84878" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>',
     moodSad: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M8.5 16a4 4 0 0 1 7 0"/></svg>',
     moodWow: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9.5h.01M15 9.5h.01"/><circle cx="12" cy="15.2" r="1.8"/></svg>',
   };
@@ -1790,6 +1790,29 @@
   // ---------- conversation ----------
   const unlockedChats = new Set();
 
+  /** v34.7: blurred crossfade for the composer Mic <-> Send swap. */
+  function pulseMicSendSwap(form) {
+    if (!form) return;
+    [form.querySelector(".wa-mic-btn"), form.querySelector(".wa-act-btn.send")].forEach((b) => {
+      if (!b) return;
+      b.classList.remove("v34-mic-send-swap");
+      void b.offsetWidth;
+      b.classList.add("v34-mic-send-swap");
+      clearTimeout(b._v34Swap);
+      b._v34Swap = setTimeout(() => b.classList.remove("v34-mic-send-swap"), 200);
+    });
+  }
+  /** v34.7: tactile pulse on the Send button when a message is dispatched. */
+  function pulseSendBtn(form) {
+    const b = form && form.querySelector(".wa-act-btn.send");
+    if (!b) return;
+    b.classList.remove("v34-send-pulse");
+    void b.offsetWidth;
+    b.classList.add("v34-send-pulse");
+    clearTimeout(b._v34Pulse);
+    b._v34Pulse = setTimeout(() => b.classList.remove("v34-send-pulse"), 260);
+  }
+
   /** Restore composer back to its default idle state showing Emoji/GIF/Sticker, Attach, Camera, and Mic. */
   function resetComposer(formEl) {
     const form = formEl || $("#composer");
@@ -1800,6 +1823,7 @@
       input.style.height = "";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    if (form.classList.contains("has-text")) pulseMicSendSwap(form);
     form.classList.remove("has-text", "typing");
   }
   App.resetComposer = resetComposer;
@@ -1855,7 +1879,7 @@
         <button class="icon-btn back" data-action="conv-back" aria-label="Back">${icon("back")}</button>
         ${headAvatar}
         <div class="grow ${chat.type === "direct" ? "" : "loka-head-meta"}" ${chat.type === "direct" ? `data-action="open-profile" data-user="${esc(o.username || "")}"` : `data-action="chat-info-tap" data-id="${esc(chat.id)}"`}>
-          <b class="ellipsis" style="display:block">${esc(titleOf(chat))}</b>
+          <b class="ellipsis" style="display:block">${esc(titleOf(chat))}${chat.type === "direct" ? App.verifiedBadge(o) : ""}</b>
           <span class="muted small loka-ch-sub" ${chat.type === "direct" ? `data-presence-status="${esc(o.presence_status || "offline")}"` : ""}>${headSub}</span>
         </div>
         ${headRight}
@@ -2362,6 +2386,15 @@
     const isStk = isStickerPayload(m.payload);
     const isFirst = dayChanged || !prev || prev.sender_id !== m.sender_id || isStickerPayload(prev.payload) || isStk;
     box.insertAdjacentHTML("beforeend", msgHtml(chat, m, { isFirst, enter: m.sender_id !== S.user.id || !m.pending }));
+    // v34.7: outgoing bubble motion — text pops from the bottom-right, GIF/sticker pops in mid-air
+    if (m.sender_id === S.user.id) {
+      const row = box.lastElementChild;
+      if (row && row.classList.contains("mrow")) {
+        const cls = (isStk || (m.payload && m.payload.k === "gif")) ? "v34-out-pop" : "v34-out-text";
+        row.classList.add(cls);
+        setTimeout(() => row.classList.remove(cls), 260);
+      }
+    }
     hydrate(chat, box);
     if (near) box.scrollTop = box.scrollHeight;
     return true;
@@ -2499,6 +2532,7 @@
     const chat = find(form.dataset.id), text = (data.text || "").trim();
     if (!chat || !text) return;
     const input = form.querySelector("textarea[name=text], input[name=text]");
+    pulseSendBtn(form);
     // Immediately snap composer back to idle bar showing Emoji/GIF/Sticker, Attach, Camera, and Mic
     resetComposer(form);
     if (editing) { const mid = editing; editing = null; clearReply(); await doEdit(chat, mid, text); return; }
@@ -2922,6 +2956,7 @@
     ["love", "Love", "❤️"],
     ["sad", "Sad", "😢"],
     ["wow", "Wow", "😮"],
+    ["fire", "Fire", "🔥"],
   ];
   const pkState = { page: 1, hasNext: false, loading: false, seq: 0, cat: "", mood: "" };
 
@@ -3094,10 +3129,16 @@
         pkState.page = reqPage;
         pkState.hasNext = !!(res && res.has_next);
         const html = items.map((it) => isKlipyStk ? klipyStkBtnHtml(it, term) : klipyGifBtnHtml(it, term)).join("");
+        // GIFs flow into a 3-lane masonry that preserves each clip's natural aspect ratio
+        const wrapMasonry = !isKlipyStk;
         if (append) {
-          if (html) grid.insertAdjacentHTML("beforeend", html);
+          if (html) {
+            const mason = wrapMasonry ? $(".klipy-masonry", grid) : null;
+            if (mason) mason.insertAdjacentHTML("beforeend", html);
+            else grid.insertAdjacentHTML("beforeend", html);
+          }
         } else if (html) {
-          grid.innerHTML = html;
+          grid.innerHTML = wrapMasonry ? `<div class="klipy-masonry">${html}</div>` : html;
         } else {
           const notCfg = res && res.configured === false;
           grid.className = "pk-grid v31-stk-grid";
@@ -4005,6 +4046,7 @@
     const form = t.closest("#composer");
     if (!form) return;
     const has = !!t.value.trim();
+    if (form.classList.contains("has-text") !== has) pulseMicSendSwap(form);
     form.classList.toggle("has-text", has);
     if (t.tagName === "TEXTAREA") {
       t.style.height = "";

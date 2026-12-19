@@ -19,6 +19,7 @@ log = logging.getLogger("lokachat")
 TTL = 86400
 CLIP_MS = 30000
 Theme = Literal["default", "gold", "sunset", "midnight", "neon", "pastel", "dual_brand"]
+VIBES = ("classic", "heart", "disco", "chill", "fire")   # known note vibes; anything else falls back to "classic" (never a 422)
 Audience = Literal["mutual_followers", "close_friends", "custom_list"]
 PROMPTS = {
     "song_of_day": "What's your song of the day?",
@@ -46,6 +47,7 @@ class NoteBody(BaseModel):
     music_track: Optional[dict] = None
     track: Optional[dict] = None                      # older clients: {title, artist, url, cover, start}
     theme_color: Theme = "default"
+    vibe: Optional[str] = "classic"                   # tolerant: older/odd clients may send null, "" or an unknown value
     prompt_id: str = Field(default="", max_length=40)
     prompt_question: str = Field(default="", max_length=60)
     audience_type: Audience = "mutual_followers"
@@ -305,7 +307,7 @@ def build_router(h):
         item = {
             "user": h.pub(author), "text": p.get("text") or "", "music": "", "color": "",
             "music_track": p.get("music_track"), "track": legacy_track(p.get("music_track")),
-            "theme_color": p.get("theme_color") or "default", "glow": bool(p.get("glow")),
+            "theme_color": p.get("theme_color") or "default", "vibe": p.get("vibe") or "classic", "glow": bool(p.get("glow")),
             "prompt_id": p.get("prompt_id") or "", "prompt_question": p.get("prompt_question") or "",
             "mentions": p.get("mentions") or [], "location_tag": p.get("location_tag") or "",
             "audience_type": aud, "close_friend": aud == "close_friends",
@@ -418,8 +420,9 @@ def build_router(h):
                     ids.append(u["id"])
             if not ids:
                 raise HTTPException(422, "Pick at least one follower for your custom list")
+        vibe = body.vibe if body.vibe in VIBES else "classic"
         payload = {
-            "text": text, "music_track": track, "theme_color": body.theme_color,
+            "text": text, "music_track": track, "theme_color": body.theme_color, "vibe": vibe,
             "prompt_id": pid if question else "", "prompt_question": question,
             "mentions": mentions_in(text, user), "location_tag": body.location_tag.strip(),
             "glow": body.glow and user.get("profile_type") in ("creator", "business"),

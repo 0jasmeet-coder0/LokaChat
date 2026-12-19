@@ -11,6 +11,7 @@
  * Usage:
  *   node backend/upload_cosmetics.mjs            # uploads to Supabase bucket "cosmetics" if SUPABASE_URL + SUPABASE_SERVICE_KEY are set; else writes local /cosmetics_media/ URLs
  *   node backend/upload_cosmetics.mjs --local    # force local /cosmetics_media/ URLs without uploading
+ *   node backend/upload_cosmetics.mjs --github <owner/repo>  # rewrite asset_url to the aurora-assets GitHub CDN (jsDelivr, raw.githubusercontent.com for >19 MB files) — no Supabase egress
  *   node backend/upload_cosmetics.mjs --force    # re-upload all files even if already present in Supabase Storage
  *   node backend/upload_cosmetics.mjs --dry-run  # preview counts without uploading
  */
@@ -35,6 +36,21 @@ const MIME_BY_EXT = {
   ".webm": "video/webm",
   ".mp4": "video/mp4",
 };
+
+// jsDelivr caps a single gh file at 20 MB; above the 19 MB safety margin we serve straight from GitHub raw.
+const RAW_URL_THRESHOLD_BYTES = 19 * 1024 * 1024;
+const GITHUB_BRANCH = "main";
+
+/**
+ * Build a card-free GitHub CDN URL for an asset.
+ *   jsDelivr      -> https://cdn.jsdelivr.net/gh/<owner/repo>@main/<path>
+ *   GitHub raw    -> https://raw.githubusercontent.com/<owner/repo>/main/<path>  (files > 19 MB)
+ */
+function githubAssetUrl(repo, encodedRemote, size) {
+  return size > RAW_URL_THRESHOLD_BYTES
+    ? `https://raw.githubusercontent.com/${repo}/${GITHUB_BRANCH}/${encodedRemote}`
+    : `https://cdn.jsdelivr.net/gh/${repo}@${GITHUB_BRANCH}/${encodedRemote}`;
+}
 
 function parseDotEnv(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -235,21 +251,37 @@ async function runPool(items, concurrency, fn) {
 }
 
 async function main() {
-  const args = new Set(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
   if (args.has("--help") || args.has("-h")) {
-    console.log("Usage: node backend/upload_cosmetics.mjs [--local] [--force] [--dry-run]");
+    console.log("Usage: node backend/upload_cosmetics.mjs [--local] [--force] [--dry-run] [--github <owner/repo>]");
     return;
   }
+
+  // --github <owner/repo> (or --github=<owner/repo>): rewrite asset_url to the aurora-assets GitHub CDN.
+  const ghIdx = argv.findIndex((a) => a === "--github" || a.startsWith("--github="));
+  let githubRepo = "";
+  if (ghIdx !== -1) {
+    const raw = argv[ghIdx];
+    githubRepo = (raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : argv[ghIdx + 1] || "")
+      .trim()
+      .replace(/^\/+|\/+$/g, "");
+  }
+  const useGithub = Boolean(githubRepo);
+
   const forceLocal = args.has("--local");
   const forceUpload = args.has("--force");
   const dryRun = args.has("--dry-run");
   const env = loadEnv();
-  const canUpload = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY && !forceLocal);
+  const canUpload = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY && !forceLocal && !useGithub);
 
   const avFiles = scanFolder(path.join(RAW_DIR, "avatar_decors"));
   const npFiles = scanFolder(path.join(RAW_DIR, "nameplates"));
 
   console.log(`[cosmetics] Found ${avFiles.length} avatar_decors and ${npFiles.length} nameplates in raw_cosmetics/`);
+  if (useGithub) {
+    console.log(`[cosmetics] GitHub CDN mode (${GITHUB_BRANCH} branch of ${githubRepo}): rewriting asset_url to cdn.jsdelivr.net / raw.githubusercontent.com. No Supabase upload.`);
+  }
 
   const seenIds = new Set();
   const uniqueId = (prefix, filename) => {
@@ -275,7 +307,7 @@ async function main() {
       existingRemote = new Set([...avRemote, ...npRemote]);
       console.log(`[cosmetics] Found ${existingRemote.size} already uploaded objects in Supabase bucket "${env.COSMETICS_BUCKET}".`);
     }
-  } else if (!canUpload) {
+  } else if (!useGithub && !canUpload) {
     console.log("[cosmetics] Generating catalog with local /cosmetics_media/ URLs (no SUPABASE_SERVICE_KEY or --local).");
   }
 
@@ -294,9 +326,12 @@ async function main() {
     const encoded = encodeURIComponent(file);
     const remotePath = `avatar_decors/${file}`;
     const encodedRemote = `avatar_decors/${encoded}`;
-    const assetUrl = canUpload
-      ? `${env.SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(env.COSMETICS_BUCKET)}/${encodedRemote}`
-      : `/cosmetics_media/${encodedRemote}`;
+    const localPath = path.join(RAW_DIR, "avatar_decors", file);
+    const assetUrl = useGithub
+      ? githubAssetUrl(githubRepo, encodedRemote, fs.statSync(localPath).size)
+      : canUpload
+        ? `${env.SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(env.COSMETICS_BUCKET)}/${encodedRemote}`
+        : `/cosmetics_media/${encodedRemote}`;
 
     items.push({
       id,
@@ -336,9 +371,12 @@ async function main() {
     const encoded = encodeURIComponent(file);
     const remotePath = `nameplates/${file}`;
     const encodedRemote = `nameplates/${encoded}`;
-    const assetUrl = canUpload
-      ? `${env.SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(env.COSMETICS_BUCKET)}/${encodedRemote}`
-      : `/cosmetics_media/${encodedRemote}`;
+    const localPath = path.join(RAW_DIR, "nameplates", file);
+    const assetUrl = useGithub
+      ? githubAssetUrl(githubRepo, encodedRemote, fs.statSync(localPath).size)
+      : canUpload
+        ? `${env.SUPABASE_URL}/storage/v1/object/public/${encodeURIComponent(env.COSMETICS_BUCKET)}/${encodedRemote}`
+        : `/cosmetics_media/${encodedRemote}`;
 
     items.push({
       id,
@@ -393,8 +431,9 @@ async function main() {
   const catalog = {
     version: 30,
     generated_at: new Date().toISOString(),
-    source_mode: canUpload ? "supabase" : "local",
+    source_mode: useGithub ? "github" : canUpload ? "supabase" : "local",
     bucket: env.COSMETICS_BUCKET,
+    ...(useGithub ? { github_repo: githubRepo, github_branch: GITHUB_BRANCH } : {}),
     collections: COLLECTIONS,
     counts: { avatar_decors: avFiles.length, nameplates: npFiles.length, total: items.length },
     items,

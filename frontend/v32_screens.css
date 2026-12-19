@@ -1013,6 +1013,27 @@ body:is([data-route="settings"], [data-route="premium"], [data-route="lib"]) #vi
   min-width: 0;
   cursor: pointer;
 }
+/* Fix 5: left-front "=" drag bar — compact, vertically centered ahead of the 16:9 thumbnail */
+.v32-vr .v34-drag-front,
+.v18-row .v34-drag-front {
+  order: -1;
+  flex: none;
+  align-self: center;
+  width: 34px;
+  min-width: 34px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  color: #94A3B8;
+  position: relative;
+  z-index: 2;
+}
+.v32-vr .v34-drag-front svg,
+.v18-row .v34-drag-front svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
 .v32-th {
   position: relative;
   flex: none;

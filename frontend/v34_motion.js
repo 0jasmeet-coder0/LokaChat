@@ -277,8 +277,9 @@
   // 4. Tap Pill Glide on Segmented Tab Bars & Home Tabs Underline
   // =====================================================================
   const LINE_BARS = "#home-tabs, .loka-info-tabs, .v29-tabs .v18-chips, .prof-tabs, .wa-brw-tabs";
-  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v31-lk-seg, .v18-pfp-tabs";
-  const NO_GLIDE_BARS = "[data-you-chips], [data-you-chips] .v18-chips, [data-hist-chips], #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v32-chips, .v34-dial";
+  const PILL_BARS = "#picker .pk-seg, #ex-filters, .cm-sort, .loka-media-chips, .tabs:not(.prof-tabs), .cr-tabs, .cr-seg, .seg, .wa-srch-seg, .v18-pfp-tabs";
+  // Locker avatar-decor / nameplate tabs are toggled in place; never let the glide pill rebuild them (white box must never flicker)
+  const NO_GLIDE_BARS = "[data-you-chips], [data-you-chips] .v18-chips, [data-hist-chips], #v18-you .v18-chips, #v18-you .v30-lib-chips, #v18-hist .v18-chips, .v32-chips, .v34-dial, .v31-lk-seg, .v27-locker-tabs, .v27-lk-tabs, [data-v27-slot], [data-v27-filter], [data-lk-tabs]";
   const ALL_BARS = `${LINE_BARS}, ${PILL_BARS}`;
   const tabRects = new Map();
 
@@ -507,7 +508,7 @@
           <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>
         </clipPath>
       </defs>
-      <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.7)" stroke-width="1.4"/>
+      <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.7)" stroke-width="2"/>
       <g clip-path="url(#${uid}_c)">
         <path class="v34-liquid-wave" fill="url(#${uid}_g)" d="M0 3 Q 6 0 12 3 T 24 3 L 24 26 L 0 26 Z"/>
       </g>
@@ -669,6 +670,20 @@
     };
   }
 
+  // Radial micro-particles for a single-tap Like / Note Heart (odometer count roll handled by §7)
+  function spawnLikeMicroParticles(btn) {
+    if (!btn || reducedMotion() || !document.body) return;
+    const r = btn.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const h = document.createElement("div");
+    h.className = "v34-like-micro";
+    h.style.left = Math.round(r.left + r.width / 2) + "px";
+    h.style.top = Math.round(r.top + r.height / 2) + "px";
+    h.innerHTML = likeParticlesHtml(20);
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 420);
+  }
+
   // Snappy lightweight bump on single-tap Like / Note Heart buttons (no big liquid flight)
   document.addEventListener("click", (e) => {
     safeCall(() => {
@@ -677,9 +692,57 @@
       likeBtn.classList.remove("v34-like-pop");
       void likeBtn.offsetWidth;
       likeBtn.classList.add("v34-like-pop");
+      spawnLikeMicroParticles(likeBtn);
       setTimeout(() => likeBtn.classList.remove("v34-like-pop"), 320);
     });
   }, { capture: true, passive: true });
+
+  // v34.7 — Everyday action micro-motions (<240ms). Repost 180° rotational snap + aurora tint swap,
+  // Save/Bookmark downward ribbon snap-in + blurred outline-to-filled morph, and a tactile card
+  // press (scale 0.975) that expands/crossfades 180ms into the player.
+  const REPOST_ACT_SEL = '[data-action="reel-repost"], [data-action="repost"], [data-repost], .v30-rep-btn';
+  const SAVE_ACT_SEL = '[data-action="save-post"], [data-save], [data-action="save"], [data-action="bookmark"]';
+  const CARD_TAP_SEL = '[data-action="open-post"], .v32-gi, .next-item, .ex-tile';
+
+  function flashOnce(el, cls, ms) {
+    if (!el || !el.isConnected || reducedMotion()) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._v34Flash);
+    el._v34Flash = setTimeout(() => el.classList.remove(cls), ms);
+  }
+
+  document.addEventListener("click", (e) => {
+    safeCall(() => {
+      const rep = e.target.closest(REPOST_ACT_SEL);
+      if (rep) flashOnce(rep, "v34-repost-snap", 320);
+      const sv = e.target.closest(SAVE_ACT_SEL);
+      if (sv) flashOnce(sv, "v34-save-snap", 360);
+      if (e.target.closest("button, a, input, textarea, [data-nolock]")) return;
+      const card = e.target.closest(CARD_TAP_SEL);
+      if (card) flashOnce(card, "v34-card-expand", 220);
+    });
+  }, { capture: true, passive: true });
+
+  // Tactile press feedback (scale 0.975) on Video / Reel / post cards
+  let pressedCard = null;
+  const releaseCardPress = () => {
+    if (pressedCard) { pressedCard.classList.remove("v34-press"); pressedCard = null; }
+  };
+  document.addEventListener("pointerdown", (e) => {
+    safeCall(() => {
+      if (reducedMotion() || e.target.closest("button, a, input, textarea, [data-nolock]")) return;
+      const card = e.target.closest(CARD_TAP_SEL);
+      if (!card) return;
+      releaseCardPress();
+      pressedCard = card;
+      card.classList.add("v34-press");
+    });
+  }, { capture: true, passive: true });
+  document.addEventListener("pointerup", releaseCardPress, { capture: true, passive: true });
+  document.addEventListener("pointercancel", releaseCardPress, { capture: true, passive: true });
+  window.addEventListener("blur", releaseCardPress);
 
   // =====================================================================
   // 7. Number Odometer on Live Counters (Likes, Reposts, Comments, Followers)
@@ -1376,8 +1439,19 @@
     el.classList.remove("v34-nav-fwd", "v34-nav-back");
     void el.offsetWidth;
     el.classList.add(cls);
+    // Async pages must scroll from millisecond 0: strip the animation the instant it ends
+    // (animationend + 190ms fallback) and hand the element back with a neutral transform.
+    const clear = () => {
+      clearTimeout(el._v34NavT);
+      el.removeEventListener("animationend", clear);
+      el.classList.remove("v34-nav-fwd", "v34-nav-back");
+      el.style.transform = "none";
+      el.style.willChange = "auto";
+    };
+    el.removeEventListener("animationend", clear);
+    el.addEventListener("animationend", clear, { once: true });
     clearTimeout(el._v34NavT);
-    el._v34NavT = setTimeout(() => el.classList.remove("v34-nav-fwd", "v34-nav-back"), 230);
+    el._v34NavT = setTimeout(clear, 190);
   }
 
   if (typeof App.route === "function" && !App.route._v34) {
@@ -1455,29 +1529,6 @@
     return stack;
   }
 
-  function applyHeartOrigin(el, root) {
-    const tb = $("#topbar");
-    const notif = $("#topbar .notif-btn");
-    const rr = root.getBoundingClientRect();
-    let fromX = 110;
-    let fromY = -12;
-    let originPct = 82;
-    if (tb && notif && getComputedStyle(tb).display !== "none" && getComputedStyle(notif).display !== "none") {
-      const hr = notif.getBoundingClientRect();
-      if (hr.width > 0 && hr.height > 0 && rr.width > 0) {
-        const hx = hr.left + hr.width / 2;
-        const hy = hr.top + hr.height / 2;
-        const rx = rr.left + rr.width / 2;
-        fromX = Math.round(hx - rx);
-        fromY = Math.round(hy - (rr.top + 24));
-        originPct = Math.max(8, Math.min(92, Math.round(((hx - rr.left) / rr.width) * 100)));
-      }
-    }
-    el.style.setProperty("--v34-from-x", `${fromX}px`);
-    el.style.setProperty("--v34-from-y", `${fromY}px`);
-    el.style.transformOrigin = `${originPct}% top`;
-  }
-
   function layoutToastStack() {
     activeToasts.forEach((item, i) => {
       item.el.setAttribute("data-slot", String(Math.min(i, MAX_TOASTS - 1)));
@@ -1522,7 +1573,6 @@
       dismissToast(activeToasts[activeToasts.length - 1]);
     }
     activeToasts.unshift(item);
-    applyHeartOrigin(el, root);
     stack.prepend(el);
     layoutToastStack();
     void el.offsetWidth;
@@ -1922,7 +1972,7 @@
           <circle r="8.5" class="v34-arc-halo"/>
           <g class="v34-arc-sun">
             <circle r="4.6" fill="#FBBF24"/>
-            <path d="M0-7.4V-6M0 6v1.4M-7.4 0H-6M6 0h1.4M-5.2-5.2l1 1M4.2 4.2l1 1M-5.2 5.2l1-1M4.2-4.2l1-1" stroke="#F59E0B" stroke-width="1.3" stroke-linecap="round"/>
+            <path d="M0-7.4V-6M0 6v1.4M-7.4 0H-6M6 0h1.4M-5.2-5.2l1 1M4.2 4.2l1 1M-5.2 5.2l1-1M4.2-4.2l1-1" stroke="#F59E0B" stroke-width="1.9" stroke-linecap="round"/>
           </g>
           <g class="v34-arc-moon">
             <path d="M-1.5-5.2a5.4 5.4 0 1 0 6.8 6.8 4.2 4.2 0 0 1-6.8-6.8z" fill="#E0E7FF"/>
@@ -2267,13 +2317,13 @@
     inp.addEventListener("blur", () => setTimeout(() => { menu.hidden = true; }, 160));
   };
 
-  // ---- Drag-Lift Reordering ([data-drag-handle] instant OR 220ms short-hold on row) ----
+  // ---- Drag-Lift Reordering ([data-drag-handle] instant OR 180ms short-hold on row / thumbnail front) ----
   function wireDragList(listEl, onReorder) {
     if (!listEl || listEl._v34Drag) return;
     listEl._v34Drag = true;
     listEl.dataset.v34Wired = "1";
 
-    const HOLD_MS = 220;
+    const HOLD_MS = 180;
     const MOVE_SLOP = 8;
     const hasTouch = "ontouchstart" in window || (navigator && navigator.maxTouchPoints > 0);
     const prevRows = () => Array.from(listEl.children).filter((c) => !c.classList.contains("v34-collapse"));
@@ -2293,7 +2343,7 @@
       if (!sess || !sess.active) return;
       const scrollNow = sess.scroller ? sess.scroller.scrollTop : (window.scrollY || 0);
       const dy = (clientY - sess.startY) + (scrollNow - sess.startScroll) - (sess.row.offsetTop - sess.anchorTop);
-      sess.row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(1.02)`;
+      sess.row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(1.025)`;
     }
 
     function swapAtY(clientY) {
@@ -2429,20 +2479,29 @@
       if (!e.touches || e.touches.length !== 1) return;
       if (e.target.closest && e.target.closest('[data-action="v32-plrm"], [data-action="v18-del-pli"], [data-drag-no], .v34-swipe-act')) return;
       const handle = e.target.closest && e.target.closest("[data-drag-handle]");
-      if (!handle) return;
-      const row = handle.closest(".v32-vr, .v18-row, [data-id]");
+      const row = (handle || e.target).closest && (handle || e.target).closest(".v32-vr, .v18-row, [data-id]");
       if (!row || row.parentElement !== listEl) return;
       const t = e.touches[0];
-      e.preventDefault();
-      e.stopPropagation();
+      if (handle) {
+        // Hold the "=" bar: lift instantly, never let the row scroll away
+        e.preventDefault();
+        e.stopPropagation();
+      }
       startSession(row, handle, t.clientX, t.clientY, true);
     }, { passive: false });
 
     listEl.addEventListener("touchmove", (e) => {
-      if (!sess || !sess.isTouch || !sess.fromHandle || !e.touches || !e.touches.length) return;
+      if (!sess || !sess.isTouch || !e.touches || !e.touches.length) return;
       const t = e.touches[0];
       sess.lastY = t.clientY;
-      if (!sess.active) return;
+      if (!sess.active) {
+        // Not lifted yet: a real scroll/swipe wins, cancel the pending hold
+        if (Math.hypot(t.clientX - sess.startX, t.clientY - sess.startY) > MOVE_SLOP) {
+          sess.cancelled = true;
+          cleanupSession(false);
+        }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       swapAtY(t.clientY);

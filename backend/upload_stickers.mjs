@@ -11,6 +11,7 @@
  *
  * Usage:
  *   node backend/upload_stickers.mjs                # upload images & upsert packs/stickers
+ *   node backend/upload_stickers.mjs --github <owner/repo>  # skip Storage; upsert packs/stickers from the aurora-assets GitHub CDN (jsDelivr, raw.githubusercontent.com for >19 MB files)
  *   node backend/upload_stickers.mjs --force        # re-upload all images even if already in Storage
  *   node backend/upload_stickers.mjs --skip-upload  # skip Storage upload, upsert DB rows only
  *   node backend/upload_stickers.mjs --dry-run      # preview packs, tags, and URLs without changes
@@ -34,6 +35,21 @@ const MIME_BY_EXT = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
 };
+
+// jsDelivr caps a single gh file at 20 MB; above the 19 MB safety margin we serve straight from GitHub raw.
+const RAW_URL_THRESHOLD_BYTES = 19 * 1024 * 1024;
+const GITHUB_BRANCH = "main";
+
+/**
+ * Build a card-free GitHub CDN URL for a sticker asset.
+ *   jsDelivr      -> https://cdn.jsdelivr.net/gh/<owner/repo>@main/<path>
+ *   GitHub raw    -> https://raw.githubusercontent.com/<owner/repo>/main/<path>  (files > 19 MB)
+ */
+function githubAssetUrl(repo, encodedRemote, size) {
+  return size > RAW_URL_THRESHOLD_BYTES
+    ? `https://raw.githubusercontent.com/${repo}/${GITHUB_BRANCH}/${encodedRemote}`
+    : `https://cdn.jsdelivr.net/gh/${repo}@${GITHUB_BRANCH}/${encodedRemote}`;
+}
 
 function parseDotEnv(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -347,14 +363,27 @@ async function upsertPackAndStickers(env, pack, items) {
 }
 
 async function main() {
-  const args = new Set(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
   if (args.has("--help") || args.has("-h")) {
-    console.log("Usage: node backend/upload_stickers.mjs [--force] [--skip-upload] [--dry-run]");
+    console.log("Usage: node backend/upload_stickers.mjs [--force] [--skip-upload] [--dry-run] [--github <owner/repo>]");
     return;
   }
 
+  // --github <owner/repo> (or --github=<owner/repo>): serve stickers from the aurora-assets GitHub CDN instead of Supabase Storage.
+  const ghIdx = argv.findIndex((a) => a === "--github" || a.startsWith("--github="));
+  let githubRepo = "";
+  if (ghIdx !== -1) {
+    const raw = argv[ghIdx];
+    githubRepo = (raw.includes("=") ? raw.slice(raw.indexOf("=") + 1) : argv[ghIdx + 1] || "")
+      .trim()
+      .replace(/^\/+|\/+$/g, "");
+  }
+  const useGithub = Boolean(githubRepo);
+
   const forceUpload = args.has("--force");
-  const skipUpload = args.has("--skip-upload");
+  // GitHub CDN mode never touches Supabase Storage — only the Postgres rows are upserted.
+  const skipUpload = args.has("--skip-upload") || useGithub;
   const dryRun = args.has("--dry-run");
   const env = loadEnv();
 
@@ -366,6 +395,9 @@ async function main() {
 
   const totalFiles = packs.reduce((sum, p) => sum + p.files.length, 0);
   console.log(`[stickers] Found ${packs.length} pack(s) with ${totalFiles} sticker(s) in raw_stickers/`);
+  if (useGithub) {
+    console.log(`[stickers] GitHub CDN mode (${GITHUB_BRANCH} branch of ${githubRepo}): image_url -> cdn.jsdelivr.net / raw.githubusercontent.com. Storage upload skipped; only sticker_packs/stickers rows are upserted.`);
+  }
 
   if (!dryRun && (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY)) {
     throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_KEY (set in environment or .env / backend/.env)");
@@ -379,16 +411,22 @@ async function main() {
   for (const pack of packs) {
     const items = pack.files.map((file, idx) => {
       const ext = path.extname(file).toLowerCase();
+      const localPath = path.join(pack.dirPath, file);
       const remotePath = `${pack.folderSlug}/${file}`;
       const encodedRemote = `${encodeURIComponent(pack.folderSlug)}/${encodeURIComponent(file)}`;
+      // GitHub CDN keeps the original folder name (e.g. stickers/Outline/<file>) rather than the DB slug.
+      const githubRemote = `stickers/${encodeURIComponent(pack.folderName)}/${encodeURIComponent(file)}`;
       const baseHost = env.SUPABASE_URL || "https://<SUPABASE_PROJECT>.supabase.co";
-      const imageUrl = `${baseHost}/storage/v1/object/public/${encodeURIComponent(env.STICKERS_BUCKET)}/${encodedRemote}`;
+      const storageUrl = `${baseHost}/storage/v1/object/public/${encodeURIComponent(env.STICKERS_BUCKET)}/${encodedRemote}`;
+      const imageUrl = useGithub
+        ? githubAssetUrl(githubRepo, githubRemote, fs.statSync(localPath).size)
+        : storageUrl;
 
       return {
         file,
         ext,
         mime: MIME_BY_EXT[ext] || "application/octet-stream",
-        localPath: path.join(pack.dirPath, file),
+        localPath,
         remotePath,
         encodedRemote,
         emojiTag: toEmojiTag(file),

@@ -49,7 +49,7 @@
     const box = document.createElement("div");
     box.className = "v22-sugg";
     box.innerHTML = `<div class="v17-sec">Accounts to follow<button type="button" data-action="v22-all">${showAll ? "Show less" : "See all"}</button></div>`
-      + people.slice(0, showAll ? 30 : 5).map((u) => `<div class="v17-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>@${esc(u.username)}</b><span class="sub">${esc(u.display_name || "")}</span></div>
+      + people.slice(0, showAll ? 30 : 5).map((u) => `<div class="v17-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.username)}${App.verifiedBadge(u)}</b><span class="sub">${esc(u.display_name || "")}</span></div>
         <span class="v22-fw">${App.followBtn(u)}</span><button type="button" class="v17-x" data-action="v22-dismiss" data-user="${esc(u.username)}" aria-label="Dismiss">${icon("close")}</button></div>`).join("");
     list.appendChild(box);
   }

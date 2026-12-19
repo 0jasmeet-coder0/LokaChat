@@ -137,7 +137,7 @@
     }
     unseen.forEach((g) => {
       html += `<div class="story-item" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "new", g.author.id)}</span>
-        <span class="nm ellipsis">${esc(handleOf(g.author))}</span></div>`;
+        <span class="nm ellipsis">${esc(handleOf(g.author))}${App.verifiedBadge(g.author)}</span></div>`;
     });
 
     // 2. Suggested Accounts right after unwatched stories
@@ -148,13 +148,13 @@
         <span class="story-av-wrap"><span class="story-sugg-av">${avatar(u, "l")}
         <button type="button" class="story-follow-badge ${on ? "on" : ""}" data-action="story-follow" data-user="${esc(u.username)}" data-following="${on ? 1 : 0}" aria-label="${on ? "Following" : "Follow"} ${esc(handle)}">${on ? FOLLOW_CHECK_SVG : FOLLOW_PLUS_SVG}</button>
         </span></span>
-        <span class="nm ellipsis">${esc(handle)}</span></div>`;
+        <span class="nm ellipsis">${esc(handle)}${App.verifiedBadge(u)}</span></div>`;
     });
 
     // 3. Already Watched Stories strictly at the far right end
     seen.forEach((g) => {
       html += `<div class="story-item story-seen" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "seen", g.author.id)}</span>
-        <span class="nm ellipsis">${esc(handleOf(g.author))}</span></div>`;
+        <span class="nm ellipsis">${esc(handleOf(g.author))}${App.verifiedBadge(g.author)}</span></div>`;
     });
     return html;
   };
@@ -189,7 +189,7 @@
       const isVid = isVideo(s);
       root.innerHTML = `<div class="story-stage">
         <div class="story-top"><div class="story-bars">${g.items.map((_, k) => `<i><b style="width:${k < ii ? 100 : 0}%"></b></i>`).join("")}</div>
-          <div class="row">${avatar(g.author, "s")}<div class="grow"><b>${esc(g.author.display_name)}</b>
+          <div class="row">${avatar(g.author, "s")}<div class="grow"><b>${esc(g.author.display_name)}${App.verifiedBadge(g.author)}</b>
           <span class="muted small"> ${App.timeAgo(s.created_at)}</span></div>
           ${s.author.id === S.user.id ? `<button class="icon-btn" data-sv="del" aria-label="Delete story">${icon("trash")}</button>` : ""}
           <button class="icon-btn" data-sv="close" aria-label="Close">${icon("close")}</button></div></div>
@@ -261,7 +261,7 @@
   function ccard(p) {
     return `<article class="ccard card" data-dbl="like-post" data-id="${esc(p.id)}">
       <div class="row"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
-        <div class="grow"><b>${esc(p.author.display_name)}</b><div class="muted small">@${esc(p.author.username)} · ${App.timeAgo(p.created_at)}</div></div></div>
+        <div class="grow"><b>${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</b><div class="muted small">@${esc(p.author.username)} · ${App.timeAgo(p.created_at)}</div></div></div>
       ${p.title ? `<h3 class="c-title">${esc(p.title)}</h3>` : ""}
       ${p.caption ? `<p class="c-text">${esc(p.caption)}</p>` : ""}
       ${p.media_url ? `<img class="c-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}

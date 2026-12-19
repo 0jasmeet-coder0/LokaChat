@@ -73,6 +73,20 @@
     const role = String(user.role || "").trim().toLowerCase();
     return !!(user.is_admin || role === "admin" || role === "owner");
   };
+
+  /** v35: Official Verified Blue Tick. Scalloped seal (Electric Aurora Blue) + crisp white check. */
+  const V_BADGE_SVG =
+    '<svg class="v34-vbadge" viewBox="0 0 24 24" width="15" height="15" role="img" aria-label="Verified" focusable="false">' +
+    '<path class="v34-vbadge-seal" d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#1D9BF0"/>' +
+    '<path d="M7.1 12.35l3.1 3.1 6.7-7" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>' +
+    "</svg>";
+  App.verifiedBadge = (u) => {
+    if (!u) return "";
+    const role = String(u.role || "").trim().toLowerCase();
+    const handle = String(u.username || u.handle || "").trim().toLowerCase().replace(/^@/, "");
+    const on = !!(u.is_verified || u.is_official || u.is_admin || role === "admin" || role === "owner" || handle === "jxss_oni");
+    return on ? V_BADGE_SVG : "";
+  };
   App.isPremium = (u) => {
     const user = u || (App.S && App.S.user);
     return !!(user && (App.isAdmin(user) || user.is_premium || user.is_platform_premium));
