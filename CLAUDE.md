@@ -859,3 +859,10 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - Forced the vibe gradients and matching tails onto thought clouds while keeping Note sheets neutral. The cloud overlaps the avatar rim in the tray and composer.
 - Shared passive touch and wheel gesture handling between Home and Messages. Layout-driven scroll changes no longer release the tuck.
 - Updated the app shell version to `lokachat-v35-6`.
+
+## v35.7 (2026-12-20) Compact Notes and Home stories tuck
+
+- Feathered the Fire video stage, removed the viewer badge and decorative cloud dots, and rendered active lyrics in solid white.
+- Restored the original music library entry from Git history with inline preview and direct song selection for Notes.
+- Reduced thought-cloud and viewer dimensions. Home now tucks Stories with the header using the existing gesture lock.
+- Updated the app shell version to `lokachat-v35-7`.

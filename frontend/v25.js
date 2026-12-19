@@ -2077,6 +2077,8 @@
     if (homeTopHidden === !!on) return;
     homeTopHidden = !!on;
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
+    const home = $('[data-pane="home"]'), stories = home && $(".home-stories-tuck", home);
+    if (stories) stories.inert = homeTopHidden;
   };
   const hasScrolledAncestor = (target) => {
     for (let n = target && target.nodeType === 1 ? target : target && target.parentElement; n && n !== document.body; n = n.parentElement) {

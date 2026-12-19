@@ -662,7 +662,7 @@
     mount(pane) {
       const cur = S.homeTab || "recommended";
       const subPanes = TABS.map(([k]) => `<div class="home-subpane" data-home-feed="${k}"${k === cur ? ' id="feed"' : ""} style="display:${k === cur ? "block" : "none"}"></div>`).join("");
-      pane.innerHTML = `<div class="page"><div class="story-bar hscroll" id="story-bar"></div>
+      pane.innerHTML = `<div class="page"><div class="home-stories-tuck"><div class="home-stories-inner"><div class="story-bar hscroll" id="story-bar"></div></div></div>
         <div class="sticky-tabs"><div class="subtabs hscroll" id="home-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" data-nolock data-action="home-tab" data-tab="${k}" class="${k === S.homeTab ? "on" : ""}" aria-selected="${k === S.homeTab ? "true" : "false"}">${l}</button>`).join("")}</div>
         <button type="button" class="dock-plus" data-action="create-type" data-type="post" aria-label="Create">+</button></div>
         <div id="feed-host" class="home-feed-host">${subPanes}</div></div>`;

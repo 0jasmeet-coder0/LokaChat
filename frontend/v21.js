@@ -486,16 +486,17 @@
   App.musicLibrary = (opts) => {
     opts = opts || {};
     const canClip = opts.clip !== false;
-    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = CLIP, dur = CLIP, m = null, drag = false, grab = 0;
+    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = CLIP, dur = CLIP, m = null, drag = false, grab = 0, quickTimer = 0;
     const saved = (url) => (App.cacheGet("audios") || []).some((a) => a.url === url);
-    const play = () => { App.stopChip(); App.playClip({ url: sel.url, start, len: canClip ? len : 0 }); };
+    const play = () => { App.stopChip(); App.playClip({ url: sel.url, start, len: canClip || opts.quickPick ? len : 0 }); };
     const paint = () => {
       const box = $(".lib10-list", m.el); if (!box) return;
       $$("img", box).forEach((im) => im.removeAttribute("src"));
       box.innerHTML = "";
-      box.innerHTML = list.length ? list.map((t, i) => `<div class="mlib-row ${sel && sel.url === t.url ? "playing" : ""}" data-i="${i}"><span class="cv">${art(t)}<span class="eq"><i></i><i></i><i></i></span></span>
+      box.innerHTML = list.length ? list.map((t, i) => `<div class="mlib-row ${sel && sel.url === t.url ? "playing" : ""}" data-i="${i}" ${opts.quickPick ? 'role="button" tabindex="0" aria-label="Select song"' : ""}><span class="cv">${art(t)}<span class="eq"><i></i><i></i><i></i></span></span>
         <div class="grow"><b class="ellipsis">${sel && sel.url === t.url ? '<span class="eq"><i></i><i></i><i></i></span>' : ""}${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist || "")}${t.dur ? " · " + App.dur(t.dur) : ""}</div></div>
-        <button type="button" class="lib10-bm ${saved(t.url) ? "on" : ""}" data-bm aria-label="Save audio">${icon("bookmark")}</button></div>`).join("") : '<p class="muted small center">No songs found.</p>';
+        ${opts.quickPick ? `<button type="button" class="lib10-preview" data-preview10 aria-label="${sel && sel.url === t.url ? "Pause preview" : "Play preview"}">${icon(sel && sel.url === t.url ? "pause" : "play")}</button>` : ""}
+        ${opts.quickPick ? "" : `<button type="button" class="lib10-bm ${saved(t.url) ? "on" : ""}" data-bm aria-label="Save audio">${icon("bookmark")}</button>`}</div>`).join("") : '<p class="muted small center">No songs found.</p>';
     };
     const load = async () => {
       const my = ++seq, box = $(".lib10-list", m.el); if (!box) return;
@@ -508,7 +509,12 @@
       <div class="lib10-tabs">${TABS.map(([k, l]) => `<button type="button" data-tab10="${k}">${l}</button>`).join("")}</div><div class="lib10-list"></div>
       <div class="lib10-dock" hidden><div class="lib10-wave" hidden><div class="wave v21-wave" data-noswipe></div><div class="wave-meta"><span class="from"></span><b class="span"></b><span class="to"></span></div></div>
       <div class="lib10-now"><span class="cv"></span><div class="grow"><b class="ellipsis"></b><div class="muted small ellipsis"></div></div><button type="button" class="ok" data-ok aria-label="Use this song">${icon("check")}</button></div></div></div>`,
-      { cls: "wide stack2 note-win lib10", noFocus: true, onClose: () => App.stopClip() });
+      { cls: "wide stack2 note-win lib10", noFocus: true, onClose: () => { clearTimeout(quickTimer); App.stopClip(); } });
+    if (opts.quickPick) m.el.addEventListener("keydown", (e) => {
+      if (e.target.matches(".mlib-row") && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault(); e.target.click();
+      }
+    });
     const waveBox = $(".lib10-wave", m.el), wave = $(".wave", waveBox);
     const layout = () => {
       const win = $(".win", wave); if (!win) return;
@@ -545,17 +551,33 @@
       if (row) {
         const t = list[Number(row.dataset.i)]; if (!t) return;
         if (t.dz) {   // Deezer links expire: swap in the iTunes preview before playing, saving or picking
-          const i = Number(row.dataset.i), bm = !!e.target.closest("[data-bm]");
+          const i = Number(row.dataset.i), bm = !!e.target.closest("[data-bm]"), preview = !!e.target.closest("[data-preview10]");
           search(t.title + " " + t.artist).then((found) => {
             if (!found.length) { toast("No preview for this song", "err"); return; }
             if (list[i] !== t) return;
             list[i] = found[0]; paint();
             const again = $(`.mlib-row[data-i="${i}"]`, m.el);
-            if (again) (bm ? $("[data-bm]", again) : again).click();
+            if (again) (bm ? $("[data-bm]", again) : preview ? $("[data-preview10]", again) : again).click();
           }).catch((er) => fail(er));
           return;
         }
         if (e.target.closest("[data-bm]")) { App.toggleAudio({ title: t.title, artist: t.artist, url: t.url, cover: t.cover }).then(paint); paint(); return; }
+        if (opts.quickPick) {
+          if (e.target.closest("[data-preview10]")) {
+            clearTimeout(quickTimer);
+            if (sel && sel.url === t.url) { App.stopClip(); sel = null; }
+            else {
+              sel = t; start = 0; len = CLIP; play();
+              quickTimer = setTimeout(() => { sel = null; if (m.el.isConnected) paint(); }, CLIP * 1000);
+            }
+            paint();
+          } else {
+            App.stopClip(); m.close();
+            if (opts.onPick) opts.onPick({ title: t.title, artist: t.artist || "", url: t.url, cover: t.cover || "", dur: t.dur || 0 });
+          }
+          e.stopImmediatePropagation();
+          return;
+        }
         sel = t; start = 0; len = CLIP; dur = t.dur || CLIP;
         const dock = $(".lib10-dock", m.el); dock.hidden = false;
         const dockCv = $(".lib10-now .cv", dock);
