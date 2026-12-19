@@ -696,3 +696,68 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 @media (prefers-reduced-motion: reduce) {
   .v23-cinema-stage .v23-fx.vb-disco .v23-ball { animation: none; transform: none; }
 }
+
+/* Vibe colors belong to the thought cloud and its tail. */
+#v23-tray .v23-item > .v23-bub.vb-fire,
+.v23-comp .v23-bub.vb-fire,
+.v23-bub.vb-fire, .v23-bub[data-vibe="fire"], [data-vibe="fire"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #9A3412 0%, #EA580C 52%, #E11D48 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 18px rgba(234, 88, 12, 0.32) !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub.vb-heart,
+.v23-comp .v23-bub.vb-heart,
+.v23-bub.vb-heart, .v23-bub[data-vibe="heart"], [data-vibe="heart"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #9D174D 0%, #EC4899 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 18px rgba(236, 72, 153, 0.32) !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub.vb-disco,
+.v23-comp .v23-bub.vb-disco,
+.v23-bub.vb-disco, .v23-bub[data-vibe="disco"], [data-vibe="disco"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #6D28D9 0%, #C026D3 50%, #0284C7 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 18px rgba(192, 38, 211, 0.32) !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub.vb-chill,
+.v23-comp .v23-bub.vb-chill,
+.v23-bub.vb-chill, .v23-bub[data-vibe="chill"], [data-vibe="chill"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #312E81 0%, #1D4ED8 58%, #0E7490 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.30) !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub.vb-classic,
+.v23-comp .v23-bub.vb-classic,
+.v23-bub.vb-classic, .v23-bub[data-vibe="classic"], [data-vibe="classic"] .v23-bub {
+  --v23-cloud-bg: #22252E;
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub::before, #v23-tray .v23-item > .v23-bub::after,
+.v23-comp .v23-bub::before, .v23-comp .v23-bub::after,
+.v23-bub.vb-fire::before, .v23-bub.vb-fire::after,
+.v23-bub.vb-heart::before, .v23-bub.vb-heart::after,
+.v23-bub.vb-disco::before, .v23-bub.vb-disco::after,
+.v23-bub.vb-chill::before, .v23-bub.vb-chill::after {
+  background: var(--v23-cloud-bg, #22252E) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub, .v23-comp .v23-bub.big {
+  position: relative !important;
+  z-index: 10 !important;
+  margin-bottom: -14px !important;
+}
+.v23-comp .v23-stage { padding-bottom: 0 !important; z-index: 3 !important; }
+.v23-comp .v24-pfp { z-index: 2 !important; }
+.modal.v23-viewer, .modal.v23-comp, .v23-view { background: #121318 !important; }

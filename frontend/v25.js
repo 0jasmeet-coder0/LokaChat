@@ -2071,21 +2071,13 @@
     else if (out) out.before(box);
     else page.append(box);
   }
-  // v32.4: Home page scroll behavior: hide #topbar on scroll down, keep hidden while scrolling up mid-feed,
-  // and only reveal #topbar when completely back at the top (scrollTop <= 10). Keep feed tabs pinned at top: 0.
-  let homeLastY = 0, homeAcc = 0, homeTopHidden = false, homeLockUntil = 0;
+  // Home shares the inbox gesture handler so layout changes cannot release the tuck.
+  let homeTopHidden = false;
   const setHomeTopHidden = (on) => {
     if (homeTopHidden === !!on) return;
     homeTopHidden = !!on;
-    homeLockUntil = performance.now() + 300;
-    homeAcc = 0;
     document.body.classList.toggle("home-topbar-hidden", homeTopHidden);
-    if (on) setTimeout(() => {
-      if (document.body.dataset.route === "home" && homeTopHidden && getHomeScrollY() <= 8) setHomeTopHidden(false);
-    }, 310);
   };
-  let homeScroller = document;
-  const getHomeScrollY = () => homeScroller === document ? window.scrollY : homeScroller.scrollTop;
   const hasScrolledAncestor = (target) => {
     for (let n = target && target.nodeType === 1 ? target : target && target.parentElement; n && n !== document.body; n = n.parentElement) {
       if (n.scrollTop > 1) return true;
@@ -2093,40 +2085,22 @@
     return false;
   };
   function syncHomeChrome() {
-    if (document.body.dataset.route !== "home") {
-      homeLastY = 0; homeAcc = 0; homeScroller = document;
-      setHomeTopHidden(false);
-      return;
-    }
-    const y = getHomeScrollY();
-    if (performance.now() < homeLockUntil) { homeLastY = y; homeAcc = 0; return; }
-    if (y <= 8) {
-      homeLastY = y; homeAcc = 0;
-      setHomeTopHidden(false);
-      return;
-    }
-    const dy = y - homeLastY;
-    homeLastY = y;
-    if (dy > 0 && !homeTopHidden) {
-      homeAcc += dy;
-      if (y > 24) setHomeTopHidden(true);
-    } else if (dy < 0) {
-      homeAcc = 0;
-      // Intentionally keep #topbar hidden while scrolling up mid-feed until scrollTop <= 10
-    }
+    if (document.body.dataset.route !== "home") setHomeTopHidden(false);
   }
   App.syncHomeChrome = syncHomeChrome;
-  let homeScrollQueued = false;
-  const onHomeScroll = (event) => {
-    if (document.body.dataset.route !== "home") { homeScroller = document; return; }
-    const target = event.target, home = $('[data-pane="home"]');
-    if (target !== document && (!home || !(target instanceof Element) || !target.contains(home))) return;
-    homeScroller = target === document ? document : target;
-    if (homeScrollQueued) return;
-    homeScrollQueued = true;
-    requestAnimationFrame(() => { homeScrollQueued = false; syncHomeChrome(); });
-  };
-  document.addEventListener("scroll", onHomeScroll, { capture: true, passive: true });
+  App.bindTuckGestures(document.body, (target) => {
+    if (document.body.dataset.route !== "home" || !(target instanceof Element) ||
+        target.closest(".modal-back, .drawer, .hscroll, input, textarea")) return null;
+    const home = $('[data-pane="home"]');
+    if (!home || !home.contains(target)) return null;
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document;
+  }, (direction, y) => {
+    if (direction === "down") setHomeTopHidden(true);
+    else if (y <= 24) setHomeTopHidden(false);
+  });
 
   const routed = App.onRouted;
   App.onRouted = function (name) {

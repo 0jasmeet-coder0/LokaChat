@@ -7,6 +7,59 @@
   "use strict";
   const App = window.App, S = App.S, api = window.LokaApi;
   const { $, $$, esc, icon, avatar, toast, fail, modal } = App;
+  // Only input gestures change the tucked state. Layout-driven scroll events never do.
+  App.bindTuckGestures = (owner, resolveScroller, onGesture) => {
+    let touch = null;
+    const options = { passive: true, capture: true };
+    const top = (scroller) => scroller === document
+      ? Math.max(0, window.scrollY || (document.scrollingElement && document.scrollingElement.scrollTop) || 0)
+      : Math.max(0, scroller.scrollTop);
+    const dispose = () => {
+      document.removeEventListener("touchstart", start, true);
+      document.removeEventListener("touchmove", move, true);
+      document.removeEventListener("touchend", end, true);
+      document.removeEventListener("touchcancel", end, true);
+      document.removeEventListener("wheel", wheel, true);
+    };
+    const resolve = (target) => {
+      if (!owner.isConnected) { dispose(); return null; }
+      return resolveScroller(target);
+    };
+    function start(e) {
+      touch = null;
+      if (e.touches.length !== 1) return;
+      const scroller = resolve(e.target), p = e.touches[0];
+      if (scroller) touch = { scroller, id: p.identifier, x: p.clientX, y: p.clientY, distance: 0, dx: 0 };
+    }
+    function move(e) {
+      if (!touch || e.touches.length !== 1) { touch = null; return; }
+      const p = Array.from(e.touches).find((t) => t.identifier === touch.id);
+      if (!p) { touch = null; return; }
+      const dy = p.clientY - touch.y;
+      touch.dx += p.clientX - touch.x;
+      touch.x = p.clientX; touch.y = p.clientY;
+      if (dy && Math.sign(dy) !== Math.sign(touch.distance)) touch.distance = 0;
+      touch.distance += dy;
+      if (Math.abs(touch.dx) > Math.abs(touch.distance) && Math.abs(touch.dx) > 12) return;
+      if (touch.distance < -10) onGesture("down", top(touch.scroller));
+      else if (touch.distance > 12) onGesture("up", top(touch.scroller));
+    }
+    function end() { touch = null; }
+    function wheel(e) {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const scroller = resolve(e.target);
+      if (!scroller) return;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+      if (dy > 10) onGesture("down", top(scroller));
+      else if (dy < -12) onGesture("up", top(scroller));
+    }
+    document.addEventListener("touchstart", start, options);
+    document.addEventListener("touchmove", move, options);
+    document.addEventListener("touchend", end, options);
+    document.addEventListener("touchcancel", end, options);
+    document.addEventListener("wheel", wheel, options);
+    return dispose;
+  };
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast("Device storage is full", "err"); } };
 
@@ -169,7 +222,7 @@
     $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
 
     // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
-    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), qIn = $("#chat-q", pane);
+    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane);
     const fallbackNotes = $("#notes-row", pane);
     if (listWrap && fallbackNotes && !$(".v23-tuck-shell", listWrap)) {
       const shell = document.createElement("div"), inner = document.createElement("div");
@@ -179,58 +232,22 @@
       shell.appendChild(inner);
       inner.appendChild(fallbackNotes);
     }
-    let lastScrollY = { chats: 0, channels: 0 }, scrollTravel = { chats: 0, channels: 0 };
-    // v23.js injects #v23-tray in place of #notes-row; either one is "the Notes row".
-    const notesRow = () => {
-      const tray = $("#v23-tray", pane);
-      if (tray && tray.offsetHeight) return tray;
-      return $("#notes-row", pane);
-    };
-    const syncNotesHeight = () => {
-      if (!listWrap || listWrap.classList.contains("notes-tucked")) return;
-      const el = notesRow();
-      if (!el) return;
-      const h = Math.round(el.getBoundingClientRect().height);
-      if (h > 20) listWrap.style.setProperty("--v35-notes-h", h + 2 + "px");
-    };
-    // Binary snap: the class flips once and the 240ms CSS transition plays the whole tuck / untuck. While it plays the scroller
-    // is resized by the collapsing row (which clamps scrollTop), so scroll events are ignored until it settles and then re-baselined.
-    let tuckLockUntil = 0, rebaseT = 0;
-    const rebase = () => {
-      [[v17List, "chats"], [src, "channels"]].forEach(([el, k]) => { if (el) { lastScrollY[k] = Math.max(0, el.scrollTop); scrollTravel[k] = 0; } });
-      const active = [v17List, src].find((el) => el && !el.hidden && el.getClientRects().length);
-      if (active && active.scrollTop <= 8 && listWrap.classList.contains("notes-tucked")) setNotesHidden(false);
-    };
     const setNotesHidden = (hide) => {
       if (!listWrap) return;
-      if (hide && ((qIn && (document.activeElement === qIn || qIn.value.trim())) || document.body.classList.contains("in-chat"))) hide = false;
-      const want = !!hide;
-      syncNotesHeight();                          // capture the natural height before collapsing (no-op while tucked)
-      if (want === listWrap.classList.contains("notes-tucked")) return;
-      tuckLockUntil = performance.now() + 320;
-      listWrap.classList.toggle("notes-tucked", want);
-      clearTimeout(rebaseT); rebaseT = setTimeout(rebase, 340);
+      if (document.body.classList.contains("in-chat")) return;
+      listWrap.classList.toggle("notes-tucked", !!hide);
     };
     pane._v35SetNotesHidden = setNotesHidden;
-    const onInboxScroll = (event) => {
-        const el = event.target;
-        const key = el === v17List ? "chats" : el === src ? "channels" : null;
-        if (!pane.isConnected) { document.removeEventListener("scroll", onInboxScroll, true); return; }
-        if (!key || !el || el.hidden || !el.getClientRects().length ||
-            !["messages", "chats"].includes(document.body.dataset.route)) return;
-        const y = Math.max(0, el.scrollTop);
-        if (performance.now() < tuckLockUntil) { lastScrollY[key] = y; scrollTravel[key] = 0; return; }
-        const dy = y - (lastScrollY[key] || 0);
-        lastScrollY[key] = y;
-        if (dy && Math.sign(dy) !== Math.sign(scrollTravel[key])) scrollTravel[key] = 0;
-        scrollTravel[key] += dy;
-        if (y <= 8) { setNotesHidden(false); scrollTravel[key] = 0; }
-        else if (dy > 0 && y > 20) setNotesHidden(true);
-        else if (scrollTravel[key] < -10) setNotesHidden(false);
-    };
-    document.addEventListener("scroll", onInboxScroll, { passive: true, capture: true });
-    if (qIn) qIn.addEventListener("focus", () => setNotesHidden(false));
-    requestAnimationFrame(syncNotesHeight);
+    if (pane._disposeNotesTuck) pane._disposeNotesTuck();
+    pane._disposeNotesTuck = App.bindTuckGestures(pane, (target) => {
+      if (!["messages", "chats"].includes(document.body.dataset.route) || !(target instanceof Element) ||
+          target.closest(".modal-back, .drawer, .hscroll, input, textarea")) return null;
+      const el = target.closest("#v17-list, #chat-scroll");
+      return el && (el === v17List || el === src) && !el.hidden && el.getClientRects().length ? el : null;
+    }, (direction, y) => {
+      if (direction === "down") setNotesHidden(true);
+      else if (y <= 24) setNotesHidden(false);
+    });
   };
   App.loadFollowRequests = (force) => App.swr("follow-requests", async () => (await api.get("/follow-requests")).requests || [], (reqs, fromCache) => {
     followReqs = reqs || [];
@@ -243,23 +260,17 @@
     if (!App.swrIsFresh("people:suggested", App.TTL_15M)) loadSugg(false).catch(() => {});
     const r = show1.apply(this, arguments);
     sync(); decorateNotes();
-    const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
     return r;
   };
   App.actions["v17-tab"] = (el) => {
     view = "main";
     App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });
     sync();
-    const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
   };
   App.actions["v17-requests"] = () => {
     view = view === "requests" ? "main" : "requests";
     App.actions["msg-tab"]({ dataset: { tab: "chats" } });
     sync();
-    const pane = $('[data-pane="messages"]');
-    if (pane && pane._v35SetNotesHidden) pane._v35SetNotesHidden(false);
   };
   App.actions["v17-all"] = () => { allSugg = !allSugg; sync(); };
   App.actions["v17-fr"] = async (el, ev) => {

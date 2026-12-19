@@ -853,3 +853,9 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - Separated Fire video from foreground particles and raised the video above the sheet edge. Disco now uses a canvas-projected rotating sphere with a bouncing cord.
 - Routed inbox scroll handling through capture on the active list and Home handling through its vertical scroller. Updated the header and Notes transitions.
 - Updated the app shell version to `lokachat-v35-5`.
+
+## v35.6 (2026-12-20) Thought cloud colors and gesture-locked scrolling
+
+- Forced the vibe gradients and matching tails onto thought clouds while keeping Note sheets neutral. The cloud overlaps the avatar rim in the tray and composer.
+- Shared passive touch and wheel gesture handling between Home and Messages. Layout-driven scroll changes no longer release the tuck.
+- Updated the app shell version to `lokachat-v35-6`.

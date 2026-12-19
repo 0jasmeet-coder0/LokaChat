@@ -481,7 +481,7 @@
     const t = n.music_track, q = n.prompt_question, vb = vibe(n.vibe), emo = vb !== "classic";
     // v34.8: an emotional Vibe Note marquees its song title so friends feel the mood before tapping; Classic stays clean
     const title = t ? (emo ? `<span class="v23-mq-clip"><b class="mq"><i>${esc(t.title)}</i></b></span>` : `<b>${esc(t.title)}</b>`) : "";
-    return `<span class="v23-bub t-${theme(n.theme_color)} vb-${vb}">${vibeBadge(vb)}${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 10v4M12 5v14M18 8v8"/></svg>${title}</span><small class="ar">${esc(t.artist || "")}</small>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
+    return `<span class="v23-bub t-${theme(n.theme_color)} vb-${vb}" data-vibe="${vb}">${vibeBadge(vb)}${q ? `<i class="q">${esc(q)}</i>` : ""}${t ? `<span class="m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 10v4M12 5v14M18 8v8"/></svg>${title}</span><small class="ar">${esc(t.artist || "")}</small>` : ""}${n.text ? `<span class="tx">${esc(n.text)}</span>` : ""}${own && !n.text && !t ? '<span class="tx">Note</span>' : ""}</span>`;
   }
   function trayHtml() {
     if (!S.user) return "";
