@@ -5433,3 +5433,53 @@ html[data-theme="light"] .v35-n-badge { border-color: #FFFFFF; }
 @keyframes v36-pfp-fade { from { opacity: 0; } to { opacity: 1; } }
 .conv-head .avatar, .chat-item .avatar, .v18-me .avatar, .v18-id .avatar, .v36-sv-av .avatar, .v23-viewer .v23-ring .v23-av { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 @media (prefers-reduced-motion: reduce) { .v25-pfp, .v25-pfp .v25-pfp-circle { animation: none !important; } }
+
+
+.v17-archive-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: white; border: 0; padding: 4px; }
+.v17-archive-icon[hidden] { display: none !important; }
+.v17-archive-icon.has-unread::after { content: ""; position: absolute; top: 1px; right: 0; width: 7px; height: 7px; box-sizing: content-box; background: #0EA5E9; border: 1.5px solid #000; border-radius: 50%; }
+.v23-bub.vb-classic:is(.t-gold,.t-sunset,.t-midnight,.t-neon,.t-pastel,.t-dual_brand) { background: var(--selected-cloud) !important; --v23-cloud-bg: var(--selected-cloud); --cloud-tail: var(--selected-tail); }
+.v23-bub.vb-classic.t-gold { --selected-cloud: linear-gradient(120deg,#9a6a00,#d19a12,#7d5200); --selected-tail: #b88a12; }
+.v23-bub.vb-classic.t-sunset { --selected-cloud: linear-gradient(135deg,#c13584,#e1523d); --selected-tail: #c13584; }
+.v23-bub.vb-classic.t-midnight { --selected-cloud: linear-gradient(135deg,#0f2027,#2c5364); --selected-tail: #2c5364; }
+.v23-bub.vb-classic.t-neon { --selected-cloud: linear-gradient(135deg,#6a00f4,#c000e0); --selected-tail: #9600df; }
+.v23-bub.vb-classic.t-pastel { --selected-cloud: linear-gradient(135deg,#5b4bc4,#9b5de5); --selected-tail: #7954d4; }
+.v23-bub.vb-classic.t-dual_brand { --selected-cloud: linear-gradient(135deg,var(--brand,#0369a1),var(--brand2,#fb7185)); --selected-tail: var(--brand,#0369a1); }
+.v23-bub.vb-classic:is(.t-gold,.t-sunset,.t-midnight,.t-neon,.t-pastel,.t-dual_brand)::before,
+.v23-bub.vb-classic:is(.t-gold,.t-sunset,.t-midnight,.t-neon,.t-pastel,.t-dual_brand)::after { background: var(--selected-tail) !important; }
+.v35-notifs-page, .v35-n-head { background: #000 !important; color: #fff; }
+.v35-n-head { display: flex; align-items: center; gap: 8px; }
+.v35-n-head h1 { flex: 1; }
+.v35-n-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px; }
+.v35-n-av { flex: 0 0 46px; width: 46px; height: 46px; position: relative; }
+.v35-n-av .avatar { width: 46px; height: 46px; }
+.v35-n-body { flex: 1; min-width: 0; }
+.v35-n-thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.v35-n-pill { background: #262626; color: #fff; border: 0; border-radius: 8px; padding: 7px 16px; }
+.v35-n-follow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.v35-n-follow .grow { flex: 1; }
+
+
+/* Notifications activity layout */
+.v35-n-head { min-height: 62px; padding: 8px 16px; gap: 16px; }
+.v35-n-head h1 { font-size: 20px; }
+.v35-n-filter { max-width: 36px; width: 36px; height: 36px; border: 0; color: #fff; background: #000; font-size: 0; cursor: pointer; }
+.v35-n-filter option { font-size: 14px; }
+.v35-n-follow { width: 100%; border: 0; background: transparent; color: #fff; text-align: left; gap: 16px; padding: 12px 16px; }
+.v35-n-follow-icon, .v35-n-caught span { display: grid; place-items: center; width: 52px; height: 52px; flex: 0 0 52px; border-radius: 50%; font-size: 24px; }
+.v35-n-follow-icon { border: 1px solid #303438; }
+.v35-n-follow small { display: block; color: #a0a4ab; font-size: 14px; margin-top: 2px; }
+.v35-n-caught { display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+.v35-n-caught span { background: #262626; }
+.v35-n-row { min-height: 70px; padding: 8px 16px; gap: 16px; }
+.v35-n-row:has(.v35-n-av + .v35-n-body + .v35-n-pill) .v35-n-badge.is-follow { display: none; }
+.v35-n-av, .v35-n-av .avatar, .v35-n-av img { width: 52px !important; height: 52px !important; }
+.v35-n-av { flex: 0 0 52px; }
+.v35-n-body { font-size: 15px; line-height: 1.3; }
+.v35-n-pill { flex: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+.v35-n-suggest .v35-n-follow .btn { background: #475fff; color: #fff; border-radius: 8px; }
+
+.v35-n-filter-wrap { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; }
+.v35-n-filter-wrap .v35-n-filter { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.v35-n-row[hidden] { display: none !important; }
+.v35-n-sec:has(.v35-n-row[data-type]:first-of-type) { background: transparent; }

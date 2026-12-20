@@ -1789,6 +1789,7 @@
     const av = e.target.closest(PFP_SEL);
     if (!av) return;
     const sub = subjectFor(av); if (!sub) return;
+    if (av.closest("#v17-list .loka-chat-slide")) e.stopPropagation();
     heldAv = av; holdX = e.clientX; holdY = e.clientY;
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => {

@@ -3255,3 +3255,11 @@ html[data-theme="light"] body #set-page .set-row .chev {
 }
 
 .loka-chat-slide.v34-collapse { min-height: 0 !important; transition: height 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease !important; }
+
+
+#v17-list .loka-chat-slide { position: relative; overflow: hidden; isolation: isolate; }
+#v17-list .loka-chat-slide .loka-chat-actions { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; opacity: 0; pointer-events: none; }
+#v17-list .loka-chat-slide .v17-row { position: relative; z-index: 2; width: 100%; box-sizing: border-box; background: #000000 !important; }
+#v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .loka-chat-actions { opacity: 1; pointer-events: auto; }
+#v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .v17-row { transform: translate3d(-136px,0,0); }
+

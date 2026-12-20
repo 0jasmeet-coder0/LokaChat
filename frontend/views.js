@@ -807,13 +807,28 @@
   const NEW_KEYS = new WeakMap();   // first N items (N = unread count) form the "New" section; remembered so undo / swipe re-renders keep it stable
 
   function notifGroupLabel(iso) {
-    const t = Date.parse(iso) || 0;
-    const age = Date.now() - t;
-    if (age < 86400000) return "Today";
-    if (age < 604800000) return "This week";
-    return "Earlier";
+    const date = new Date(iso), today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
+    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Last 7 days" : "Earlier";
   }
 
+  function paintNotificationExtras(box) {
+    box.insertAdjacentHTML("afterbegin", '<button type="button" class="v35-n-follow" data-action="v35-follow-requests"><span class="v35-n-follow-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="14" cy="7" r="3"/><path d="M7 20c0-6 14-6 14 0zM3 10h6M6 7v6"/></svg></span><span><b>Follow requests</b><small>Approve or ignore requests</small></span></button>');
+    box.insertAdjacentHTML("beforeend", '<section class="v35-n-suggest" hidden></section>');
+    const section = box.querySelector(".v35-n-suggest");
+    App.loadSuggestedUsers().then(() => {
+      if (!section.isConnected) return;
+      const users = (App.cacheGet("people:suggested") || []).filter(u => !dismissedSuggestions.has(u.username)).slice(0, 5);
+      if (!users.length) return;
+      section.hidden = false;
+      section.innerHTML = '<h2 class="v35-n-sec-t">Suggested for you</h2>' + users.map(u =>
+        `<div class="v35-n-follow">${avatar(u, "m")}<span class="grow">${esc(u.username)}</span>${App.followBtn(u)}<button type="button" data-action="v35-dismiss-suggestion" data-user="${esc(u.username)}" aria-label="Dismiss">×</button></div>`).join("");
+    }).catch(() => {});
+  }
+  const dismissedSuggestions = new Set();
+  App.actions["v35-dismiss-suggestion"] = el => { dismissedSuggestions.add(el.dataset.user); el.parentElement.remove(); };
+  App.actions["v35-follow-requests"] = () => { App.go("/messages"); setTimeout(() => { if (App.actions["v17-requests"]) App.actions["v17-requests"](); }, 100); };
   function renderNotifsInto(box, r) {
     if (!box) return;
     const hiddenKeys = new Set(getDismissedNotifs());
@@ -822,19 +837,20 @@
       box.innerHTML = App.emptyTeach
         ? App.emptyTeach({ icon: "heart", title: "You're all caught up", text: "Likes, comments, and new followers appear here as people interact with your posts.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" })
         : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here.");
+      paintNotificationExtras(box);
       return;
     }
     let newKeys = NEW_KEYS.get(r);
     if (!newKeys) { newKeys = new Set(items.slice(0, Math.max(0, Number(r.unread) || 0)).map(notifKey)); NEW_KEYS.set(r, newKeys); }
-    const groups = { New: [], Today: [], "This week": [], Earlier: [] };
-    items.forEach((n) => groups[newKeys.has(notifKey(n)) ? "New" : notifGroupLabel(n.at)].push(n));
-    const order = ["New", "Today", "This week", "Earlier"];
+    const groups = { Today: [], Yesterday: [], "Last 7 days": [], Earlier: [] };
+    items.forEach((n) => groups[notifGroupLabel(n.at)].push(n));
+    const order = ["Today", "Yesterday", "Last 7 days", "Earlier"];
     const rowHtml = (n) => {
       const u = n.user || {};
       const badgeKind = n.type === "like" ? "like" : n.type === "follow" ? "follow" : "comment";
       const badgeSvg = NOTIF_BADGE_ICONS[badgeKind] || NOTIF_BADGE_ICONS.comment;
       const rightHtml = n.type === "follow"
-        ? App.followBtn(u)
+        ? `<button type="button" class="v35-n-pill" data-action="dm" data-user="${esc(u.username)}">Message</button>`
         : n.post && n.post.poster_url
           ? `<img class="v35-n-thumb" src="${esc(n.post.poster_url)}" alt="">`
           : n.post
@@ -847,10 +863,14 @@
         ${rightHtml}
       </div>`;
     };
-    box.innerHTML = order
-      .filter((g) => groups[g].length)
-      .map((g) => `<section class="v35-n-sec"><h2 class="v35-n-sec-t">${g}</h2>${groups[g].map(rowHtml).join("")}</section>`)
-      .join("");
+    const featured = items.filter(n => newKeys.has(notifKey(n)));
+    const featuredKeys = new Set(featured.map(notifKey));
+    order.forEach(g => { groups[g] = groups[g].filter(n => !featuredKeys.has(notifKey(n))); });
+    box.innerHTML = (featured.length ? `<section class="v35-n-sec"><h2 class="v35-n-sec-t">Featured</h2>${featured.map(rowHtml).join("")}</section>` : "")
+      + '<div class="v35-n-caught"><span>✓</span><b>You’re all caught up</b></div>'
+      + order.filter(g => groups[g].length)
+      .map(g => `<section class="v35-n-sec"><h2 class="v35-n-sec-t">${g}</h2>${groups[g].map(rowHtml).join("")}</section>`).join("");
+    paintNotificationExtras(box);
     if (window.LokaMotion && window.LokaMotion.wireSwipeHost) {
       $$(".v35-n-row[data-notif-key]", box).forEach((row) => {
         window.LokaMotion.wireSwipeHost(row, {
@@ -911,7 +931,7 @@
         <header class="v35-n-head">
           <button type="button" class="v35-n-back" data-action="v35-notifs-back" aria-label="Back">${icon("back")}</button>
           <h1>Notifications</h1>
-          <span class="v35-n-sp" aria-hidden="true"></span>
+          <span class="v35-n-filter-wrap"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-9-5M6 7c-1 4 1 8-3 11h13M10 21h4M3 3l18 18"/></svg><select class="v35-n-filter" aria-label="Filter notifications"><option value="all">All activity</option><option value="follow">Follows</option><option value="like">Likes</option><option value="comment">Comments</option></select></span>
         </header>
         <div id="v35-n-perm" hidden></div>
         <div id="notif-list" class="v35-n-list"><div class="spinner"></div></div>
@@ -920,7 +940,16 @@
     async show() {
       const pane = $('[data-pane="notifications"]');
       const box = $("#notif-list", pane);
-      if (pane) paintNotifPermBar(pane);
+      if (pane) {
+        paintNotifPermBar(pane);
+        const filter = pane.querySelector(".v35-n-filter");
+        if (filter && !filter._wired) {
+          filter._wired = true;
+          filter.addEventListener("change", () => {
+            box.querySelectorAll(".v35-n-row").forEach(row => { row.hidden = filter.value !== "all" && row.dataset.type !== filter.value; });
+          });
+        }
+      }
       const cached = App.cacheGet("notifs");
       if (cached && box) renderNotifsInto(box, cached);
       const r = (await App.pollNotifs()) || cached;

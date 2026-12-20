@@ -192,6 +192,9 @@
     const link = $(".v17-req");
     link.textContent = "Requests" + (reqChats.length ? " (" + reqChats.length + ")" : "");
     link.classList.toggle("on", chats && view === "requests");
+    const archived = (S.chats || []).filter(c => App.isChatArchived && App.isChatArchived(c.id));
+    const ab = $(".v17-archive-icon");
+    if (ab) { ab.hidden = !archived.length; ab.classList.toggle("has-unread", archived.some(c => S.unread[c.id])); }
     if (!chats) return;
     if (view === "requests") {
       const reqHtml = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
@@ -216,7 +219,7 @@
     if (!active.length) html = App.emptyTeach
       ? App.emptyTeach({ icon: "chat", title: "No messages yet", text: "Start an encrypted conversation with friends or join a channel.", ctaLabel: "New message", ctaAction: "new-chat" })
       : '<div class="v17-empty">No messages yet.</div>';
-    html = `<button type="button" class="loka-archive-toggle" data-action="loka-archive-view">${showArchived ? "Back to chats" : "Archived chats"}</button>` + html;
+    if (showArchived) html = `<button type="button" class="loka-archive-toggle" data-action="loka-archive-view">Back to chats</button>` + html;
     if (showArchived) {
       renderChatRows(list, html);
       return;
@@ -236,10 +239,11 @@
   }
   // Hold a row without taking over vertical scrolling or horizontal tab gestures.
   let held = null, opened = null, suppressClick = false;
-  const closeRow = () => { if (opened) opened.classList.remove("is-open"); opened = null; };
+  const closeRow = () => { if (opened) opened.classList.remove("is-open", "is-revealed"); opened = null; };
   const cancelHold = () => { if (held) clearTimeout(held.timer); held = null; };
   document.addEventListener("pointerdown", e => {
     suppressClick = false;
+    if (e.target.closest(".av, .avatar, .v17-av, .pfp, [data-pfp], img")) { cancelHold(); return; }
     const row = e.target.closest("#v17-list .loka-chat-slide");
     if (!row || !row.contains(e.target.closest(".v17-row")) || e.button !== 0) {
       if (!opened || !opened.contains(e.target)) closeRow();
@@ -250,7 +254,7 @@
     held = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: setTimeout(() => {
       if (!row.isConnected) return;
       opened = row;
-      row.classList.add("is-open");
+      row.classList.add("is-open", "is-revealed");
       navigator.vibrate?.(12);
       suppressClick = true;
     }, 260) };
@@ -296,7 +300,7 @@
     head.classList.add("v17-head");
     head.innerHTML = `<span></span>${App.acctBtn()}<button type="button" class="v17-icbtn" data-action="new-chat" aria-label="New message">${icon("edit")}</button>`;
     $("#chat-q", pane).placeholder = "Search or ask Aurora AI";
-    src.insertAdjacentHTML("beforebegin", `<div class="v17-mh"><button type="button" class="on" data-action="v17-tab" data-v17tab="chats">Messages</button><button type="button" data-action="v17-tab" data-v17tab="channels">Channels</button><button type="button" class="v17-req" data-action="v17-requests">Requests</button></div>
+    src.insertAdjacentHTML("beforebegin", `<div class="v17-mh"><button type="button" class="on" data-action="v17-tab" data-v17tab="chats">Messages</button><button type="button" data-action="v17-tab" data-v17tab="channels">Channels</button><button type="button" class="v17-archive-icon" data-action="loka-archive-view" aria-label="Archived chats" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8M9 12h6"/></svg></button><button type="button" class="v17-req" data-action="v17-requests">Requests</button></div>
       <button type="button" class="btn sm" id="v17-newch" data-action="new-channel" hidden>New channel</button><div id="v17-list"></div>`);
     // Shared LokaBus batching (route-gated to messages) instead of two private MutationObservers
     if (window.LokaBus) {
