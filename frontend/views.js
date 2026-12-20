@@ -834,9 +834,7 @@
     const hiddenKeys = new Set(getDismissedNotifs());
     const items = ((r && r.items) || []).filter((n) => !hiddenKeys.has(notifKey(n)));
     if (!items.length) {
-      box.innerHTML = App.emptyTeach
-        ? App.emptyTeach({ icon: "heart", title: "You're all caught up", text: "Likes, comments, and new followers appear here as people interact with your posts.", ctaLabel: "Explore Home", ctaAction: "v18-go", ctaTo: "/home" })
-        : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here.");
+      box.innerHTML = '<div class="v35-n-caught"><span aria-hidden="true">✓</span><b>You’re all caught up</b></div>';
       paintNotificationExtras(box);
       return;
     }

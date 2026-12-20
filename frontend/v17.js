@@ -180,13 +180,23 @@
     if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics();
   }
   let showArchived = false;
+  let lastChatView = "";
   App.syncChatList = () => sync();
   function sync() {
     const list = $("#v17-list"), src = $("#chat-scroll"); if (!list || !src || !S.user) return;
     const tab = S.msgTab, chats = tab !== "channels" && tab !== "stories";
     list.hidden = !chats; src.hidden = chats;
+    const currentView = chats ? (view === "requests" ? "requests" : showArchived ? "archive" : "chats") : tab;
+    if (lastChatView && currentView !== lastChatView && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const target = chats ? list : src;
+      if (target.animate) target.animate(
+        [{ opacity: .6, transform: "translateX(8px)" }, { opacity: 1, transform: "translateX(0)" }],
+        { duration: 220, easing: "cubic-bezier(.32,.72,0,1)" }
+      );
+    }
+    lastChatView = currentView;
     $("#v17-newch").hidden = tab !== "channels";
-    $('[data-v17tab="chats"]').classList.toggle("on", chats && view === "main");
+    $('[data-v17tab="chats"]').classList.toggle("on", chats && view === "main" && !showArchived);
     $('[data-v17tab="channels"]').classList.toggle("on", tab === "channels");
     const reqChats = (S.chats || []).filter((c) => c.is_request);
     const link = $(".v17-req");
@@ -194,7 +204,12 @@
     link.classList.toggle("on", chats && view === "requests");
     const archived = (S.chats || []).filter(c => App.isChatArchived && App.isChatArchived(c.id));
     const ab = $(".v17-archive-icon");
-    if (ab) { ab.hidden = !archived.length; ab.classList.toggle("has-unread", archived.some(c => S.unread[c.id])); }
+    if (ab) {
+      ab.hidden = !archived.length;
+      ab.classList.toggle("has-unread", archived.some(c => S.unread[c.id]));
+      ab.classList.toggle("on", chats && view === "main" && showArchived);
+      ab.setAttribute("aria-pressed", String(chats && view === "main" && showArchived));
+    }
     if (!chats) return;
     if (view === "requests") {
       const reqHtml = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
@@ -219,7 +234,6 @@
     if (!active.length) html = App.emptyTeach
       ? App.emptyTeach({ icon: "chat", title: "No messages yet", text: "Start an encrypted conversation with friends or join a channel.", ctaLabel: "New message", ctaAction: "new-chat" })
       : '<div class="v17-empty">No messages yet.</div>';
-    if (showArchived) html = `<button type="button" class="loka-archive-toggle" data-action="loka-archive-view">Back to chats</button>` + html;
     if (showArchived) {
       renderChatRows(list, html);
       return;
@@ -359,13 +373,20 @@
     sync(); decorateNotes();
     return r;
   };
-  App.actions["loka-archive-view"] = () => { showArchived = !showArchived; sync(); };
+  App.actions["loka-archive-view"] = () => {
+    showArchived = true;
+    view = "main";
+    App.actions["msg-tab"]({ dataset: { tab: "chats" } });
+    sync();
+  };
   App.actions["v17-tab"] = (el) => {
+    showArchived = false;
     view = "main";
     App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });
     sync();
   };
   App.actions["v17-requests"] = () => {
+    showArchived = false;
     view = view === "requests" ? "main" : "requests";
     App.actions["msg-tab"]({ dataset: { tab: "chats" } });
     sync();

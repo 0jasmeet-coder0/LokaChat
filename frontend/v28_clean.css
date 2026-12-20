@@ -5483,3 +5483,63 @@ html[data-theme="light"] .v35-n-badge { border-color: #FFFFFF; }
 .v35-n-filter-wrap .v35-n-filter { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .v35-n-row[hidden] { display: none !important; }
 .v35-n-sec:has(.v35-n-row[data-type]:first-of-type) { background: transparent; }
+
+/* Notification rows */
+.v35-n-list .v35-n-row:not([hidden]) {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 10px 16px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+.v35-n-row .v35-n-av {
+  flex: 0 0 46px !important;
+  width: 46px !important;
+  height: 46px !important;
+}
+.v35-n-row .v35-n-av .avatar,
+.v35-n-row .v35-n-av img {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+}
+.v35-n-row .v35-n-badge { width: 16px; height: 16px; }
+.v35-n-row .v35-n-body {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.v35-n-row > :is(.v35-n-pill, .v35-n-thumb) {
+  flex-shrink: 0 !important;
+  margin-left: auto;
+}
+.v35-n-row .v35-n-pill {
+  background: #262626;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.v35-n-row .v35-n-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.v35-n-suggest .v35-n-follow .btn { flex-shrink: 0; }
+.v35-n-follow-icon { flex-shrink: 0; }
+.v35-notifs-page { background: #000 !important; }
+
+/* Messages, channels and archive share the same navigation */
+.v17-mh .v17-archive-icon.on { color: #fff; }
+.v17-mh .v17-archive-icon:not(.on) { opacity: .65; }
+.v17-mh .v17-archive-icon.on { background: #262626; border-radius: 8px; }
+.v17-mh .v17-archive-icon.has-unread::after { background: #0EA5E9; }

@@ -3263,3 +3263,45 @@ html[data-theme="light"] body #set-page .set-row .chev {
 #v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .loka-chat-actions { opacity: 1; pointer-events: auto; }
 #v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .v17-row { transform: translate3d(-136px,0,0); }
 
+/* Floating chat actions */
+#v17-list .loka-chat-slide .loka-chat-actions {
+  width: 168px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: none;
+}
+#v17-list .loka-chat-actions button {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 42px;
+  margin: auto 4px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: #52658b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  transform: scale(.88);
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(.32,.72,0,1), opacity 220ms cubic-bezier(.32,.72,0,1);
+}
+#v17-list .loka-chat-actions button[data-chat-op="delete"] { background: #cf4545; }
+#v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .loka-chat-actions { pointer-events: auto; }
+#v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .loka-chat-actions button {
+  transform: scale(1);
+  opacity: 1;
+}
+#v17-list .loka-chat-slide:is(.is-revealed, .v34-held-open) .v17-row {
+  transform: translate3d(-168px,0,0);
+}
+:is(.v35-n-pill, .v35-n-suggest .btn, .v17-pill, .loka-chat-actions button):active {
+  scale: .96;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.22);
+}
+@media (prefers-reduced-motion: reduce) {
+  #v17-list .loka-chat-actions button { transition: none; }
+}
+
