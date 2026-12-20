@@ -1597,8 +1597,14 @@
   const P_COPY = svgBold('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>');
   const P_PENCIL = svgBold('<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>');
   const CH_ICON = { channel: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>', group: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a7 7 0 0 1 4 5.5"/>' };
-  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar, .v17-row[data-action] .avatar, .drawer.info .info-head .avatar";
+  const PFP_SEL = ".conv-head .avatar, .chat-item .avatar, .sugg-row .avatar, .mrow .m-av, .mrow .m-av .avatar, .mrow .avatar, .ms-h .avatar, .v17-row[data-action] .avatar, .drawer.info .info-head .avatar, .v18-me .avatar, .v18-id .avatar, .story-view .story-top [data-user] .avatar, .v23-viewer .v23-ring[data-user] .v23-av";   // v36: + You, View profile, Stories viewer, Notes viewer
   const chatOf = (id) => (S.chats || []).find((c) => c.id === id);
+  App.openChat = (id) => {
+    if (!id) return;
+    App.closeDrawers();
+    App.closeMenus();
+    App.go("/messages?chat=" + encodeURIComponent(id));
+  };
   const otherOf = (chat) => chat.members.find((m) => m.id !== S.user.id) || chat.members[0] || {};
   const findPerson = (uname) => {
     if (!uname) return null;
@@ -1620,7 +1626,7 @@
     if (mRole === "owner" || mRole === "admin") return true;
     return !!(meta.get(c.id) || {}).can_manage;
   };
-  const subjectFor = (av) => {
+  const subjectFor0 = (av) => {
     const conv = av.closest(".conv-head");
     if (conv) {
       const info = conv.querySelector('[data-action="chat-info"]');
@@ -1643,6 +1649,14 @@
     }
     const who = av.closest("[data-user]");
     return who && who.dataset.user ? { user: who.dataset.user } : null;
+  };
+  // v36: remember the tapped photo so profile / story / note PFPs of people outside your chats still preview with their picture
+  const subjectFor = (av) => {
+    const sub = subjectFor0(av);
+    if (!sub) return sub;
+    const im = av.tagName === "IMG" ? av : av.querySelector("img:not(.v27-decor-img):not(.v27-av-svg)");
+    const src = im && (im.currentSrc || im.getAttribute("src"));
+    return src ? Object.assign({}, sub, { pic: src }) : sub;
   };
   async function setChatPicture(id, file, circle) {
     try {
@@ -1683,7 +1697,8 @@
   async function openPfpCircle(sub) {
     closePfp();
     const chat = sub.chat, direct = chat && chat.type === "direct" ? otherOf(chat) : null;
-    const person = sub.user ? (typeof sub.user === "string" ? findPerson(sub.user) : sub.user) : direct;
+    let person = sub.user ? (typeof sub.user === "string" ? findPerson(sub.user) : sub.user) : direct;
+    if (person && !person.avatar_url && sub.pic) person = Object.assign({}, person, { avatar_url: sub.pic });
     const c = chat && chat.type !== "direct" ? chat : null;
     const url = person ? location.origin + location.pathname + "#/u/" + encodeURIComponent(person.username || "")
       : c ? location.origin + location.pathname + "#/messages/" + c.id : location.origin + location.pathname;
@@ -1766,22 +1781,28 @@
   // If active Story exists -> Tap opens Story Viewer, Hold (420ms) opens Blurred Circle PFP Preview;
   // If no Story -> Tap opens Circle PFP Preview directly.
   App.openPfpCircle = openPfpCircle;
-  let holdTimer = 0, heldAv = null, heldFired = false;
+  // v36: a tap OR a 320ms press-and-hold on ANY PFP (You, View profile, chat header + rows, Notes viewer, Stories viewer) opens the big circle preview.
+  let holdTimer = 0, heldAv = null, heldFired = false, holdX = 0, holdY = 0;
   document.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".v25-pfp, .v25-pfp-edit, .loka-pfp-edit-btn, [data-no-pfp]")) return;
+    heldFired = false;
+    if (e.target.closest(".v25-pfp, .v25-pfp-edit, .loka-pfp-edit-btn, [data-no-pfp], [data-v18-pfp-pick] i")) return;
     const av = e.target.closest(PFP_SEL);
     if (!av) return;
-    const sub = subjectFor(av); if (!sub || !sub.chat || sub.chat.type === "direct") return;
-    const m = meta.get(sub.chat.id);
-    if (!m || !m.stories || !m.stories.length) return;
-    heldAv = av; heldFired = false;
+    const sub = subjectFor(av); if (!sub) return;
+    heldAv = av; holdX = e.clientX; holdY = e.clientY;
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => {
-      heldFired = true;
+      heldFired = true; heldAv = null;
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (er) { /* ignore */ }
       openPfpCircle(sub);
-    }, 420);
+    }, 320);
   }, true);
-  const cancelHold = () => { clearTimeout(holdTimer); heldAv = null; };
+  const cancelHold = () => {
+    clearTimeout(holdTimer); heldAv = null;
+    if (heldFired) setTimeout(() => { heldFired = false; }, 350);   // a stray click right after the hold must not re-trigger
+  };
+  document.addEventListener("pointermove", (e) => { if (heldAv && Math.hypot(e.clientX - holdX, e.clientY - holdY) > 10) { clearTimeout(holdTimer); heldAv = null; } }, true);
+  document.addEventListener("contextmenu", (e) => { if (heldFired || (heldAv && e.target.closest(PFP_SEL))) e.preventDefault(); }, true);
   document.addEventListener("pointerup", cancelHold, true);
   document.addEventListener("pointercancel", cancelHold, true);
   document.addEventListener("click", (e) => {
@@ -2314,6 +2335,7 @@
       if (!page || !tabs || !feed) return null;
       return {
         route: "home",
+        canRefresh: () => !document.body.classList.contains("home-topbar-hidden"),
         maxPull: 92,
         threshold: 54,
         restPull: 52,
@@ -2332,6 +2354,7 @@
       if (!listWrap || !search) return null;
       return {
         route: "messages",
+        canRefresh: () => !$(("#chat-list"))?.classList.contains("notes-tucked"),
         maxPull: 92,
         threshold: 54,
         restPull: 52,
@@ -2403,7 +2426,7 @@
     if (!isPtrRouteAllowed()) return;
     if (e.target && e.target.closest && e.target.closest(".v32-page, #v18-channel, #v18-user, #v18-hist, .v18-page, .modal, .drawer, .p1-bs, [data-drag-handle], .v34-drag-handle, .v34-drag-lift")) return;
     const cfg = getPtrConfig();
-    if (!cfg || !cfg.canStart(e.target)) return;
+    if (!cfg || (cfg.canRefresh && !cfg.canRefresh()) || !cfg.canStart(e.target)) return;
     const t = e.touches[0];
     if (cfg.route === "home" && t.clientX <= 36) return;
     ptrId = t.identifier;

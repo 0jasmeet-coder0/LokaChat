@@ -155,6 +155,11 @@
     }
     const uid = S.user && S.user.id;
     if (!uid || ST.hydratedUid === uid) return;
+    const cachedCatalog = App.cacheGet("cosmetics:catalog");
+    if (!ST.catalog && cachedCatalog && Array.isArray(cachedCatalog.items)) {
+      ST.catalog = { ...cachedCatalog, _cached: true };
+      ST.catalog.items.forEach(it => { if (it && it.id) ST.itemsById.set(it.id, it); });
+    }
     ST.hydratedUid = uid;
     ST.wishlist = loadWish();
     rememberUserIdentity(uid, S.user.username);
@@ -168,10 +173,10 @@
         ST.cosmetics.set(normUname(S.user.username), myEntry);
       }
     }
-    const peers = readJson(COS_KEY(uid), {});
+    const peers = readJson(COS_KEY(uid), null) || App.cacheGet("cosmetics:users") || {};
     const now = Date.now();
     Object.entries(peers).forEach(([pid, val]) => {
-      if (!pid || !val || typeof val !== "object" || !isFreshCos(val, now)) return;
+      if (!pid || !val || typeof val !== "object") return;
       const entry = { ...val };
       const canonicalId = entry.id || pid;
       if (!ST.cosmetics.has(canonicalId)) ST.cosmetics.set(canonicalId, entry);
@@ -214,7 +219,7 @@
     const seen = new Set();
     let n = 0;
     for (const [k, c] of ST.cosmetics.entries()) {
-      if (!c || !isFreshCos(c, now)) continue;
+      if (!c) continue;
       if (String(k).startsWith("chat:") || (c.id && String(c.id).startsWith("chat:"))) continue;
       const storeKey = c.id || k;
       if (!storeKey || storeKey === S.user.id || (ownLow && normUname(storeKey) === ownLow)) continue;
@@ -233,8 +238,26 @@
       if (++n >= 200) break;
     }
     writeJson(COS_KEY(S.user.id), out);
+    App.pageCache.set("cosmetics:users", out);
   }
 
+  App.applyCachedCosmetics = applyCosmetics;
+  App.preloadCosmetics = async () => {
+    if (!S.user) return;
+    hydrateCache();
+    scheduleScan(true);
+    const catalog = ensureCatalog();
+    const ids = [], names = [];
+    for (const chat of S.chats || []) {
+      if (chat.type === "direct") {
+        const peer = (chat.members || []).find(u => u.id !== S.user.id);
+        if (peer) { ids.push(peer.id); if (peer.username) names.push(peer.username); }
+      } else queueChatNameplate(chat.id);
+    }
+    queueCosmetics(ids, names);
+    await catalog;
+    scheduleScan(true);
+  };
   function resetState() {
     ST.wallet = null;
     ST.catalog = null;
@@ -807,6 +830,7 @@
         ST.itemsById.clear();
         (r.items || []).forEach((it) => ST.itemsById.set(it.id, it));
         persistCatalog(r);
+        App.pageCache.set("cosmetics:catalog", r);
         persistMe();
         syncLockerMenuSubtitles();
         applyCosmetics();

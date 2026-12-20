@@ -833,3 +833,89 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
   background: rgba(255,255,255,.12);
 }
 .lib10 .lib10-preview svg { width: 16px; height: 16px; }
+
+/* ======================================================================================================
+   v36 vibe stages (loaded last, wins): Disco lowered + bigger, Chill top-dense sky + cosmic comets,
+   Fire embers rising from behind the sheet, Heart video blurred and top-faded. Transform/opacity only.
+   ====================================================================================================== */
+
+/* ---------- Disco: 100px ball hanging ~17.5vh lower on a longer black thread, beams fan out from the ball ---------- */
+.v23-cinema-stage .v23-fx.vb-disco { --ball-top: calc(26px + 17.5vh); }
+.v23-cinema-stage .v23-fx.vb-disco .v23-ball { top: var(--ball-top); width: 100px; height: 100px; margin-left: -50px; }
+.v23-cinema-stage .v23-fx.vb-disco .v23-ball canvas { width: 100px; height: 100px; filter: drop-shadow(0 0 16px rgba(165, 180, 252, .5)) drop-shadow(0 0 34px rgba(192, 132, 252, .28)); }
+.v23-cinema-stage .v23-fx.vb-disco .v23-cord { left: 49px; height: calc(var(--ball-top) + 40px); width: 2px; background: linear-gradient(180deg, #050506, #0d0d10); }
+.v23-cinema-stage .v23-fx.vb-disco .v23-light {
+  top: calc(var(--ball-top) + 50px); left: 0; right: auto; width: 100%; height: 88%;
+  opacity: .85; filter: blur(10px); mix-blend-mode: screen; transform-origin: 50% 0;
+  -webkit-mask-image: linear-gradient(#000 0%, rgba(0, 0, 0, .55) 55%, transparent 96%); mask-image: linear-gradient(#000 0%, rgba(0, 0, 0, .55) 55%, transparent 96%);
+}
+.v23-cinema-stage .v23-fx.vb-disco .v23-light.left {
+  left: 0;
+  background: conic-gradient(from 186deg at 50% 0%, transparent 0deg, rgba(217, 70, 239, .9) 8deg, transparent 19deg, transparent 31deg, rgba(167, 139, 250, .7) 40deg, transparent 52deg);
+  animation: v23-light-sweep 5.5s ease-in-out infinite alternate;
+}
+.v23-cinema-stage .v23-fx.vb-disco .v23-light.right {
+  right: auto; left: 0;
+  background: conic-gradient(from 122deg at 50% 0%, transparent 0deg, rgba(34, 211, 238, .9) 8deg, transparent 19deg, transparent 31deg, rgba(96, 165, 250, .7) 40deg, transparent 52deg);
+  animation: v36-light-sweep-r 6.5s ease-in-out -2.5s infinite alternate !important;
+}
+@keyframes v36-light-sweep-r { from { transform: rotate(22deg); } to { transform: rotate(-22deg); } }
+
+/* ---------- Chill / Night: stars crowd the top of the sky and thin out lower down ---------- */
+.v23-cinema-stage .v23-fx.vb-chill .v23-stars { inset: 0; opacity: 1; background: none; animation: none; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-stars > i {
+  position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); border-radius: 50%;
+  background: #fff; opacity: var(--o); box-shadow: 0 0 calc(var(--s) * 2.6) rgba(199, 210, 254, .85);
+  animation: v36-twinkle var(--d) ease-in-out var(--dl) infinite;
+}
+.v23-cinema-stage .v23-fx.vb-chill .v23-stars > i:nth-child(3n) { background: #c7d2fe; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-stars > i:nth-child(5n) { background: #a5f3fc; box-shadow: 0 0 calc(var(--s) * 2.6) rgba(103, 232, 249, .8); }
+@keyframes v36-twinkle { 0%, 100% { opacity: var(--o); transform: scale(1); } 50% { opacity: calc(var(--o) * .3); transform: scale(.65); } }
+
+/* cosmic comets: cyan-white head, indigo glow, fading dust tail (head = right end, travels along --a) */
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 {
+  height: 3px; border-radius: 3px; opacity: 0;
+  background: radial-gradient(circle at 22% 40%, rgba(224, 231, 255, .9) 0 1px, transparent 1.6px), radial-gradient(circle at 41% 66%, rgba(165, 243, 252, .8) 0 1px, transparent 1.6px),
+    linear-gradient(90deg, rgba(99, 102, 241, 0) 0%, rgba(99, 102, 241, .38) 52%, rgba(103, 232, 249, .95) 100%);
+  filter: drop-shadow(0 0 5px rgba(103, 232, 249, .85));
+}
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot::before { content: ""; position: absolute; inset: -4px 8px -4px 0; border-radius: 8px; background: linear-gradient(90deg, rgba(129, 140, 248, 0), rgba(129, 140, 248, .34)); filter: blur(5px); }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot::after { content: ""; position: absolute; right: -3px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: radial-gradient(circle, #fff 0 26%, #67e8f9 48%, rgba(99, 102, 241, 0) 74%); box-shadow: 0 0 10px 3px rgba(129, 140, 248, .75), 0 0 22px 6px rgba(103, 232, 249, .35); }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot { top: 9%; left: -22%; width: 170px; --a: 20deg; --dx: 800px; --dy: 292px; transform: rotate(20deg); animation: v23-comet 9s ease-in 0s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2 { top: 30%; left: 106%; width: 112px; --a: 164deg; --dx: -640px; --dy: 184px; transform: rotate(164deg); animation: v23-comet 10s ease-in 2.6s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3 { top: 4%; left: 28%; width: 92px; --a: 38deg; --dx: 470px; --dy: 367px; transform: rotate(38deg); animation: v23-comet 11s ease-in 5.2s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 { top: 20%; left: 98%; width: 80px; --a: 146deg; --dx: -350px; --dy: 235px; transform: rotate(146deg); animation: v23-comet 13s ease-in 7.8s infinite; }
+
+/* ---------- Fire: golden-amber embers start behind the sheet and rise past its top rim ---------- */
+.v23-cinema-stage:not(.v23-particle-front) .v23-fx.vb-fire .v23-embers { inset: 0; }
+.v23-cinema-stage .v23-fx.vb-fire .v23-embers .v23-particle.ember {
+  --rise: calc(-1 * (100vh - var(--sheet-top, 60vh) + 36vh));
+  width: calc(var(--size) / 3.4); height: calc(var(--size) / 3.4);
+  background: radial-gradient(circle, #fff7c2 0 24%, #fbbf24 54%, #f59e0b 100%);
+  box-shadow: 0 0 6px 1px rgba(251, 191, 36, .85), 0 0 14px 3px rgba(249, 115, 22, .45);
+  animation: v36-ember-rise calc(var(--duration) * 1.8) linear var(--delay) infinite;
+}
+@keyframes v36-ember-rise {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(.7); }
+  8% { opacity: .95; }
+  52% { opacity: .9; transform: translate3d(calc(var(--drift) * .55), calc(var(--rise) * .55), 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--drift), var(--rise), 0) scale(.4); }
+}
+/* soft blurred back glow, feathered on all four sides so the video never shows a rectangle */
+.v23-cinema-stage .v23-fx.vb-fire > .v23-mp4-canvas {
+  -webkit-mask-image: radial-gradient(ellipse 78% 70% at 50% 62%, #000 26%, transparent 76%); mask-image: radial-gradient(ellipse 78% 70% at 50% 62%, #000 26%, transparent 76%);
+  -webkit-mask-composite: source-over; mask-composite: add;
+}
+
+/* ---------- Heart: heart.mp4 behind the sheet, blurred, faded from the top so there is no hard cut-off ---------- */
+.v23-cinema-stage .v23-fx.vb-heart > .v23-mp4-canvas {
+  top: 0; left: 0; width: 100%; height: calc(var(--sheet-top, 60vh) + 40px); object-fit: cover;
+  filter: blur(8px) saturate(1.25); opacity: .60;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.6) 30%, black 65%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.6) 30%, black 65%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v23-cinema-stage .v23-fx.vb-chill .v23-stars > i, .v23-cinema-stage .v23-fx.vb-fire .v23-embers .v23-particle.ember, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot { animation: none !important; }
+  .v23-cinema-stage .v23-fx.vb-disco .v23-light { animation: none !important; }
+}

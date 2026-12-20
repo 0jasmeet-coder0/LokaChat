@@ -124,7 +124,7 @@
     const el = src && $(`.chat-item[data-id="${c.id}"]`, src);
     const nameEl = el && $("b", el), prevEl = el && $(".muted", el), unread = S.unread[c.id] || 0;
     const name = nameEl ? nameEl.textContent : c.type === "direct" ? peerOf(c).display_name : c.title;
-    let text = prevEl ? tidy(prevEl.textContent) : "", at = c.last_message ? c.last_message_at : "";
+    let text = App.chatPreview ? App.chatPreview(c.id) : (prevEl ? tidy(prevEl.textContent) : "Message"), at = c.last_message ? c.last_message_at : "";
     const rx = c.last_reaction;
     if (rx && (!at || Date.parse(rx.at) > Date.parse(at)) && !String(rx.emoji || "").startsWith("poll:") && !String(rx.emoji || "").startsWith("ev:")) {
       text = "Reacted to your message"; at = rx.at;
@@ -134,13 +134,53 @@
     const avHtml = c.type === "direct"
       ? (App.presenceAvatar ? App.presenceAvatar(peerOf(c), "m") : avatar(peerOf(c), "m"))
       : `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon(c.type === "channel" ? "hash" : "users")}</span>`;
-    return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
+    return `<div class="loka-chat-slide" data-chat-id="${esc(c.id)}"><div class="loka-chat-actions"><button type="button" data-chat-op="archive">${App.isChatArchived && App.isChatArchived(c.id) ? "Unarchive" : "Archive"}</button><button type="button" data-chat-op="delete">Delete</button></div><div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
       <div class="grow"><b>${esc(name)}${c.type === "direct" ? App.verifiedBadge(peerOf(c)) : ""}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
-      ${unread ? `<span class="unread">${unread}</span>` : ""}</div>`;
+      ${unread ? `<span class="unread" data-unread-chat="${esc(c.id)}">${unread > 99 ? "99+" : unread}</span>` : ""}</div></div>`;
   }
   // v34.8: plain username on the bold line (never "@username"), display name below
   const personRow = (u, extra) => `<div class="v17-row" data-action="open-profile" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}${App.verifiedBadge(u)}</b><span class="sub">${esc(extra || u.username)}</span></div>`;
 
+  function renderChatRows(list, html) {
+    if (list._v17Html === html && list.firstElementChild) return;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const old = new Map($$(".loka-chat-slide", list).map(n => [n.dataset.chatId, n]));
+    const identity = n => {
+      const b = $(".v17-row b", n), img = $(".avatar img", n);
+      return (b ? b.textContent : "") + "|" + (img ? img.getAttribute("src") : "");
+    };
+    $$(".loka-chat-slide", tpl.content).forEach(next => {
+      const row = old.get(next.dataset.chatId);
+      if (!row) { next._identity = identity(next); return; }
+      const nextIdentity = identity(next);
+      if (row._identity && row._identity !== nextIdentity) {
+        $(".v17-row", row).replaceWith($(".v17-row", next));
+      } else {
+        const line = $(".v17-line", row), nextLine = $(".v17-line", next);
+        if (line && nextLine && line.innerHTML !== nextLine.innerHTML) line.innerHTML = nextLine.innerHTML;
+        const badge = $("[data-unread-chat]", row), nextBadge = $("[data-unread-chat]", next);
+        if (badge && nextBadge) {
+          if (badge.textContent !== nextBadge.textContent) {
+            const previous = badge._lokaCount || badge.textContent;
+            badge.textContent = nextBadge.textContent;
+            badge._lokaCount = nextBadge.textContent;
+            if (App.animateUnread) App.animateUnread(badge, previous);
+          }
+        } else if (badge) badge.remove();
+        else if (nextBadge) $(".v17-row", row).appendChild(nextBadge);
+      }
+      row._identity = nextIdentity;
+      const action = $('[data-chat-op="archive"]', row), nextAction = $('[data-chat-op="archive"]', next);
+      if (action && nextAction) action.textContent = nextAction.textContent;
+      next.replaceWith(row);
+    });
+    list.replaceChildren(tpl.content);
+    list._v17Html = html;
+    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics();
+  }
+  let showArchived = false;
+  App.syncChatList = () => sync();
   function sync() {
     const list = $("#v17-list"), src = $("#chat-scroll"); if (!list || !src || !S.user) return;
     const tab = S.msgTab, chats = tab !== "channels" && tab !== "stories";
@@ -155,12 +195,14 @@
     if (!chats) return;
     if (view === "requests") {
       const reqHtml = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
-      if (list._v17Html !== reqHtml) { list._v17Html = reqHtml; list.innerHTML = reqHtml; }
+      renderChatRows(list, reqHtml);
       return;
     }
     const q = ($("#chat-q").value || "").trim();
     const shownIds = $$('.chat-item[data-action="open-chat"]', src).map((n) => n.dataset.id);
-    const active = shownIds.map((id) => S.chats.find((c) => c.id === id)).filter((c) => c && !c.is_request);
+    const active = shownIds.map((id) => S.chats.find((c) => c.id === id)).filter((c) => c && !c.is_request &&
+      !(App.isChatPendingDelete && App.isChatPendingDelete(c.id)) &&
+      (showArchived === !!(App.isChatArchived && App.isChatArchived(c.id))));
     let html = active.map((c) => chatRow(c, src)).join("");
     if (q) {
       const people = $("#chat-people", src);
@@ -168,12 +210,17 @@
       const out = html || (App.emptyTeach
         ? App.emptyTeach({ icon: "chat", title: `No chats matched "${q}"`, text: "Search ignores case, punctuation, and small typos.", ctaLabel: "Clear search", ctaAction: "v34-chat-clr", target: "#chat-q" })
         : '<div class="v17-empty">No results.</div>');
-      if (list._v17Html !== out) { list._v17Html = out; list.innerHTML = out; }
+      renderChatRows(list, out);
       return;
     }
     if (!active.length) html = App.emptyTeach
       ? App.emptyTeach({ icon: "chat", title: "No messages yet", text: "Start an encrypted conversation with friends or join a channel.", ctaLabel: "New message", ctaAction: "new-chat" })
       : '<div class="v17-empty">No messages yet.</div>';
+    html = `<button type="button" class="loka-archive-toggle" data-action="loka-archive-view">${showArchived ? "Back to chats" : "Archived chats"}</button>` + html;
+    if (showArchived) {
+      renderChatRows(list, html);
+      return;
+    }
     if (followReqs.length) {
       html += `<div class="v17-sec">Follow Requests</div>` + followReqs.map((r) => `${personRow(r.user)}
         <button type="button" class="v17-pill primary" data-action="v17-fr" data-user="${esc(r.user.username)}" data-ok="1">Confirm</button>
@@ -187,6 +234,52 @@
     }
     if (list._v17Html !== html) { list._v17Html = html; list.innerHTML = html; }
   }
+  // Hold a row without taking over vertical scrolling or horizontal tab gestures.
+  let held = null, opened = null, suppressClick = false;
+  const closeRow = () => { if (opened) opened.classList.remove("is-open"); opened = null; };
+  const cancelHold = () => { if (held) clearTimeout(held.timer); held = null; };
+  document.addEventListener("pointerdown", e => {
+    suppressClick = false;
+    const row = e.target.closest("#v17-list .loka-chat-slide");
+    if (!row || !row.contains(e.target.closest(".v17-row")) || e.button !== 0) {
+      if (!opened || !opened.contains(e.target)) closeRow();
+      return;
+    }
+    if (opened === row) { suppressClick = false; return; }
+    closeRow(); cancelHold();
+    held = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: setTimeout(() => {
+      if (!row.isConnected) return;
+      opened = row;
+      row.classList.add("is-open");
+      navigator.vibrate?.(12);
+      suppressClick = true;
+    }, 260) };
+  }, true);
+  document.addEventListener("pointermove", e => {
+    if (held && held.id === e.pointerId && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 9) cancelHold();
+  }, true);
+  document.addEventListener("pointerup", cancelHold, true);
+  document.addEventListener("pointercancel", cancelHold, true);
+  document.addEventListener("contextmenu", e => {
+    if (e.target.closest("#v17-list .loka-chat-slide")) e.preventDefault();
+  });
+  document.addEventListener("click", e => {
+    if (suppressClick && opened && opened.contains(e.target)) {
+      e.preventDefault(); e.stopPropagation(); suppressClick = false; return;
+    }
+    const op = e.target.closest("[data-chat-op]");
+    if (op) {
+      e.preventDefault(); e.stopPropagation();
+      const row = op.closest(".loka-chat-slide"), id = row && row.dataset.chatId;
+      if (id) App.chatListAction(id, op.dataset.chatOp, row);
+      closeRow(); return;
+    }
+    if (opened && opened.contains(e.target) && e.target.closest(".v17-row")) {
+      e.preventDefault(); e.stopPropagation();
+      if (!suppressClick) closeRow();
+      suppressClick = false;
+    } else if (opened) closeRow();
+  }, true);
   function decorateNotes() {
     const notes = App.cacheGet("notes") || [];
     $$("#notes-row .nt-item").forEach((el) => {
@@ -262,6 +355,7 @@
     sync(); decorateNotes();
     return r;
   };
+  App.actions["loka-archive-view"] = () => { showArchived = !showArchived; sync(); };
   App.actions["v17-tab"] = (el) => {
     view = "main";
     App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });

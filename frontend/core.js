@@ -148,7 +148,7 @@
   const TTL_15M = 15 * 60 * 1000;
   App.TTL_15M = TTL_15M;
   const sessionFetched = new Set();
-  const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me", "channels:discover", "follow-requests", "user_posts:", "profile:", "explore"];
+  const PERSIST_PREFIXES = ["feed:", "chats", "notes", "stories", "people:suggested", "mine:", "history", "audios", "auth:me", "cosmetics:", "channels:discover", "follow-requests", "user_posts:", "profile:", "explore"];
   const shouldPersistKey = (k) => PERSIST_PREFIXES.some((p) => k === p || k.startsWith(p));
   const pageUid = () => (App.S && App.S.user && App.S.user.id) || "";
   const pageLsKey = (k) => {
@@ -518,12 +518,26 @@
 
   // ---------- unread badges ----------
   App.updateBadge = () => {
-    const total = Object.values(App.S.unread).reduce((a, b) => a + b, 0);
+    const total = Object.values(App.S.unread).reduce((a, b) => a + (Number(b) || 0), 0);
+    if (App.S.user) {
+      try { localStorage.setItem("loka_unread:" + App.S.user.id, JSON.stringify(App.S.unread)); } catch (e) {}
+    }
+    const nav = $("#badge-msg-m");
+    if (nav) {
+      nav.classList.toggle("loka-unread-dot", App.S.route === "messages" && total > 0);
+      nav.setAttribute("aria-label", total + " unread messages");
+    }
     ["#badge-msg", "#badge-msg-m", "#pill-badge"].forEach((id) => {
       const b = $(id);
       if (!b) return;
       b.hidden = total === 0;
-      b.textContent = total > 99 ? "99+" : String(total);
+      const next = total > 99 ? "99+" : String(total);
+      const previous = b._lokaCount;
+      if (previous !== next) {
+        b.textContent = next;
+        b._lokaCount = next;
+        if (previous && !b.hidden && App.animateUnread) App.animateUnread(b, previous);
+      }
     });
     if (App.updatePill) App.updatePill();
   };

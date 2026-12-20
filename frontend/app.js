@@ -109,6 +109,8 @@
 
   async function enterApp(user, opts) {
     S.user = user;
+    try { S.unread = JSON.parse(localStorage.getItem("loka_unread:" + user.id) || "{}"); } catch (e) { S.unread = {}; }
+    App.updateBadge();
     if (App.presence) App.presence.start();
     if (App.accounts) App.accounts.sync(user);   // v7: remember this account for the switcher
     // v13: during boot the app renders underneath the splash so it is ready when the splash fades
@@ -138,7 +140,15 @@
     // prefetch everything so tab switches never wait on the network
     api.get("/users/following").then((r) => { S.following = new Set(r.users.map((u) => u.username)); }).catch(() => {});
     App.prefetchHome(); if (App.prefetchReels) App.prefetchReels();
-    App.preload = Promise.allSettled([App.loadChats().then(() => App.prefetchMessages && App.prefetchMessages(5)), App.loadNotes()]);
+    App.preload = Promise.allSettled([
+      App.loadChats().then(() => {
+        if (App.preloadCosmetics) App.preloadCosmetics();
+        return App.prefetchMessages && App.prefetchMessages(5);
+      }),
+      App.prefetchMessages ? App.prefetchMessages(5) : Promise.resolve(),
+      App.loadNotes(),
+      App.preloadCosmetics ? App.preloadCosmetics() : Promise.resolve()
+    ]);
     App.startNotifPolling();
   }
 
@@ -192,6 +202,7 @@
     const pill = $("#msg-pill-wrap");
     if (pill) pill.classList.toggle("gone", name === "messages");
     const tb = $("#tb-page"); if (tb) tb.textContent = PAGE_TITLE[name] || "";   // v8: per-page top bar title
+    App.updateBadge();
     chromeY = 0; chromeAcc = 0; setChrome(false);   // reset the scroll chrome on every route change
     App.closeMenus();
   };

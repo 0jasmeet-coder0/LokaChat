@@ -1,7 +1,7 @@
 /* LokaChat service worker - caches ONLY the same-origin static app shell.
    Never touches: /api calls, Supabase (REST, Storage, Realtime websockets), non-GET requests,
    range/media requests, or any cross-origin URL (CDN, iTunes, images). Bump VERSION to refresh. */
-const VERSION = "lokachat-v35-7";
+const VERSION = "lokachat-v36-0";
 const SHELL = [
   "./", "index.html", "style.css", "v9.css", "v10.css", "v11.css", "page1.css", "v12.css", "v13.css",
   "v17.css", "v17.js", "v18.css", "v18.js", "v19_ai.js", "v20.css", "v20.js", "v21.css", "v21.js",
@@ -35,19 +35,21 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "#/notifications";
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-      for (const client of list) {
-        if ("focus" in client) {
-          client.focus();
-          if (target && "postMessage" in client) client.postMessage({ type: "loka-notif-open", url: target });
-          return;
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow("./" + (target.startsWith("#") ? target : "#" + target));
-      }
-    })
-  );
+  const data = event.notification.data || {};
+  const chatId = data.chatId || null;
+  const target = chatId ? "#/messages?chat=" + encodeURIComponent(chatId)
+    : String(data.url || "#/notifications").replace(/^\/?#/, "#");
+  const hash = target.startsWith("#") ? target : "#" + target;
+  const appUrl = new URL("./", self.registration.scope);
+  appUrl.hash = hash;
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const client = list.find((c) => c.url.startsWith(self.registration.scope) && "focus" in c);
+    if (client) {
+      await client.focus();
+      client.postMessage({ type: "loka-notif-open", chatId, url: hash });
+      return;
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(appUrl.href);
+  })());
 });

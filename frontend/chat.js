@@ -404,7 +404,26 @@
       } catch (e2) { return { ...base, payload: { k: "text", t: "" }, failed: true }; }
     }
   }
-  const previewMsg = (chat, m) => (m.sender_id === S.user.id ? "You: " : "") + (m.failed ? "Encrypted message" : previewOf(m.payload));
+  const previewMsg = (chat, m) => {
+    if (m.failed) return "Encrypted message";
+    const pl = m.payload || {};
+    const labels = { image: "Sent a photo", video: "Sent a video", gif: "Sent a GIF",
+      sticker: "Sent a sticker", svg_sticker: "Sent a sticker", voice: "Voice message",
+      audio: "Voice message", music: "Sent an attachment", doc: "Sent an attachment",
+      location: "Sent an attachment", contact: "Sent an attachment", album: "Sent an attachment" };
+    if (pl.k === "share") return pl.fmt === "reel" || pl.ty === "clip" ? "Sent a reel" : pl.fmt === "video" ? "Sent a video" : "Sent an attachment";
+    if (labels[pl.k]) return labels[pl.k];
+    const text = String(pl.t || "").trim().replace(/https?:\/\/\S+/gi, "Link");
+    return text || (pl.k === "text" ? "Message" : "Sent an attachment");
+  };
+  App.chatPreview = id => {
+    const raw = String(previews.get(id) || "Message").replace(/^You: /, "").trim();
+    const labels = { Photo: "Sent a photo", Video: "Sent a video", GIF: "Sent a GIF",
+      Sticker: "Sent a sticker", "Voice message": "Voice message", "Music clip": "Voice message" };
+    if (labels[raw]) return labels[raw];
+    if (/^(Document|Location|Contact)(:|$)/.test(raw)) return "Sent an attachment";
+    return raw.replace(/https?:\/\/\S+/gi, "Link") || "Message";
+  };
 
   // ---------- data (stale-while-revalidate) ----------
   // "Clear chat" cutoff: only messages newer than cleared_at exist for this user (unsent ones are always kept)
@@ -450,6 +469,12 @@
     } catch (e) { /* storage full: skip */ }
   }
   async function loadChats(force) {
+    const cached = App.cacheGet("chats");
+    if (!S.chats.length && Array.isArray(cached)) {
+      S.chats = cached;
+      seedPreviews();
+      paintList(); App.updateBadge();
+    }
     if (!force && S.chats.length && App.swrIsFresh && App.swrIsFresh("chats", App.TTL_15M) && S.chats.every((c) => previews.has(c.id))) {
       return S.chats;
     }
@@ -457,12 +482,59 @@
     S.chats = chats;
     seedPreviews();
     paintList(); App.updateBadge();          // instant: cached list + last known previews
-    await computePreviews(chats);
-    savePreviews(chats);
-    paintList(); App.updateBadge();          // then the freshly decoded previews
+    const uid = S.user && S.user.id;
+    computePreviews(chats).then(() => {
+      if (!S.user || S.user.id !== uid) return;
+      savePreviews(S.chats);
+      paintList(); App.updateBadge();
+    }).catch(() => {});
     return chats;
   }
   App.loadChats = loadChats;
+  const archiveKey = () => "loka_chat_archive:" + (S.user && S.user.id || "");
+  const archivedIds = () => {
+    try { return new Set(JSON.parse(localStorage.getItem(archiveKey()) || "[]")); }
+    catch (e) { return new Set(); }
+  };
+  const pendingChatDeletes = new Set();
+  App.isChatArchived = id => archivedIds().has(id);
+  App.isChatPendingDelete = id => pendingChatDeletes.has(id);
+  App.chatListAction = (id, op, row) => {
+    const uid = S.user && S.user.id, chat = find(id);
+    if (!uid || !chat) return;
+    const repaint = () => { paintList(); if (App.syncChatList) App.syncChatList(); };
+    const store = ids => { try { localStorage.setItem("loka_chat_archive:" + uid, JSON.stringify([...ids])); } catch (e) {} };
+    if (op === "archive") {
+      const ids = archivedIds(), was = ids.has(id);
+      if (was) ids.delete(id); else ids.add(id);
+      store(ids);
+      const done = () => { if (S.user && S.user.id === uid) repaint(); };
+      if (row && App.collapseAndRemove) App.collapseAndRemove(row, done); else done();
+      if (App.toastUndo) App.toastUndo(was ? "Chat unarchived" : "Chat archived", () => {
+        const current = archivedIds();
+        if (was) current.add(id); else current.delete(id);
+        store(current); if (S.user && S.user.id === uid) repaint();
+      });
+      return;
+    }
+    if (op !== "delete" || pendingChatDeletes.has(id)) return;
+    pendingChatDeletes.add(id);
+    const done = () => { if (S.user && S.user.id === uid) repaint(); };
+    if (row && App.collapseAndRemove) App.collapseAndRemove(row, done); else done();
+    const undo = App.toastUndo && App.toastUndo("Chat deleted", () => { pendingChatDeletes.delete(id); done(); });
+    setTimeout(async () => {
+      if (undo && undo.isUndone()) return;
+      if (!S.user || S.user.id !== uid) { pendingChatDeletes.delete(id); return; }
+      try {
+        await api.del("/chats/" + encodeURIComponent(id));
+        S.chats = S.chats.filter(c => c.id !== id);
+        App.cacheSet("chats", S.chats);
+        delete S.unread[id]; App.updateBadge();
+        msgStore.delete(id); dropMsgCache(id); previews.delete(id); savePreviews(S.chats);
+      } catch (e) { fail(e, "Could not delete chat"); }
+      finally { pendingChatDeletes.delete(id); done(); }
+    }, undo ? 5200 : 0);
+  };
   App.pullRefreshChats = async () => {
     await Promise.allSettled([
       loadChats(true),
@@ -496,6 +568,8 @@
   function readMsgCache(cid) {
     if (!S.user || !cid) return null;
     try {
+      const entry = App.pageCache.get("timeline:" + cid);
+      if (entry && Array.isArray(entry.data)) return mineOnly(cid, entry.data).filter(m => m && m.id && !isMsgExpired(m));
       const raw = localStorage.getItem(msgCacheKey(cid));
       if (!raw) return null;
       const arr = JSON.parse(raw);
@@ -508,7 +582,6 @@
     try {
       const clean = mineOnly(cid, list)
         .filter((m) => m && m.id && !m.pending && !m.failedSend && !isMsgExpired(m))
-        .slice(-PAGE)
         .map((m) => {
           const pl = m.payload ? { ...m.payload } : { k: "text", t: "" };
           delete pl._file;
@@ -527,13 +600,14 @@
             locked: !!m.locked,
           };
         });
+      App.pageCache.set("timeline:" + cid, clean);
       localStorage.setItem(msgCacheKey(cid), JSON.stringify(clean));
     } catch (e) { /* storage full: ignore */ }
   }
   function dropMsgCache(cid) {
     if (!S.user) return;
     try {
-      if (cid) { localStorage.removeItem(msgCacheKey(cid)); return; }
+      if (cid) { localStorage.removeItem(msgCacheKey(cid)); App.pageCache.drop("timeline:" + cid); return; }
       const prefix = "loka_msgs_cache:" + S.user.id + ":";
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
@@ -553,9 +627,9 @@
       return decode(chat, m);
     }));
     const ids = new Set(list.map((x) => x.id));
-    // keep already loaded older pages (only when they connect to the newest page, so there is no hole)
-    const older = list.length >= PAGE && prev.some((x) => ids.has(x.id))
-      ? prev.filter((x) => !x.pending && !x.failedSend && !ids.has(x.id) && Date.parse(x.created_at) < Date.parse(list[0].created_at)) : [];
+    // Retain loaded history when refreshing the newest page.
+    const firstTime = list.length ? Date.parse(list[0].created_at) : Infinity;
+    const older = prev.filter(x => !x.pending && !x.failedSend && !ids.has(x.id) && Date.parse(x.created_at) < firstTime);
     // keep optimistic messages that aren't confirmed yet
     const pending = prev.filter((m) => (m.pending || m.failedSend) && !ids.has(m.id));
     const merged = older.concat(list, pending).sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0));
@@ -591,7 +665,9 @@
     const cur = msgStore.get(chat.id) || [], have = new Set(cur.map((x) => x.id));
     const added = decoded.filter((x) => !have.has(x.id));
     if (added.length) {
-      msgStore.set(chat.id, added.concat(cur).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)));
+      const merged = added.concat(cur).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+      msgStore.set(chat.id, merged);
+      writeMsgCache(chat.id, merged);
     }
     return added.length;
   }
@@ -681,7 +757,7 @@
       $("#chat-q", pane).addEventListener("input", App.debounce((e) => { chatQuery = e.target.value.trim(); paintList(); }, 200));
     },
     async show(ctx) {
-      const id = ctx.args[0] || null;
+      const id = ctx.query.get("chat") || ctx.args[0] || null;
       $("#chat-wrap").classList.toggle("has-conv", !!id);
       setInChat(!!id);
       if (S.chats.length || App.cacheGet("chats")) {
@@ -1831,7 +1907,7 @@
   function openConv(chat, ctx) {
     if (typeof rec !== "undefined" && rec) rec.cancel();
     openId = chat.id; replyTo = null; editing = null; closeCtx();
-    shown.set(chat.id, PAGE);
+    if (!shown.has(chat.id)) shown.set(chat.id, PAGE);
     S.unread[chat.id] = 0; App.updateBadge();
     const conv = $("#conv");
     conv.dataset.theme = getTheme(chat.id);
@@ -1906,7 +1982,7 @@
     if (cached) paintMessages(chat, cached); else $("#msgs").innerHTML = '<div class="spinner"></div>';
     wireSwipe(chat); wireCtx(chat); wireWindow(chat);
     if (!isCh && canPost(chat)) sessionKey(chat).catch(() => {});   // warm the key before the first send
-    loadMessages(chat, !!cached).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
+    loadMessages(chat).then((list) => { if (openId === chat.id) paintMessages(chat, list); })
       .catch((e) => { if (openId === chat.id && !cached) $("#msgs").innerHTML = `<div class="conv-empty"><div>${esc(App.errText(e))}<br><button class="btn" data-action="reload-view">Try again</button></div></div>`; });
     if (App.isDesktop()) { const inp = $(".composer textarea[name=text], .composer input[name=text]"); if (inp) inp.focus(); }
   }
@@ -2352,6 +2428,16 @@
         box.scrollTop = atBottom ? box.scrollHeight : Math.max(0, box.scrollHeight - fromBottom);
       }
     }
+    if (atBottom && !anchorPrev) {
+      box.scrollTop = box.scrollHeight;
+      if (!box._bottomPin) {
+        box._bottomPin = true;
+        const stop = () => { box._bottomPin = false; };
+        ["touchstart", "wheel", "pointerdown", "keydown"].forEach(type => box.addEventListener(type, stop, { once: true, passive: true }));
+        box.addEventListener("load", () => { if (box._bottomPin) box.scrollTop = box.scrollHeight; }, true);
+        requestAnimationFrame(() => { if (box.isConnected && box._bottomPin) box.scrollTop = box.scrollHeight; });
+      }
+    }
     hydrate(chat);
   }
   function repaintMsg(chat, m) {
@@ -2408,7 +2494,7 @@
     appendMessage(chat, tmp);
     // v35.1: soft send confirmation the instant the message is optimistically placed (mute-gated)
     if (App.playSendSound) App.playSendSound();
-    previews.set(chat.id, "You: " + previewOf(enriched)); paintList();
+    previews.set(chat.id, previewMsg(chat, { payload: enriched })); savePreviews(S.chats); paintList();
     await transmit(chat, tmp);
     return tmp;
   }
@@ -4137,13 +4223,15 @@
       const m = await decode(chat, { id: raw.id, key_epoch: raw.key_epoch || 0, conversation_id: raw.conversation_id, sender_id: raw.sender_id, ciphertext: raw.ciphertext, iv: raw.iv || "", encrypted: raw.encrypted !== false, created_at: raw.created_at });
       chat.last_message = raw; chat.last_message_at = raw.created_at;
       previews.set(chat.id, previewMsg(chat, m));
+      savePreviews(S.chats);
       S.chats.sort((a, b) => new Date(b.last_message_at) - new Date(a.last_message_at));
-      const viewing = S.route === "messages" && openId === chat.id;
+      App.pageCache.set("chats", S.chats, App.cacheFetchedAt("chats"));
+      const viewing = S.route === "messages" && openId === chat.id && !document.hidden;
       if (msgStore.has(chat.id) || viewing) { appendMessage(chat, m); writeMsgCache(chat.id, msgStore.get(chat.id) || []); }
       App.cacheDrop("msgs:" + chat.id);
+      if (!mine && !viewing) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
       if (!mine && !getChSettings(chat.id).muted && !pref("mute", chat.id)) {
-        if (!viewing) { S.unread[chat.id] = (S.unread[chat.id] || 0) + 1; App.updateBadge(); }
-        const sender = chat.peer || (Array.isArray(chat.members) && chat.members.find((u) => u.id === raw.sender_id)) || null;
+        const sender = (Array.isArray(chat.members) && chat.members.find((u) => u.id === raw.sender_id)) || chat.peer || null;
         const senderTitle = (sender && (sender.display_name || sender.username)) || chat.title || "New message";
         const senderPfp = sender && App.avatarUrl ? App.avatarUrl(sender) : "";
         if (!viewing || document.hidden) {
@@ -4153,10 +4241,10 @@
               body: previewMsg(chat, m) || "New message",
               pfpUrl: senderPfp,
               tag: "chat-" + chat.id,
-              url: "#/messages/" + chat.id,
+              chatId: chat.id,
+              url: "/#/messages?chat=" + encodeURIComponent(chat.id),
               kind: "msg",
-              actionLabel: "Open",
-              onAction: () => { App.go("/messages/" + chat.id); },
+              onTap: () => { if (App.openChat) App.openChat(chat.id); else App.go("/messages/" + encodeURIComponent(chat.id)); },
             });
           }
         } else if (App.playDropletSound) {
@@ -4303,7 +4391,11 @@
   /** Called on logout: forget keys and cached plaintext. */
   App.resetChat = () => { flushPendingDeletes(); if (rec) rec.cancel(); setInChat(false); suggLoaded = false; App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); shown.clear(); previews.clear(); attCache.forEach((u) => URL.revokeObjectURL(u)); attCache.clear(); openId = null; replyTo = null; chatQuery = ""; const p = $("#view [data-pane=messages]"); if (p) p.remove(); };
   /** After restoring keys, forget undecryptable results and re-render. */
-  App.refreshChats = async () => { App.e2ee.reset(); msgStore.clear(); dropMsgCache(); historyState.clear(); App.cacheDrop("chats", "msgs:"); await loadChats(true); const c = find(openId); if (c && S.route === "messages") openConv(c, {}); };
+  App.refreshChats = async () => {
+    await loadChats(true);
+    const c = find(openId);
+    if (c && S.route === "messages") paintMessages(c, await loadMessages(c, true));
+  };
   /** v11: after a realtime reconnect, catch up on anything missed (without dropping cached keys). */
   App.realtimeResync = async () => {
     try { await loadChats(true); } catch (e) { /* ignore */ }

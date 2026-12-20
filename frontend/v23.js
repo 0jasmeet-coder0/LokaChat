@@ -84,20 +84,30 @@
   // v34.8: living decorative stage behind the floating cinema lyrics on an emotional Vibe Note (pure CSS; pointer-events: none)
   const particles = (kind, count) => Array.from({ length: count }, (_, i) =>
     `<i class="v23-particle ${kind}" style="--x:${(i * 37 + 11) % 100}%;--size:${5 + (i * 7) % 20}px;--duration:${5 + (i * 3) % 6}s;--delay:-${(i * 1.7) % 11}s;--drift:${(i % 2 ? 1 : -1) * (12 + i % 32)}px"></i>`).join("");
+  // v36: night sky density falls off with height - bright + dim stars crowd the top, a few faint ones thin out lower down (seeded, so it never shifts between opens)
+  const starField = (count) => {
+    let s = 20261220;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    return Array.from({ length: count }, () => {
+      const y = Math.pow(rnd(), 2.3) * 86, near = 1 - y / 86;
+      const size = (0.9 + rnd() * 1.3 + near * 1.1).toFixed(2), bright = (0.38 + rnd() * 0.4 + near * 0.22).toFixed(2);
+      return `<i style="--x:${(rnd() * 100).toFixed(1)}%;--y:${y.toFixed(1)}%;--s:${size}px;--o:${Math.min(1, bright)};--d:${(2.6 + rnd() * 4.4).toFixed(1)}s;--dl:-${(rnd() * 7).toFixed(1)}s"></i>`;
+    }).join("");
+  };
   const VB_FX = {
-    disco: '<div class="v23-ball"><span class="v23-cord"></span><canvas width="88" height="88" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
+    disco: '<div class="v23-ball"><span class="v23-cord"></span><canvas width="100" height="100" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
     heart: '<div class="v23-spot"></div><div class="v23-fl-hearts">' + particles("heart", 18) + '</div><div class="v23-dust">' + particles("dust", 32) + '</div>',
     // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles
-    chill: '<div class="v23-aurora"></div><div class="v23-stars"></div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
-    fire: '<div class="v23-dusk"></div><div class="v23-embers">' + particles("ember", 32) + '</div>',
+    chill: '<div class="v23-aurora"></div><div class="v23-stars">' + starField(96) + '</div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
+    fire: '<div class="v23-dusk"></div><div class="v23-embers">' + particles("ember", 46) + '</div>',
   };
   // Project latitude and longitude tiles onto the visible hemisphere.
   function mountDiscoBall(canvas) {
     const ctx = canvas && canvas.getContext("2d");
     if (!ctx) return () => {};
-    const size = 88, scale = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = canvas.height = Math.round(size * scale);
-    ctx.scale(scale, scale);
+    const size = 88, shown = 100, scale = Math.min(window.devicePixelRatio || 1, 2);   // v36: drawn on an 88 grid, shown 100px wide
+    canvas.width = canvas.height = Math.round(shown * scale);
+    ctx.scale(scale * shown / size, scale * shown / size);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const colors = ["#A5B4FC", "#67E8F9", "#E0E7FF", "#C084FC", "#F0ABFC", "#818CF8"];
     const point = (lat, lon) => [
@@ -148,7 +158,7 @@
   }
   // v35.3: Disco / Heart / Fire play a looping .mp4 whose baked-in grey/white checkerboard is keyed out live onto a canvas.
   // Chill is deliberately absent (pure code). If a file is missing or fails to decode, the CSS stage above simply stays.
-  const VB_MP4 = { fire: "assets/vibes/fire.mp4" };
+  const VB_MP4 = { fire: "assets/vibes/fire.mp4", heart: "assets/vibes/heart.mp4" };
   /** Mounts the hidden <video> + keyed <canvas class="v23-mp4-canvas"> inside `fx`. Returns a teardown that stops the rAF loop and releases the video. */
   function mountVibeMp4(fx, vb) {
     const src = VB_MP4[vb];
@@ -1153,7 +1163,7 @@
     const theirHtml = `<div class="v254-their">
         <div class="v254-head"><b>${esc(n.user.username)}${App.verifiedBadge(n.user)}</b><small>· ${when}</small></div>
         <div class="v254-row">
-          <span class="v23-ring">${av(n.user, "l")}</span>
+          <span class="v23-ring" data-user="${esc(n.user.username)}">${av(n.user, "l")}</span>
           ${t ? `<div class="v254-song v29-cloud" data-k="play">${playDisc}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : n.text ? `<div class="v254-song v29-cloud"><span class="tx v29-words">${esc(n.text)}</span></div>` : ""}
         </div>
         ${emo ? "" : lyricBoxHtml(n, t)}
@@ -1174,7 +1184,7 @@
       </div>`).join("");
 
     const mineHtml = `<div class="v254-own">
-        <span class="v23-ring v254-av">${av(n.user, "l")}</span>
+        <span class="v23-ring v254-av" data-user="${esc(n.user.username)}">${av(n.user, "l")}</span>
         ${t ? `<div class="v254-song own" data-k="play">${eq}<span><b>${esc(t.title)}</b><small> · ${esc(t.artist)}</small></span></div>` : ""}
         ${emo ? "" : lyricBoxHtml(n, t)}
         ${mineCapHtml}
@@ -1205,7 +1215,7 @@
       m.back.prepend(stage);
       if (VB_MP4[vb]) stopMp4 = mountVibeMp4($(".v23-fx", stage), vb);
       if (vb === "disco") stopBall = mountDiscoBall($(".v23-ball canvas", stage));
-      const particles = $$(".v23-fl-hearts, .v23-dust, .v23-embers, .v23-sparks, .vb-fire .v23-dusk", stage);
+      const particles = $$(".v23-fl-hearts, .v23-dust, .v23-sparks, .vb-fire .v23-dusk", stage);   // v36: embers stay in the BACK layer so they rise from behind the sheet
       if (particles.length) {
         front = document.createElement("div");
         front.className = "v23-cinema-stage v23-particle-front vb-" + vb;

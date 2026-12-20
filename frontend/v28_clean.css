@@ -5352,3 +5352,84 @@ body[data-route="home"] .sticky-tabs { transition-duration: 260ms !important; }
   -webkit-text-fill-color: #FFFFFF !important;
   background: none !important;
 }
+
+/* Chat rows and navigation unread indicators */
+#v17-list .loka-chat-slide { position: relative; overflow: hidden; isolation: isolate; }
+#v17-list .loka-chat-slide .v17-row {
+  position: relative;
+  z-index: 1;
+  background-color: var(--loka-bg, #101116);
+  transform: translate3d(0, 0, 0);
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  touch-action: pan-y;
+}
+#v17-list .loka-chat-slide.is-open .v17-row { transform: translate3d(-136px, 0, 0); }
+.loka-chat-actions { position: absolute; inset: 0 0 0 auto; width: 136px; display: flex; }
+.loka-chat-actions button {
+  flex: 1; min-width: 0; border: 0; color: #fff; font-size: 12px; font-weight: 700;
+  background: #52658b; cursor: pointer;
+}
+.loka-chat-actions button[data-chat-op="delete"] { background: #ef6262; }
+.loka-archive-toggle { margin: 8px 12px; padding: 6px 10px; border: 0; border-radius: 12px; cursor: pointer; }
+#v17-list .unread, #badge-msg-m, #badge-msg, #pill-badge {
+  background: #0EA5E9 !important; color: #FFFFFF !important;
+  font-weight: 700; font-size: 11px; border-radius: 999px;
+}
+#bottomnav a[data-route="messages"] { position: relative; }
+#bottomnav #badge-msg-m {
+  position: absolute; top: 0; left: calc(50% - 25px); right: auto;
+  min-width: 18px; height: 18px; padding: 0 4px; line-height: 18px;
+  text-align: center; box-sizing: border-box;
+  transition: all 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+#bottomnav #badge-msg-m.loka-unread-dot {
+  width: 8px; height: 8px; min-width: 8px; padding: 0; font-size: 0;
+  top: 3px; left: calc(50% - 16px); overflow: hidden;
+}
+#bottomnav #badge-msg-m[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  #v17-list .loka-chat-slide .v17-row, #bottomnav #badge-msg-m { transition: none !important; }
+}
+
+/* ======================================================================================================
+   v36 Notifications (#/notifications): native Instagram-style activity stream on pure #000000.
+   No cards, no borders, no badge boxes - header, section titles, then flat rows. Wins over the v35 block above.
+   ====================================================================================================== */
+.v35-notifs-page { background: #000000; }
+.v35-n-head {
+  min-height: 48px; gap: 2px; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px 6px;
+  background: #000000; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.v35-n-head h1 { font-size: 18px; font-weight: 700; letter-spacing: 0; line-height: 1.2; color: #FFFFFF; }
+.v35-n-sec { padding: 0; border: 0; background: transparent; }
+.v35-n-sec-t { margin: 0; padding: 16px 16px 6px; font-size: 14px; font-weight: 700; letter-spacing: 0; color: #FFFFFF; border: 0; background: transparent; }
+.v35-n-row { gap: 12px; padding: 10px 16px; min-height: 66px; align-items: center; }
+.v35-n-row:active { background: rgba(255, 255, 255, 0.06) !important; }
+.v35-n-av { width: 46px; height: 46px; }
+.v35-n-av .avatar, .v35-n-av img { width: 46px !important; height: 46px !important; }
+.v35-n-badge { right: -3px; bottom: -3px; width: 16px; height: 16px; border: 2px solid #000000; }
+.v35-n-badge svg { width: 9px; height: 9px; }
+.v35-n-body { font-size: 14px; line-height: 1.35; color: #F5F5F5; }
+.v35-n-body strong { font-weight: 700; color: #FFFFFF; }
+.v35-n-body .muted, .v35-n-time { color: #8E8E8E; font-size: 14px; white-space: nowrap; }
+.v35-n-thumb { width: 44px; height: 44px; border-radius: 8px; background: #121212; }
+.v35-n-row .btn[data-action="follow"] {
+  flex: none; height: 32px; min-height: 32px; padding: 0 16px; border: 0; border-radius: 8px;
+  font-size: 13px; font-weight: 600; line-height: 32px; background: #262626; color: #FFFFFF; box-shadow: none;
+}
+.v35-n-row .btn[data-action="follow"].primary { background: var(--brand, #0095F6); color: #FFFFFF; }
+.v35-n-perm-bar { border: 0; border-radius: 12px; background: #121212; }
+html[data-theme="light"] .v35-n-head { background: #FFFFFF; }
+html[data-theme="light"] .v35-n-body strong { color: #0F172A; }
+html[data-theme="light"] .v35-n-row:active { background: rgba(15, 23, 42, 0.05) !important; }
+html[data-theme="light"] .v35-n-row .btn[data-action="follow"] { background: #EFEFEF; color: #0F172A; }
+html[data-theme="light"] .v35-n-row .btn[data-action="follow"].primary { background: var(--brand, #0095F6); color: #FFFFFF; }
+html[data-theme="light"] .v35-n-badge { border-color: #FFFFFF; }
+
+/* ---------- v36 PFP preview: scale-up entrance, no text-selection or iOS callout while holding an avatar ---------- */
+.v25-pfp .v25-pfp-circle { animation: v36-pfp-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both !important; }
+.v25-pfp { animation: v36-pfp-fade 160ms ease-out both; }
+@keyframes v36-pfp-in { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes v36-pfp-fade { from { opacity: 0; } to { opacity: 1; } }
+.conv-head .avatar, .chat-item .avatar, .v18-me .avatar, .v18-id .avatar, .v36-sv-av .avatar, .v23-viewer .v23-ring .v23-av { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .v25-pfp, .v25-pfp .v25-pfp-circle { animation: none !important; } }

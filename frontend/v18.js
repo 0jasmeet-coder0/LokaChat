@@ -243,7 +243,7 @@
       box._histHtml = histHtml;
       box._chipsHtml = chipsHtml;
       box._libHtml = library;
-      box.innerHTML = `<div class="v18-me"><span data-you-av>${avatar(u, "xl")}</span><div class="grow"><h2 data-you-name>${esc(u.display_name)}${App.verifiedBadge(u)}</h2><span class="muted" data-you-handle>@${esc(u.username)}</span>
+      box.innerHTML = `<div class="v18-me" data-user="${esc(u.username)}"><span data-you-av>${avatar(u, "xl")}</span><div class="grow"><h2 data-you-name>${esc(u.display_name)}${App.verifiedBadge(u)}</h2><span class="muted" data-you-handle>@${esc(u.username)}</span>
           <div class="v29-stats"><div><b data-stat="posts">${postCount}</b><span>Posts</span></div><div><b data-stat="followers">${followersCount}</b><span>Followers</span></div><div><b data-stat="following">${followingCount}</b><span>Following</span></div></div></div></div>
         <div class="v18-two v31-acts"><button type="button" class="v18-pill v31-white" data-action="v18-go" data-to="/channel">View channel</button><button type="button" class="v18-pill v31-dark" data-action="v18-premium">Get Premium</button></div>
         <div class="v18-mini v30-mini"><button type="button" data-action="open-switcher">Switch account</button><button type="button" data-action="v18-google">Google Account</button></div>
@@ -452,7 +452,7 @@
 
   // ============================================================ View profile + other users
   const links = (text) => (String(text || "").match(/https:\/\/[^\s]+/g) || []).map((l) => `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l.replace(/^https:\/\//, ""))}</a>`).join("");
-  const identity = (u, count) => `<div class="v18-id">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}${App.verifiedBadge(u)}</h2><span class="muted">@${esc(u.username)}</span>
+  const identity = (u, count) => `<div class="v18-id" data-user="${esc(u.username)}">${avatar(u, "xl")}<div class="grow"><h2>${esc(u.display_name || u.username)}${App.verifiedBadge(u)}</h2><span class="muted">@${esc(u.username)}</span>
       <div class="muted small"><b class="v34-fc" data-followers-of="${esc(u.username)}">${App.num(u.followers || 0)}</b> followers · ${App.num(count)} posts</div></div></div>
     ${u.bio ? `<p class="v18-bio">${esc(u.bio)}</p>` : ""}<div class="v18-links2">${links(u.bio)}</div>`;
   function tabBody(tab, posts, own) {

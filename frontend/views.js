@@ -189,7 +189,7 @@
       const isVid = isVideo(s);
       root.innerHTML = `<div class="story-stage">
         <div class="story-top"><div class="story-bars">${g.items.map((_, k) => `<i><b style="width:${k < ii ? 100 : 0}%"></b></i>`).join("")}</div>
-          <div class="row">${avatar(g.author, "s")}<div class="grow"><b>${esc(g.author.display_name)}${App.verifiedBadge(g.author)}</b>
+          <div class="row"><span class="v36-sv-av" data-user="${esc(g.author.username)}">${avatar(g.author, "s")}</span><div class="grow"><b>${esc(g.author.display_name)}${App.verifiedBadge(g.author)}</b>
           <span class="muted small"> ${App.timeAgo(s.created_at)}</span></div>
           ${s.author.id === S.user.id ? `<button class="icon-btn" data-sv="del" aria-label="Delete story">${icon("trash")}</button>` : ""}
           <button class="icon-btn" data-sv="close" aria-label="Close">${icon("close")}</button></div></div>
@@ -796,6 +796,16 @@
     follow: '<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>',
   };
 
+  // v36: one natural inline sentence per row - "<strong>name</strong> liked your reel. 2h"
+  const notifLine = (n) => {
+    const p = n.post, kind = p && p.type === "photo" ? "photo" : p && p.type === "community" ? "post" : p && p.type === "clip" ? "reel" : "video";
+    if (n.type === "follow") return "started following you.";
+    if (n.type === "like") return `liked your ${kind}.`;
+    const t = String(n.text || "").trim();
+    return t ? `commented: ${esc(t.length > 70 ? t.slice(0, 69) + "..." : t)}` : `commented on your ${kind}.`;
+  };
+  const NEW_KEYS = new WeakMap();   // first N items (N = unread count) form the "New" section; remembered so undo / swipe re-renders keep it stable
+
   function notifGroupLabel(iso) {
     const t = Date.parse(iso) || 0;
     const age = Date.now() - t;
@@ -814,9 +824,11 @@
         : App.emptyBox("heart", "You're all caught up", "Likes, comments and new followers show up here.");
       return;
     }
-    const groups = { Today: [], "This week": [], Earlier: [] };
-    items.forEach((n) => groups[notifGroupLabel(n.at)].push(n));
-    const order = ["Today", "This week", "Earlier"];
+    let newKeys = NEW_KEYS.get(r);
+    if (!newKeys) { newKeys = new Set(items.slice(0, Math.max(0, Number(r.unread) || 0)).map(notifKey)); NEW_KEYS.set(r, newKeys); }
+    const groups = { New: [], Today: [], "This week": [], Earlier: [] };
+    items.forEach((n) => groups[newKeys.has(notifKey(n)) ? "New" : notifGroupLabel(n.at)].push(n));
+    const order = ["New", "Today", "This week", "Earlier"];
     const rowHtml = (n) => {
       const u = n.user || {};
       const badgeKind = n.type === "like" ? "like" : n.type === "follow" ? "follow" : "comment";
@@ -831,7 +843,7 @@
       const vBadge = App.verifiedBadge ? App.verifiedBadge(u) : "";
       return `<div class="v35-n-row" data-action="notif-open" data-notif-key="${esc(notifKey(n))}" data-type="${esc(n.type || "")}" data-user="${esc(u.username || "")}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type || "")}"` : ""}>
         <div class="v35-n-av">${avatar(u, "m")}<span class="v35-n-badge is-${badgeKind}" aria-hidden="true">${badgeSvg}</span></div>
-        <div class="v35-n-body"><b>${esc(u.username || u.display_name)}${vBadge}</b> ${notifText(n)} <span class="v35-n-time">${esc(App.timeAgo(n.at))}</span></div>
+        <div class="v35-n-body"><strong>${esc(u.username || u.display_name)}${vBadge}</strong> ${notifLine(n)} <span class="muted v35-n-time">${esc(App.timeAgo(n.at))}</span></div>
         ${rightHtml}
       </div>`;
     };

@@ -765,11 +765,12 @@
   // =====================================================================
   // 7. Number Odometer on Live Counters (Likes, Reposts, Comments, Followers)
   // =====================================================================
-  const COUNTER_SEL = "[data-likes], [data-like] .n, [data-ccount], [data-rcount], [data-repost] .n, .v30-rep-btn .n, .p1-cprev-n, [data-followers-of], .v34-fc, [data-stat='followers'], #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b, .p1-stats b, .v12-an-b b";
+  const COUNTER_SEL = "[data-unread-chat], [data-likes], [data-like] .n, [data-ccount], [data-rcount], [data-repost] .n, .v30-rep-btn .n, .p1-cprev-n, [data-followers-of], .v34-fc, [data-stat='followers'], #badge-msg, #badge-msg-m, #pill-badge, #notif-dot, #notif-dot-r, .unread, .v29-stats b, .stats b, .set-stat b, .p1-stats b, .v12-an-b b";
   const lastCounterByKey = new Map();
 
   function counterKey(el) {
     if (!el || !el.dataset) return "";
+    if (el.dataset.unreadChat) return "unread:" + el.dataset.unreadChat;
     if (el.dataset.likes) return "likes:" + el.dataset.likes;
     const likeHost = el.closest && el.closest("[data-like]");
     if (likeHost && likeHost.dataset.like) return "like:" + likeHost.dataset.like;
@@ -835,6 +836,11 @@
     }, 240);
   }
 
+  App.animateUnread = (el, previous) => {
+    if (!el || previous == null || String(previous) === el.textContent.trim()) return;
+    el._v34Val = String(previous);
+    animateOdometer(el, el.textContent.trim());
+  };
   function scanCounters(animate) {
     const r = (App.S && App.S.route) || (document.body && document.body.dataset.route) || "";
     if (r === "search") animate = false;
@@ -1625,7 +1631,7 @@
     }
     el.addEventListener("click", () => {
       dismissToast(item);
-      if (!opts.onAction && opts.onTap) opts.onTap();
+      if (opts.onTap) opts.onTap();
     });
 
     // Swipe-up or swipe-right to dismiss
@@ -1758,7 +1764,7 @@
       pfpUrl: o.pfpUrl || "",
       actionLabel: o.actionLabel,
       onAction: o.onAction,
-      onTap: o.onAction || (() => {
+      onTap: o.onTap || o.onAction || (() => {
         if (url && typeof App.go === "function") App.go(url.replace(/^#/, ""));
       }),
     });
@@ -1769,7 +1775,9 @@
         badge: "assets/icon-192.png",
         tag: o.tag || "loka-notif",
         renotify: true,
-        data: { url },
+        data: o.chatId
+          ? { chatId: o.chatId, url: "/#/messages?chat=" + encodeURIComponent(o.chatId) }
+          : { url },
       };
       if (navigator.serviceWorker && navigator.serviceWorker.ready) {
         navigator.serviceWorker.ready
@@ -1784,8 +1792,11 @@
   if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) {
     navigator.serviceWorker.addEventListener("message", (ev) => {
       const d = ev && ev.data;
-      if (d && d.type === "loka-notif-open" && d.url && typeof App.go === "function") {
-        App.go(String(d.url).replace(/^#/, ""));
+      if (d && d.type === "loka-notif-open") {
+        if (d.chatId && App.openChat) App.openChat(d.chatId);
+        else if (d.url && typeof App.go === "function") {
+          App.go(String(d.url).replace(/^\/?#/, ""));
+        }
       }
     });
   }

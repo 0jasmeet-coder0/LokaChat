@@ -3253,3 +3253,5 @@ html[data-theme="light"] body #set-page .set-row .chev {
   .typing i { animation: none !important; }
   .v32-sw::after { transition: none !important; }
 }
+
+.loka-chat-slide.v34-collapse { min-height: 0 !important; transition: height 220ms cubic-bezier(0.32, 0.72, 0, 1), opacity 220ms ease !important; }
