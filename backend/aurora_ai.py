@@ -212,6 +212,43 @@ def primary_model() -> str:
     return os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
 
+_FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+
+
+def _candidate_models(model_id: Optional[str] = None) -> list[str]:
+    """Build an ordered, deduplicated list of Gemini model IDs to try on fallback."""
+    raw = [
+        (model_id or "").strip(),
+        primary_model(),
+        *_FALLBACK_MODELS,
+    ]
+    seen: set[str] = set()
+    out: list[str] = []
+    for m in raw:
+        if m and m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+def _candidate_keys() -> list[str]:
+    """Collect configured Gemini API keys (primary + optional fallback/secondary env vars)."""
+    raw = (
+        os.getenv("GEMINI_API_KEY", ""),
+        os.getenv("GEMINI_API_KEY_FALLBACK", ""),
+        os.getenv("GEMINI_SECONDARY_KEY", ""),
+        os.getenv("GOOGLE_API_KEY", ""),
+    )
+    seen: set[str] = set()
+    out: list[str] = []
+    for val in raw:
+        k = val.strip()
+        if k and k not in seen:
+            seen.add(k)
+            out.append(k)
+    return out
+
+
 def route_model(task_type: str, prompt_len: int = 0) -> tuple[Literal["fast", "strong"], str]:
     """Smart model router: short/simple queries -> fast tier; complex summaries/RAG -> strong tier."""
     fast_tasks = {"aurora_help", "help", "short_qa", "business_webhook"}
@@ -236,18 +273,21 @@ def log_ai_telemetry(
     guardrail_triggered: Optional[str] = None,
     status: str = "ok",
 ) -> None:
-    payload = {
-        "event": "aurora_ai",
-        "route": route,
-        "tool": tool,
-        "latency_ms": int(max(0, latency_ms)),
-        "cache_hit": bool(cache_hit),
-        "model_tier": model_tier,
-        "model": model_id,
-        "guardrail_triggered": guardrail_triggered,
-        "status": status,
-    }
-    telemetry_log.info(json.dumps(payload, separators=(",", ":")))
+    try:
+        payload = {
+            "event": "aurora_ai",
+            "route": route,
+            "tool": tool,
+            "latency_ms": int(max(0, latency_ms)),
+            "cache_hit": bool(cache_hit),
+            "model_tier": model_tier,
+            "model": model_id,
+            "guardrail_triggered": guardrail_triggered,
+            "status": status,
+        }
+        telemetry_log.info(json.dumps(payload, separators=(",", ":")))
+    except Exception:
+        log.exception("AI telemetry logging failed")
 
 
 # ==============================================================================
@@ -273,10 +313,44 @@ def _build_gemini_body(
     return body
 
 
+def parse_json_reply(raw: str) -> Any:
+    """Parse Gemini JSON output cleanly even if wrapped in markdown code fences."""
+    txt = str(raw or "").strip()
+    if txt.startswith("```"):
+        lines = txt.splitlines()
+        if lines and lines[0].lstrip().startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        txt = "\n".join(lines).strip()
+    return json.loads(txt)
+
+
 def _extract_gemini_text(res: httpx.Response) -> str:
     try:
-        return res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except (KeyError, IndexError, ValueError, TypeError):
+        data = res.json()
+        candidates = data.get("candidates") if isinstance(data, dict) else None
+        if not isinstance(candidates, list) or not candidates:
+            raise KeyError("missing candidates")
+        first = candidates[0] if isinstance(candidates[0], dict) else {}
+        content = first.get("content") if isinstance(first.get("content"), dict) else {}
+        parts = content.get("parts") if isinstance(content.get("parts"), list) else []
+        primary_chunks = [
+            str(p.get("text") or "")
+            for p in parts
+            if isinstance(p, dict) and p.get("text") and not p.get("thought")
+        ]
+        if not primary_chunks:
+            primary_chunks = [
+                str(p.get("text") or "")
+                for p in parts
+                if isinstance(p, dict) and p.get("text")
+            ]
+        text = "\n".join(c for c in primary_chunks if c).strip()
+        if not text:
+            raise ValueError("empty candidate text")
+        return text
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError):
         raise HTTPException(502, "The AI service returned no answer.")
 
 
@@ -290,36 +364,45 @@ async def call_gemini_async(
     timeout: int = 30,
     model_id: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Async Gemini call with model fallback (returns (text, used_model_id))."""
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not key:
+    """Async Gemini call with model & key fallback (returns (text, used_model_id))."""
+    keys = _candidate_keys()
+    if not keys:
         raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
-    chosen = (model_id or primary_model()).strip()
-    fallback = primary_model()
-    candidates = [chosen] if chosen == fallback else [chosen, fallback]
+    candidates = _candidate_models(model_id)
     body = _build_gemini_body(prompt, system, schema, max_tokens, parts, temperature)
 
     last_exc: Optional[HTTPException] = None
+    saw_rate_limit = False
     async with httpx.AsyncClient(timeout=timeout) as client:
-        for idx, m in enumerate(candidates):
-            try:
-                res = await client.post(
-                    GEMINI_URL.format(model=m),
-                    json=body,
-                    headers={"x-goog-api-key": key},
-                )
-            except httpx.HTTPError:
-                last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
-                continue
-            if res.status_code == 429:
-                raise HTTPException(429, "AI is busy right now. Try again in a moment.")
-            if res.status_code >= 400:
-                log.error("Gemini HTTP %s on model=%s", res.status_code, m)
-                last_exc = HTTPException(502, "The AI service returned an error.")
-                if idx + 1 < len(candidates):
+        for key in keys:
+            for m in candidates:
+                try:
+                    res = await client.post(
+                        GEMINI_URL.format(model=m),
+                        json=body,
+                        headers={"x-goog-api-key": key},
+                    )
+                except httpx.HTTPError:
+                    log.exception("Gemini async transport error on model=%s", m)
+                    last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
                     continue
-                raise last_exc
-            return _extract_gemini_text(res), m
+                if res.status_code == 429:
+                    saw_rate_limit = True
+                    log.warning("Gemini HTTP 429 rate-limit on model=%s; trying fallback", m)
+                    last_exc = HTTPException(429, "AI is busy right now. Try again in a moment.")
+                    continue
+                if res.status_code >= 400:
+                    log.warning("Gemini HTTP %s on model=%s", res.status_code, m)
+                    last_exc = HTTPException(502, "The AI service returned an error.")
+                    continue
+                try:
+                    return _extract_gemini_text(res), m
+                except HTTPException as exc:
+                    log.warning("Gemini empty/unparseable payload on model=%s", m)
+                    last_exc = exc
+                    continue
+    if saw_rate_limit and (last_exc is None or last_exc.status_code == 429):
+        raise HTTPException(429, "AI is busy right now. Try again in a moment.")
     raise last_exc or HTTPException(502, "The AI service couldn't be reached. Try again.")
 
 
@@ -333,36 +416,45 @@ def call_gemini_sync(
     timeout: int = 60,
     model_id: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Sync Gemini call with model fallback (for sync pipeline workers)."""
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not key:
+    """Sync Gemini call with model & key fallback (for sync pipeline workers)."""
+    keys = _candidate_keys()
+    if not keys:
         raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
-    chosen = (model_id or primary_model()).strip()
-    fallback = primary_model()
-    candidates = [chosen] if chosen == fallback else [chosen, fallback]
+    candidates = _candidate_models(model_id)
     body = _build_gemini_body(prompt, system, schema, max_tokens, parts, temperature)
 
     last_exc: Optional[HTTPException] = None
-    for idx, m in enumerate(candidates):
-        try:
-            res = httpx.post(
-                GEMINI_URL.format(model=m),
-                json=body,
-                headers={"x-goog-api-key": key},
-                timeout=timeout,
-            )
-        except httpx.HTTPError:
-            last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
-            continue
-        if res.status_code == 429:
-            raise HTTPException(429, "AI is busy right now. Try again in a moment.")
-        if res.status_code >= 400:
-            log.error("Gemini HTTP %s on model=%s", res.status_code, m)
-            last_exc = HTTPException(502, "The AI service returned an error.")
-            if idx + 1 < len(candidates):
+    saw_rate_limit = False
+    for key in keys:
+        for m in candidates:
+            try:
+                res = httpx.post(
+                    GEMINI_URL.format(model=m),
+                    json=body,
+                    headers={"x-goog-api-key": key},
+                    timeout=timeout,
+                )
+            except httpx.HTTPError:
+                log.exception("Gemini sync transport error on model=%s", m)
+                last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
                 continue
-            raise last_exc
-        return _extract_gemini_text(res), m
+            if res.status_code == 429:
+                saw_rate_limit = True
+                log.warning("Gemini HTTP 429 rate-limit on model=%s; trying fallback", m)
+                last_exc = HTTPException(429, "AI is busy right now. Try again in a moment.")
+                continue
+            if res.status_code >= 400:
+                log.warning("Gemini HTTP %s on model=%s", res.status_code, m)
+                last_exc = HTTPException(502, "The AI service returned an error.")
+                continue
+            try:
+                return _extract_gemini_text(res), m
+            except HTTPException as exc:
+                log.warning("Gemini empty/unparseable payload on model=%s", m)
+                last_exc = exc
+                continue
+    if saw_rate_limit and (last_exc is None or last_exc.status_code == 429):
+        raise HTTPException(429, "AI is busy right now. Try again in a moment.")
     raise last_exc or HTTPException(502, "The AI service couldn't be reached. Try again.")
 
 
@@ -375,6 +467,11 @@ _STOPWORDS = frozenset({
 })
 
 _AURORA_HELP_CHUNKS: list[dict[str, str]] = [
+    {
+        "id": "overview",
+        "title": "Vex & Aurora AI Overview",
+        "body": "Vex (powered by Aurora AI, by Morvex) helps with Aurora features, end-to-end encrypted private chats, channels, notes, music, video summaries, verification, and account settings.",
+    },
     {
         "id": "e2ee",
         "title": "Private Chats & End-to-End Encryption (E2EE)",
@@ -421,7 +518,16 @@ _AURORA_HELP_CHUNKS: list[dict[str, str]] = [
 def _tokenize(text: str) -> set[str]:
     clean = unicodedata.normalize("NFKC", str(text or "")).lower()
     tokens = re.findall(r"[a-z0-9]{2,}", clean)
-    return {t for t in tokens if t not in _STOPWORDS}
+    out: set[str] = set()
+    for t in tokens:
+        if t in _STOPWORDS:
+            continue
+        out.add(t)
+        if len(t) > 4 and t.endswith("ies"):
+            out.add(t[:-3] + "y")
+        elif len(t) > 3 and t.endswith("s") and not t.endswith("ss"):
+            out.add(t[:-1])
+    return out
 
 
 def rank_chunks(query: str, chunks: list[dict[str, Any]], text_key: str = "body", top_k: int = 5) -> list[dict[str, Any]]:
@@ -463,7 +569,8 @@ def require_post_access(h, post_id: str, user: dict, require_ai_enabled: bool = 
         raise HTTPException(404, "Post not found")
     post = h.viewable_post(pid, user)
     if require_ai_enabled:
-        author = h.get_user(post.get("author_id")) or {}
+        author_id = post.get("author_id")
+        author = (h.get_user(author_id) if author_id else None) or {}
         if author.get("ai_summaries_allowed") is False:
             raise HTTPException(403, "The creator turned AI summaries off for this post")
     return post
@@ -511,7 +618,10 @@ def tool_summarize_video(h, user: dict, post_id: str, question: Optional[str] = 
     post = require_post_access(h, post_id, user, require_ai_enabled=True)
     title = (post.get("title") or "").strip()
     caption = (post.get("caption") or "").strip()
-    duration = int(post.get("duration") or 0)
+    try:
+        duration = int(float(post.get("duration") or 0))
+    except (TypeError, ValueError):
+        duration = 0
 
     chunks: list[dict[str, Any]] = []
     try:
@@ -523,17 +633,23 @@ def tool_summarize_video(h, user: dict, post_id: str, question: Optional[str] = 
             .limit(40)
         )
     except Exception:
+        log.exception("video_chunks lookup failed for post %s", post.get("id"))
         chunks = []
 
     if question and chunks:
-        chunks = rank_chunks(question, chunks, text_key="combined_text", top_k=10)
-        chunks.sort(key=lambda c: int(c.get("start_sec") or 0))
+        try:
+            chunks = rank_chunks(question, chunks, text_key="combined_text", top_k=10)
+            chunks.sort(key=lambda c: int(c.get("start_sec") or 0))
+        except Exception:
+            log.exception("video chunk ranking failed for post %s", post.get("id"))
 
     chunk_lines = []
     for c in chunks:
+        if not isinstance(c, dict):
+            continue
         body = (c.get("combined_text") or f"{c.get('transcript_text') or ''} {c.get('visual_ocr_text') or ''}").strip()
         if body:
-            chunk_lines.append(f"[{_mmss(c.get('start_sec', 0))}-{_mmss(c.get('end_sec', 0))}] {body}")
+            chunk_lines.append(f"[{_mmss(c.get('start_sec') or 0)}-{_mmss(c.get('end_sec') or 0)}] {body}")
     chunk_ctx = "\n".join(chunk_lines)[:9000]
 
     comments_ctx = ""
@@ -587,27 +703,32 @@ def tool_summarize_unread_chat(
     lines: list[str] = []
     if messages:
         for m in messages[-50:]:
-            sender = str(m.get("sender") or "Member").strip()[:40]
-            text = str(m.get("text") or "").strip()[:1500]
+            sender_raw = m.get("sender") if isinstance(m, dict) else getattr(m, "sender", "Member")
+            text_raw = m.get("text") if isinstance(m, dict) else getattr(m, "text", "")
+            sender = str(sender_raw or "Member").strip()[:40]
+            text = str(text_raw or "").strip()[:1500]
             if text:
                 lines.append(f"{sender}: {text}")
     elif conv:
         # Channels store plaintext; E2EE chats hold ciphertext on the server so only non-encrypted rows can be read server-side.
-        rows = h.rows(
-            h.table("messages")
-            .select("sender_id,ciphertext,encrypted,created_at")
-            .eq("conversation_id", conv["id"])
-            .order("created_at", desc=True)
-            .limit(40)
-        )
-        plain_rows = [r for r in reversed(rows) if r.get("encrypted") is False and (r.get("ciphertext") or "").strip()]
-        if plain_rows:
-            sids = list({r["sender_id"] for r in plain_rows if r.get("sender_id")})
-            people = {u["id"]: (u.get("display_name") or u.get("username") or "Member")
-                      for u in h.rows(h.table("users").select("id,username,display_name").in_("id", sids))} if sids else {}
-            for r in plain_rows:
-                who = people.get(r.get("sender_id"), "Member")
-                lines.append(f"{who}: {str(r['ciphertext']).strip()[:1000]}")
+        try:
+            rows = h.rows(
+                h.table("messages")
+                .select("sender_id,ciphertext,encrypted,created_at")
+                .eq("conversation_id", conv["id"])
+                .order("created_at", desc=True)
+                .limit(40)
+            )
+            plain_rows = [r for r in reversed(rows) if isinstance(r, dict) and r.get("encrypted") is False and (r.get("ciphertext") or "").strip()]
+            if plain_rows:
+                sids = list({r["sender_id"] for r in plain_rows if r.get("sender_id")})
+                people = {u["id"]: (u.get("display_name") or u.get("username") or "Member")
+                          for u in h.rows(h.table("users").select("id,username,display_name").in_("id", sids))} if sids else {}
+                for r in plain_rows:
+                    who = people.get(r.get("sender_id"), "Member")
+                    lines.append(f"{who}: {str(r.get('ciphertext') or '').strip()[:1000]}")
+        except Exception:
+            log.exception("Failed reading channel/chat messages for %s", conv.get("id"))
 
     context = "\n".join(lines)[:12000]
     return {
@@ -636,16 +757,28 @@ class AuroraChatIn(BaseModel):
 
 async def run_aurora_chat(h, user: dict, body: AuroraChatIn, route_name: str = "/ai/aurora/chat") -> dict[str, Any]:
     t0 = time.monotonic()
-    query = unicodedata.normalize("NFKC", body.message).strip()
+    query = unicodedata.normalize("NFKC", str(body.message or "")).strip()
+    if not query:
+        return {
+            "reply": "Ask me anything about Aurora features, E2EE chats, verification, or a video.",
+            "tool_used": "search_aurora_help",
+            "grounded": True,
+            "cached": False,
+            "model_tier": "none",
+        }
 
     # Layer 6 (Input Guardrail)
-    blocked, trig_reason = scan_input_guardrail(query)
-    if not blocked and body.messages:
-        for line in body.messages:
-            b_line, r_line = scan_input_guardrail(line.text)
-            if b_line:
-                blocked, trig_reason = True, r_line
-                break
+    try:
+        blocked, trig_reason = scan_input_guardrail(query)
+        if not blocked and body.messages:
+            for line in body.messages:
+                b_line, r_line = scan_input_guardrail(line.text)
+                if b_line:
+                    blocked, trig_reason = True, r_line
+                    break
+    except Exception:
+        log.exception("Input guardrail scan failed")
+        blocked, trig_reason = False, None
     if blocked:
         log_ai_telemetry(
             route=route_name,
@@ -669,112 +802,146 @@ async def run_aurora_chat(h, user: dict, body: AuroraChatIn, route_name: str = "
     can_cache = True
     tool_res: dict[str, Any]
 
-    if body.post_id:
-        tool_name = "summarize_video"
-        tool_res = tool_summarize_video(h, user, body.post_id, question=query)
-        if not tool_res["has_context"]:
-            log_ai_telemetry(
-                route=route_name,
-                tool=tool_name,
-                latency_ms=int((time.monotonic() - t0) * 1000),
-                cache_hit=False,
-                model_tier="none",
-                status="no_context",
-            )
-            return {
-                "reply": NO_INFO_REPLY,
-                "tool_used": tool_name,
-                "grounded": True,
-                "cached": False,
-                "model_tier": "none",
-            }
-    elif body.conversation_id or body.messages:
-        tool_name = "summarize_unread_chat"
-        can_cache = False  # never cache user chat plaintext in shared memory
-        msg_dicts = [{"sender": m.sender, "text": m.text} for m in (body.messages or [])]
-        tool_res = tool_summarize_unread_chat(h, user, body.conversation_id, msg_dicts or None)
-        if tool_res.get("encrypted_only"):
-            log_ai_telemetry(
-                route=route_name,
-                tool=tool_name,
-                latency_ms=int((time.monotonic() - t0) * 1000),
-                cache_hit=False,
-                model_tier="none",
-                status="e2ee_client_required",
-            )
-            return {
-                "reply": "This chat is end-to-end encrypted, so Aurora's server cannot read messages. Use the in-chat 'Summarize Unread' button on your device.",
-                "tool_used": tool_name,
-                "grounded": True,
-                "cached": False,
-                "model_tier": "none",
-            }
-        if not tool_res["has_context"]:
-            log_ai_telemetry(
-                route=route_name,
-                tool=tool_name,
-                latency_ms=int((time.monotonic() - t0) * 1000),
-                cache_hit=False,
-                model_tier="none",
-                status="no_context",
-            )
-            return {
-                "reply": NO_INFO_REPLY,
-                "tool_used": tool_name,
-                "grounded": True,
-                "cached": False,
-                "model_tier": "none",
-            }
-    else:
-        tool_res = tool_search_aurora_help(query, top_k=4)
-        if not tool_res["has_context"]:
-            log_ai_telemetry(
-                route=route_name,
-                tool=tool_name,
-                latency_ms=int((time.monotonic() - t0) * 1000),
-                cache_hit=False,
-                model_tier="none",
-                status="no_context",
-            )
-            return {
-                "reply": NO_INFO_REPLY,
-                "tool_used": tool_name,
-                "grounded": True,
-                "cached": False,
-                "model_tier": "none",
-            }
+    try:
+        if body.post_id:
+            tool_name = "summarize_video"
+            tool_res = tool_summarize_video(h, user, body.post_id, question=query)
+            if not tool_res.get("has_context"):
+                log_ai_telemetry(
+                    route=route_name,
+                    tool=tool_name,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    cache_hit=False,
+                    model_tier="none",
+                    status="no_context",
+                )
+                return {
+                    "reply": NO_INFO_REPLY,
+                    "tool_used": tool_name,
+                    "grounded": True,
+                    "cached": False,
+                    "model_tier": "none",
+                }
+        elif body.conversation_id or body.messages:
+            tool_name = "summarize_unread_chat"
+            can_cache = False  # never cache user chat plaintext in shared memory
+            msg_dicts = [{"sender": m.sender, "text": m.text} for m in (body.messages or [])]
+            tool_res = tool_summarize_unread_chat(h, user, body.conversation_id, msg_dicts or None)
+            if tool_res.get("encrypted_only"):
+                log_ai_telemetry(
+                    route=route_name,
+                    tool=tool_name,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    cache_hit=False,
+                    model_tier="none",
+                    status="e2ee_client_required",
+                )
+                return {
+                    "reply": "This chat is end-to-end encrypted, so Aurora's server cannot read messages. Use the in-chat 'Summarize Unread' button on your device.",
+                    "tool_used": tool_name,
+                    "grounded": True,
+                    "cached": False,
+                    "model_tier": "none",
+                }
+            if not tool_res.get("has_context"):
+                log_ai_telemetry(
+                    route=route_name,
+                    tool=tool_name,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    cache_hit=False,
+                    model_tier="none",
+                    status="no_context",
+                )
+                return {
+                    "reply": NO_INFO_REPLY,
+                    "tool_used": tool_name,
+                    "grounded": True,
+                    "cached": False,
+                    "model_tier": "none",
+                }
+        else:
+            tool_res = tool_search_aurora_help(query, top_k=4)
+            if not tool_res.get("has_context"):
+                log_ai_telemetry(
+                    route=route_name,
+                    tool=tool_name,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    cache_hit=False,
+                    model_tier="none",
+                    status="no_context",
+                )
+                return {
+                    "reply": NO_INFO_REPLY,
+                    "tool_used": tool_name,
+                    "grounded": True,
+                    "cached": False,
+                    "model_tier": "none",
+                }
+    except HTTPException:
+        raise
+    except Exception:
+        log.exception("Aurora AI tool execution failed for route=%s tool=%s", route_name, tool_name)
+        log_ai_telemetry(
+            route=route_name,
+            tool=tool_name,
+            latency_ms=int((time.monotonic() - t0) * 1000),
+            cache_hit=False,
+            model_tier="none",
+            status="tool_error",
+        )
+        return {
+            "reply": NO_INFO_REPLY,
+            "tool_used": tool_name,
+            "grounded": True,
+            "cached": False,
+            "model_tier": "none",
+            "fallback": True,
+        }
 
     # Layer 7: Smart Model Router + 10-min TTL Cache
     task_for_router = "aurora_help" if tool_name == "search_aurora_help" else tool_name
     model_tier, model_id = route_model(task_for_router, len(query))
     cache_key = ""
+    context_str = str(tool_res.get("context") or "")
     if can_cache:
-        cache_key = ai_cache.make_key(
-            "aurora_chat",
-            tool_name,
-            model_tier,
-            body.post_id or "",
-            query.lower(),
-            hashlib.sha256(tool_res["context"].encode("utf-8")).hexdigest()[:16],
-        )
-        hit, cached_val = ai_cache.get(cache_key)
-        if hit and isinstance(cached_val, dict):
-            log_ai_telemetry(
-                route=route_name,
-                tool=tool_name,
-                latency_ms=int((time.monotonic() - t0) * 1000),
-                cache_hit=True,
-                model_tier=model_tier,
-                model_id=model_id,
-                status="ok",
+        try:
+            cache_key = ai_cache.make_key(
+                "aurora_chat",
+                tool_name,
+                model_tier,
+                body.post_id or "",
+                query.lower(),
+                hashlib.sha256(context_str.encode("utf-8")).hexdigest()[:16],
             )
-            return {**cached_val, "cached": True}
+            hit, cached_val = ai_cache.get(cache_key)
+            if hit and isinstance(cached_val, dict):
+                log_ai_telemetry(
+                    route=route_name,
+                    tool=tool_name,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                    cache_hit=True,
+                    model_tier=model_tier,
+                    model_id=model_id,
+                    status="ok",
+                )
+                return {**cached_val, "cached": True}
+        except Exception:
+            log.exception("Aurora AI cache lookup failed")
+            cache_key = ""
 
     # Layer 2 + Layer 3 + Layer 1: Grounded Async Call with Graceful Fallback
     system = build_system_prompt(
         "Answer ONLY using the grounded context below. If the context does not answer the user's request, reply exactly: \"I don't have that info.\""
     )
-    prompt = f"GROUNDED CONTEXT:\n{tool_res['context']}\n\nUSER QUESTION:\n{query}"
+    prompt = f"GROUNDED CONTEXT:\n{context_str}\n\nUSER QUESTION:\n{query}"
+
+    def _grounded_fallback() -> str:
+        if tool_name == "search_aurora_help" and tool_res.get("chunks"):
+            top = tool_res["chunks"][0]
+            return f"{top.get('title', 'Aurora')}: {top.get('body', NO_INFO_REPLY)}"
+        if tool_name == "summarize_video" and context_str:
+            return context_str[:500]
+        return NO_INFO_REPLY
 
     used_model = model_id
     fallback_used = False
@@ -799,16 +966,20 @@ async def run_aurora_chat(h, user: dict, body: AuroraChatIn, route_name: str = "
                 status="rate_limited",
             )
             raise
-        # Graceful fallback using real retrieved context
+        log.warning("Aurora AI provider returned %s (%s); falling back to grounded context", exc.status_code, exc.detail)
         fallback_used = True
-        if tool_name == "search_aurora_help" and tool_res.get("chunks"):
-            top = tool_res["chunks"][0]
-            raw_reply = f"{top['title']}: {top['body']}"
-        else:
-            raw_reply = NO_INFO_REPLY
+        raw_reply = _grounded_fallback()
+    except Exception:
+        log.exception("Unexpected error calling Aurora AI provider; falling back to grounded context")
+        fallback_used = True
+        raw_reply = _grounded_fallback()
 
     # Layer 6 (Output Guardrail)
-    clean_reply, out_trig = sanitize_output_guardrail(raw_reply)
+    try:
+        clean_reply, out_trig = sanitize_output_guardrail(raw_reply)
+    except Exception:
+        log.exception("Output guardrail failed")
+        clean_reply, out_trig = str(raw_reply or "").strip(), None
     if not clean_reply:
         clean_reply = NO_INFO_REPLY
 
@@ -821,7 +992,10 @@ async def run_aurora_chat(h, user: dict, body: AuroraChatIn, route_name: str = "
         "fallback": fallback_used,
     }
     if can_cache and cache_key and not fallback_used:
-        ai_cache.set(cache_key, result)
+        try:
+            ai_cache.set(cache_key, result)
+        except Exception:
+            log.exception("Aurora AI cache write failed")
 
     log_ai_telemetry(
         route=route_name,

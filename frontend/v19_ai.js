@@ -109,14 +109,62 @@
     if (App.wireSheet) App.wireSheet(menu.el);
   };
 
-  // ---------- v37: Aurora AI (8-layer grounded assistant & help) ----------
+  // ---------- v37: Aurora AI / Vex (8-layer grounded assistant & help) ----------
+  const QUICK_PROMPTS = [
+    "How does E2EE work?",
+    "Request Blue Tick verification",
+    "Notes & Music",
+    "Account types",
+  ];
+
+  function localFallbackReply(query) {
+    const q = String(query || "").toLowerCase();
+    if (/e2ee|encrypt|privacy|private chat/.test(q)) {
+      return "Aurora protects 1-on-1 and group private chats with end-to-end encryption using per-device ECDH P-256 keys and AES-256-GCM key epochs. Channels are public broadcasts and are not end-to-end encrypted.";
+    }
+    if (/blue\s*tick|verif/.test(q)) {
+      return "You can apply for the Official Blue Tick under Settings > Your account > Request verification.";
+    }
+    if (/note|music|song|lyric/.test(q)) {
+      return "Notes last 24 hours and support short text, music previews, synced lyrics, vibes, and audience controls.";
+    }
+    if (/account|creator|business|tier/.test(q)) {
+      return "Aurora supports Personal, Creator (AI upload tools and analytics), and Business (Comment-to-DM rules and AI Knowledge Base) account types.";
+    }
+    if (/premium/.test(q)) {
+      return "Aurora Premium includes ad-free viewing, background play, animated GIF avatars, exclusive Avatar Decors, and on-demand AI video summaries.";
+    }
+    return "I'm Vex, your Aurora AI assistant. I couldn't reach the live AI service right now—please try again in a moment.";
+  }
+
   const auroraAi = {
-    ask(message, opts = {}) {
-      const payload = { message: String(message || "").trim().slice(0, 1500) };
+    async ask(message, opts = {}) {
+      const clean = String(message || "").trim().slice(0, 1500);
+      const payload = { message: clean };
       if (opts.postId) payload.post_id = opts.postId;
       if (opts.conversationId) payload.conversation_id = opts.conversationId;
       if (Array.isArray(opts.messages) && opts.messages.length) payload.messages = opts.messages.slice(0, 50);
-      return post0("/ai/aurora/chat", payload);
+      try {
+        return await post0("/ai/aurora/chat", payload);
+      } catch (err) {
+        if (err && (err.status === 401 || err.status === 403 || err.status === 429)) throw err;
+        if (opts.postId) {
+          try {
+            const sum = await auroraAi.summarizeVideo(opts.postId, clean);
+            const txt = (sum && (sum.summary || sum.reply || (sum.payload && sum.payload.summary))) || "";
+            if (txt) return { reply: txt, cached: !!(sum && sum.cached), fallback: true };
+          } catch (_) { /* fall through */ }
+        } else if (!opts.conversationId && !(opts.messages && opts.messages.length)) {
+          try {
+            return await post0("/ai/chat", payload);
+          } catch (_) {
+            try {
+              return await get0("/ai/aurora/help?q=" + encodeURIComponent(clean.slice(0, 300)));
+            } catch (_2) { /* fall through */ }
+          }
+        }
+        return { reply: localFallbackReply(clean), fallback: true };
+      }
     },
     help(query) {
       return get0("/ai/aurora/help?q=" + encodeURIComponent(String(query || "").trim().slice(0, 300)));
@@ -137,48 +185,110 @@
   };
   App.auroraAi = auroraAi;
 
+  const VEX_LOGO_SRC = "assets/vex-logo.svg";
+
   function renderAuroraReplyHtml(res) {
     const reply = (res && (res.reply || res.answer || res.summary)) || "I don't have that info.";
     const badge = res && res.cached
-      ? '<span class="v31-ai-badge">Aurora AI · Cached</span>'
-      : '<span class="v31-ai-badge">Aurora AI</span>';
-    return `${badge}<div class="v13-ai-msg" style="line-height:1.5;white-space:pre-wrap">${esc(reply)}</div>`;
+      ? '<span class="v31-ai-badge">Vex · Aurora AI · Cached</span>'
+      : '<span class="v31-ai-badge">Vex · Aurora AI</span>';
+    return `<div class="v19-vex-a-head"><span class="v19-vex-av"><img src="${VEX_LOGO_SRC}" alt="Vex"></span>${badge}</div><div class="v13-ai-msg" style="line-height:1.5;white-space:pre-wrap">${esc(reply)}</div>`;
   }
+
+  let vexFab = null;
+  let vexWasHidden = true;
 
   function openAuroraSheet(initialQuery, opts = {}) {
     const q0 = String(initialQuery || "").trim();
+    const originRect = opts.originEl && opts.originEl.getBoundingClientRect
+      ? opts.originEl.getBoundingClientRect()
+      : null;
+
     const sheet = typeof App.p1Sheet === "function"
       ? App.p1Sheet({
-        title: "Aurora AI",
-        cls: "v13-ask-sheet",
+        title: "Vex · Aurora AI",
+        cls: "v13-ask-sheet v19-vex-sheet",
         info: "Grounded in verified Aurora features and your viewable content.",
         html: `<div class="v13-ask-wrap">
           <div class="v13-ask-body"></div>
           <form class="v13-askbar" data-v19-aform>
-            <input class="v13-ask-inp" name="q" maxlength="1500" placeholder="Ask Aurora AI..." autocomplete="off" value="${esc(q0)}">
-            <button type="submit" class="v13-send" aria-label="Ask Aurora AI">Go</button>
+            <input class="v13-ask-inp" name="q" maxlength="1500" placeholder="Ask Vex anything about Aurora..." autocomplete="off" value="${esc(q0)}">
+            <button type="submit" class="v13-send" aria-label="Ask Vex">Go</button>
           </form>
         </div>`,
       })
       : null;
     if (!sheet) return;
+
+    if (originRect && originRect.width > 0) {
+      const sr = sheet.el.getBoundingClientRect();
+      const dx = Math.round(((originRect.left + originRect.width / 2) - (sr.left + sr.width / 2)) * 0.35);
+      const dy = Math.round(((originRect.top + originRect.height / 2) - (sr.top + sr.height / 2)) * 0.35);
+      sheet.el.style.setProperty("--v19-dx", dx + "px");
+      sheet.el.style.setProperty("--v19-dy", dy + "px");
+      sheet.el.classList.add("v19-from-fab");
+    }
+
+    const close0 = sheet.close;
+    sheet.close = function () {
+      const out = close0.apply(this, arguments);
+      requestAnimationFrame(() => syncVexFab());
+      return out;
+    };
+    sheet.el.addEventListener("transitionend", () => {
+      if (!sheet.el.classList.contains("open")) syncVexFab();
+    });
+    syncVexFab();
+
     const body = $(".v13-ask-body", sheet.el);
     const form = $("[data-v19-aform]", sheet.el);
+    let hasTurns = false;
+
+    const renderIntro = () => {
+      body.innerHTML = `<div class="v19-vex-intro">
+        <div class="v19-vex-a-head" style="margin-bottom:8px"><span class="v19-vex-av"><img src="${VEX_LOGO_SRC}" alt="Vex"></span><b>Vex · Aurora AI</b></div>
+        <p class="muted small" style="margin:0 0 10px">Ask Vex about Aurora features, E2EE chats, verification, notes, or videos.</p>
+        <div class="v19-vex-chips">${QUICK_PROMPTS.map((p) => `<button type="button" class="v19-vex-chip" data-v19-chip="${esc(p)}">${esc(p)}</button>`).join("")}</div>
+      </div>`;
+    };
 
     const runQuery = async (text) => {
       const clean = String(text || "").trim();
       if (!clean) {
-        body.innerHTML = '<p class="muted small">Ask about Aurora features, E2EE chats, verification, or a video.</p>';
+        if (!hasTurns) renderIntro();
         return;
       }
-      body.innerHTML = '<div class="spinner"></div>';
+      if (!hasTurns) {
+        body.innerHTML = "";
+        hasTurns = true;
+      }
+      const uBubble = document.createElement("div");
+      uBubble.className = "v19-vex-u";
+      uBubble.textContent = clean;
+      const aBubble = document.createElement("div");
+      aBubble.className = "v19-vex-a";
+      aBubble.innerHTML = '<div class="spinner"></div>';
+      body.appendChild(uBubble);
+      body.appendChild(aBubble);
+      body.scrollTop = body.scrollHeight;
+
       try {
         const res = await auroraAi.ask(clean, opts);
-        body.innerHTML = renderAuroraReplyHtml(res);
+        aBubble.innerHTML = renderAuroraReplyHtml(res);
       } catch (err) {
-        body.innerHTML = `<p class="muted small">${esc(App.errText ? App.errText(err) : (err && err.message) || "Aurora AI is unavailable")}</p>`;
+        const msg = (err && err.status === 429 && err.message)
+          ? err.message
+          : localFallbackReply(clean);
+        aBubble.innerHTML = renderAuroraReplyHtml({ reply: msg, fallback: true });
       }
+      body.scrollTop = body.scrollHeight;
     };
+
+    body.addEventListener("click", (ev) => {
+      const chip = ev.target.closest("[data-v19-chip]");
+      if (!chip) return;
+      runQuery(chip.dataset.v19Chip || chip.textContent);
+    });
 
     if (form) {
       form.addEventListener("submit", (ev) => {
@@ -189,9 +299,121 @@
         runQuery(q);
       });
     }
-    runQuery(q0);
+    if (q0) runQuery(q0);
+    else renderIntro();
   }
   App.askAurora = openAuroraSheet;
+
+  // ---------- Floating Grey Vex AI Button + Smooth Glide ----------
+  function ensureVexFab() {
+    if (vexFab && vexFab.isConnected) return vexFab;
+    vexFab = document.getElementById("v19-vex-fab");
+    if (!vexFab) {
+      vexFab = document.createElement("button");
+      vexFab.type = "button";
+      vexFab.id = "v19-vex-fab";
+      vexFab.className = "v19-vex-fab";
+      vexFab.hidden = true;
+      vexFab.setAttribute("aria-label", "Open Vex AI");
+      vexFab.title = "Vex · Aurora AI";
+      vexFab.innerHTML = `<img class="v19-vex-logo" src="${VEX_LOGO_SRC}" alt="Vex">`;
+      vexFab.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openAuroraSheet("", { originEl: vexFab });
+      });
+      document.body.appendChild(vexFab);
+    }
+    return vexFab;
+  }
+
+  function isOverlayOrKeyboardOpen(inChannel) {
+    if (document.querySelector(
+      "#modal-root .modal-back:not(.v34-closing), " +
+      "#drawer-root .drawer-back.open:not(.v34-closing), " +
+      ".p1-bs.open, .v25-full, .v25-pfp, #picker:not([hidden]), #v26-golive:not([hidden])"
+    )) return true;
+    const vv = window.visualViewport;
+    if (vv && window.innerHeight && vv.height < window.innerHeight - 110) return true;
+    const ae = document.activeElement;
+    if (ae && ae.matches && ae.matches("input, textarea") && window.innerWidth < 768) {
+      if (inChannel || ae.closest(".conv, #chat-q")) return true;
+    }
+    return false;
+  }
+
+  function syncVexFab() {
+    const fab = ensureVexFab();
+    const route = document.body.dataset.route || S.route || "";
+    const pane = document.querySelector('#view > .pane[data-pane="messages"]');
+    const onMessages = !!S.user && (route === "messages" || route === "chats") && !!pane && !pane.hidden;
+    const inChat = document.body.classList.contains("in-chat") || !!document.querySelector('[data-pane="messages"] .chat-wrap.has-conv');
+    const inChannel = inChat && !!document.querySelector('[data-pane="messages"] .conv .loka-ch-head');
+
+    // Hide cleanly outside Messages or inside 1-on-1 DM / group chat views
+    if (!onMessages || (inChat && !inChannel)) {
+      fab.classList.remove("is-lifted", "is-suppressed", "is-entering");
+      fab.hidden = true;
+      vexWasHidden = true;
+      return;
+    }
+
+    const blocked = isOverlayOrKeyboardOpen(inChannel);
+    if (blocked) {
+      fab.classList.add("is-suppressed");
+      if (fab.hidden) vexWasHidden = true;
+      return;
+    }
+    fab.classList.remove("is-suppressed");
+
+    if (fab.hidden) {
+      fab.hidden = false;
+      if (vexWasHidden) {
+        fab.classList.add("is-entering");
+        void fab.offsetWidth;
+        requestAnimationFrame(() => {
+          if (fab) fab.classList.remove("is-entering");
+        });
+      }
+      vexWasHidden = false;
+    }
+
+    let liftPx = 0;
+    if (inChannel) {
+      const comp = document.querySelector('[data-pane="messages"] .conv .composer, [data-pane="messages"] .conv .loka-ch-readonly');
+      const rect = comp && comp.getBoundingClientRect();
+      liftPx = rect && rect.height > 0 ? Math.max(64, Math.ceil(rect.height + 6)) : 64;
+    } else {
+      const onChannelsTab = S.msgTab === "channels"
+        || document.body.dataset.msgTab === "channels"
+        || !!document.querySelector('[data-pane="messages"] [data-v17tab="channels"].on');
+      if (onChannelsTab) {
+        const chFab = document.querySelector(".v25-fab:not([hidden])");
+        const r = chFab && chFab.getBoundingClientRect();
+        if (window.innerWidth < 768 || (r && r.height > 0 && r.bottom > window.innerHeight - 90)) {
+          liftPx = r && r.height > 0 ? Math.max(64, Math.ceil(r.height + 8)) : 64;
+        }
+      }
+    }
+
+    if (liftPx > 0) {
+      fab.style.setProperty("--v19-vex-lift", `-${liftPx}px`);
+      fab.classList.add("is-lifted");
+    } else {
+      fab.classList.remove("is-lifted");
+    }
+  }
+  App.syncVexFab = syncVexFab;
+
+  if (window.LokaBus) {
+    window.LokaBus.onRoute(syncVexFab);
+    window.LokaBus.onDomChange(syncVexFab, { route: ["messages", "chats"] });
+  }
+  window.addEventListener("hashchange", () => requestAnimationFrame(syncVexFab));
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", syncVexFab);
+  document.addEventListener("focusin", () => requestAnimationFrame(syncVexFab), true);
+  document.addEventListener("focusout", () => setTimeout(syncVexFab, 60), true);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncVexFab, { once: true });
+  else requestAnimationFrame(syncVexFab);
 
   // Wire the Messages "#chat-q" ("Search or ask Aurora AI") bar for quick Enter / tap-to-ask
   function ensureAuroraBar(inp) {

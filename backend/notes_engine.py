@@ -20,7 +20,7 @@ log = logging.getLogger("lokachat")
 TTL = 86400
 CLIP_MS = 30000
 Theme = Literal["default", "gold", "sunset", "midnight", "neon", "pastel", "dual_brand"]
-VIBES = ("classic", "heart", "disco", "chill", "fire")   # known note vibes; anything else falls back to "classic" (never a 422)
+VIBES = ("classic", "heart", "disco", "chill", "fire", "energy", "star")   # known note vibes; anything else falls back to "classic" (never a 422)
 Audience = Literal["mutual_followers", "close_friends", "custom_list"]
 PROMPTS = {
     "song_of_day": "What's your song of the day?",

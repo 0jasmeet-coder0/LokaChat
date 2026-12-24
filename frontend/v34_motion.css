@@ -3261,3 +3261,51 @@ html[data-theme="light"] body #set-page .set-row .chev {
   #v17-list .loka-chat-actions button { transition: none; }
 }
 
+/* =====================================================================
+   v37.2: 60fps Floating Vex Button Glide & Origin-Aware Sheet Reveal
+   ===================================================================== */
+#v19-vex-fab {
+  opacity: 1;
+  transform: translate3d(0, var(--v19-vex-y, 0px), 0) scale(1);
+  transition:
+    transform 240ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 190ms ease-out;
+  will-change: transform, opacity;
+}
+#v19-vex-fab.is-lifted {
+  --v19-vex-y: var(--v19-vex-lift, -64px);
+}
+#v19-vex-fab.is-entering {
+  opacity: 0;
+  transform: translate3d(0, var(--v19-vex-y, 0px), 0) scale(0.95);
+}
+#v19-vex-fab.is-suppressed {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(0, var(--v19-vex-y, 0px), 0) scale(0.95) !important;
+}
+#v19-vex-fab:active:not(:disabled) {
+  transform: translate3d(0, var(--v19-vex-y, 0px), 0) scale(0.95) !important;
+  transition-duration: 75ms !important;
+}
+
+.p1-bs.v19-vex-sheet.v19-from-fab.open {
+  animation: v19VexSheetIn 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform, opacity;
+}
+@keyframes v19VexSheetIn {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--v19-dx, 0px), var(--v19-dy, 18px), 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #v19-vex-fab { transition: none !important; }
+  .p1-bs.v19-vex-sheet.v19-from-fab.open { animation: none !important; }
+}
+

@@ -814,7 +814,7 @@
     const date = new Date(iso), today = new Date();
     today.setHours(0, 0, 0, 0);
     const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())) / 86400000);
-    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Last 7 days" : "Earlier";
+    return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : "Earlier";
   }
 
   function paintNotificationExtras(box) {
@@ -840,13 +840,14 @@
     if (!items.length) {
       box.innerHTML = '<div class="v35-n-caught"><span aria-hidden="true">✓</span><b>You’re all caught up</b></div>';
       paintNotificationExtras(box);
+    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics(box);
       return;
     }
     let newKeys = NEW_KEYS.get(r);
     if (!newKeys) { newKeys = new Set(items.slice(0, Math.max(0, Number(r.unread) || 0)).map(notifKey)); NEW_KEYS.set(r, newKeys); }
-    const groups = { Today: [], Yesterday: [], "Last 7 days": [], Earlier: [] };
+    const groups = { Today: [], Yesterday: [], "This week": [], Earlier: [] };
     items.forEach((n) => groups[notifGroupLabel(n.at)].push(n));
-    const order = ["Today", "Yesterday", "Last 7 days", "Earlier"];
+    const order = ["Today", "Yesterday", "This week", "Earlier"];
     const rowHtml = (n) => {
       const u = n.user || {};
       const badgeKind = n.type === "like" ? "like" : n.type === "follow" ? "follow" : "comment";
@@ -873,6 +874,7 @@
       + order.filter(g => groups[g].length)
       .map(g => `<section class="v35-n-sec"><h2 class="v35-n-sec-t">${g}</h2>${groups[g].map(rowHtml).join("")}</section>`).join("");
     paintNotificationExtras(box);
+    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics(box);
     if (window.LokaMotion && window.LokaMotion.wireSwipeHost) {
       $$(".v35-n-row[data-notif-key]", box).forEach((row) => {
         window.LokaMotion.wireSwipeHost(row, {

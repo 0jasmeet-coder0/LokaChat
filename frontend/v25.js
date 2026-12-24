@@ -1550,31 +1550,102 @@
     const conv = $("#conv");
     if (conv && $(".v25-season-fx", conv)) resizeSeasonCanvas(conv, $(".v25-season-fx", conv));
   });
-  // ============================================================ 5c. Default Aurora Video Still Frame + Seasonal & Grid Wallpaper Picker
+  // ============================================================ 5c. Default Aurora Video Still Frame + Unified 3-Col Wallpaper Picker & Auto Bubble Colors
   const AURORA_STILL_KEY = "loka_aurora_still_v1";
   const AURORA_VIDEO_SRC = "assets/splash-aurora-16x9.mp4";
   const WALL_KEY = (id) => "loka_chat_wall:" + id;
-  const BUBBLE_THEMES = [
-    ["aurora", "Aurora Sky", "#1E2D45"],
-    ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"],
-    ["mono", "Monochrome", "#FFFFFF"],
-    ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"],
-    ["mint", "Emerald", "#10B981"],
-    ["violet", "Violet", "#A855F7"],
-    ["rose", "Crimson", "#F43F5E"],
-    ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"],
-  ];
-  const WALL_PRESETS = [
-    ["aurora", "Aurora Sky (Default)"],
-    ["winter", "Winter Frost"],
-    ["monsoon", "Monsoon Night"],
-    ["autumn", "Autumn Dusk"],
-    ["spring", "Spring Dawn"],
-    ["grid", "Minimal Grid"],
-    ["black", "Pure OLED Black"],
+  const WALLPAPER_FILES = [
+    "assets/wallpapers/ahmetyuksek-curved-road-10072702_1920.jpg",
+    "assets/wallpapers/arttower-forest-56930_1920.jpg",
+    "assets/wallpapers/gab-rysia-autumn-10592325_1920.jpg",
+    "assets/wallpapers/geralt-autumn-111315_1920.jpg",
+    "assets/wallpapers/heungsoon-magnolia-4956533_1920.jpg",
+    "assets/wallpapers/kanenori-landscape-9802950_1920.jpg",
+    "assets/wallpapers/leonhard_niederwimmer-path-8357201_1920.jpg",
+    "assets/wallpapers/ninalozej-church-10305658_1920.jpg",
+    "assets/wallpapers/petalsandpines-daisy-9799036_1920.jpg",
+    "assets/wallpapers/photoeightyeight-tree-7403295_1920.jpg",
+    "assets/wallpapers/photostockeditor-umbrella-9710962_1920.jpg",
+    "assets/wallpapers/taoyuetong-wildflower-5541118_1920.jpg",
+    "assets/wallpapers/waleedkhalid-autumn-7514966_1920.jpg",
+    "assets/wallpapers/wvrede-fern-9872693_1920.jpg",
   ];
   const readJsonSafe = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const writeJsonSafe = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast("Device storage is full", "err"); return false; } };
+
+  const DEFAULT_BUBBLE_COLORS = { bubbleOut: "#1E2D45", bubbleIn: "#1C212C" };
+  const MONO_BUBBLE_COLORS = { bubbleOut: "#2A3447", bubbleIn: "#181C24" };
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return [0, 0, l];
+    const d = max - min;
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+
+  function extractWallpaperColors(src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(DEFAULT_BUBBLE_COLORS); return; }
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = 24;
+          cv.height = 24;
+          const ctx = cv.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, 24, 24);
+          const data = ctx.getImageData(0, 0, 24, 24).data;
+          const BINS = 18;
+          const bins = Array.from({ length: BINS }, () => ({ w: 0, hCos: 0, hSin: 0, s: 0, l: 0 }));
+          let maxSat = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 32) continue;
+            const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
+            if (s > maxSat) maxSat = s;
+            if (s < 0.12 || l < 0.06 || l > 0.94) continue;
+            const weight = s * Math.max(0.15, 1 - Math.abs(l - 0.5) * 1.35);
+            const idx = Math.floor(((h % 360) + 360) % 360 / (360 / BINS)) % BINS;
+            const rad = (h * Math.PI) / 180;
+            bins[idx].w += weight;
+            bins[idx].hCos += Math.cos(rad) * weight;
+            bins[idx].hSin += Math.sin(rad) * weight;
+            bins[idx].s += s * weight;
+            bins[idx].l += l * weight;
+          }
+          let best = null;
+          for (const b of bins) {
+            if (!best || b.w > best.w) best = b;
+          }
+          if (!best || best.w <= 0.05 || maxSat < 0.12) {
+            resolve(MONO_BUBBLE_COLORS);
+            return;
+          }
+          const avgH = Math.round(((Math.atan2(best.hSin, best.hCos) * 180) / Math.PI + 360) % 360);
+          const avgS = best.s / best.w;
+          const avgL = best.l / best.w;
+          const outS = Math.max(48, Math.min(78, Math.round(avgS * 100)));
+          const outL = Math.max(34, Math.min(45, Math.round(avgL * 100)));
+          const inS = Math.max(12, Math.min(26, Math.round(outS * 0.35)));
+          resolve({
+            bubbleOut: `hsl(${avgH}, ${outS}%, ${outL}%)`,
+            bubbleIn: `hsl(${avgH}, ${inS}%, 14%)`,
+          });
+        } catch (e) {
+          resolve(MONO_BUBBLE_COLORS);
+        }
+      };
+      img.onerror = () => resolve(DEFAULT_BUBBLE_COLORS);
+      img.src = src;
+    });
+  }
 
   let auroraStillUrl = "";
   let auroraStillPromise = null;
@@ -1678,57 +1749,121 @@
     if (!conv) return;
     const w = readJsonSafe(WALL_KEY(id), { k: "aurora" });
     const k = (w && w.k) ? String(w.k) : "aurora";
-    conv.dataset.wall = k;
-    if (k === "custom" && w && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || "")) {
-      conv.style.backgroundImage = `linear-gradient(180deg, rgba(6, 9, 18, 0.30) 0%, rgba(6, 9, 18, 0.48) 100%), url("${w.img}")`;
+    const imgSrc = k === "custom" && w && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || "")
+      ? w.img
+      : (k === "preset" && w && typeof w.src === "string" && WALLPAPER_FILES.includes(w.src) ? w.src : "");
+    if (imgSrc) {
+      conv.dataset.wall = k;
+      conv.style.backgroundImage = `linear-gradient(180deg, rgba(6, 9, 18, 0.28) 0%, rgba(6, 9, 18, 0.48) 100%), url("${imgSrc}")`;
       conv.style.backgroundSize = "cover";
       conv.style.backgroundPosition = "center";
       conv.style.backgroundRepeat = "no-repeat";
     } else {
+      conv.dataset.wall = "aurora";
       conv.style.backgroundImage = "";
       conv.style.backgroundSize = "";
       conv.style.backgroundPosition = "";
       conv.style.backgroundRepeat = "";
-      if (k === "aurora") ensureAuroraWallpaperStill();
+      ensureAuroraWallpaperStill();
+    }
+    if (w && w.bubbleOut && w.bubbleIn && imgSrc) {
+      conv.style.setProperty("--chat-bubble-out", w.bubbleOut);
+      conv.style.setProperty("--chat-bubble-in", w.bubbleIn);
+    } else {
+      conv.style.removeProperty("--chat-bubble-out");
+      conv.style.removeProperty("--chat-bubble-in");
     }
     requestAnimationFrame(() => syncSeasonFx(id, conv));
   };
 
-  function themePickerHtml(id) {
-    let cur = "aurora";
-    try { cur = localStorage.getItem("loka_chat_theme:" + id) || "aurora"; } catch (e) {}
-    return BUBBLE_THEMES.map(([k, name, bg]) => `<button type="button" class="theme-opt car-card ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(id)}">
-      <span class="pv"><i class="them">Hey!</i><i class="me" style="background:${bg};color:${k === "mono" ? "#000" : "#fff"}">Looks good</i></span><span>${esc(name)}</span></button>`).join("");
+  function isSelectedWallpaper(w, src) {
+    return !!(w && w.k === "preset" && w.src === src);
   }
-  function wallPickerHtml(id) {
+
+  function wallGridHtml(id) {
     const w = readJsonSafe(WALL_KEY(id), { k: "aurora" });
-    const cur = (w && w.k) ? w.k : "aurora";
-    const customBg = (cur === "custom" && w && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || ""))
-      ? ` style="background-image:url('${w.img}');background-size:cover;background-position:center"`
-      : "";
-    return WALL_PRESETS.map(([k, name]) => `<button type="button" class="car-card ${k === cur ? "on" : ""}" data-action="set-wall" data-wall="${k}" data-chat="${esc(id)}">
-      <span class="pv wall-${k}"><i class="them">Hey</i><i class="me">Aurora</i></span><span>${esc(name)}</span></button>`).join("")
-      + `<label class="car-card ${cur === "custom" ? "on" : ""}"><span class="pv wall-custom up"${customBg}>+</span><span>Custom Photo</span><input type="file" accept="image/*" hidden data-v25-wallfile="${esc(id)}"></label>`;
+    const isCustom = !!(w && w.k === "custom" && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || ""));
+    const customTile = `<label class="v25-wall-tile v25-wall-custom ${isCustom ? "on" : ""}">
+      <span class="v25-wall-plus">+</span>
+      <span>Custom wallpaper</span>
+      <input type="file" accept="image/*" hidden data-v25-wallfile="${esc(id)}">
+    </label>`;
+    const presetTiles = WALLPAPER_FILES.map((src) => {
+      const active = isSelectedWallpaper(w, src) ? "on" : "";
+      return `<button type="button" class="v25-wall-tile ${active}" data-v25-pickwall="${esc(src)}" data-chat="${esc(id)}" aria-label="Select wallpaper">
+        <img src="${esc(src)}" alt="" loading="lazy" decoding="async">
+      </button>`;
+    }).join("");
+    return `<div class="v25-wall-head"><h3>Wallpaper</h3></div><div class="v25-wall-grid" data-noswipe>${customTile}${presetTiles}</div>`;
   }
+
   function setChatWall(id, value) {
-    if (!writeJsonSafe(WALL_KEY(id), value)) return;
+    if (!writeJsonSafe(WALL_KEY(id), value)) return false;
     const conv = $("#conv");
     if (conv) App.applyWallpaper(id, conv);
-    const row = $(".wall-car");
-    if (row) row.innerHTML = wallPickerHtml(id);
+    return true;
   }
+
+  function openWallpaperPreview(modalEl, id, pending) {
+    const src = pending.img || pending.src || "";
+    const renderPreview = (cols) => {
+      const bubbleIn = (cols && cols.bubbleIn) || DEFAULT_BUBBLE_COLORS.bubbleIn;
+      const bubbleOut = (cols && cols.bubbleOut) || DEFAULT_BUBBLE_COLORS.bubbleOut;
+      modalEl.innerHTML = `
+        <div class="v25-wall-pv-head">
+          <button type="button" class="v25-wall-back" data-v25-wall-back aria-label="Back to wallpapers">${svg('<path d="M15 5l-7 7 7 7"/>')}</button>
+          <h3>Preview</h3>
+          <span class="v25-wall-spacer"></span>
+        </div>
+        <div class="v25-wall-pv-stage" style="--chat-bubble-in:${esc(bubbleIn)};--chat-bubble-out:${esc(bubbleOut)};background-image:linear-gradient(180deg, rgba(6, 9, 18, 0.28) 0%, rgba(6, 9, 18, 0.48) 100%), url('${esc(src)}')">
+          <div class="v25-wall-pv-msgs">
+            <div class="v25-pv-bub in">Hey! How does this wallpaper look?</div>
+            <div class="v25-pv-bub out">Love how the bubbles match the colors!</div>
+            <div class="v25-pv-bub in">Clean and super easy to read.</div>
+          </div>
+        </div>
+        <div class="v25-wall-pv-foot">
+          <button type="button" class="v25-primary" data-v25-apply-wall>Set Wallpaper</button>
+        </div>`;
+      modalEl._pendingWall = { ...pending, bubbleIn, bubbleOut };
+    };
+    renderPreview(DEFAULT_BUBBLE_COLORS);
+    extractWallpaperColors(src).then((cols) => {
+      if (!modalEl.isConnected || !modalEl.querySelector("[data-v25-apply-wall]")) return;
+      const stage = $(".v25-wall-pv-stage", modalEl);
+      if (stage) {
+        stage.style.setProperty("--chat-bubble-in", cols.bubbleIn);
+        stage.style.setProperty("--chat-bubble-out", cols.bubbleOut);
+      }
+      modalEl._pendingWall = { ...pending, ...cols };
+    });
+  }
+
   App.openChatCustomize = (id) => {
     ensureAuroraWallpaperStill();
-    App.modal(`<h3>Wallpaper &amp; Chat Theme</h3>
-      <div class="sec-title"><h3>Bubble Theme</h3></div>
-      <div class="theme-grid car11" data-carbox="theme" data-noswipe>${themePickerHtml(id)}</div>
-      <div class="sec-title"><h3>Wallpaper</h3></div>
-      <div class="car11 wall-car" data-carbox="wall" data-noswipe>${wallPickerHtml(id)}</div>`, { cls: "sheet11", noFocus: true });
-  };
-  App.actions["set-wall"] = (el) => {
-    const cid = el && el.dataset && el.dataset.chat;
-    const wall = el && el.dataset && el.dataset.wall;
-    if (cid && wall) setChatWall(cid, { k: wall });
+    const m = App.modal(wallGridHtml(id), { cls: "sheet11 v25-wall-sheet", noFocus: true });
+    m.el.dataset.v25WallChat = id;
+    if (m.el.dataset.v25WallBound) return;
+    m.el.dataset.v25WallBound = "1";
+    m.el.addEventListener("click", (e) => {
+      const pickBtn = e.target.closest("[data-v25-pickwall]");
+      if (pickBtn) {
+        const src = pickBtn.dataset.v25Pickwall;
+        openWallpaperPreview(m.el, id, { k: "preset", src });
+        return;
+      }
+      if (e.target.closest("[data-v25-wall-back]")) {
+        m.el.innerHTML = wallGridHtml(id);
+        return;
+      }
+      if (e.target.closest("[data-v25-apply-wall]")) {
+        const pending = m.el._pendingWall;
+        if (pending && setChatWall(id, pending)) {
+          m.close();
+          toast("Wallpaper updated");
+        }
+      }
+    });
   };
   document.addEventListener("change", (e) => {
     const inp = e.target;
@@ -1744,11 +1879,19 @@
         c.width = Math.max(1, Math.round(img.width * scale));
         c.height = Math.max(1, Math.round(img.height * scale));
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        setChatWall(id, { k: "custom", img: c.toDataURL("image/jpeg", 0.80) });
+        const dataUrl = c.toDataURL("image/jpeg", 0.80);
+        const modalEl = inp.closest(".modal");
+        if (modalEl) {
+          openWallpaperPreview(modalEl, id, { k: "custom", img: dataUrl });
+        } else {
+          extractWallpaperColors(dataUrl).then((cols) => {
+            setChatWall(id, { k: "custom", img: dataUrl, ...cols });
+          });
+        }
       } catch (err) { toast("Couldn't save that wallpaper", "err"); }
-      finally { URL.revokeObjectURL(url); }
+      finally { URL.revokeObjectURL(url); inp.value = ""; }
     };
-    img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image", "err"); };
+    img.onerror = () => { URL.revokeObjectURL(url); inp.value = ""; toast("Couldn't read that image", "err"); };
     img.src = url;
   });
   const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
@@ -1799,7 +1942,7 @@
       </button></div>
       ${cosGroup}
       <div class="v25-grp">${isDm ? `<button type="button" class="v25-opt-row" data-opt-theme="${esc(chat.id)}">
-        ${P_PALETTE}<span class="grow"><b>Wallpaper &amp; Chat Theme</b><small>Customize bubble colors &amp; backdrop</small></span>${P_CHEV}
+        ${P_PALETTE}<span class="grow"><b>Wallpaper</b><small>Choose backdrop &amp; bubble colors</small></span>${P_CHEV}
       </button>` : ""}
       <button type="button" class="v25-opt-row" ${disAction}>
         ${P_CLOCK}<span class="grow"><b>Disappearing messages</b></span>${P_CHEV}
@@ -2668,11 +2811,11 @@
         restPull: 52,
         canStart: (target) => {
           if (!target.closest("#chat-list") || target.closest(".chat-head, .chat-search, .hscroll, input, textarea, .drawer, .modal")) return false;
-          const v17 = $("#v17-list"), src = $("#chat-scroll");
-          const active = v17 && !v17.hidden ? v17 : src;
+          const v17 = $("#v17-list"), v17Ch = $("#v17-channels"), src = $("#chat-scroll");
+          const active = v17 && !v17.hidden ? v17 : (v17Ch && !v17Ch.hidden ? v17Ch : src);
           return !active || active.scrollTop <= 1;
         },
-        targets: () => [$("#v23-tray", listWrap), $("#notes-row", listWrap), $(".v17-mh", listWrap), $("#v17-newch", listWrap), $("#v17-list", listWrap), $("#chat-scroll", listWrap)].filter(Boolean),
+        targets: () => [$("#v23-tray", listWrap), $("#notes-row", listWrap), $(".v17-mh", listWrap), $("#v17-newch", listWrap), $("#v17-list", listWrap), $("#v17-channels", listWrap), $("#chat-scroll", listWrap)].filter(Boolean),
         slot: () => ensurePtrSlot(listWrap, search, "loka-ptr-chats", false),
         layoutSlot: (slot, y) => {
           slot.style.height = y > 0 ? y + "px" : "0px";

@@ -25,6 +25,7 @@ from aurora_ai import (
     build_system_prompt,
     call_gemini_async,
     log_ai_telemetry,
+    parse_json_reply,
     route_model,
     sanitize_output_guardrail,
     sanitize_structured_payload,
@@ -430,35 +431,53 @@ def build_router(h) -> APIRouter:
                 found = chunks_of(post["id"], "start_sec,end_sec,combined_text")[:12]
         if not found and not (post.get("title") or post.get("caption")):
             raise HTTPException(409, "This video hasn't been indexed yet")
-        found.sort(key=lambda c: c["start_sec"])
+        found.sort(key=lambda c: int(c.get("start_sec") or 0))
         platform_engine.consume_credit(user)
-        context = "\n\n".join(f"[{mmss(c['start_sec'])}] to [{mmss(c['end_sec'])}]\n{c['combined_text'][:1500]}" for c in found)
+        context = "\n\n".join(
+            f"[{mmss(c.get('start_sec') or 0)}] to [{mmss(c.get('end_sec') or 0)}]\n{(c.get('combined_text') or '')[:1500]}"
+            for c in found if isinstance(c, dict)
+        )
         if not context:
             context = f"Title: {post.get('title') or ''}\nDescription: {post.get('caption') or ''}".strip()
         key = f"loka:vchat:{user['id']}:{post['id']}"
         turns = sessions.get(key)
         history = "".join(f"Viewer: {t['q']}\nAssistant: {t['a']}\n" for t in turns)
         tier, model_id = route_model("short_qa" if (not is_overview and len(body.question) <= 180) else "video_chat", len(body.question))
-        raw_answer, used_model = await call_gemini_async(
-            f"VIDEO EXCERPTS:\n{context}\n\nEARLIER TURNS:\n{history or 'none'}\n"
-            f"Viewer is at [{mmss(body.current_timestamp_sec)}].\nQuestion: {body.question}",
-            build_system_prompt(
-                "Answer ONLY from the video excerpts above, briefly, in the viewer's language. Cite the moments you use as [MM:SS] "
-                f"start times taken from the excerpts. If the excerpts don't answer it, say \"{NO_INFO_REPLY}\""
-            ),
-            None,
-            700,
-            temperature=0.2,
-            model_id=model_id,
-        )
+        used_model = model_id
+        fallback_used = False
+        try:
+            raw_answer, used_model = await call_gemini_async(
+                f"VIDEO EXCERPTS:\n{context}\n\nEARLIER TURNS:\n{history or 'none'}\n"
+                f"Viewer is at [{mmss(body.current_timestamp_sec)}].\nQuestion: {body.question}",
+                build_system_prompt(
+                    "Answer ONLY from the video excerpts above, briefly, in the viewer's language. Cite the moments you use as [MM:SS] "
+                    f"start times taken from the excerpts. If the excerpts don't answer it, say \"{NO_INFO_REPLY}\""
+                ),
+                None,
+                700,
+                temperature=0.2,
+                model_id=model_id,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("video_chat AI call failed for post %s", post.get("id"))
+            fallback_used = True
+            raw_answer = context[:500] or NO_INFO_REPLY
+        except Exception:
+            log.exception("video_chat unexpected error for post %s", post.get("id"))
+            fallback_used = True
+            raw_answer = context[:500] or NO_INFO_REPLY
         answer, out_trig = sanitize_output_guardrail(raw_answer)
         if not answer:
             answer = NO_INFO_REPLY
-        sessions.put(key, turns + [{"q": body.question, "a": answer[:800]}])
+        if not fallback_used:
+            sessions.put(key, turns + [{"q": body.question, "a": answer[:800]}])
         log_ai_telemetry(
             route="/ai/video-chat", tool="video_chat",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
-            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig,
+            status="fallback" if fallback_used else "ok",
         )
         return {"answer": answer}
 
@@ -496,19 +515,37 @@ def build_router(h) -> APIRouter:
             return {"clusters": []}
         listing = "\n\n".join(f"GROUP {n}:\n" + "\n".join(f"- {texts[i][:300]}" for i in g[:12]) for n, g in enumerate(groups))
         tier, model_id = route_model("comment_clusters", len(listing))
-        raw_named, used_model = await call_gemini_async(
-            listing + "\n\nFor each group, in order, give a short topic title and a 2-sentence summary.",
-            build_system_prompt("You summarize Aurora viewer comment themes neutrally."),
-            {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
-                "title": {"type": "STRING"}, "summary": {"type": "STRING"}}, "required": ["title", "summary"]}},
-            1500,
-            temperature=0.2,
-            model_id=model_id,
-        )
-        named, out_trig = sanitize_structured_payload(json.loads(raw_named))
+        try:
+            raw_named, used_model = await call_gemini_async(
+                listing + "\n\nFor each group, in order, give a short topic title and a 2-sentence summary.",
+                build_system_prompt("You summarize Aurora viewer comment themes neutrally."),
+                {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                    "title": {"type": "STRING"}, "summary": {"type": "STRING"}}, "required": ["title", "summary"]}},
+                1500,
+                temperature=0.2,
+                model_id=model_id,
+            )
+            parsed = parse_json_reply(raw_named)
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("cluster_comments AI call failed for post %s", post.get("id"))
+            return {"clusters": []}
+        except Exception:
+            log.exception("cluster_comments AI parse failed for post %s", post.get("id"))
+            return {"clusters": []}
+        named, out_trig = sanitize_structured_payload(parsed if isinstance(parsed, list) else [])
         stamp = h.iso(h.now())
-        rows = [{"post_id": post["id"], "cluster_label": n["title"][:80], "summary": n["summary"][:500],
-                 "comment_count": len(g), "updated_at": stamp} for g, n in zip(groups, named)]
+        rows = [
+            {
+                "post_id": post["id"],
+                "cluster_label": str((n.get("title") if isinstance(n, dict) else "Topic") or "Topic")[:80],
+                "summary": str((n.get("summary") if isinstance(n, dict) else "") or "")[:500],
+                "comment_count": len(g),
+                "updated_at": stamp,
+            }
+            for g, n in zip(groups, named)
+        ]
         h.table("comment_clusters").delete().eq("post_id", post["id"]).execute()
         h.table("comment_clusters").insert(rows).execute()
         log_ai_telemetry(

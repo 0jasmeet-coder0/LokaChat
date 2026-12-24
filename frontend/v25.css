@@ -192,81 +192,164 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
   background-position: center;
   background-repeat: no-repeat;
 }
-.wall-winter,
-.conv[data-wall="winter"]:not([style*="background-image"]) {
-  background-color: #071224;
-  background-image:
-    radial-gradient(1px 1px at 14% 16%, rgba(224, 242, 254, 0.65) 50%, transparent 100%),
-    radial-gradient(1.2px 1.2px at 42% 9%, rgba(255, 255, 255, 0.55) 50%, transparent 100%),
-    radial-gradient(1px 1px at 78% 22%, rgba(186, 230, 253, 0.6) 50%, transparent 100%),
-    radial-gradient(1.2px 1.2px at 88% 42%, rgba(224, 242, 254, 0.45) 50%, transparent 100%),
-    radial-gradient(1px 1px at 26% 36%, rgba(255, 255, 255, 0.4) 50%, transparent 100%),
-    radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(14, 116, 144, 0.10) 42%, transparent 72%),
-    linear-gradient(180deg, #071124 0%, #0B1B36 52%, #070E1A 100%);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+
+/* Unified 3-column Chat Wallpaper grid + Live Preview */
+.v25-wall-sheet {
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
 }
-.wall-monsoon,
-.conv[data-wall="monsoon"]:not([style*="background-image"]) {
-  background-color: #071015;
-  background-image:
-    radial-gradient(ellipse at 22% 18%, rgba(45, 212, 191, 0.14) 0%, transparent 55%),
-    radial-gradient(ellipse at 82% 28%, rgba(56, 189, 248, 0.12) 0%, transparent 52%),
-    radial-gradient(ellipse at 50% 82%, rgba(15, 118, 110, 0.16) 0%, transparent 60%),
-    linear-gradient(180deg, #0A131A 0%, #0D1C22 48%, #070D11 100%);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+.v25-wall-head {
+  padding: 0 4px 12px;
 }
-.wall-autumn,
-.conv[data-wall="autumn"]:not([style*="background-image"]) {
-  background-color: #120B08;
-  background-image:
-    radial-gradient(ellipse at 80% 16%, rgba(245, 158, 11, 0.18) 0%, transparent 52%),
-    radial-gradient(ellipse at 20% 75%, rgba(220, 38, 38, 0.14) 0%, transparent 56%),
-    linear-gradient(180deg, #170E0A 0%, #24130D 52%, #0F0907 100%);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+.v25-wall-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #FFFFFF;
 }
-.wall-spring,
-.conv[data-wall="spring"]:not([style*="background-image"]) {
-  background-color: #0D0B18;
-  background-image:
-    radial-gradient(1px 1px at 22% 18%, rgba(251, 207, 232, 0.5) 50%, transparent 100%),
-    radial-gradient(1px 1px at 74% 14%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
-    radial-gradient(ellipse at 76% 18%, rgba(244, 114, 182, 0.17) 0%, transparent 54%),
-    radial-gradient(ellipse at 24% 80%, rgba(110, 231, 183, 0.12) 0%, transparent 56%),
-    linear-gradient(180deg, #0E0D1D 0%, #17132B 52%, #0A0913 100%);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
+.v25-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  overflow-y: auto;
+  padding: 2px 2px calc(12px + env(safe-area-inset-bottom, 0px));
 }
-.wall-grid,
-.conv[data-wall="grid"]:not([style*="background-image"]) {
-  background-color: #090B10;
-  background-image:
-    radial-gradient(circle at center, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
-    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-  background-size: 24px 24px, 24px 24px, 24px 24px;
-  background-position: 0 0, 0 0, 0 0;
-  background-repeat: repeat;
-}
-.wall-black,
-.conv[data-wall="black"]:not([style*="background-image"]) {
-  background-color: #000000;
-  background-image: none;
-}
-.wall-car .car-card .pv {
-  border: 1px solid rgba(255, 255, 255, 0.10);
+.v25-wall-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
   overflow: hidden;
+  border: 2px solid transparent;
+  background: #141822;
+  padding: 0;
+  cursor: pointer;
+  box-sizing: border-box;
 }
-.wall-car .car-card .pv .them {
-  background: rgba(21, 30, 48, 0.88);
-  color: #F8FAFC;
+.v25-wall-tile.on {
+  border-color: #19B9E6;
+  box-shadow: 0 0 0 1px rgba(25, 185, 230, 0.35);
 }
-.wall-car .car-card .pv .me {
-  background: rgba(30, 45, 69, 0.94);
-  color: #F8FAFC;
-  border: 1px solid rgba(255, 255, 255, 0.10);
+.v25-wall-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.v25-wall-custom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  text-align: center;
+  border: 1.5px dashed rgba(255, 255, 255, 0.24);
+  background: #12161F;
+  color: #E2E8F0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.v25-wall-custom.on {
+  border-style: solid;
+  border-color: #19B9E6;
+}
+.v25-wall-plus {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1;
+}
+.v25-wall-pv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 12px;
+}
+.v25-wall-pv-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+.v25-wall-back,
+.v25-wall-spacer {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.v25-wall-back {
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.v25-wall-back svg {
+  width: 20px;
+  height: 20px;
+}
+.v25-wall-pv-stage {
+  position: relative;
+  width: 100%;
+  min-height: 320px;
+  max-height: 52dvh;
+  border-radius: 16px;
+  overflow: hidden;
+  background-color: #060912;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 18px 14px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.v25-wall-pv-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v25-pv-bub {
+  max-width: 78%;
+  padding: 10px 14px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #FFFFFF;
+  transition: background-color 180ms ease;
+}
+.v25-pv-bub.in {
+  align-self: flex-start;
+  background: var(--chat-bubble-in, #1C212C);
+  border-bottom-left-radius: 6px;
+}
+.v25-pv-bub.out {
+  align-self: flex-end;
+  background: var(--chat-bubble-out, #1E2D45);
+  border-bottom-right-radius: 6px;
+}
+.v25-wall-pv-foot {
+  padding: 14px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+}
+.v25-wall-pv-foot .v25-primary {
+  margin-top: 0;
+  color: #FFFFFF;
+  cursor: pointer;
 }
 @media (max-width: 767px) {
   body[data-route="reels"] #reels { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow-y: scroll !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; touch-action: pan-y; }

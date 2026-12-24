@@ -19,6 +19,7 @@ from aurora_ai import (
     call_gemini_async,
     call_gemini_sync,
     log_ai_telemetry,
+    parse_json_reply,
     require_post_access,
     route_model,
     sanitize_output_guardrail,
@@ -118,15 +119,26 @@ def build_router(h) -> APIRouter:
             + "; hashtags = 5 to 10 relevant hashtags, each starting with #. Do not invent facts that are not in the input."
         )
         tier, model_id = route_model("enhance_upload", len(prompt))
-        raw, used_model = await call_gemini_async(
-            prompt,
-            build_system_prompt("You help Aurora creators write titles, descriptions and hashtags."),
-            ENHANCE_SCHEMA,
-            800,
-            temperature=0.4,
-            model_id=model_id,
-        )
-        out = json.loads(raw)
+        try:
+            raw, used_model = await call_gemini_async(
+                prompt,
+                build_system_prompt("You help Aurora creators write titles, descriptions and hashtags."),
+                ENHANCE_SCHEMA,
+                800,
+                temperature=0.4,
+                model_id=model_id,
+            )
+            out = parse_json_reply(raw)
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("enhance_upload AI call failed")
+            raise HTTPException(502, "AI upload assistant is temporarily unavailable. Try again.")
+        except Exception:
+            log.exception("enhance_upload AI parsing/execution failed")
+            raise HTTPException(502, "AI upload assistant returned an unexpected response. Try again.")
+        if not isinstance(out, dict):
+            out = {}
         out, out_trig = sanitize_structured_payload(out)
         titles = [str(t)[:100] for t in (out.get("titles") or [])][:3]
         tags = [("#" + str(t).lstrip("#").replace(" ", ""))[:40] for t in (out.get("hashtags") or [])][:10]
@@ -156,39 +168,63 @@ def build_router(h) -> APIRouter:
             )
             return {"summary": mem_val, "cached": True}
 
-        hit = h.first(h.table("video_summaries").select("*").eq("post_id", post["id"]))
-        if hit:
-            cleaned, _ = sanitize_output_guardrail(hit["summary"])
-            ai_cache.set(ck, cleaned)
-            log_ai_telemetry(
-                route="/ai/video-summary", tool="summarize_video",
-                latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
-                model_tier="none", status="ok",
-            )
-            return {"summary": cleaned, "cached": True}
+        try:
+            hit = h.first(h.table("video_summaries").select("*").eq("post_id", post["id"]))
+        except Exception:
+            log.exception("video_summaries lookup failed for post %s", post.get("id"))
+            hit = None
+        if hit and hit.get("summary"):
+            cleaned, _ = sanitize_output_guardrail(str(hit.get("summary") or ""))
+            if cleaned:
+                ai_cache.set(ck, cleaned)
+                log_ai_telemetry(
+                    route="/ai/video-summary", tool="summarize_video",
+                    latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
+                    model_tier="none", status="ok",
+                )
+                return {"summary": cleaned, "cached": True}
 
         tool_res = tool_summarize_video(h, user, post["id"])
-        if not tool_res["has_context"]:
+        if not tool_res.get("has_context"):
             raise HTTPException(422, "This video has no title or description to summarize")
-        tier, model_id = route_model("video_summary", len(tool_res["context"]))
-        raw, used_model = await call_gemini_async(
-            tool_res["context"] + "\n\nWrite a concise 2-4 sentence summary of what this video covers, using ONLY the grounded details above. "
-            f"If the details are missing or insufficient, say \"{NO_INFO_REPLY}\" Plain text.",
-            build_system_prompt("You summarize Aurora videos accurately for viewers."),
-            None,
-            400,
-            temperature=0.25,
-            model_id=model_id,
-        )
+        tier, model_id = route_model("video_summary", len(tool_res.get("context") or ""))
+        used_model = model_id
+        fallback_used = False
+        try:
+            raw, used_model = await call_gemini_async(
+                tool_res["context"] + "\n\nWrite a concise 2-4 sentence summary of what this video covers, using ONLY the grounded details above. "
+                f"If the details are missing or insufficient, say \"{NO_INFO_REPLY}\" Plain text.",
+                build_system_prompt("You summarize Aurora videos accurately for viewers."),
+                None,
+                400,
+                temperature=0.25,
+                model_id=model_id,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("video_summary AI call failed for post %s", post.get("id"))
+            fallback_used = True
+            raw = str(tool_res.get("context") or NO_INFO_REPLY)[:450]
+        except Exception:
+            log.exception("video_summary unexpected error for post %s", post.get("id"))
+            fallback_used = True
+            raw = str(tool_res.get("context") or NO_INFO_REPLY)[:450]
+
         summary, out_trig = sanitize_output_guardrail(raw)
         if not summary:
             summary = NO_INFO_REPLY
-        h.table("video_summaries").upsert({"post_id": post["id"], "summary": summary}, on_conflict="post_id").execute()
-        ai_cache.set(ck, summary)
+        if not fallback_used:
+            try:
+                h.table("video_summaries").upsert({"post_id": post["id"], "summary": summary}, on_conflict="post_id").execute()
+            except Exception:
+                log.exception("video_summaries cache write failed for post %s", post.get("id"))
+            ai_cache.set(ck, summary)
         log_ai_telemetry(
             route="/ai/video-summary", tool="summarize_video",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
-            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig,
+            status="fallback" if fallback_used else "ok",
         )
         return {"summary": summary, "cached": False}
 
@@ -217,21 +253,35 @@ def build_router(h) -> APIRouter:
         if not tool_res["has_context"]:
             return {"summary": f"- {NO_INFO_REPLY}"}
 
-        tier, model_id = route_model("summarize_chat", len(tool_res["context"]))
-        raw, used_model = await call_gemini_async(
-            tool_res["context"] + "\n\nSummarize this Aurora group chat catch-up as 3-7 short bullet points starting with '- '. "
-            "Mention decisions, questions and who is waiting on whom. Use ONLY the messages above; never invent details.",
-            build_system_prompt("You write concise catch-up notes for Aurora group chats."),
-            None,
-            500,
-            temperature=0.25,
-            model_id=model_id,
-        )
+        tier, model_id = route_model("summarize_chat", len(tool_res.get("context") or ""))
+        used_model = model_id
+        fallback_used = False
+        try:
+            raw, used_model = await call_gemini_async(
+                tool_res["context"] + "\n\nSummarize this Aurora group chat catch-up as 3-7 short bullet points starting with '- '. "
+                "Mention decisions, questions and who is waiting on whom. Use ONLY the messages above; never invent details.",
+                build_system_prompt("You write concise catch-up notes for Aurora group chats."),
+                None,
+                500,
+                temperature=0.25,
+                model_id=model_id,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("summarize_chat AI call failed")
+            fallback_used = True
+            raw = "\n".join(f"- {ln[:160]}" for ln in str(tool_res.get("context") or "").splitlines()[:5] if ln.strip()) or f"- {NO_INFO_REPLY}"
+        except Exception:
+            log.exception("summarize_chat unexpected error")
+            fallback_used = True
+            raw = "\n".join(f"- {ln[:160]}" for ln in str(tool_res.get("context") or "").splitlines()[:5] if ln.strip()) or f"- {NO_INFO_REPLY}"
         summary, out_trig = sanitize_output_guardrail(raw)
         log_ai_telemetry(
             route="/ai/summarize-chat", tool="summarize_unread_chat",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
-            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig,
+            status="fallback" if fallback_used else "ok",
         )
         return {"summary": summary or f"- {NO_INFO_REPLY}"}
 
@@ -267,15 +317,24 @@ def build_router(h) -> APIRouter:
         rules = (user.get("ai_comment_rules") or "")[:1000]
         kb = (user.get("ai_knowledge_base") or "")[:8000]
         tier, model_id = route_model("business_webhook", len(body.text))
-        raw, used_model = await call_gemini_async(
-            f"Business rules:\n{rules}\n\nKnowledge base:\n{kb}\n\nIncoming {body.kind}: {body.text}\n\n"
-            "Write a short, polite reply using only the knowledge base. If it does not cover the question, reply exactly: ESCALATE.",
-            build_system_prompt("You answer customer messages for a business on Aurora."),
-            None,
-            300,
-            temperature=0.2,
-            model_id=model_id,
-        )
+        try:
+            raw, used_model = await call_gemini_async(
+                f"Business rules:\n{rules}\n\nKnowledge base:\n{kb}\n\nIncoming {body.kind}: {body.text}\n\n"
+                "Write a short, polite reply using only the knowledge base. If it does not cover the question, reply exactly: ESCALATE.",
+                build_system_prompt("You answer customer messages for a business on Aurora."),
+                None,
+                300,
+                temperature=0.2,
+                model_id=model_id,
+            )
+        except HTTPException as exc:
+            if exc.status_code == 429:
+                raise
+            log.exception("business_webhook AI call failed")
+            return {"reply": None, "skipped": "service_unavailable"}
+        except Exception:
+            log.exception("business_webhook unexpected error")
+            return {"reply": None, "skipped": "service_unavailable"}
         reply, out_trig = sanitize_output_guardrail(raw)
         log_ai_telemetry(
             route="/ai/business-webhook", tool="business_webhook",

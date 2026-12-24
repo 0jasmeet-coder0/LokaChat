@@ -146,6 +146,7 @@
     const tpl = document.createElement("template");
     tpl.innerHTML = html;
     const old = new Map($$(".loka-chat-slide", list).map(n => [n.dataset.chatId, n]));
+    const oldPeople = new Map($$(':scope > .v17-row[data-user]', list).map(n => [n.dataset.user, n]));
     const identity = n => {
       const b = $(".v17-row b", n), img = $(".avatar img", n);
       return (b ? b.textContent : "") + "|" + (img ? img.getAttribute("src") : "");
@@ -175,29 +176,134 @@
       if (action && nextAction) action.textContent = nextAction.textContent;
       next.replaceWith(row);
     });
+    $$(':scope > .v17-row[data-user]', tpl.content).forEach(next => {
+      const row = oldPeople.get(next.dataset.user);
+      if (!row) return;
+      const fBtn = $('[data-action="follow"]', row), nextFBtn = $('[data-action="follow"]', next);
+      if (fBtn && nextFBtn && fBtn.outerHTML !== nextFBtn.outerHTML) fBtn.replaceWith(nextFBtn);
+      next.replaceWith(row);
+    });
+    const preserveSugg = $(".v22-sugg", list);
+    const hasMainSugg = $$(".v17-sec", tpl.content).some(s => /Accounts to follow/.test(s.textContent));
+    if (preserveSugg && hasMainSugg) {
+      $$(".v17-sec", tpl.content).filter(s => /Accounts to follow/.test(s.textContent)).forEach(s => s.remove());
+      $$('[data-action="v17-dismiss"]', tpl.content).forEach(b => { const r = b.closest(".v17-row"); if (r) r.remove(); });
+      tpl.content.appendChild(preserveSugg);
+    }
     list.replaceChildren(tpl.content);
     list._v17Html = html;
-    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics();
+    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics(list);
   }
+
+  let discoverFlight = null;
+  function loadDiscoverChannels(force) {
+    if (!force && App.cacheGet("channels:discover") && App.swrIsFresh && App.swrIsFresh("channels:discover", App.TTL_15M)) {
+      return Promise.resolve(App.cacheGet("channels:discover"));
+    }
+    if (!force && discoverFlight) return discoverFlight;
+    const p = App.swr("channels:discover", async () => (await api.get("/channels/discover")).channels || [], (channels, fromCache) => {
+      if (!fromCache) syncChannels();
+    }, { force, fresh: App.TTL_15M || Infinity, skipFreshRender: true }).finally(() => {
+      if (discoverFlight === p) discoverFlight = null;
+    });
+    discoverFlight = p;
+    return p;
+  }
+  App.loadDiscoverChannels = loadDiscoverChannels;
+
+  function channelMineRow(c) {
+    const unread = S.unread[c.id] || 0;
+    const text = App.chatPreview ? App.chatPreview(c.id) : "Channel";
+    const at = c.last_message ? c.last_message_at : "";
+    const chMeta = App.channelMeta && App.channelMeta.get(c.id);
+    const avUrl = c.avatar_url || (chMeta && chMeta.avatar_url);
+    const avHtml = `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon("hash")}</span>`;
+    return `<div class="v17-row" data-action="open-chat" data-id="${esc(c.id)}">${avHtml}
+      <div class="grow"><b>${esc(c.title || "Channel")}</b><div class="v17-line"><span>${esc(text)}</span>${at ? `<span>&nbsp;· ${ago(at)}</span>` : ""}</div></div>
+      ${unread ? `<span class="unread" data-unread-chat="${esc(c.id)}">${unread > 99 ? "99+" : unread}</span>` : ""}</div>`;
+  }
+
+  function channelDiscoverRow(c) {
+    const chMeta = App.channelMeta && App.channelMeta.get(c.id);
+    const avUrl = c.avatar_url || (chMeta && chMeta.avatar_url);
+    const avHtml = `<span class="avatar av-m">${avUrl ? `<img class="v25-pic" src="${esc(avUrl)}" alt="">` : icon("hash")}</span>`;
+    const sub = c.description || (c.owner ? "by " + (c.owner.display_name || c.owner.username) : "");
+    const btn = c.joined
+      ? `<button type="button" class="v17-pill" data-action="open-chat" data-id="${esc(c.id)}">Open</button>`
+      : `<button type="button" class="v17-pill primary" data-action="join-channel" data-id="${esc(c.id)}">Follow</button>`;
+    return `<div class="v17-row v17-disc-ch" data-id="${esc(c.id)}">${avHtml}
+      <div class="grow"><b>${esc(c.title || "Channel")}</b><div class="v17-line"><span>${esc(sub)}</span></div></div>
+      ${btn}</div>`;
+  }
+
+  function syncChannels(force) {
+    const chList = $("#v17-channels");
+    if (!chList || !S.user) return;
+    const qRaw = ($("#chat-q") && $("#chat-q").value || "").trim();
+    const matchQ = (c) => !qRaw || (App.fuzzyMatch
+      ? App.fuzzyMatch(`${c.title || ""} ${c.description || ""}`, qRaw)
+      : `${c.title || ""} ${c.description || ""}`.toLowerCase().includes(qRaw.toLowerCase()));
+    const mine = (S.chats || []).filter((c) => c && c.type === "channel" && !(App.isChatPendingDelete && App.isChatPendingDelete(c.id)) && matchQ(c));
+    const discover = (App.cacheGet("channels:discover") || []).filter((c) => c && matchQ(c));
+    const html = (mine.length ? mine.map(channelMineRow).join("") : "")
+      + `<div class="v17-sec">Channels to follow</div>`
+      + (Array.isArray(App.cacheGet("channels:discover"))
+        ? (discover.length ? discover.map(channelDiscoverRow).join("") : '<div class="v17-empty">No channels to follow yet.</div>')
+        : '<div class="spinner"></div>');
+    if (!force && chList._v17ChHtml === html && chList.firstElementChild) return;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const oldRows = new Map($$(":scope > .v17-row[data-id]", chList).map((n) => [n.dataset.id + ":" + (n.classList.contains("v17-disc-ch") ? "d" : "m"), n]));
+    const identity = (n) => {
+      const b = $("b", n), img = $(".avatar img", n);
+      return (b ? b.textContent : "") + "|" + (img ? img.getAttribute("src") : "");
+    };
+    $$(":scope > .v17-row[data-id]", tpl.content).forEach((next) => {
+      const key = next.dataset.id + ":" + (next.classList.contains("v17-disc-ch") ? "d" : "m");
+      const row = oldRows.get(key);
+      if (!row) { next._identity = identity(next); return; }
+      const nextId = identity(next);
+      if (row._identity && row._identity !== nextId) return;
+      const line = $(".v17-line", row), nextLine = $(".v17-line", next);
+      if (line && nextLine && line.innerHTML !== nextLine.innerHTML) line.innerHTML = nextLine.innerHTML;
+      const badge = $("[data-unread-chat]", row), nextBadge = $("[data-unread-chat]", next);
+      if (badge && nextBadge) {
+        if (badge.textContent !== nextBadge.textContent) badge.textContent = nextBadge.textContent;
+      } else if (badge) badge.remove();
+      else if (nextBadge) row.appendChild(nextBadge);
+      const pill = $(".v17-pill", row), nextPill = $(".v17-pill", next);
+      if (pill && nextPill && pill.outerHTML !== nextPill.outerHTML) pill.replaceWith(nextPill);
+      row._identity = nextId;
+      next.replaceWith(row);
+    });
+    chList.replaceChildren(tpl.content);
+    chList._v17ChHtml = html;
+    if (App.applyCachedCosmetics && S.user) App.applyCachedCosmetics(chList);
+  }
+
   let showArchived = false;
   let lastChatView = "";
-  App.syncChatList = () => sync();
+  App.syncChatList = () => { sync(); syncChannels(); };
   function sync() {
-    const list = $("#v17-list"), src = $("#chat-scroll"); if (!list || !src || !S.user) return;
-    const tab = S.msgTab, chats = tab !== "channels" && tab !== "stories";
-    list.hidden = !chats; src.hidden = chats;
+    const list = $("#v17-list"), chList = $("#v17-channels"), src = $("#chat-scroll");
+    if (!list || !src || !S.user) return;
+    const tab = S.msgTab, chats = tab !== "channels" && tab !== "stories", isChannels = tab === "channels", isStories = tab === "stories";
+    document.body.dataset.msgTab = tab || "chats";
+    list.hidden = !chats;
+    if (chList) chList.hidden = !isChannels;
+    src.hidden = !isStories;
     const currentView = chats ? (view === "requests" ? "requests" : showArchived ? "archive" : "chats") : tab;
     if (lastChatView && currentView !== lastChatView && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const target = chats ? list : src;
+      const target = chats ? list : isChannels && chList ? chList : src;
       if (target.animate) target.animate(
         [{ opacity: .6, transform: "translateX(8px)" }, { opacity: 1, transform: "translateX(0)" }],
         { duration: 220, easing: "cubic-bezier(.32,.72,0,1)" }
       );
     }
     lastChatView = currentView;
-    $("#v17-newch").hidden = tab !== "channels";
+    $("#v17-newch").hidden = !isChannels;
     $('[data-v17tab="chats"]').classList.toggle("on", chats && view === "main" && !showArchived);
-    $('[data-v17tab="channels"]').classList.toggle("on", tab === "channels");
+    $('[data-v17tab="channels"]').classList.toggle("on", isChannels);
     const reqChats = (S.chats || []).filter((c) => c.is_request);
     const link = $(".v17-req");
     link.textContent = "Requests" + (reqChats.length ? " (" + reqChats.length + ")" : "");
@@ -210,7 +316,13 @@
       ab.classList.toggle("on", chats && view === "main" && showArchived);
       ab.setAttribute("aria-pressed", String(chats && view === "main" && showArchived));
     }
-    if (!chats) return;
+    if (isChannels) {
+      syncChannels();
+      if (!App.swrIsFresh || !App.swrIsFresh("channels:discover", App.TTL_15M)) loadDiscoverChannels(false).catch(() => {});
+      if (App.syncVexFab) App.syncVexFab();
+      return;
+    }
+    if (!chats) { if (App.syncVexFab) App.syncVexFab(); return; }
     if (view === "requests") {
       const reqHtml = `<div class="v17-sec">Message requests</div>` + (reqChats.length ? reqChats.map((c) => chatRow(c, src)).join("") : '<div class="v17-empty">No message requests.</div>');
       renderChatRows(list, reqHtml);
@@ -218,9 +330,14 @@
     }
     const q = ($("#chat-q").value || "").trim();
     const shownIds = $$('.chat-item[data-action="open-chat"]', src).map((n) => n.dataset.id);
-    const active = shownIds.map((id) => S.chats.find((c) => c.id === id)).filter((c) => c && !c.is_request &&
+    const baseChats = (S.chats || []).filter((c) => c && c.type !== "channel" && !c.is_request &&
       !(App.isChatPendingDelete && App.isChatPendingDelete(c.id)) &&
-      (showArchived === !!(App.isChatArchived && App.isChatArchived(c.id))));
+      (showArchived === !!(App.isChatArchived && App.isChatArchived(c.id))) &&
+      (!q || (App.fuzzyMatch ? App.fuzzyMatch(`${c.type === "direct" ? (peerOf(c).display_name + " " + (peerOf(c).username || "")) : c.title}`, q) : `${c.type === "direct" ? peerOf(c).display_name : c.title}`.toLowerCase().includes(q.toLowerCase()))));
+    const orderIdx = new Map(shownIds.map((id, i) => [id, i]));
+    const active = shownIds.length
+      ? baseChats.slice().sort((a, b) => (orderIdx.has(a.id) ? orderIdx.get(a.id) : 9999) - (orderIdx.has(b.id) ? orderIdx.get(b.id) : 9999))
+      : baseChats;
     let html = active.map((c) => chatRow(c, src)).join("");
     if (q) {
       const people = $("#chat-people", src);
@@ -249,7 +366,8 @@
         + people.slice(0, allSugg ? 30 : 5).map((u) => `${personRow(u, u.mutuals ? u.mutuals + " mutual" + (u.mutuals > 1 ? "s" : "") : "")}
           ${App.followBtn(u)}<button type="button" class="v17-x" data-action="v17-dismiss" data-user="${esc(u.username)}" aria-label="Dismiss">${icon("close")}</button></div>`).join("");
     }
-    if (list._v17Html !== html) { list._v17Html = html; list.innerHTML = html; }
+    renderChatRows(list, html);
+    if (App.syncVexFab) App.syncVexFab();
   }
   // Hold a row without taking over vertical scrolling or horizontal tab gestures.
   let held = null, opened = null, suppressClick = false;
@@ -315,7 +433,7 @@
     head.innerHTML = `<span></span>${App.acctBtn()}<button type="button" class="v17-icbtn" data-action="new-chat" aria-label="New message">${icon("edit")}</button>`;
     $("#chat-q", pane).placeholder = "Search or ask Aurora AI";
     src.insertAdjacentHTML("beforebegin", `<div class="v17-mh"><button type="button" class="on" data-action="v17-tab" data-v17tab="chats">Messages</button><button type="button" data-action="v17-tab" data-v17tab="channels">Channels</button><button type="button" class="v17-archive-icon" data-action="loka-archive-view" aria-label="Archived chats" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8M9 12h6"/></svg></button><button type="button" class="v17-req" data-action="v17-requests">Requests</button></div>
-      <button type="button" class="btn sm" id="v17-newch" data-action="new-channel" hidden>New channel</button><div id="v17-list"></div>`);
+      <button type="button" class="btn sm" id="v17-newch" data-action="new-channel" hidden>New channel</button><div id="v17-list"></div><div id="v17-channels" hidden></div>`);
     // Shared LokaBus batching (route-gated to messages) instead of two private MutationObservers
     if (window.LokaBus) {
       window.LokaBus.onDomChange((batch) => {
@@ -323,17 +441,21 @@
         const touched = (n) => src.contains(n) || notes.contains(n);
         if ((batch.added || []).some(touched) || (batch.removed || []).some((x) => touched(x.parent))) {
           sync();
+          if (S.msgTab === "channels") syncChannels();
           decorateNotes();
         }
       }, { route: "messages", pauseOnBusy: true });
     } else {
-      new MutationObserver(sync).observe(src, { childList: true, subtree: true });
+      new MutationObserver(() => { sync(); if (S.msgTab === "channels") syncChannels(); }).observe(src, { childList: true, subtree: true });
       new MutationObserver(decorateNotes).observe(notes, { childList: true });
     }
-    $("#chat-q", pane).addEventListener("input", () => { view = "main"; });
+    $("#chat-q", pane).addEventListener("input", () => {
+      view = "main";
+      if (S.msgTab === "channels") syncChannels();
+    });
 
     // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
-    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane);
+    const listWrap = $("#chat-list", pane), v17List = $("#v17-list", pane), v17Ch = $("#v17-channels", pane);
     const fallbackNotes = $("#notes-row", pane);
     if (listWrap && fallbackNotes && !$(".v23-tuck-shell", listWrap)) {
       const shell = document.createElement("div"), inner = document.createElement("div");
@@ -353,8 +475,8 @@
     pane._disposeNotesTuck = App.bindTuckGestures(pane, (target) => {
       if (!["messages", "chats"].includes(document.body.dataset.route) || !(target instanceof Element) ||
           target.closest(".modal-back, .drawer, .hscroll, input, textarea")) return null;
-      const el = target.closest("#v17-list, #chat-scroll");
-      return el && (el === v17List || el === src) && !el.hidden && el.getClientRects().length ? el : null;
+      const el = target.closest("#v17-list, #v17-channels, #chat-scroll");
+      return el && (el === v17List || el === v17Ch || el === src) && !el.hidden && el.getClientRects().length ? el : null;
     }, (direction, y) => {
       if (direction === "down") setNotesHidden(true);
       else if (y <= 24) setNotesHidden(false);
@@ -369,26 +491,39 @@
   msgs.show = function (ctx) {
     if (!App.swrIsFresh("follow-requests", App.TTL_15M)) App.loadFollowRequests(false);
     if (!App.swrIsFresh("people:suggested", App.TTL_15M)) loadSugg(false).catch(() => {});
+    if (!App.swrIsFresh("channels:discover", App.TTL_15M)) loadDiscoverChannels(false).catch(() => {});
     const r = show1.apply(this, arguments);
-    sync(); decorateNotes();
+    sync(); syncChannels(); decorateNotes();
+    if (App.syncVexFab) App.syncVexFab();
     return r;
+  };
+  const ptrOrig = App.pullRefreshChats;
+  App.pullRefreshChats = async () => {
+    await Promise.allSettled([
+      ptrOrig ? ptrOrig() : Promise.resolve(),
+      loadDiscoverChannels(true).catch(() => {}),
+      App.channelMeta && App.channelMeta.refresh ? App.channelMeta.refresh().catch(() => {}) : Promise.resolve(),
+    ]);
+    if (App.preloadCosmetics) await App.preloadCosmetics(true).catch(() => {});
+    sync();
+    syncChannels(true);
   };
   App.actions["loka-archive-view"] = () => {
     showArchived = true;
     view = "main";
-    App.actions["msg-tab"]({ dataset: { tab: "chats" } });
+    S.msgTab = "chats";
     sync();
   };
   App.actions["v17-tab"] = (el) => {
     showArchived = false;
     view = "main";
-    App.actions["msg-tab"]({ dataset: { tab: el.dataset.v17tab } });
+    S.msgTab = el.dataset.v17tab === "channels" ? "channels" : "chats";
     sync();
   };
   App.actions["v17-requests"] = () => {
     showArchived = false;
     view = view === "requests" ? "main" : "requests";
-    App.actions["msg-tab"]({ dataset: { tab: "chats" } });
+    S.msgTab = "chats";
     sync();
   };
   App.actions["v17-all"] = () => { allSugg = !allSugg; sync(); };

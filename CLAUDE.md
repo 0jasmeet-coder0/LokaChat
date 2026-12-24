@@ -899,3 +899,14 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
   - Added 8 selectable presets in `Wallpaper & Chat Theme`: `Aurora Sky (Default)`, `Winter Frost`, `Monsoon Night`, `Autumn Dusk`, `Spring Dawn`, `Minimal Grid`, `Pure OLED Black`, and `Custom Photo`.
 - **Service Worker & Verification**:
   - Kept `splash-aurora-16x9.mp4` out of `SHELL` pre-cache (streamed lazily), bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v37-1"`, and syntax-checked `app.js`, `auth.js`, `v25.js`, `v32_screens.js`, and `service-worker.js` with `node --check`.
+
+## v37.2 (2026-12-24): Floating Grey Vex AI Button & Aurora AI Service Error Hardening
+- **Floating Grey `Vex` AI Chatbot Button (`frontend/v19_ai.js`, `frontend/v17.js`, `frontend/v28_clean.css`, `frontend/v34_motion.css`)**:
+  - Added `#v19-vex-fab` (`52px x 52px`, `border-radius: 50%`, `background: #23262F`, `1px solid rgba(255,255,255,0.10)`, layered shadow, geometric twin-blade `V` + Aurora cyan/white spark dot SVG) at `z-index: var(--z-dock)`.
+  - Positioned cleanly at `right: 16px` (`14px` above `#bottomnav`) on `#/messages` list, smoothly gliding upward (`transform: translate3d(0, var(--v19-vex-lift, -64px), 0)`, `240ms cubic-bezier(0.32, 0.72, 0, 1)`) above `.v25-fab` on Channels sub-tab and above `.composer` / `.loka-ch-readonly` inside open Channels, while hiding inside 1-on-1 DM / group chats, keyboards, and modals/sheets.
+  - Added `active: scale(0.95)` press feedback, `scale(0.95) -> 1` (`190ms ease-out`) entrance, and origin-aware `Vex · Aurora AI` chat sheet (`v19-vex-sheet`, multi-turn conversation + starter prompt chips).
+- **Aurora AI / Vex Service Resilience (`backend/aurora_ai.py`, `backend/ai_service.py`, `backend/ai_pipeline.py`, `backend/v31_media_engine.py`, `frontend/v19_ai.js`)**:
+  - Expanded `_candidate_models` (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.0-flash`) and `_candidate_keys` (`GEMINI_API_KEY`, `GEMINI_API_KEY_FALLBACK`, `GEMINI_SECONDARY_KEY`, `GOOGLE_API_KEY`) so 404/429/5xx provider errors fall back smoothly across models/keys instead of aborting early.
+  - Fixed `_extract_gemini_text` for multi-part/thinking Gemini 2.5 responses, added `parse_json_reply` markdown-fence stripping across `ai_service.py` / `ai_pipeline.py` / `v31_media_engine.py`, guarded `None` `combined_text` and missing `author_id` / `start_sec` in RAG helpers, wrapped telemetry/cache/tool/LLM paths in defensive `try/except` with `log.exception(...)`, and added client-side `/ai/chat` + `/ai/aurora/help` + grounded local fallback in `v19_ai.js`.
+- **Service Worker & Verification**:
+  - Bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v37-2"` and verified `v19_ai.js`, `v17.js`, and `service-worker.js` with `node --check`.

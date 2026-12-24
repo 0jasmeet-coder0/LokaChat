@@ -27,8 +27,7 @@
   }
   try {
     var sa = localStorage.getItem("aurora_splash_anim") !== "0";
-    var rm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.documentElement.dataset.splashAnim = (sa && !rm) ? "on" : "off";
+    document.documentElement.dataset.splashAnim = sa ? "on" : "off";
   } catch (e) {
     document.documentElement.dataset.splashAnim = "on";
   }
@@ -153,19 +152,20 @@
 <!-- ============ Splash: single-file 16:9 Aurora video-inside-text launch screen (runs before auth/app) ============ -->
 <div id="splash" aria-hidden="true">
   <div class="sp-video-wrap">
-    <video id="sp-video" class="sp-video" autoplay muted loop playsinline preload="auto" poster="assets/aurora-wallpaper.jpg"></video>
+    <video id="sp-video" class="sp-video" autoplay muted loop playsinline preload="auto"></video>
     <div class="sp-vignette"></div>
   </div>
   <div class="sp-mask">
+    <div class="sp-fold-window" aria-hidden="true"></div>
     <div class="sp-stack">
       <div class="sp-word">Aurora</div>
-      <div class="sp-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="sp-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
     </div>
   </div>
   <div class="sp-ui">
     <div class="sp-stack">
       <div class="sp-word" aria-hidden="true">Aurora</div>
-      <div class="sp-dots"><i></i><i></i><i></i></div>
+      <div class="sp-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
     </div>
   </div>
 </div>

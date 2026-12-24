@@ -68,18 +68,20 @@
   }, true);
   const THEMES = ["default", "gold", "sunset", "midnight", "neon", "pastel", "dual_brand"];
   const theme = (t) => (THEMES.includes(t) ? t : "default");
-  // v34.7: Instagram-style note "vibe" modes (Classic + 4 themed moods with a top-left special badge)
-  const VIBES = ["classic", "heart", "disco", "chill", "fire"];
+  // v34.7: Instagram-style note "vibe" modes (Classic + 6 themed moods with a top-left special badge)
+  const VIBES = ["classic", "heart", "disco", "chill", "fire", "energy", "star"];
   const vibe = (v) => (VIBES.includes(v) ? v : "classic");
-  const VB_LABEL = { classic: "Classic", heart: "Heart", disco: "Disco", chill: "Chill", fire: "Fire" };
+  const VB_LABEL = { classic: "Classic", heart: "Heart", disco: "Disco", chill: "Chill", fire: "Fire", energy: "Energy", star: "Star" };
   const vbSvg = (d) => `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${d}</svg>`;
   const VB_BADGE = {
     heart: vbSvg('<path fill="#BE185D" d="M9 20 3.6 14C-1 8.5 5 3 9.4 7c4.4-4 10.2 1.5 5.6 7z"/><path fill="#FF4D8D" d="M14 20 7.8 13.5C3.6 8.8 9.6 3 14 7.6c4.6-4.6 10.2 1.3 6 6z"/><path fill="#FFF0F5" d="M9 9c1-1.7 3-2 4.4-.6-1.8-.4-3.1.4-4.4 1.7z"/><path fill="#FFB3D0" d="M16 17.7c2.4-2.1 4.1-4.2 4.5-6.1.2 2.6-1.6 4.8-4.5 6.1z"/>'),
     disco: vbSvg('<circle cx="11" cy="13" r="8" fill="#A5B4FC"/><path fill="#E0E7FF" d="m5 8 4-2 1 4-4 1zm5-2 4 .2 1 4-5-.2zM6 12l4-1v4l-4 .5zm5-1 4 .2-.3 4-3.7-.2z"/><path fill="#6366F1" d="m16 8 3 3v3l-4 1zm-10 8 4 .2 1 4-3-1zm5 0 4 .2-1 3.8-3 .2zm5-.2 3-1-2 4-2 1z"/><path fill="#FFF" d="m19 1 1.1 3.8L24 6l-3.9 1.1L19 11l-1.1-3.9L14 6l3.9-1.2z"/>'),
     chill: vbSvg('<path fill="#818CF8" d="M15.8 3.1A9.3 9.3 0 1 0 21 17.2 8.1 8.1 0 0 1 15.8 3.1z"/><path fill="#A5B4FC" d="M13.6 3.2A8.1 8.1 0 1 0 19 17 8 8 0 0 1 13.6 3.2z"/><path fill="#E0E7FF" d="m18 3 1.2 3.7L23 8l-3.8 1.2L18 13l-1.3-3.8L13 8l3.7-1.3z"/>'),
     fire: vbSvg('<path fill="#FB7185" d="M13 2c1 5 6 6.5 7 12a8 8 0 1 1-15.6 1c0-3.7 2.2-6.2 4.2-8 .1 3.1 1.5 4.6 2.5 5.2C9.8 8 13 5.7 13 2z"/><path fill="#FDBA74" d="M13.5 10c.6 3 4.2 4.5 4.2 8a5.2 5.2 0 0 1-10.3 0c0-2.2 1.6-4.4 3-5.6.1 2 1 3 2 3.7-.3-2.3 1.2-4.6 1.1-6.1z"/><path fill="#FFF1C2" d="M13 16c.4 1.4 2 2.2 2 3.7a2.8 2.8 0 0 1-5.6 0c0-1.5 1.6-2.7 2.1-3.7l.8 1.8z"/>'),
+    energy: vbSvg('<path fill="#FFFBEB" stroke="#064E3B" stroke-width="1.4" stroke-linejoin="round" d="M14 1.5 4 13.8h6.6L9 22.5l11-13h-7z"/>'),
+    star: vbSvg('<path fill="#FFFBEB" stroke="#78350F" stroke-width="1.2" stroke-linejoin="round" d="M12 1c1.1 6.6 4.4 9.9 11 11-6.6 1.1-9.9 4.4-11 11-1.1-6.6-4.4-9.9-11-11C7.6 10.9 10.9 7.6 12 1z"/>'),
   };
-  /** Top-left special badge (only for the four themed vibes; Classic stays clean). */
+  /** Top-left special badge (only for the themed vibes; Classic stays clean). */
   const vibeBadge = (v) => (VB_BADGE[v] ? `<i class="v23-vb vb-b-${v}" aria-hidden="true">${VB_BADGE[v]}</i>` : "");
   // v34.8: living decorative stage behind the floating cinema lyrics on an emotional Vibe Note (pure CSS; pointer-events: none)
   const particles = (kind, count) => Array.from({ length: count }, (_, i) =>
@@ -99,7 +101,18 @@
   // v37: specular mirror-ball glints scattered across the upper stage
   const glints = () => Array.from({ length: 16 }, (_, i) =>
     `<i style="--x:${(i * 37 + 9) % 96}%;--y:${6 + (i * 23) % 50}%;--s:${7 + (i * 5) % 10}px;--dl:-${((i * 0.47) % 3).toFixed(2)}s"></i>`).join("");
+  // Energy: charge sparks rising from the sheet edge
+  const zaps = () => Array.from({ length: 22 }, (_, i) =>
+    `<i style="--x:${(i * 41 + 7) % 98}%;--h:${10 + (i * 7) % 20}px;--t:${(1.6 + (i % 5) * 0.32).toFixed(2)}s;--dl:-${((i * 0.53) % 3).toFixed(2)}s"></i>`).join("");
+  // Star: 4-point flares on a golden-angle ellipse, so the lyrics in the middle stay clear
+  const flares = () => Array.from({ length: 22 }, (_, i) => {
+    const a = i * 2.39996, r = 0.64 + ((i * 37) % 40) / 100;
+    return `<i style="--x:${(50 + Math.cos(a) * 45 * r).toFixed(1)}%;--y:${(42 + Math.sin(a) * 34 * r).toFixed(1)}%;--s:${i % 7 === 0 ? 28 : 8 + (i * 5) % 10}px;--t:${(2.4 + (i % 4) * 0.6).toFixed(1)}s;--dl:-${((i * 0.71) % 4).toFixed(2)}s"></i>`;
+  }).join("");
+  const wave = "M0 20Q50 2 100 20T200 20T300 20T400 20T500 20T600 20T700 20T800 20";
   const VB_FX = {
+    energy: '<div class="v23-volt"></div><div class="v23-surge"><svg class="v23-wave" viewBox="0 0 800 40" preserveAspectRatio="none"><path class="body" d="' + wave + 'V40H0Z"/><path class="crest" d="' + wave + '"/></svg><b class="v23-peak">100%</b></div><div class="v23-pulse"></div><div class="v23-pulse p2"></div><div class="v23-pulse p3"></div><div class="v23-zaps">' + zaps() + '</div>',
+    star: '<div class="v23-halo"></div><div class="v23-cone"></div><div class="v23-flares">' + flares() + '</div>',
     disco: '<div class="v23-club"></div><div class="v23-glints">' + glints() + '</div><div class="v23-ball"><span class="v23-cord"></span><canvas width="100" height="100" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
     heart: '<div class="v23-spot"></div><div class="v23-fl-hearts">' + particles("heart", 18) + '</div><div class="v23-dust">' + particles("dust", 32) + '</div>',
     // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles

@@ -57,7 +57,7 @@
       it.owned = it.unlocked;
     });
   }
-  const COS_TTL = 45 * 1000;
+  const COS_TTL = 15 * 60 * 1000;
   const ME_KEY = (uid) => `loka_v28_me_${uid}`;
   const COS_KEY = (uid) => `loka_v28_cos_${uid}`;
   const CHAT_COS_KEY = (cid) => `loka_v28_chat_cos_${cid}`;
@@ -241,22 +241,162 @@
     App.pageCache.set("cosmetics:users", out);
   }
 
-  App.applyCachedCosmetics = applyCosmetics;
-  App.preloadCosmetics = async () => {
+  const warmedAssets = new Set();
+  function warmMediaUrl(url) {
+    const clean = safeAssetUrl(url) || (typeof url === "string" && /^https?:\/\//i.test(url) ? url : "");
+    if (!clean || warmedAssets.has(clean) || /\.(webm|mp4)([?#]|$)/i.test(clean)) return;
+    warmedAssets.add(clean);
+    if (warmedAssets.size > 120) return;
+    try { const im = new Image(); im.decoding = "async"; im.src = clean; } catch (e) {}
+  }
+
+  function applyCachedCosmeticsSync(root = document) {
+    if (!S.user) return;
+    const run = () => {
+      hydrateCache();
+      indexKnownUsers();
+      applyCosmetics(root);
+      applyGifPfpFreeze(root);
+    };
+    const bus = window.LokaBus;
+    if (bus && bus.mute) bus.mute(run);
+    else run();
+  }
+  App.applyCachedCosmetics = applyCachedCosmeticsSync;
+
+  async function flushCosmeticsNow() {
+    clearTimeout(ST.batchTimer);
+    ST.batchTimer = 0;
+    const idList = Array.from(ST.pendingUids);
+    const nameList = Array.from(ST.pendingNames);
+    ST.pendingUids.clear();
+    ST.pendingNames.clear();
+    if (!idList.length && !nameList.length) return;
+    const fetchedAt = Date.now();
+    let updated = false;
+    const maxLen = Math.max(idList.length, nameList.length);
+    for (let i = 0; i < maxLen; i += 100) {
+      const chunkIds = idList.slice(i, i + 100);
+      const chunkNames = nameList.slice(i, i + 100);
+      if (!chunkIds.length && !chunkNames.length) continue;
+      try {
+        const r = await api.post("/v27/users/cosmetics-batch", {
+          user_ids: chunkIds,
+          usernames: chunkNames,
+        });
+        const seenKeys = new Set();
+        Object.entries(r.users || {}).forEach(([k, rawC]) => {
+          if (!rawC || typeof rawC !== "object") return;
+          const entry = { ...rawC, _at: fetchedAt };
+          const isKeyId = /^[0-9a-f-]{32,36}$/i.test(k);
+          const canonicalId = entry.id || (isKeyId ? k : "");
+          const canonicalName = entry.username || (!isKeyId ? k : "");
+          if (canonicalId) entry.id = canonicalId;
+          if (canonicalName) entry.username = canonicalName;
+          rememberUserIdentity(canonicalId, canonicalName);
+          [k, canonicalId, canonicalName, normUname(canonicalName)].filter(Boolean).forEach((alias) => {
+            ST.cosmetics.set(alias, entry);
+            seenKeys.add(String(alias).toLowerCase());
+          });
+          updated = true;
+        });
+        [...chunkIds, ...chunkNames].forEach((reqKey) => {
+          const low = String(reqKey || "").toLowerCase();
+          if (low && !seenKeys.has(low)) {
+            const miss = { avatar_decor_id: null, note_decor_id: null, banner_id: null, premium: false, _at: fetchedAt };
+            ST.cosmetics.set(reqKey, miss);
+            if (low !== reqKey) ST.cosmetics.set(low, miss);
+          }
+        });
+      } catch (e) { /* ignore */ }
+    }
+    if (updated) persistCosmetics();
+  }
+
+  async function flushChatNameplatesNow() {
+    clearTimeout(chatNpTimer);
+    chatNpTimer = 0;
+    const allIds = Array.from(ST.chatNpPending);
+    ST.chatNpPending.clear();
+    for (let i = 0; i < allIds.length; i += 100) {
+      const ids = allIds.slice(i, i + 100);
+      if (!ids.length) continue;
+      let found = null;
+      try { found = (await api.post("/v27/chats/nameplates", { conversation_ids: ids })).chats || {}; }
+      catch (e) { /* keep cached */ }
+      ids.forEach((x) => {
+        const old = ST.chatNp.get(x);
+        const val = found ? (found[x] || null) : ((old && old.id) || readChatCos(x).banner_id || null);
+        ST.chatNp.set(x, { id: val, at: Date.now() });
+        if (found) writeChatCos(x, { banner_id: val });
+      });
+    }
+  }
+
+  App.preloadCosmetics = async (force = false) => {
     if (!S.user) return;
     hydrateCache();
-    scheduleScan(true);
-    const catalog = ensureCatalog();
-    const ids = [], names = [];
+    const catalogP = ensureCatalog(false);
+    const ids = [], names = [], chatIds = [];
+    const pushUser = (u) => {
+      if (!u) return;
+      if (u.id) ids.push(u.id);
+      if (u.username) names.push(u.username);
+      if (u.avatar_url) warmMediaUrl(u.avatar_url);
+      if (u.id && u.username) rememberUserIdentity(u.id, u.username);
+    };
+    pushUser(S.user);
     for (const chat of S.chats || []) {
+      if (!chat) continue;
       if (chat.type === "direct") {
-        const peer = (chat.members || []).find(u => u.id !== S.user.id);
-        if (peer) { ids.push(peer.id); if (peer.username) names.push(peer.username); }
-      } else queueChatNameplate(chat.id);
+        const peer = (chat.members || []).find((u) => u && u.id !== S.user.id);
+        pushUser(peer);
+      } else if (chat.id) {
+        if (chat.avatar_url) warmMediaUrl(chat.avatar_url);
+        chatIds.push(chat.id);
+      }
     }
-    queueCosmetics(ids, names);
-    await catalog;
-    scheduleScan(true);
+    const discover = App.cacheGet ? (App.cacheGet("channels:discover") || []) : [];
+    for (const ch of Array.isArray(discover) ? discover : []) {
+      if (!ch || !ch.id) continue;
+      if (ch.avatar_url) warmMediaUrl(ch.avatar_url);
+      if (ch.avatar_decor_id !== undefined || ch.banner_id !== undefined) {
+        writeChatCos(ch.id, {
+          ...(ch.avatar_decor_id !== undefined ? { avatar_decor_id: ch.avatar_decor_id || null } : {}),
+          ...(ch.banner_id !== undefined ? { banner_id: ch.banner_id || null } : {}),
+        });
+      }
+      chatIds.push(ch.id);
+      if (ch.owner) pushUser(ch.owner);
+    }
+    const suggUsers = App.cacheGet ? (App.cacheGet("people:suggested") || []) : [];
+    (Array.isArray(suggUsers) ? suggUsers : []).forEach(pushUser);
+    const notes = App.cacheGet ? (App.cacheGet("notes") || []) : [];
+    (Array.isArray(notes) ? notes : []).forEach((n) => n && pushUser(n.user));
+    const stories = App.cacheGet ? (App.cacheGet("stories") || []) : [];
+    (Array.isArray(stories) ? stories : []).forEach((g) => g && pushUser(g.author));
+
+    if (force) {
+      ids.forEach((id) => ST.pendingUids.add(id));
+      names.forEach((n) => { const low = normUname(n); if (low && !lookupUid("", low)) ST.pendingNames.add(low); });
+      chatIds.forEach((cid) => ST.chatNpPending.add(cid));
+    } else {
+      queueCosmetics(ids, names);
+      chatIds.forEach((cid) => queueChatNameplate(cid));
+    }
+
+    await Promise.allSettled([catalogP, flushCosmeticsNow(), flushChatNameplatesNow()]);
+
+    // Warm active cosmetic images so switching tabs paints at 0ms
+    ST.cosmetics.forEach((c) => {
+      if (!c) return;
+      if (c.avatar_decor_id) { const it = liveItem(c.avatar_decor_id); if (it && it.asset_url) warmMediaUrl(it.asset_url); }
+      if (c.banner_id) { const it = liveItem(c.banner_id); if (it && it.asset_url) warmMediaUrl(it.asset_url); }
+    });
+    ST.chatNp.forEach((v) => {
+      if (v && v.id) { const it = liveItem(v.id); if (it && it.asset_url) warmMediaUrl(it.asset_url); }
+    });
+    applyCachedCosmeticsSync();
   };
   function resetState() {
     ST.wallet = null;
@@ -882,55 +1022,12 @@
     });
     if (!added || ST.batchTimer) return;
     ST.batchTimer = setTimeout(async () => {
-      ST.batchTimer = 0;
-      const idList = Array.from(ST.pendingUids);
-      const nameList = Array.from(ST.pendingNames);
-      ST.pendingUids.clear();
-      ST.pendingNames.clear();
-      const fetchedAt = Date.now();
-      let updated = false;
-      const maxLen = Math.max(idList.length, nameList.length);
-      for (let i = 0; i < maxLen; i += 100) {
-        const chunkIds = idList.slice(i, i + 100);
-        const chunkNames = nameList.slice(i, i + 100);
-        if (!chunkIds.length && !chunkNames.length) continue;
-        try {
-          const r = await api.post("/v27/users/cosmetics-batch", {
-            user_ids: chunkIds,
-            usernames: chunkNames,
-          });
-          const seenKeys = new Set();
-          Object.entries(r.users || {}).forEach(([k, rawC]) => {
-            if (!rawC || typeof rawC !== "object") return;
-            const entry = { ...rawC, _at: fetchedAt };
-            const isKeyId = /^[0-9a-f-]{32,36}$/i.test(k);
-            const canonicalId = entry.id || (isKeyId ? k : "");
-            const canonicalName = entry.username || (!isKeyId ? k : "");
-            if (canonicalId) entry.id = canonicalId;
-            if (canonicalName) entry.username = canonicalName;
-            rememberUserIdentity(canonicalId, canonicalName);
-            [k, canonicalId, canonicalName, normUname(canonicalName)].filter(Boolean).forEach((alias) => {
-              ST.cosmetics.set(alias, entry);
-              seenKeys.add(String(alias).toLowerCase());
-            });
-            updated = true;
-          });
-          [...chunkIds, ...chunkNames].forEach((reqKey) => {
-            const low = String(reqKey || "").toLowerCase();
-            if (low && !seenKeys.has(low)) {
-              const miss = { avatar_decor_id: null, note_decor_id: null, banner_id: null, premium: false, _at: fetchedAt };
-              ST.cosmetics.set(reqKey, miss);
-              if (low !== reqKey) ST.cosmetics.set(low, miss);
-            }
-          });
-        } catch (e) { /* ignore */ }
-      }
-      if (updated) persistCosmetics();
+      await flushCosmeticsNow();
       applyCosmetics();
     }, 45);
   }
 
-  // Group & Channel nameplates: cached per conversation, re-checked after 60s
+  // Group & Channel nameplates: cached per conversation + localStorage, refreshed on pull-to-refresh or TTL
   let chatNpTimer = 0;
   function queueChatNameplate(id) {
     if (!id) return;
@@ -938,26 +1035,16 @@
       const cached = readChatCos(id);
       const chatObj = (S.chats || []).find((c) => c.id === id);
       const metaObj = App.channelMeta && App.channelMeta.get ? App.channelMeta.get(id) : null;
-      const seed = (metaObj && metaObj.banner_id) || (chatObj && chatObj.banner_id) || cached.banner_id || null;
-      if (seed) ST.chatNp.set(id, { id: seed, at: 0 });
+      const discObj = (App.cacheGet && App.cacheGet("channels:discover") || []).find((c) => c && c.id === id);
+      const seed = (metaObj && metaObj.banner_id) || (chatObj && chatObj.banner_id) || (discObj && discObj.banner_id) || cached.banner_id || null;
+      if (seed || cached._at) ST.chatNp.set(id, { id: seed, at: cached._at || 0 });
     }
     const hit = ST.chatNp.get(id);
-    if (hit && hit.at && Date.now() - hit.at < 60000) return;
+    if (hit && hit.at && Date.now() - hit.at < COS_TTL) return;
     ST.chatNpPending.add(id);
     if (chatNpTimer) return;
     chatNpTimer = setTimeout(async () => {
-      chatNpTimer = 0;
-      const ids = Array.from(ST.chatNpPending).slice(0, 100);
-      ids.forEach((x) => ST.chatNpPending.delete(x));
-      let found = null;
-      try { found = (await api.post("/v27/chats/nameplates", { conversation_ids: ids })).chats || {}; }
-      catch (e) { /* keep what we had */ }
-      ids.forEach((x) => {
-        const old = ST.chatNp.get(x);
-        const val = found ? (found[x] || null) : ((old && old.id) || readChatCos(x).banner_id || null);
-        ST.chatNp.set(x, { id: val, at: Date.now() });
-        if (found) writeChatCos(x, { banner_id: val });
-      });
+      await flushChatNameplatesNow();
       applyCosmetics();
       syncLockerMenuSubtitles();
     }, 60);
@@ -969,11 +1056,13 @@
     const cached = readChatCos(chatId);
     const chatObj = (S.chats || []).find((c) => c.id === chatId);
     const metaObj = App.channelMeta && App.channelMeta.get ? App.channelMeta.get(chatId) : null;
+    const discObj = (App.cacheGet && App.cacheGet("channels:discover") || []).find((c) => c && c.id === chatId);
     if (isNp) {
       const hit = ST.chatNp.get(chatId);
       if (hit && hit.id !== undefined) return hit.id || "";
       return (metaObj && metaObj.banner_id)
         || (chatObj && chatObj.banner_id)
+        || (discObj && discObj.banner_id)
         || (App.channelMeta && App.channelMeta.getSettings(chatId).banner_id)
         || cached.banner_id
         || "";
@@ -981,6 +1070,7 @@
     return (App.channelMeta && App.channelMeta.getSettings(chatId).avatar_decor_id)
       || (metaObj && metaObj.avatar_decor_id)
       || (chatObj && chatObj.avatar_decor_id)
+      || (discObj && discObj.avatar_decor_id)
       || cached.avatar_decor_id
       || "";
   }
@@ -1427,8 +1517,8 @@
       }
     });
 
-    // 5. Chat List rows (#v17-list .v17-row AND #chat-scroll .chat-item)
-    $$("#v17-list .v17-row, #chat-scroll .chat-item").forEach((row) => {
+    // 5. Chat List rows (#v17-list .v17-row, #v17-channels .v17-row/.chat-item AND #chat-scroll .chat-item)
+    $$("#v17-list .v17-row, #v17-channels .v17-row, #v17-channels .chat-item, #chat-scroll .chat-item").forEach((row) => {
       const rid = row.dataset.id;
       const conv = rid && ((S.chats || []).find((c) => c.id === rid) || (App.channelMeta && App.channelMeta.get && App.channelMeta.get(rid)));
       if (rid && conv && conv.type && conv.type !== "direct") {

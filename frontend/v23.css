@@ -964,3 +964,71 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 @media (prefers-reduced-motion: reduce) {
   .v23-cinema-stage .v23-fx.vb-disco .v23-club, .v23-glints > i { animation: none !important; }
 }
+
+/* ======================================================================================================
+   Energy + Star vibes. Colour lives on the thought cloud, badge and stage; the Note sheet stays #121318.
+   ====================================================================================================== */
+#v23-tray .v23-item > .v23-bub.vb-energy,
+.v23-comp .v23-bub.vb-energy,
+.v23-bub.vb-energy, .v23-bub[data-vibe="energy"], [data-vibe="energy"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #065F46 0%, #10B981 48%, #EAB308 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  border: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .65);
+  box-shadow: 0 6px 18px rgba(16, 185, 129, .34) !important;
+  animation: none !important;
+}
+#v23-tray .v23-item > .v23-bub.vb-star,
+.v23-comp .v23-bub.vb-star,
+.v23-bub.vb-star, .v23-bub[data-vibe="star"], [data-vibe="star"] .v23-bub {
+  --v23-cloud-bg: linear-gradient(135deg, #78350F 0%, #D97706 52%, #FDE047 100%);
+  background: var(--v23-cloud-bg) !important;
+  color: #FFFFFF !important;
+  border: 0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .65);
+  box-shadow: 0 6px 18px rgba(217, 119, 6, .34) !important;
+  animation: none !important;
+}
+.v23-bub.vb-energy::before, .v23-bub.vb-energy::after,
+.v23-bub.vb-star::before, .v23-bub.vb-star::after {
+  background: var(--v23-cloud-bg) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+.vb-b-energy, .v23-vchip.vb-energy .v23-vchip-ic { background: linear-gradient(135deg, #065F46 0%, #10B981 48%, #EAB308 100%); }
+.vb-b-star, .v23-vchip.vb-star .v23-vchip-ic { background: linear-gradient(135deg, #78350F 0%, #D97706 52%, #FDE047 100%); }
+
+.v23-cinema-stage .v23-fx:is(.vb-energy, .vb-star) { bottom: auto; height: calc(var(--sheet-top, 60vh) + 30px); }
+
+/* ---------- Energy: a charge wave climbs from 0% to 100%, pulse rings and sparks ---------- */
+.v23-cinema-stage .v23-fx.vb-energy .v23-volt { inset: 0; background: radial-gradient(70% 46% at 50% 36%, rgba(16, 185, 129, .3), rgba(234, 179, 8, .1) 50%, transparent 76%); }
+.v23-cinema-stage .v23-fx.vb-energy .v23-surge { left: 0; right: 0; top: 12%; bottom: 0; background: linear-gradient(180deg, rgba(16, 185, 129, .34), rgba(6, 95, 70, .18) 55%, transparent); animation: v23-surge 5s cubic-bezier(.4, 0, .2, 1) infinite; }
+.v23-wave { position: absolute; left: 0; bottom: calc(100% - 1px); width: 200%; height: 40px; overflow: visible; filter: drop-shadow(0 0 7px rgba(250, 204, 21, .9)); animation: v23-wave 1.8s linear infinite; }
+.v23-wave .body { fill: rgba(16, 185, 129, .34); }
+.v23-wave .crest { fill: none; stroke: #FDE047; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.v23-peak { position: absolute; right: 16px; bottom: calc(100% + 22px); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: #FEF08A; text-shadow: 0 0 10px #10B981, 0 0 18px #EAB308; animation: v23-peak 5s linear infinite; }
+.v23-cinema-stage .v23-fx.vb-energy .v23-pulse { left: 50%; top: 36%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; border: 2px solid rgba(253, 224, 71, .75); box-shadow: 0 0 16px rgba(16, 185, 129, .8), inset 0 0 16px rgba(16, 185, 129, .5); opacity: 0; animation: v23-pulse 2.5s ease-out infinite; }
+.v23-cinema-stage .v23-fx.vb-energy .v23-pulse.p2 { animation-delay: .83s; }
+.v23-cinema-stage .v23-fx.vb-energy .v23-pulse.p3 { animation-delay: 1.66s; }
+.v23-cinema-stage .v23-fx.vb-energy .v23-zaps { inset: 0; }
+.v23-zaps > i { position: absolute; left: var(--x); bottom: 0; width: 2px; height: var(--h); border-radius: 2px; background: linear-gradient(180deg, #FEF9C3, #FACC15 35%, transparent); box-shadow: 0 0 8px 1px rgba(52, 211, 153, .85); opacity: 0; animation: v23-zap var(--t) ease-in var(--dl) infinite; }
+@keyframes v23-surge { 0% { transform: translate3d(0, 100%, 0); opacity: 1; } 64%, 86% { transform: translate3d(0, 0, 0); opacity: 1; } 99% { transform: translate3d(0, 0, 0); opacity: 0; } 100% { transform: translate3d(0, 100%, 0); opacity: 0; } }
+@keyframes v23-wave { to { transform: translate3d(-50%, 0, 0); } }
+@keyframes v23-peak { 0%, 58% { opacity: 0; transform: scale(.6); } 66% { opacity: 1; transform: scale(1.18); } 72%, 90% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes v23-pulse { 0% { opacity: .9; transform: scale(.25); } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes v23-zap { 0% { opacity: 0; transform: translate3d(0, 0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate3d(0, calc(var(--sheet-top, 60vh) * -.9), 0); } }
+
+/* ---------- Star: golden spotlight halo with drifting 4-point flares ---------- */
+.v23-cinema-stage .v23-fx.vb-star .v23-halo { inset: 0; background: radial-gradient(56% 40% at 50% 40%, rgba(253, 224, 71, .38), rgba(217, 119, 6, .18) 50%, transparent 76%); animation: v23-halo 3.4s ease-in-out infinite alternate; }
+.v23-cinema-stage .v23-fx.vb-star .v23-cone { left: 0; right: 0; top: 0; height: 74%; background: linear-gradient(180deg, rgba(254, 243, 199, .34), rgba(251, 191, 36, .1) 65%, transparent); clip-path: polygon(43% 0, 57% 0, 88% 100%, 12% 100%); }
+.v23-cinema-stage .v23-fx.vb-star .v23-flares { inset: 0; }
+.v23-flares > i { position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); opacity: .85; filter: drop-shadow(0 0 5px rgba(253, 224, 71, .95)); animation: v23-flare var(--t) ease-in-out var(--dl) infinite; }
+.v23-flares > i::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle, #fff 18%, #FEF08A 45%, #F59E0B); clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); }
+@keyframes v23-halo { from { opacity: .65; } to { opacity: 1; } }
+@keyframes v23-flare { 0%, 100% { opacity: .2; transform: translate3d(0, 6px, 0) scale(.55); } 50% { opacity: 1; transform: translate3d(0, -8px, 0) scale(1.05) rotate(18deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .v23-cinema-stage .v23-fx.vb-energy .v23-surge, .v23-cinema-stage .v23-fx.vb-energy .v23-pulse, .v23-cinema-stage .v23-fx.vb-star .v23-halo,
+  .v23-wave, .v23-peak, .v23-zaps > i, .v23-flares > i { animation: none !important; }
+}

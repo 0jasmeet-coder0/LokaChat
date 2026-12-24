@@ -13,12 +13,7 @@
   const isSplashAnimEnabled = () => {
     try { return localStorage.getItem(SPLASH_ANIM_KEY) !== "0"; } catch (e) { return true; }
   };
-  const shouldPlaySplashVideo = () => {
-    try {
-      if (!isSplashAnimEnabled()) return false;
-      return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    } catch (e) { return true; }
-  };
+  const shouldPlaySplashVideo = () => isSplashAnimEnabled();
   App.splashAnim = {
     key: SPLASH_ANIM_KEY,
     isEnabled: isSplashAnimEnabled,
@@ -169,25 +164,39 @@
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") liveDropped = true;
       },
     });
-    // prefetch everything so tab switches never wait on the network
+    // prefetch everything during #splash so tab switches never wait on the network
     const followP = api.get("/users/following")
       .then((r) => { S.following = new Set(((r && r.users) || []).map((u) => u.username)); })
       .catch(() => {});
     const homeP = App.loadFeedTab ? App.loadFeedTab("recommended").catch(() => {}) : Promise.resolve();
     if (App.prefetchHome) App.prefetchHome();
     if (App.prefetchReels) App.prefetchReels();
+    const discoverP = (App.loadDiscoverChannels
+      ? App.loadDiscoverChannels()
+      : App.swr("channels:discover", async () => (await api.get("/channels/discover")).channels || [], () => {}, { fresh: App.TTL_15M || Infinity, skipFreshRender: true })
+    ).catch(() => {});
+    const channelMetaP = (App.channelMeta && App.channelMeta.refresh)
+      ? App.channelMeta.refresh().catch(() => {})
+      : Promise.resolve();
+    const suggP = App.loadSuggestedUsers ? App.loadSuggestedUsers().catch(() => {}) : Promise.resolve();
+    const msgSuggP = App.loadMessagesSugg ? App.loadMessagesSugg(false).catch(() => {}) : Promise.resolve();
     const chatsP = App.loadChats().then(() => Promise.allSettled([
-      App.preloadCosmetics ? App.preloadCosmetics() : Promise.resolve(),
+      discoverP,
+      channelMetaP,
+      suggP,
+      msgSuggP,
       App.prefetchMessages ? App.prefetchMessages(5) : Promise.resolve(),
-    ])).catch(() => {});
+    ])).then(() => (App.preloadCosmetics ? App.preloadCosmetics(true) : Promise.resolve())).catch(() => {});
     App.preload = Promise.allSettled([
       chatsP,
+      discoverP,
+      channelMetaP,
       App.loadStories ? App.loadStories().catch(() => {}) : Promise.resolve(),
-      App.loadSuggestedUsers ? App.loadSuggestedUsers().catch(() => {}) : Promise.resolve(),
+      suggP,
+      msgSuggP,
       followP,
       homeP,
       App.loadNotes ? App.loadNotes().catch(() => {}) : Promise.resolve(),
-      App.preloadCosmetics ? App.preloadCosmetics().catch(() => {}) : Promise.resolve(),
     ]);
     App.startNotifPolling();
   }
@@ -289,7 +298,7 @@
     const animOn = shouldPlaySplashVideo();
     if (splashEl) {
       splashEl.hidden = false;
-      splashEl.classList.remove("out");
+      splashEl.classList.remove("out", "has-lottie", "sp-fallback", "sp-animate");
       splashEl.classList.toggle("sp-static", !animOn);
     }
     revealBehindSplash(null);
@@ -301,10 +310,14 @@
         const p = vid.play();
         if (p && typeof p.catch === "function") p.catch(() => {});
       }
+      if (splashEl) {
+        void splashEl.offsetWidth;
+        splashEl.classList.add("sp-animate");
+      }
     }
 
-    // 180ms video fade-in + 220ms delay + 380ms mask reveal = 600ms; hold briefly so reveal lands cleanly
-    const minSplashDone = new Promise((r) => setTimeout(r, animOn ? 920 : 420));
+    // 180ms open Aurora sky -> 720ms smooth fold into Aurora letters -> hold so live sky + bouncing dots land cleanly
+    const minSplashDone = new Promise((r) => setTimeout(r, animOn ? 1550 : 420));
     const maxPreloadCap = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
     let next = "auth", user = null, err = null, oauth = null;
 
@@ -349,7 +362,7 @@
 
     await Promise.all([
       minSplashDone,
-      maxPreloadCap(preloadTask || Promise.resolve(), 1200),
+      maxPreloadCap(preloadTask || Promise.resolve(), 2200),
     ]);
 
     // Prepare destination screen underneath #splash before fading out so there is zero blank flash
