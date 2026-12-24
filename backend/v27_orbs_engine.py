@@ -14,9 +14,10 @@ import hashlib
 import json
 import logging
 import os
-import random
 import re
+import secrets
 import time
+import unicodedata
 import urllib.parse
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -284,7 +285,7 @@ def build_router(h) -> APIRouter:
             )
             if done:
                 return row, done[0]
-            time.sleep(0.02 + random.random() * 0.06 * (attempt + 1))
+            time.sleep(0.02 + (secrets.randbelow(1000) / 1000.0) * 0.06 * (attempt + 1))
         raise HTTPException(409, "Wallet is busy, please try again")
 
     def spend(uid: str, cost: int, extra=None) -> tuple[int, int, dict]:
@@ -490,8 +491,8 @@ def build_router(h) -> APIRouter:
         for raw in body.usernames:
             if not isinstance(raw, str):
                 continue
-            cleaned = raw.strip().lstrip("@")
-            if not cleaned or len(cleaned) > 64 or not re.fullmatch(r"[A-Za-z0-9_.-]+", cleaned):
+            cleaned = unicodedata.normalize("NFKC", raw).strip().lstrip("@")
+            if not cleaned or len(cleaned) > 64 or not cleaned.isascii() or not re.fullmatch(r"[A-Za-z0-9_.-]+", cleaned):
                 continue
             low = cleaned.lower()
             if low not in raw_by_lower:

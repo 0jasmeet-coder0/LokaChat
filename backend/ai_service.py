@@ -1,21 +1,34 @@
-"""LokaChat AI service (v12): Gemini Flash behind /api/ai/*.
+"""LokaChat / Aurora AI service (v37): powered by the 8-layer Aurora AI stack (`aurora_ai.py`).
 
-The API key (GEMINI_API_KEY) only ever lives in the backend environment. The model is GEMINI_MODEL
-(default gemini-2.5-flash; Google is re-routing that id to a newer Flash-Lite model, so set GEMINI_MODEL
-to pin a specific one). Chat plaintext sent to /ai/summarize-chat is forwarded to Gemini and never stored or logged.
+The API key (GEMINI_API_KEY) only ever lives in the backend environment. Chat plaintext sent to
+/ai/summarize-chat is forwarded to Gemini and never stored, cached, or logged.
 """
 import json
 import logging
 import os
+import time
 from typing import List, Optional
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-log = logging.getLogger("lokachat.ai")
+from aurora_ai import (
+    NO_INFO_REPLY,
+    ai_cache,
+    build_system_prompt,
+    call_gemini_async,
+    call_gemini_sync,
+    log_ai_telemetry,
+    require_post_access,
+    route_model,
+    sanitize_output_guardrail,
+    sanitize_structured_payload,
+    scan_input_guardrail,
+    tool_summarize_unread_chat,
+    tool_summarize_video,
+)
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+log = logging.getLogger("lokachat.ai")
 
 
 def _model() -> str:
@@ -24,29 +37,19 @@ def _model() -> str:
 
 def gemini(prompt: str, system: str = "", schema: Optional[dict] = None, max_tokens: int = 900,
            parts: Optional[list] = None, temperature: float = 0.6, timeout: int = 60) -> str:
-    """One Gemini call. Raises HTTPException with a safe message; never logs prompt text."""
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not key:
-        raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
-    cfg = {"temperature": temperature, "maxOutputTokens": max_tokens}
-    if schema:
-        cfg.update({"responseMimeType": "application/json", "responseSchema": schema})
-    body = {"contents": [{"role": "user", "parts": (parts or []) + [{"text": prompt}]}], "generationConfig": cfg}  # v19: media parts
-    if system:
-        body["systemInstruction"] = {"parts": [{"text": system}]}
-    try:
-        res = httpx.post(GEMINI_URL.format(model=_model()), json=body, headers={"x-goog-api-key": key}, timeout=timeout)
-    except httpx.HTTPError:
-        raise HTTPException(502, "The AI service couldn't be reached. Try again.")
-    if res.status_code == 429:
-        raise HTTPException(429, "AI is busy right now. Try again in a moment.")
-    if res.status_code >= 400:
-        log.error("Gemini HTTP %s", res.status_code)          # status only, never the body
-        raise HTTPException(502, "The AI service returned an error.")
-    try:
-        return res.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-    except (KeyError, IndexError, ValueError):
-        raise HTTPException(502, "The AI service returned no answer.")
+    """Sync Gemini call backed by Layer 1 + Layer 6 output guardrails. Never logs prompt text."""
+    text, _ = call_gemini_sync(
+        prompt=prompt,
+        system=system,
+        schema=schema,
+        max_tokens=max_tokens,
+        parts=parts,
+        temperature=temperature,
+        timeout=timeout,
+    )
+    if schema is None:
+        text, _ = sanitize_output_guardrail(text)
+    return text
 
 
 # ---------------------------------------------------------------- request models
@@ -68,6 +71,7 @@ class ChatLine(BaseModel):
 
 class SummarizeChatIn(BaseModel):
     messages: List[ChatLine] = Field(min_length=1, max_length=50)
+    conversation_id: Optional[str] = None
 
 
 class WebhookIn(BaseModel):
@@ -89,12 +93,22 @@ def build_router(h) -> APIRouter:
     me = Depends(h.current_user)
 
     @r.post("/ai/enhance-upload")
-    def enhance_upload(body: EnhanceIn, user: dict = me):
+    async def enhance_upload(body: EnhanceIn, user: dict = me):
+        t0 = time.monotonic()
         if (user.get("profile_type") or "private") not in ("creator", "business"):
             raise HTTPException(403, "Switch to a Creator or Business profile to use AI upload tools")
         h.limiter.hit(f"ai-enh:{user['id']}", 20, 3600)
         if not (body.title.strip() or body.caption.strip() or body.context.strip()):
             raise HTTPException(422, "Add a title, description or some context first")
+        for fld in (body.title, body.caption, body.context):
+            blocked, trig = scan_input_guardrail(fld)
+            if blocked:
+                log_ai_telemetry(
+                    route="/ai/enhance-upload", tool="enhance_upload",
+                    latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+                    model_tier="none", guardrail_triggered=trig, status="blocked",
+                )
+                raise HTTPException(400, "Input blocked by Aurora AI safety guardrails")
         long = body.duration > 60
         prompt = (
             f"Post type: {body.context or 'video'}\nDuration seconds: {int(body.duration)}\n"
@@ -103,40 +117,123 @@ def build_router(h) -> APIRouter:
             + (" that ends with a short chapter list using timestamps like 0:00 (only if the context supports them; do not invent facts)" if long else "")
             + "; hashtags = 5 to 10 relevant hashtags, each starting with #. Do not invent facts that are not in the input."
         )
-        out = json.loads(gemini(prompt, "You help creators write titles, descriptions and hashtags.", ENHANCE_SCHEMA, 800))
+        tier, model_id = route_model("enhance_upload", len(prompt))
+        raw, used_model = await call_gemini_async(
+            prompt,
+            build_system_prompt("You help Aurora creators write titles, descriptions and hashtags."),
+            ENHANCE_SCHEMA,
+            800,
+            temperature=0.4,
+            model_id=model_id,
+        )
+        out = json.loads(raw)
+        out, out_trig = sanitize_structured_payload(out)
         titles = [str(t)[:100] for t in (out.get("titles") or [])][:3]
         tags = [("#" + str(t).lstrip("#").replace(" ", ""))[:40] for t in (out.get("hashtags") or [])][:10]
+        log_ai_telemetry(
+            route="/ai/enhance-upload", tool="enhance_upload",
+            latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+        )
         return {"titles": titles, "description": str(out.get("description") or "")[:1000], "hashtags": tags}
 
     @r.post("/ai/video-summary")
-    def video_summary(body: SummaryIn, user: dict = me):
+    async def video_summary(body: SummaryIn, user: dict = me):
+        t0 = time.monotonic()
         h.limiter.hit(f"ai-sum:{user['id']}", 30, 3600)
-        post = h.viewable_post(body.post_id, user)
+        post = require_post_access(h, body.post_id, user, require_ai_enabled=True)
         if post.get("visibility") != "public" or post.get("type") in ("story", "community"):
             raise HTTPException(403, "AI summaries are only available for public videos")
-        author = h.get_user(post["author_id"]) or {}
-        if author.get("ai_summaries_allowed") is False:
-            raise HTTPException(403, "The creator turned AI summaries off for their videos")
+
+        # Layer 7: 10-min in-memory TTL cache before DB hit / LLM call
+        ck = ai_cache.make_key("video_summary", post["id"])
+        mem_hit, mem_val = ai_cache.get(ck)
+        if mem_hit and isinstance(mem_val, str):
+            log_ai_telemetry(
+                route="/ai/video-summary", tool="summarize_video",
+                latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
+                model_tier="none", status="ok",
+            )
+            return {"summary": mem_val, "cached": True}
+
         hit = h.first(h.table("video_summaries").select("*").eq("post_id", post["id"]))
         if hit:
-            return {"summary": hit["summary"], "cached": True}
-        text = f"Title: {post.get('title') or ''}\nDescription: {post.get('caption') or ''}\nDuration seconds: {int(post.get('duration') or 0)}"
-        if not (post.get("title") or post.get("caption")):
+            cleaned, _ = sanitize_output_guardrail(hit["summary"])
+            ai_cache.set(ck, cleaned)
+            log_ai_telemetry(
+                route="/ai/video-summary", tool="summarize_video",
+                latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
+                model_tier="none", status="ok",
+            )
+            return {"summary": cleaned, "cached": True}
+
+        tool_res = tool_summarize_video(h, user, post["id"])
+        if not tool_res["has_context"]:
             raise HTTPException(422, "This video has no title or description to summarize")
-        summary = gemini(text + "\n\nWrite a 2-4 sentence summary of what this video covers, using only the title and description above. "
-                         "Say so briefly if the information is thin. Plain text.", "You summarize videos for viewers.", None, 400)
+        tier, model_id = route_model("video_summary", len(tool_res["context"]))
+        raw, used_model = await call_gemini_async(
+            tool_res["context"] + "\n\nWrite a concise 2-4 sentence summary of what this video covers, using ONLY the grounded details above. "
+            f"If the details are missing or insufficient, say \"{NO_INFO_REPLY}\" Plain text.",
+            build_system_prompt("You summarize Aurora videos accurately for viewers."),
+            None,
+            400,
+            temperature=0.25,
+            model_id=model_id,
+        )
+        summary, out_trig = sanitize_output_guardrail(raw)
+        if not summary:
+            summary = NO_INFO_REPLY
         h.table("video_summaries").upsert({"post_id": post["id"], "summary": summary}, on_conflict="post_id").execute()
+        ai_cache.set(ck, summary)
+        log_ai_telemetry(
+            route="/ai/video-summary", tool="summarize_video",
+            latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+        )
         return {"summary": summary, "cached": False}
 
     @r.post("/ai/summarize-chat")
-    def summarize_chat(body: SummarizeChatIn, user: dict = me):
+    async def summarize_chat(body: SummarizeChatIn, user: dict = me):
         # Plaintext arrives over HTTPS from the member's own device. It is forwarded to Gemini and dropped:
-        # not stored, not logged (no body logging anywhere on this path).
+        # never stored, never cached, never logged.
+        t0 = time.monotonic()
         h.limiter.hit(f"ai-chat:{user['id']}", 10, 3600)
-        convo = "\n".join(f"{m.sender}: {m.text}" for m in body.messages)[:12000]
-        summary = gemini(convo + "\n\nSummarize this group chat catch-up as 3-7 short bullet points starting with '- '. "
-                         "Mention decisions, questions and who is waiting on whom.", "You write concise catch-up notes for group chats.", None, 500)
-        return {"summary": summary}
+        for m in body.messages:
+            blocked, trig = scan_input_guardrail(m.text)
+            if blocked:
+                log_ai_telemetry(
+                    route="/ai/summarize-chat", tool="summarize_unread_chat",
+                    latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+                    model_tier="none", guardrail_triggered=trig, status="blocked",
+                )
+                raise HTTPException(400, "Message content blocked by Aurora AI safety guardrails")
+
+        tool_res = tool_summarize_unread_chat(
+            h,
+            user,
+            conversation_id=body.conversation_id,
+            messages=[{"sender": m.sender, "text": m.text} for m in body.messages],
+        )
+        if not tool_res["has_context"]:
+            return {"summary": f"- {NO_INFO_REPLY}"}
+
+        tier, model_id = route_model("summarize_chat", len(tool_res["context"]))
+        raw, used_model = await call_gemini_async(
+            tool_res["context"] + "\n\nSummarize this Aurora group chat catch-up as 3-7 short bullet points starting with '- '. "
+            "Mention decisions, questions and who is waiting on whom. Use ONLY the messages above; never invent details.",
+            build_system_prompt("You write concise catch-up notes for Aurora group chats."),
+            None,
+            500,
+            temperature=0.25,
+            model_id=model_id,
+        )
+        summary, out_trig = sanitize_output_guardrail(raw)
+        log_ai_telemetry(
+            route="/ai/summarize-chat", tool="summarize_unread_chat",
+            latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+        )
+        return {"summary": summary or f"- {NO_INFO_REPLY}"}
 
     @r.delete("/ai/summaries")
     def clear_summaries(user: dict = me):
@@ -144,23 +241,47 @@ def build_router(h) -> APIRouter:
         ids = [p["id"] for p in h.rows(h.table("posts").select("id").eq("author_id", user["id"]))]
         if ids:
             h.table("video_summaries").delete().in_("post_id", ids).execute()
+        ai_cache.clear_prefix("video_summary:")
+        ai_cache.clear_prefix("ai_on_demand:")
         return {"cleared": len(ids)}
 
     @r.post("/ai/business-webhook")
-    def business_webhook(body: WebhookIn, user: dict = me):
+    async def business_webhook(body: WebhookIn, user: dict = me):
         """Step 4 scaffold (Comment-to-DM / Business Inbox). Only returns a SUGGESTED reply; nothing is sent yet.
         Guards: Business profile + ai_auto_reply on, hourly cap, keyword filters and quiet-mode respected."""
+        t0 = time.monotonic()
         if (user.get("profile_type") or "private") != "business" or not user.get("ai_auto_reply"):
             raise HTTPException(403, "Auto-reply is off for this account")
         h.limiter.hit(f"ai-hook:{user['id']}", 30, 3600)
+        blocked_inp, trig = scan_input_guardrail(body.text)
+        if blocked_inp:
+            log_ai_telemetry(
+                route="/ai/business-webhook", tool="business_webhook",
+                latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+                model_tier="none", guardrail_triggered=trig, status="blocked",
+            )
+            return {"reply": None, "skipped": "guardrail"}
         blocked = [k.strip().lower() for k in (user.get("keyword_filters") or "").split(",") if k.strip()]
         if any(k in body.text.lower() for k in blocked):
             return {"reply": None, "skipped": "keyword_filter"}
         rules = (user.get("ai_comment_rules") or "")[:1000]
         kb = (user.get("ai_knowledge_base") or "")[:8000]
-        reply = gemini(f"Business rules:\n{rules}\n\nKnowledge base:\n{kb}\n\nIncoming {body.kind}: {body.text}\n\n"
-                       "Write a short, polite reply using only the knowledge base. If it does not cover the question, reply exactly: ESCALATE.",
-                       "You answer customer messages for a small business.", None, 300)
+        tier, model_id = route_model("business_webhook", len(body.text))
+        raw, used_model = await call_gemini_async(
+            f"Business rules:\n{rules}\n\nKnowledge base:\n{kb}\n\nIncoming {body.kind}: {body.text}\n\n"
+            "Write a short, polite reply using only the knowledge base. If it does not cover the question, reply exactly: ESCALATE.",
+            build_system_prompt("You answer customer messages for a business on Aurora."),
+            None,
+            300,
+            temperature=0.2,
+            model_id=model_id,
+        )
+        reply, out_trig = sanitize_output_guardrail(raw)
+        log_ai_telemetry(
+            route="/ai/business-webhook", tool="business_webhook",
+            latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
+            model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
+        )
         return {"reply": None if reply.strip().upper().startswith("ESCALATE") else reply, "skipped": "escalate" if reply.strip().upper().startswith("ESCALATE") else None}
 
     return r

@@ -30,11 +30,17 @@ _DUMMY_HASH = _pwd.hash("lokachat-dummy-password")  # equalises timing for unkno
 
 # ---------------------------------------------------------------- passwords
 def hash_password(password: str) -> str:
+    if len(str(password).encode("utf-8")) > 72:
+        raise HTTPException(422, "Password is too long (max 72 bytes)")
     return _pwd.hash(password)
 
 
 def verify_password(password: str, hashed: Optional[str]) -> bool:
-    ok = _pwd.verify(password, hashed or _DUMMY_HASH)
+    raw = str(password or "")
+    if len(raw.encode("utf-8")) > 72:
+        _pwd.verify("lokachat-invalid-length", _DUMMY_HASH)
+        return False
+    ok = _pwd.verify(raw, hashed or _DUMMY_HASH)
     return bool(hashed) and ok
 
 
@@ -55,6 +61,7 @@ def create_token(user: dict, scope: str, ttl_seconds: int, extra: Optional[dict]
         "sub": user["id"], "aud": "authenticated",
         "role": "authenticated" if scope == "session" else "anon",
         "iat": now, "exp": now + ttl_seconds, "scope": scope, "username": user["username"],
+        "jti": secrets.token_urlsafe(16),
     }
     claims.update(extra or {})
     return jwt.encode(claims, settings.SUPABASE_JWT_SECRET, algorithm="HS256")
@@ -69,7 +76,12 @@ def create_mfa_token(user: dict, kind: str) -> str:
 
 
 def decode_token(token: str, scope: str) -> dict:
+    if not token or token.count(".") != 2 or not settings.SUPABASE_JWT_SECRET:
+        raise HTTPException(401, "Invalid or expired token")
     try:
+        header = jwt.get_unverified_header(token)
+        if header.get("alg") != "HS256":
+            raise HTTPException(401, "Invalid or expired token")
         claims = jwt.decode(token, settings.SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
     except JWTError:
         raise HTTPException(401, "Invalid or expired token")
@@ -78,13 +90,54 @@ def decode_token(token: str, scope: str) -> dict:
     return claims
 
 
-# ---------------------------------------------------------------- email OTP
+# ---------------------------------------------------------------- email OTP + replay protection
+_SEC_LOCK = threading.Lock()
+_CONSUMED_OTP_IDS: dict[str, float] = {}
+_OTP_LOCKOUTS: dict[tuple[str, str], float] = {}
+_USED_MFA_JTIS: dict[str, float] = {}
+_OTP_LOCKOUT_SECONDS = 900
+
+
+def _prune_exp_map(m: dict, now_m: float, cap: int = 4096) -> None:
+    if len(m) > cap:
+        for k in [k for k, exp in m.items() if exp <= now_m]:
+            del m[k]
+        if len(m) > cap:
+            for k in list(m)[: len(m) - cap]:
+                del m[k]
+
+
+def is_mfa_used(claims: dict) -> bool:
+    jti = str((claims or {}).get("jti") or "")
+    if not jti:
+        return False
+    now_m = time.monotonic()
+    with _SEC_LOCK:
+        exp = _USED_MFA_JTIS.get(jti)
+        return bool(exp and exp > now_m)
+
+
+def mark_mfa_used(claims: dict) -> None:
+    jti = str((claims or {}).get("jti") or "")
+    if not jti:
+        return
+    now_m = time.monotonic()
+    with _SEC_LOCK:
+        _prune_exp_map(_USED_MFA_JTIS, now_m)
+        _USED_MFA_JTIS[jti] = now_m + 600
+
+
 def _otp_hash(user_id: str, purpose: str, code: str) -> str:
     return hmac.new(settings.SUPABASE_JWT_SECRET.encode(), f"{user_id}:{purpose}:{code}".encode(), hashlib.sha256).hexdigest()
 
 
 def issue_otp(user_id: str, purpose: str) -> str:
     """Create a fresh 6-digit code (replacing any previous one); only a keyed hash is stored."""
+    now_m = time.monotonic()
+    with _SEC_LOCK:
+        until = _OTP_LOCKOUTS.get((user_id, purpose), 0.0)
+        if until > now_m:
+            raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
     code = f"{secrets.randbelow(10 ** 6):06d}"
     table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
     table("otp_codes").insert({
@@ -95,17 +148,41 @@ def issue_otp(user_id: str, purpose: str) -> str:
 
 
 def check_otp(user_id: str, purpose: str, code: str) -> bool:
+    now_m = time.monotonic()
+    with _SEC_LOCK:
+        if _OTP_LOCKOUTS.get((user_id, purpose), 0.0) > now_m:
+            raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
     row = first(table("otp_codes").select("*").eq("user_id", user_id).eq("purpose", purpose).order("created_at", desc=True))
     if not row:
         return False
+    rid = str(row.get("id") or "")
     expired = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00")) < _now()
-    if expired or row["attempts"] >= settings.OTP_MAX_ATTEMPTS:
-        table("otp_codes").delete().eq("id", row["id"]).execute()
+    if expired or int(row.get("attempts") or 0) >= settings.OTP_MAX_ATTEMPTS:
+        table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
+        if int(row.get("attempts") or 0) >= settings.OTP_MAX_ATTEMPTS:
+            with _SEC_LOCK:
+                _prune_exp_map(_OTP_LOCKOUTS, now_m)
+                _OTP_LOCKOUTS[(user_id, purpose)] = now_m + _OTP_LOCKOUT_SECONDS
         return False
-    if hmac.compare_digest(row["code_hash"], _otp_hash(user_id, purpose, code)):
+    if hmac.compare_digest(str(row["code_hash"]), _otp_hash(user_id, purpose, str(code))):
+        with _SEC_LOCK:
+            if rid and _CONSUMED_OTP_IDS.get(rid, 0.0) > now_m:
+                return False
+            if rid:
+                _prune_exp_map(_CONSUMED_OTP_IDS, now_m)
+                _CONSUMED_OTP_IDS[rid] = now_m + 900
+            _OTP_LOCKOUTS.pop((user_id, purpose), None)
         table("otp_codes").delete().eq("id", row["id"]).execute()  # single use
+        table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
         return True
-    table("otp_codes").update({"attempts": row["attempts"] + 1}).eq("id", row["id"]).execute()
+    next_attempts = int(row.get("attempts") or 0) + 1
+    if next_attempts >= settings.OTP_MAX_ATTEMPTS:
+        table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
+        with _SEC_LOCK:
+            _prune_exp_map(_OTP_LOCKOUTS, now_m)
+            _OTP_LOCKOUTS[(user_id, purpose)] = now_m + _OTP_LOCKOUT_SECONDS
+    else:
+        table("otp_codes").update({"attempts": next_attempts}).eq("id", row["id"]).execute()
     return False
 
 
@@ -179,7 +256,7 @@ def decrypt_secret(token: str) -> str:
 
 
 def new_totp_secret() -> str:
-    return pyotp.random_base32(32)
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii")
 
 
 def totp_uri(secret: str, username: str) -> str:
@@ -209,6 +286,10 @@ class RateLimiter:
     def hit(self, key: str, limit: int, window: int) -> None:
         now = time.monotonic()
         with self._lock:
+            if len(self._hits) > 4096:
+                stale = [k for k, dq in self._hits.items() if not dq or now - dq[-1] > 3600]
+                for k in stale:
+                    del self._hits[k]
             q = self._hits[key]
             while q and now - q[0] > window:
                 q.popleft()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0E1422">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <script>
 (function(){
@@ -19,11 +19,18 @@
     }
     document.documentElement.dataset.theme = t;
     var tc = document.querySelector('meta[name="theme-color"]');
-    if (tc) tc.setAttribute("content", t === "light" ? "#F4F6FB" : "#0E1422");
+    if (tc) tc.setAttribute("content", t === "light" ? "#F4F6FB" : "#000000");
     var cs = document.querySelector('meta[name="color-scheme"]');
     if (cs) cs.setAttribute("content", t);
   } catch (e) {
     document.documentElement.dataset.theme = "dark";
+  }
+  try {
+    var sa = localStorage.getItem("aurora_splash_anim") !== "0";
+    var rm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.documentElement.dataset.splashAnim = (sa && !rm) ? "on" : "off";
+  } catch (e) {
+    document.documentElement.dataset.splashAnim = "on";
   }
 })();
 </script>
@@ -143,13 +150,44 @@
   </defs>
 </svg>
 
-<!-- ============ Splash: v24 plays ONLY the Figma Lottie (v10.js); the wordmark below is a static fallback if it can't load ============ -->
+<!-- ============ Splash: single-file 16:9 Aurora video-inside-text launch screen (runs before auth/app) ============ -->
 <div id="splash" aria-hidden="true">
-  <div class="sp-brand">
-    <div class="wordmark xl"><img src="assets/icon-192.png" alt="Aurora" class="brand-mark" onerror="this.style.display='none'"><span class="w-au">Aurora</span></div>
-    <div class="sp-dots"><i></i><i></i><i></i></div>
+  <div class="sp-video-wrap">
+    <video id="sp-video" class="sp-video" autoplay muted loop playsinline preload="auto" poster="assets/aurora-wallpaper.jpg"></video>
+    <div class="sp-vignette"></div>
+  </div>
+  <div class="sp-mask">
+    <div class="sp-stack">
+      <div class="sp-word">Aurora</div>
+      <div class="sp-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <div class="sp-ui">
+    <div class="sp-stack">
+      <div class="sp-word" aria-hidden="true">Aurora</div>
+      <div class="sp-dots"><i></i><i></i><i></i></div>
+    </div>
   </div>
 </div>
+<script>
+(function(){
+  try {
+    var sp = document.getElementById("splash");
+    var v = document.getElementById("sp-video");
+    if (document.documentElement.dataset.splashAnim === "off") {
+      if (sp) sp.classList.add("sp-static");
+      return;
+    }
+    if (v) {
+      v.muted = true;
+      v.playsInline = true;
+      v.src = "assets/splash-aurora-16x9.mp4";
+      var p = v.play();
+      if (p && typeof p.catch === "function") p.catch(function(){});
+    }
+  } catch (e) {}
+})();
+</script>
 
 <!-- ============ Setup screen (shown only until config.js is filled in) ============ -->
 <section id="setup" class="screen" hidden>

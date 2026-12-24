@@ -8,7 +8,10 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from models import AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, RepostIn, SaveIn, check_uuid
+from models import (
+    AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, RepostIn, SaveIn, check_uuid,
+    normalize_username_input,
+)
 
 
 def vid(value: str) -> str:
@@ -192,7 +195,7 @@ def build_router(h):
 
     @r.post("/notes/like")
     def like_note(body: NoteLikeIn, user: dict = me):
-        found = h.rows(h.table("users").select("id").eq("username", body.username.lower().lstrip("@")))
+        found = h.rows(h.table("users").select("id").eq("username", normalize_username_input(body.username)))
         owner = found[0]["id"] if found else None
         if not owner or owner not in h.following_ids(user["id"]):
             raise HTTPException(404, "Note not found")

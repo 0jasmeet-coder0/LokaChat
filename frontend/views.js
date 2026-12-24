@@ -797,6 +797,10 @@
   };
 
   // v36: one natural inline sentence per row - "<strong>name</strong> liked your reel. 2h"
+  const notifAge = (iso) => {
+    const raw = App.timeAgo ? App.timeAgo(iso) : "";
+    return raw === "just now" ? "now" : raw.replace(/\s+ago$/, "");
+  };
   const notifLine = (n) => {
     const p = n.post, kind = p && p.type === "photo" ? "photo" : p && p.type === "community" ? "post" : p && p.type === "clip" ? "reel" : "video";
     if (n.type === "follow") return "started following you.";
@@ -823,7 +827,7 @@
       if (!users.length) return;
       section.hidden = false;
       section.innerHTML = '<h2 class="v35-n-sec-t">Suggested for you</h2>' + users.map(u =>
-        `<div class="v35-n-follow">${avatar(u, "m")}<span class="grow">${esc(u.username)}</span>${App.followBtn(u)}<button type="button" data-action="v35-dismiss-suggestion" data-user="${esc(u.username)}" aria-label="Dismiss">×</button></div>`).join("");
+        `<div class="v35-n-follow">${avatar(u, "m")}<span class="grow">${esc(u.username)}</span>${App.followBtn(u)}<button type="button" class="v35-n-dismiss" data-action="v35-dismiss-suggestion" data-user="${esc(u.username)}" aria-label="Dismiss">×</button></div>`).join("");
     }).catch(() => {});
   }
   const dismissedSuggestions = new Set();
@@ -857,7 +861,7 @@
       const vBadge = App.verifiedBadge ? App.verifiedBadge(u) : "";
       return `<div class="v35-n-row" data-action="notif-open" data-notif-key="${esc(notifKey(n))}" data-type="${esc(n.type || "")}" data-user="${esc(u.username || "")}" ${n.post ? `data-id="${esc(n.post.id)}" data-ptype="${esc(n.post.type || "")}"` : ""}>
         <div class="v35-n-av">${avatar(u, "m")}<span class="v35-n-badge is-${badgeKind}" aria-hidden="true">${badgeSvg}</span></div>
-        <div class="v35-n-body"><strong>${esc(u.username || u.display_name)}${vBadge}</strong> ${notifLine(n)} <span class="muted v35-n-time">${esc(App.timeAgo(n.at))}</span></div>
+        <div class="v35-n-body"><strong>${esc(u.username || u.display_name)}${vBadge}</strong> ${notifLine(n)} <span class="muted v35-n-time">${esc(notifAge(n.at))}</span></div>
         ${rightHtml}
       </div>`;
     };
@@ -873,6 +877,7 @@
       $$(".v35-n-row[data-notif-key]", box).forEach((row) => {
         window.LokaMotion.wireSwipeHost(row, {
           label: "Remove",
+          bodyClass: "v35-n-row-body",
           onDelete: (host) => {
             const nk = host.dataset.notifKey;
             const prev = getDismissedNotifs();

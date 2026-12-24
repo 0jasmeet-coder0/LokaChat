@@ -8,9 +8,41 @@
   const { S, $, esc, icon, avatar, toast } = App;
   const api = window.LokaApi;
 
-  // ============================================================ screens
+  // ============================================================ screens & launch prefs
+  const SPLASH_ANIM_KEY = "aurora_splash_anim";
+  const isSplashAnimEnabled = () => {
+    try { return localStorage.getItem(SPLASH_ANIM_KEY) !== "0"; } catch (e) { return true; }
+  };
+  const shouldPlaySplashVideo = () => {
+    try {
+      if (!isSplashAnimEnabled()) return false;
+      return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (e) { return true; }
+  };
+  App.splashAnim = {
+    key: SPLASH_ANIM_KEY,
+    isEnabled: isSplashAnimEnabled,
+    setEnabled(on) {
+      try { localStorage.setItem(SPLASH_ANIM_KEY, on ? "1" : "0"); } catch (e) {}
+      document.documentElement.dataset.splashAnim = shouldPlaySplashVideo() ? "on" : "off";
+      return isSplashAnimEnabled();
+    },
+  };
+
   const show = (id) => {
     ["#splash", "#setup", "#auth", "#app"].forEach((s) => { const el = $(s); if (el) el.hidden = s !== id; });
+  };
+  const revealBehindSplash = (id) => {
+    ["#setup", "#auth", "#app"].forEach((s) => { const el = $(s); if (el) el.hidden = s !== id; });
+  };
+  const releaseSplashVideo = () => {
+    const vid = $("#sp-video");
+    if (!vid) return;
+    try {
+      vid.pause();
+      vid.removeAttribute("src");
+      vid.load();
+    } catch (e) { /* ignore */ }
   };
   App.setRailAvatar = () => { $("#rail-avatar").innerHTML = avatar(S.user, "xs"); };
 
@@ -138,16 +170,24 @@
       },
     });
     // prefetch everything so tab switches never wait on the network
-    api.get("/users/following").then((r) => { S.following = new Set(r.users.map((u) => u.username)); }).catch(() => {});
-    App.prefetchHome(); if (App.prefetchReels) App.prefetchReels();
-    App.preload = Promise.allSettled([
-      App.loadChats().then(() => {
-        if (App.preloadCosmetics) App.preloadCosmetics();
-        return App.prefetchMessages && App.prefetchMessages(5);
-      }),
+    const followP = api.get("/users/following")
+      .then((r) => { S.following = new Set(((r && r.users) || []).map((u) => u.username)); })
+      .catch(() => {});
+    const homeP = App.loadFeedTab ? App.loadFeedTab("recommended").catch(() => {}) : Promise.resolve();
+    if (App.prefetchHome) App.prefetchHome();
+    if (App.prefetchReels) App.prefetchReels();
+    const chatsP = App.loadChats().then(() => Promise.allSettled([
+      App.preloadCosmetics ? App.preloadCosmetics() : Promise.resolve(),
       App.prefetchMessages ? App.prefetchMessages(5) : Promise.resolve(),
-      App.loadNotes(),
-      App.preloadCosmetics ? App.preloadCosmetics() : Promise.resolve()
+    ])).catch(() => {});
+    App.preload = Promise.allSettled([
+      chatsP,
+      App.loadStories ? App.loadStories().catch(() => {}) : Promise.resolve(),
+      App.loadSuggestedUsers ? App.loadSuggestedUsers().catch(() => {}) : Promise.resolve(),
+      followP,
+      homeP,
+      App.loadNotes ? App.loadNotes().catch(() => {}) : Promise.resolve(),
+      App.preloadCosmetics ? App.preloadCosmetics().catch(() => {}) : Promise.resolve(),
     ]);
     App.startNotifPolling();
   }
@@ -237,8 +277,35 @@
   }
 
   // ============================================================ boot
+  function preloadLoggedOutWarmup() {
+    const tasks = [];
+    if (App.accounts && App.accounts.preloadAvatars) tasks.push(App.accounts.preloadAvatars());
+    if (App.ensureAuroraWallpaperStill) tasks.push(App.ensureAuroraWallpaperStill());
+    return Promise.allSettled(tasks);
+  }
+
   async function boot() {
-    const splashDone = new Promise((r) => setTimeout(r, 2800));   // v11: minimum splash time
+    const splashEl = $("#splash");
+    const animOn = shouldPlaySplashVideo();
+    if (splashEl) {
+      splashEl.hidden = false;
+      splashEl.classList.remove("out");
+      splashEl.classList.toggle("sp-static", !animOn);
+    }
+    revealBehindSplash(null);
+    if (!animOn) releaseSplashVideo();
+    else {
+      const vid = $("#sp-video");
+      if (vid) {
+        if (!vid.getAttribute("src")) vid.src = "assets/splash-aurora-16x9.mp4";
+        const p = vid.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      }
+    }
+
+    // 180ms video fade-in + 220ms delay + 380ms mask reveal = 600ms; hold briefly so reveal lands cleanly
+    const minSplashDone = new Promise((r) => setTimeout(r, animOn ? 920 : 420));
+    const maxPreloadCap = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
     let next = "auth", user = null, err = null, oauth = null;
 
     const missing = [];
@@ -263,25 +330,49 @@
         else err = e.message;
       }
     }
+
     let entered = false;
-    if (next === "app") {   // v13: fetch Home, Reels and chats in parallel while the splash is still playing
+    let preloadTask = null;
+    if (next === "app") {
       entered = true;
       await enterApp(user, { behindSplash: true }).catch((e) => { entered = false; console.error(e); });
+      preloadTask = App.preload || Promise.resolve();
+    } else if (next === "oauth" && oauth && oauth.token) {
+      entered = true;
+      auth.pw = null;
+      api.setToken(oauth.token);
+      await enterApp(oauth.user, { behindSplash: true }).catch((e) => { entered = false; console.error(e); });
+      preloadTask = App.preload || Promise.resolve();
+    } else {
+      preloadTask = preloadLoggedOutWarmup();
     }
-    await splashDone;
-    await window.LokaSplash;     // v11 (set by v10.js): let the Lottie splash finish one full cycle
-    if (entered) await Promise.race([App.preload, new Promise((r) => setTimeout(r, 800))]);
-    $("#splash").classList.add("out");
-    await new Promise((r) => setTimeout(r, 300));
-    $("#splash").hidden = true;
+
+    await Promise.all([
+      minSplashDone,
+      maxPreloadCap(preloadTask || Promise.resolve(), 1200),
+    ]);
+
+    // Prepare destination screen underneath #splash before fading out so there is zero blank flash
     if (next === "setup") {
       $("#setup-missing").innerHTML = missing.map((m) => `<li>${esc(m)}</li>`).join("");
-      show("#setup");
-    } else if (next === "app") { if (!entered) await enterApp(user); if (err) toast(err, "err"); }
-    else if (next === "oauth") {
-      if (oauth.token) await startSession(oauth);
-      else { show("#auth"); App.authResume(oauth); }          // 2FA code or new-user onboarding
-    } else { show("#auth"); renderAuth(err); }   // v18: keep the reason on the card, not in a short toast
+      revealBehindSplash("#setup");
+    } else if (next === "app" || (next === "oauth" && oauth && oauth.token)) {
+      if (!entered) await enterApp((next === "app" ? user : oauth.user), { behindSplash: true });
+      if (err) toast(err, "err");
+    } else if (next === "oauth") {
+      revealBehindSplash("#auth");
+      App.authResume(oauth);
+    } else {
+      renderAuth(err);
+      revealBehindSplash("#auth");
+    }
+
+    if (splashEl) {
+      splashEl.classList.add("out");
+      await new Promise((r) => setTimeout(r, 240));
+      releaseSplashVideo();
+      splashEl.hidden = true;
+    }
     App.oauthBusy = false;
   }
 

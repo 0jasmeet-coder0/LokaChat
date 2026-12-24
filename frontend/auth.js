@@ -58,6 +58,16 @@
       btn.hidden = !S.user;
       if (S.user) name.textContent = S.user.username;
     },
+    /** Pre-warm saved account avatars while #splash is visible so #auth renders with zero avatar pop-in. */
+    preloadAvatars() {
+      const list = read();
+      return Promise.allSettled(list.filter((a) => a && a.avatar_url).slice(0, MAX).map((a) => new Promise((resolve) => {
+        const img = new Image();
+        img.onload = img.onerror = () => resolve();
+        img.src = a.avatar_url;
+        setTimeout(resolve, 700);
+      })));
+    },
   });
 
   // ============================================================ Continue with Google
@@ -409,7 +419,7 @@
           <form data-form="signup-step1" class="ig-auth-form" novalidate>
             <div class="v34-fwrap">
               <label class="v34-flbl"><span>Email or mobile</span><button type="button" class="link-btn small" data-v34-dial-fill>${esc(SMART_DEF.dial)} quick fill</button></label>
-              <input class="ig-auth-input" name="contact" type="text" placeholder="you@example.com or ${esc(SMART_DEF.dial)}9876543210" autocomplete="email" value="${esc(signupDraft.contact)}" autofocus required>
+              <input class="ig-auth-input" name="contact" type="text" placeholder="you@example.com or ${esc(SMART_DEF.dial)}9876543210" autocomplete="email" value="${esc(signupDraft.contact)}" required>
               <span class="v34-field-hint">We'll send a 6-digit verification code here</span>
               <span class="v34-field-msg" data-v34-msg="contact"></span>
             </div>
@@ -468,7 +478,7 @@
       body.innerHTML = `${errHtml}
         <form data-form="login" class="ig-auth-form" novalidate>
           <div class="v34-fwrap">
-            <input class="ig-auth-input" name="identifier" type="text" placeholder="Username, email or mobile" autocomplete="username" autofocus required>
+            <input class="ig-auth-input" name="identifier" type="text" placeholder="Username, email or mobile" autocomplete="username" required>
             <span class="v34-field-hint">Enter your @handle, email, or phone with country code</span>
             <span class="v34-field-msg" data-v34-msg="identifier"></span>
           </div>

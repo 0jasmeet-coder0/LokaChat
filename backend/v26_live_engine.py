@@ -6,8 +6,8 @@ There is no app-wide premium or ad logic here. Every browser call goes through t
 """
 import logging
 import os
-import random
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from urllib.parse import urlparse
@@ -862,7 +862,9 @@ def build_router(h):
         else:
             pool = [v for v in present(sid) if v not in (uid, hid)]
             pool = [v for v in pool if not (sub_of(v, hid) and int(sub_of(v, hid)["tier"]) >= body.tier)]
-            random.shuffle(pool)
+            for i in range(len(pool) - 1, 0, -1):
+                j = secrets.randbelow(i + 1)
+                pool[i], pool[j] = pool[j], pool[i]
             targets = pool[:body.count]
             if not targets:
                 raise HTTPException(409, "There are no viewers to gift right now")

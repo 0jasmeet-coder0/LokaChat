@@ -77,7 +77,7 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 .v23-att button { background: none; border: 0; color: #fff; padding: 6px; line-height: 0; cursor: pointer; }
 .v23-tools { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 14px 0 18px; padding: 0 14px; overflow-x: auto; scrollbar-width: none; position: relative; z-index: 3; }
 .v23-tools button { background: rgba(255, 255, 255, .1); color: #fff; border: 0; border-radius: 999px; min-width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; cursor: pointer; font-size: 12px; font-weight: 600; flex: none; }
-.v23-tools button.on { background: #fff; color: #000; }
+.v23-tools button.on { background: rgba(255, 255, 255, .2); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .7); }
 .v23-panel { padding: 4px 14px 10px; display: flex; flex-direction: column; gap: 10px; } .v23-panel[hidden], .v23-pills[hidden] { display: none; }
 .v23-lab { font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, .75); padding: 8px 14px 0; } .v23-panel .v23-lab { padding: 0; }
 .v23-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; padding-bottom: 2px; }
@@ -839,27 +839,45 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
    Fire embers rising from behind the sheet, Heart video blurred and top-faded. Transform/opacity only.
    ====================================================================================================== */
 
-/* ---------- Disco: 100px ball hanging ~17.5vh lower on a longer black thread, beams fan out from the ball ---------- */
+/* ---------- Disco: 100px ball hanging ~17.5vh lower on a longer black thread, beams sweep in from the top corners ---------- */
 .v23-cinema-stage .v23-fx.vb-disco { --ball-top: calc(26px + 17.5vh); }
 .v23-cinema-stage .v23-fx.vb-disco .v23-ball { top: var(--ball-top); width: 100px; height: 100px; margin-left: -50px; }
 .v23-cinema-stage .v23-fx.vb-disco .v23-ball canvas { width: 100px; height: 100px; filter: drop-shadow(0 0 16px rgba(165, 180, 252, .5)) drop-shadow(0 0 34px rgba(192, 132, 252, .28)); }
 .v23-cinema-stage .v23-fx.vb-disco .v23-cord { left: 49px; height: calc(var(--ball-top) + 40px); width: 2px; background: linear-gradient(180deg, #050506, #0d0d10); }
+.v23-cinema-stage:not(.v23-particle-front).vb-disco .v23-fx { height: 100%; }
+/* each beam is a square centred on its corner, so rotating it never shows an edge (no blur filter: soft conic stops are cheaper) */
 .v23-cinema-stage .v23-fx.vb-disco .v23-light {
-  top: calc(var(--ball-top) + 50px); left: 0; right: auto; width: 100%; height: 88%;
-  opacity: .85; filter: blur(10px); mix-blend-mode: screen; transform-origin: 50% 0;
-  -webkit-mask-image: linear-gradient(#000 0%, rgba(0, 0, 0, .55) 55%, transparent 96%); mask-image: linear-gradient(#000 0%, rgba(0, 0, 0, .55) 55%, transparent 96%);
+  top: -120vmax; right: auto; width: 240vmax; height: 240vmax;
+  opacity: .9; filter: none; mix-blend-mode: screen; transform-origin: 50% 50%;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 0%, rgba(0, 0, 0, .7) 40%, transparent 85%); mask-image: radial-gradient(circle closest-side, #000 0%, rgba(0, 0, 0, .7) 40%, transparent 85%);
 }
 .v23-cinema-stage .v23-fx.vb-disco .v23-light.left {
-  left: 0;
-  background: conic-gradient(from 186deg at 50% 0%, transparent 0deg, rgba(217, 70, 239, .9) 8deg, transparent 19deg, transparent 31deg, rgba(167, 139, 250, .7) 40deg, transparent 52deg);
-  animation: v23-light-sweep 5.5s ease-in-out infinite alternate;
+  left: -120vmax;
+  background: conic-gradient(from 0deg at 50% 50%, transparent 119deg, rgba(217, 70, 239, .42) 128deg, rgba(253, 232, 255, .92) 135deg, rgba(217, 70, 239, .42) 142deg, transparent 151deg);
+  animation: v37-beam-l 4.8s ease-in-out infinite alternate;
 }
 .v23-cinema-stage .v23-fx.vb-disco .v23-light.right {
-  right: auto; left: 0;
-  background: conic-gradient(from 122deg at 50% 0%, transparent 0deg, rgba(34, 211, 238, .9) 8deg, transparent 19deg, transparent 31deg, rgba(96, 165, 250, .7) 40deg, transparent 52deg);
-  animation: v36-light-sweep-r 6.5s ease-in-out -2.5s infinite alternate !important;
+  left: calc(100% - 120vmax);
+  background: conic-gradient(from 0deg at 50% 50%, transparent 209deg, rgba(34, 211, 238, .42) 218deg, rgba(224, 250, 255, .92) 225deg, rgba(34, 211, 238, .42) 232deg, transparent 241deg);
+  animation: v37-beam-r 5.6s ease-in-out -2s infinite alternate !important;
 }
-@keyframes v36-light-sweep-r { from { transform: rotate(22deg); } to { transform: rotate(-22deg); } }
+@keyframes v37-beam-l { from { transform: rotate(-18deg); } to { transform: rotate(24deg); } }
+@keyframes v37-beam-r { from { transform: rotate(18deg); } to { transform: rotate(-24deg); } }
+.v23-cinema-stage .v23-fx.vb-disco .v23-club {
+  inset: 0; animation: v37-club 3.2s ease-in-out infinite alternate;
+  background: radial-gradient(60% 34% at 0% 0%, rgba(217, 70, 239, .42), transparent 72%), radial-gradient(60% 34% at 100% 0%, rgba(34, 211, 238, .38), transparent 72%),
+    radial-gradient(70% 36% at 50% 30%, rgba(124, 58, 237, .28), transparent 75%);
+}
+@keyframes v37-club { from { opacity: .6; } to { opacity: 1; } }
+.v23-cinema-stage .v23-fx.vb-disco .v23-glints { inset: 0; }
+.v23-glints > i {
+  position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); opacity: 0; background: #fff;
+  clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%);
+  animation: v37-glint 3s ease-in-out var(--dl) infinite;
+}
+.v23-glints > i:nth-child(3n) { background: #f5d0fe; }
+.v23-glints > i:nth-child(3n + 1) { background: #a5f3fc; }
+@keyframes v37-glint { 0%, 55%, 100% { opacity: 0; transform: scale(.3); } 75% { opacity: 1; transform: scale(1) rotate(30deg); } }
 
 /* ---------- Chill / Night: stars crowd the top of the sky and thin out lower down ---------- */
 .v23-cinema-stage .v23-fx.vb-chill .v23-stars { inset: 0; opacity: 1; background: none; animation: none; }
@@ -881,10 +899,19 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 }
 .v23-cinema-stage .v23-fx.vb-chill .v23-shoot::before { content: ""; position: absolute; inset: -4px 8px -4px 0; border-radius: 8px; background: linear-gradient(90deg, rgba(129, 140, 248, 0), rgba(129, 140, 248, .34)); filter: blur(5px); }
 .v23-cinema-stage .v23-fx.vb-chill .v23-shoot::after { content: ""; position: absolute; right: -3px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: radial-gradient(circle, #fff 0 26%, #67e8f9 48%, rgba(99, 102, 241, 0) 74%); box-shadow: 0 0 10px 3px rgba(129, 140, 248, .75), 0 0 22px 6px rgba(103, 232, 249, .35); }
-.v23-cinema-stage .v23-fx.vb-chill .v23-shoot { top: 9%; left: -22%; width: 170px; --a: 20deg; --dx: 800px; --dy: 292px; transform: rotate(20deg); animation: v23-comet 9s ease-in 0s infinite; }
-.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2 { top: 30%; left: 106%; width: 112px; --a: 164deg; --dx: -640px; --dy: 184px; transform: rotate(164deg); animation: v23-comet 10s ease-in 2.6s infinite; }
-.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3 { top: 4%; left: 28%; width: 92px; --a: 38deg; --dx: 470px; --dy: 367px; transform: rotate(38deg); animation: v23-comet 11s ease-in 5.2s infinite; }
-.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 { top: 20%; left: 98%; width: 80px; --a: 146deg; --dx: -350px; --dy: 235px; transform: rotate(146deg); animation: v23-comet 13s ease-in 7.8s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot { top: 9%; left: -22%; width: 170px; --a: 20deg; --dx: 800px; --dy: 292px; transform: rotate(20deg); animation: v37-comet 9s linear .3s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c2 { top: 30%; left: 106%; width: 112px; --a: 164deg; --dx: -640px; --dy: 184px; transform: rotate(164deg); animation: v37-comet 10s linear 1.3s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c3 { top: 4%; left: 28%; width: 92px; --a: 38deg; --dx: 470px; --dy: 367px; transform: rotate(38deg); animation: v37-comet 11s linear 2.3s infinite; }
+.v23-cinema-stage .v23-fx.vb-chill .v23-shoot.c4 { top: 20%; left: 98%; width: 80px; --a: 146deg; --dx: -350px; --dy: 235px; transform: rotate(146deg); animation: v37-comet 13s linear 3.5s infinite; }
+/* travel happens at the START of each cycle, so the first comet shows as the note opens */
+@keyframes v37-comet {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(var(--a)); }
+  2% { opacity: 1; }
+  12% { opacity: 1; }
+  17%, 100% { opacity: 0; transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--a)); }
+}
+/* star heights map onto the visible sky above the sheet, not the hidden area behind it */
+.v23-cinema-stage .v23-fx.vb-chill .v23-stars { bottom: auto; height: calc(var(--sheet-top, 60vh) + 30px); }
 
 /* ---------- Fire: golden-amber embers start behind the sheet and rise past its top rim ---------- */
 .v23-cinema-stage:not(.v23-particle-front) .v23-fx.vb-fire .v23-embers { inset: 0; }
@@ -918,4 +945,22 @@ body[data-route="messages"] .v17-head + *, body[data-route="chats"] .v17-head + 
 @media (prefers-reduced-motion: reduce) {
   .v23-cinema-stage .v23-fx.vb-chill .v23-stars > i, .v23-cinema-stage .v23-fx.vb-fire .v23-embers .v23-particle.ember, .v23-cinema-stage .v23-fx.vb-chill .v23-shoot { animation: none !important; }
   .v23-cinema-stage .v23-fx.vb-disco .v23-light { animation: none !important; }
+}
+
+/* ---------- v37: Fire stacking, back to front: fire.mp4 (90) < embers (95) < Note sheet (110) ---------- */
+#modal-root .modal-back.v23-stage-back > .v23-cinema-stage.vb-fire { z-index: 90; }
+#modal-root .modal-back.v23-stage-back > .v23-cinema-stage.v23-ember-layer.vb-fire { z-index: 95; pointer-events: none; }
+#modal-root .modal-back.v23-stage-back > .v23-cinema-stage.vb-fire ~ .modal { position: relative; z-index: 110; }
+.v23-cinema-stage .v23-fx.vb-fire .v23-dusk { inset: auto 0 calc(100% - var(--sheet-top, 60vh) - 60px); height: 45%; }
+
+/* ---------- v37: coloured composer icons ---------- */
+.v23-comp .v23-tools button > svg { fill: currentColor; fill-opacity: .24; }
+.v23-comp .v23-tools [data-k="music"] > svg { color: #FF5A5F; }
+.v23-comp .v23-tools [data-k="prompt"] > svg { color: #38BDF8; }
+.v23-comp .v23-tools [data-k="vibe"] > svg, .v23-comp .v23-vchip.vb-classic .v23-vchip-ic { color: #E879F9; }
+.v23-comp .v23-tools [data-k="aud"] > svg, .v23-comp .v23-segs button > svg { color: #FBBF24; }
+.v23-comp .v23-segs:not(.col) button.on > svg { color: #B45309; }
+
+@media (prefers-reduced-motion: reduce) {
+  .v23-cinema-stage .v23-fx.vb-disco .v23-club, .v23-glints > i { animation: none !important; }
 }

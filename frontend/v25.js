@@ -1068,10 +1068,10 @@
   const SEASON_ON_KEY = "loka_season_fx_enabled";
   const SEASON_MODE_KEY = "loka_season_fx_mode";
   const SEASONS = [
-    { id: "winter", label: "Winter — Snowfall", desc: "Soft drifting snow particles", ico: P_SEASON },
-    { id: "spring", label: "Spring — Soft Wind", desc: "Gentle breeze with sparse drifting leaves", ico: svg('<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>') },
-    { id: "monsoon", label: "Monsoon — Rain", desc: "Sleek diagonal falling raindrops", ico: svg('<path d="M4 14.5A4.5 4.5 0 0 1 8.2 7a5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 19.5 15"/><path d="m9 17-1.5 4M13.5 17 12 21M17.5 17 16 21"/>') },
-    { id: "autumn", label: "Autumn — Falling Leaves", desc: "Warm amber & russet tumbling leaves", ico: svg('<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.8-5.4 5.1-6.7C9.5 13.3 12 12 13 10"/>') },
+    { id: "winter", label: "Winter — Snowfall", desc: "Crisp rotating 6-point snowflake crystals", ico: P_SEASON },
+    { id: "spring", label: "Spring — Soft Wind", desc: "Delicate blossom petals & curved spring leaves", ico: svg('<path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15a2.5 2.5 0 1 1-2.5 2.5M3 16h8a2 2 0 1 1-2 2"/>') },
+    { id: "monsoon", label: "Monsoon — Rain", desc: "Sleek tapered diagonal raindrops", ico: svg('<path d="M4 14.5A4.5 4.5 0 0 1 8.2 7a5.5 5.5 0 0 1 10.6 1.5A3.5 3.5 0 0 1 19.5 15"/><path d="m9 17-1.5 4M13.5 17 12 21M17.5 17 16 21"/>') },
+    { id: "autumn", label: "Autumn — Falling Leaves", desc: "Warm amber & crimson tumbling maple leaves", ico: svg('<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.8-5.4 5.1-6.7C9.5 13.3 12 12 13 10"/>') },
   ];
   const SEASON_IDS = new Set(SEASONS.map((s) => s.id));
   const SEASON_MODES = new Set(["auto", ...SEASONS.map((s) => s.id)]);
@@ -1124,19 +1124,21 @@
     const items = [], streams = [];
     const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     if (season === "winter") {
-      const count = Math.min(40, Math.max(18, Math.round((w * h) / 16000)));
+      const count = Math.min(34, Math.max(16, Math.round((w * h) / 19000)));
       for (let i = 0; i < count; i++) {
         const depth = Math.random();
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          r: clampNum(1.5 + depth * 1.7, 1.5, 3.2),
+          r: clampNum(3.1 + depth * 2.8, 3.1, 5.9),
           vy: 14 + depth * 18,
-          vx: (Math.random() - 0.5) * 10,
-          swayAmp: 7 + Math.random() * 11,
-          swayFreq: 0.5 + Math.random() * 0.7,
+          vx: (Math.random() - 0.5) * 9,
+          swayAmp: 7 + Math.random() * 10,
+          swayFreq: 0.45 + Math.random() * 0.65,
           phase: Math.random() * Math.PI * 2,
-          alpha: 0.16 + depth * 0.28,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.72,
+          alpha: 0.18 + depth * 0.28,
         });
       }
     } else if (season === "monsoon") {
@@ -1144,53 +1146,58 @@
       for (let i = 0; i < count; i++) {
         const depth = Math.random();
         items.push({
-          x: Math.random() * (w + 100),
+          x: Math.random() * (w + 110),
           y: Math.random() * h,
-          len: clampNum(10 + depth * 6, 10, 16),
-          vy: 230 + depth * 140,
-          vx: -36 - depth * 22,
-          lw: 1,
-          alpha: 0.11 + depth * 0.16,
+          len: clampNum(11 + depth * 8, 11, 19),
+          vy: 235 + depth * 145,
+          vx: -46 - depth * 24,
+          lw: 0.85 + depth * 0.45,
+          alpha: 0.14 + depth * 0.17,
         });
       }
     } else if (season === "autumn") {
-      const palette = ["#F59E0B", "#D97706", "#EA580C", "#C2410C", "#B45309"];
+      const palette = ["#F59E0B", "#EA580C", "#DC2626", "#E11D48", "#D97706"];
       const count = Math.min(20, Math.max(10, Math.round((w * h) / 32000)));
       for (let i = 0; i < count; i++) {
         const depth = Math.random();
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          size: clampNum(5 + depth * 4, 5, 9),
-          vy: 16 + depth * 16,
-          vx: (Math.random() - 0.42) * 15,
+          size: clampNum(6.2 + depth * 4.2, 6.2, 10.4),
+          vy: 16 + depth * 15,
+          vx: (Math.random() - 0.42) * 14,
           swayAmp: 12 + Math.random() * 14,
-          swayFreq: 0.7 + Math.random() * 0.7,
+          swayFreq: 0.65 + Math.random() * 0.65,
           phase: Math.random() * Math.PI * 2,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 1.2,
+          vrot: (Math.random() - 0.5) * 1.15,
+          tilt: Math.random() * Math.PI * 2,
+          vtilt: 0.9 + Math.random() * 1.1,
           col: palette[i % palette.length],
-          alpha: 0.22 + depth * 0.26,
+          alpha: 0.24 + depth * 0.26,
         });
       }
     } else if (season === "spring") {
-      const palette = ["#86EFAC", "#A7F3D0", "#6EE7B7", "#FBCFE8", "#F9A8D4"];
-      const count = Math.min(14, Math.max(7, Math.round((w * h) / 48000)));
+      const petals = ["#FBCFE8", "#F9A8D4", "#FCE7F3", "#FDF2F8"];
+      const leaves = ["#86EFAC", "#6EE7B7", "#A7F3D0"];
+      const count = Math.min(18, Math.max(9, Math.round((w * h) / 38000)));
       for (let i = 0; i < count; i++) {
         const depth = Math.random();
+        const isLeaf = i % 3 === 2;
         items.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          size: clampNum(5 + depth * 4, 5, 9),
-          vx: 28 + depth * 28,
-          vy: 6 + depth * 10,
+          kind: isLeaf ? "leaf" : "petal",
+          size: clampNum(isLeaf ? (5.5 + depth * 3.5) : (4.8 + depth * 3.2), 4.8, 9.0),
+          vx: 26 + depth * 26,
+          vy: 7 + depth * 10,
           swayAmp: 7 + Math.random() * 10,
-          swayFreq: 0.85 + Math.random() * 0.7,
+          swayFreq: 0.8 + Math.random() * 0.7,
           phase: Math.random() * Math.PI * 2,
           rot: Math.random() * Math.PI * 2,
-          vrot: (Math.random() - 0.5) * 1.0,
-          col: palette[i % palette.length],
-          alpha: 0.18 + depth * 0.26,
+          vrot: (Math.random() - 0.5) * 0.95,
+          col: isLeaf ? leaves[i % leaves.length] : petals[i % petals.length],
+          alpha: 0.22 + depth * 0.26,
         });
       }
       for (let i = 0; i < 4; i++) {
@@ -1209,17 +1216,111 @@
     seasonFxState.streams = streams;
   }
 
-  function drawLeaf(ctx, size, col, alpha, rot) {
-    const half = size * 0.5;
+  /** Crisp 6-point vector snowflake crystal (3 intersecting arms + side branches). */
+  function drawSnowflake(ctx, r, alpha, rot) {
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#E0F2FE";
+    ctx.lineWidth = Math.max(0.7, r * 0.16);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const brPos = r * 0.58;
+    const brLen = r * 0.34;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(ca * r, sa * r);
+      const bx = ca * brPos, by = sa * brPos;
+      const a1 = a + 0.62, a2 = a - 0.62;
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a1) * brLen, by + Math.sin(a1) * brLen);
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a2) * brLen, by + Math.sin(a2) * brLen);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Sculpted vector maple/autumn leaf silhouette + crisp center vein. */
+  function drawMapleLeaf(ctx, size, col, alpha, rot, tilt) {
+    const s = size * 0.62;
+    const ySquash = 0.72 + 0.28 * Math.cos(tilt || 0);
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.scale(1, ySquash);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 1.05);
+    ctx.bezierCurveTo(s * 0.18, -s * 0.65, s * 0.26, -s * 0.42, s * 0.52, -s * 0.56);
+    ctx.bezierCurveTo(s * 0.64, -s * 0.22, s * 0.92, -s * 0.18, s * 1.02, -s * 0.04);
+    ctx.bezierCurveTo(s * 0.78, s * 0.18, s * 0.58, s * 0.24, s * 0.64, s * 0.48);
+    ctx.bezierCurveTo(s * 0.34, s * 0.44, s * 0.18, s * 0.52, s * 0.04, s * 0.62);
+    ctx.lineTo(s * 0.04, s * 0.95);
+    ctx.lineTo(-s * 0.04, s * 0.95);
+    ctx.lineTo(-s * 0.04, s * 0.62);
+    ctx.bezierCurveTo(-s * 0.18, s * 0.52, -s * 0.34, s * 0.44, -s * 0.64, s * 0.48);
+    ctx.bezierCurveTo(-s * 0.58, s * 0.24, -s * 0.78, s * 0.18, -s * 1.02, -s * 0.04);
+    ctx.bezierCurveTo(-s * 0.92, -s * 0.18, -s * 0.64, -s * 0.22, -s * 0.52, -s * 0.56);
+    ctx.bezierCurveTo(-s * 0.26, -s * 0.42, -s * 0.18, -s * 0.65, 0, -s * 1.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = Math.min(1, alpha * 0.65);
+    ctx.strokeStyle = "#FEF3C7";
+    ctx.lineWidth = Math.max(0.55, s * 0.11);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.72);
+    ctx.lineTo(0, -s * 0.82);
+    ctx.moveTo(0, s * 0.12);
+    ctx.lineTo(s * 0.62, -s * 0.05);
+    ctx.moveTo(0, s * 0.12);
+    ctx.lineTo(-s * 0.62, -s * 0.05);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Delicate vector sakura blossom petal. */
+  function drawBlossomPetal(ctx, size, col, alpha, rot) {
+    const s = size * 0.58;
     ctx.save();
     ctx.rotate(rot);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.moveTo(0, -half);
-    ctx.bezierCurveTo(half * 0.85, -half * 0.45, half * 0.85, half * 0.45, 0, half);
-    ctx.bezierCurveTo(-half * 0.85, half * 0.45, -half * 0.85, -half * 0.45, 0, -half);
+    ctx.moveTo(0, s * 0.75);
+    ctx.bezierCurveTo(s * 0.88, s * 0.35, s * 0.82, -s * 0.65, s * 0.22, -s * 0.78);
+    ctx.lineTo(0, -s * 0.56);
+    ctx.lineTo(-s * 0.22, -s * 0.78);
+    ctx.bezierCurveTo(-s * 0.82, -s * 0.65, -s * 0.88, s * 0.35, 0, s * 0.75);
+    ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  /** Sparse curved spring leaf + fine center vein. */
+  function drawSpringLeaf(ctx, size, col, alpha, rot) {
+    const s = size * 0.56;
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -s);
+    ctx.bezierCurveTo(s * 0.72, -s * 0.38, s * 0.58, s * 0.55, -s * 0.08, s);
+    ctx.bezierCurveTo(-s * 0.54, s * 0.42, -s * 0.48, -s * 0.5, 0, -s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = Math.min(1, alpha * 0.55);
+    ctx.strokeStyle = "#ECFDF5";
+    ctx.lineWidth = Math.max(0.5, s * 0.1);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.04, s * 0.78);
+    ctx.quadraticCurveTo(s * 0.08, 0, 0, -s * 0.74);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1293,17 +1394,16 @@
         const p = items[i];
         p.y += p.vy * dt;
         p.x += (p.vx + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp) * dt;
-        if (p.y > h + 8) { p.y = -8; p.x = Math.random() * w; }
-        if (p.x < -12) p.x = w + 12;
-        else if (p.x > w + 12) p.x = -12;
-        ctx.globalAlpha = p.alpha;
-        ctx.fillStyle = "#F0F9FF";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        p.rot += p.vrot * dt;
+        if (p.y > h + 10) { p.y = -10; p.x = Math.random() * w; }
+        if (p.x < -14) p.x = w + 14;
+        else if (p.x > w + 14) p.x = -14;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        drawSnowflake(ctx, p.r, p.alpha, p.rot);
+        ctx.restore();
       }
     } else if (season === "monsoon") {
-      ctx.strokeStyle = "#BAE6FD";
       ctx.lineCap = "round";
       for (let i = 0; i < items.length; i++) {
         const p = items[i];
@@ -1313,11 +1413,23 @@
           p.y = -20 - Math.random() * 40;
           p.x = Math.random() * (w + 140);
         }
+        const dx = -p.len * 0.21;
+        const dy = p.len;
+        // Subtle tapered opacity: faint upper tail -> crisp lower leading streak
+        ctx.strokeStyle = "#BAE6FD";
+        ctx.globalAlpha = p.alpha * 0.36;
+        ctx.lineWidth = Math.max(0.6, p.lw * 0.68);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + dx * 0.56, p.y + dy * 0.56);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#E0F2FE";
         ctx.globalAlpha = p.alpha;
         ctx.lineWidth = p.lw;
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - 2.2, p.y + p.len);
+        ctx.moveTo(p.x + dx * 0.42, p.y + dy * 0.42);
+        ctx.lineTo(p.x + dx, p.y + dy);
         ctx.stroke();
       }
     } else if (season === "autumn") {
@@ -1326,12 +1438,13 @@
         p.y += p.vy * dt;
         p.x += (p.vx + Math.sin(tSec * p.swayFreq + p.phase) * p.swayAmp) * dt;
         p.rot += p.vrot * dt;
-        if (p.y > h + 16) { p.y = -16; p.x = Math.random() * w; }
-        if (p.x < -20) p.x = w + 20;
-        else if (p.x > w + 20) p.x = -20;
+        p.tilt = (p.tilt || 0) + (p.vtilt || 1) * dt;
+        if (p.y > h + 18) { p.y = -18; p.x = Math.random() * w; }
+        if (p.x < -22) p.x = w + 22;
+        else if (p.x > w + 22) p.x = -22;
         ctx.save();
         ctx.translate(p.x, p.y);
-        drawLeaf(ctx, p.size, p.col, p.alpha, p.rot);
+        drawMapleLeaf(ctx, p.size, p.col, p.alpha, p.rot, p.tilt);
         ctx.restore();
       }
     } else if (season === "spring") {
@@ -1359,7 +1472,8 @@
         else if (p.y < -18) p.y = h + 12;
         ctx.save();
         ctx.translate(p.x, p.y);
-        drawLeaf(ctx, p.size, p.col, p.alpha, p.rot);
+        if (p.kind === "leaf") drawSpringLeaf(ctx, p.size, p.col, p.alpha, p.rot);
+        else drawBlossomPetal(ctx, p.size, p.col, p.alpha, p.rot);
         ctx.restore();
       }
     }
@@ -1436,14 +1550,207 @@
     const conv = $("#conv");
     if (conv && $(".v25-season-fx", conv)) resizeSeasonCanvas(conv, $(".v25-season-fx", conv));
   });
-  if (typeof App.applyWallpaper === "function") {
-    const origWall = App.applyWallpaper;
-    App.applyWallpaper = function (id, conv) {
-      const r = origWall.apply(this, arguments);
-      requestAnimationFrame(() => syncSeasonFx(id, conv));
-      return r;
-    };
+  // ============================================================ 5c. Default Aurora Video Still Frame + Seasonal & Grid Wallpaper Picker
+  const AURORA_STILL_KEY = "loka_aurora_still_v1";
+  const AURORA_VIDEO_SRC = "assets/splash-aurora-16x9.mp4";
+  const WALL_KEY = (id) => "loka_chat_wall:" + id;
+  const BUBBLE_THEMES = [
+    ["aurora", "Aurora Sky", "#1E2D45"],
+    ["dual", "Dual Sky-Coral", "linear-gradient(135deg,#38BDF8,#FF3B6B)"],
+    ["mono", "Monochrome", "#FFFFFF"],
+    ["amber", "Sunset", "linear-gradient(135deg,#F59E0B,#EF4444)"],
+    ["mint", "Emerald", "#10B981"],
+    ["violet", "Violet", "#A855F7"],
+    ["rose", "Crimson", "#F43F5E"],
+    ["teal", "Teal", "linear-gradient(135deg,#0F766E,#0EA5E9)"],
+  ];
+  const WALL_PRESETS = [
+    ["aurora", "Aurora Sky (Default)"],
+    ["winter", "Winter Frost"],
+    ["monsoon", "Monsoon Night"],
+    ["autumn", "Autumn Dusk"],
+    ["spring", "Spring Dawn"],
+    ["grid", "Minimal Grid"],
+    ["black", "Pure OLED Black"],
+  ];
+  const readJsonSafe = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const writeJsonSafe = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { toast("Device storage is full", "err"); return false; } };
+
+  let auroraStillUrl = "";
+  let auroraStillPromise = null;
+  const setAuroraWallCss = (url) => {
+    if (!url) return;
+    auroraStillUrl = url;
+    document.documentElement.style.setProperty("--aurora-wall-img", `url("${url}")`);
+  };
+  try {
+    const cachedStill = localStorage.getItem(AURORA_STILL_KEY);
+    if (cachedStill && /^data:image\/(jpeg|png|webp);base64,/i.test(cachedStill)) {
+      setAuroraWallCss(cachedStill);
+    }
+  } catch (e) {}
+
+  function ensureAuroraWallpaperStill() {
+    if (auroraStillUrl) return Promise.resolve(auroraStillUrl);
+    if (auroraStillPromise) return auroraStillPromise;
+    auroraStillPromise = new Promise((resolve) => {
+      try {
+        const cached = localStorage.getItem(AURORA_STILL_KEY);
+        if (cached && /^data:image\/(jpeg|png|webp);base64,/i.test(cached)) {
+          setAuroraWallCss(cached);
+          resolve(cached);
+          return;
+        }
+      } catch (e) {}
+
+      let done = false;
+      const vid = document.createElement("video");
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = "auto";
+      vid.crossOrigin = "anonymous";
+      const cleanup = () => {
+        try {
+          vid.pause();
+          vid.removeAttribute("src");
+          vid.load();
+        } catch (e) {}
+      };
+      const finish = (url) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        cleanup();
+        resolve(url || "");
+      };
+      const timer = setTimeout(() => finish(""), 8000);
+      vid.addEventListener("error", () => finish(""), { once: true });
+      vid.addEventListener("loadedmetadata", () => {
+        try {
+          const d = vid.duration;
+          const target = (d && isFinite(d) && d > 0.25) ? Math.min(1.8, Math.max(0.1, d - 0.1)) : 1.8;
+          vid.currentTime = target;
+        } catch (e) { finish(""); }
+      }, { once: true });
+      vid.addEventListener("seeked", () => {
+        try {
+          const vw = vid.videoWidth || 1280;
+          const vh = vid.videoHeight || 720;
+          const maxW = 960;
+          const scale = Math.min(1, maxW / vw);
+          const cw = Math.max(1, Math.round(vw * scale));
+          const ch = Math.max(1, Math.round(vh * scale));
+          const cv = document.createElement("canvas");
+          cv.width = cw;
+          cv.height = ch;
+          const c2d = cv.getContext("2d");
+          c2d.drawImage(vid, 0, 0, cw, ch);
+          const dataUrl = cv.toDataURL("image/jpeg", 0.80);
+          try {
+            if (dataUrl && /^data:image\/jpeg;base64,/.test(dataUrl)) localStorage.setItem(AURORA_STILL_KEY, dataUrl);
+          } catch (e) {}
+          if (typeof cv.toBlob === "function") {
+            cv.toBlob((blob) => {
+              if (blob) {
+                const blobUrl = URL.createObjectURL(blob);
+                setAuroraWallCss(blobUrl);
+                finish(blobUrl);
+              } else {
+                setAuroraWallCss(dataUrl);
+                finish(dataUrl);
+              }
+            }, "image/jpeg", 0.84);
+          } else {
+            setAuroraWallCss(dataUrl);
+            finish(dataUrl);
+          }
+        } catch (e) { finish(""); }
+      }, { once: true });
+      vid.src = AURORA_VIDEO_SRC;
+      try { vid.load(); } catch (e) {}
+    });
+    return auroraStillPromise;
   }
+  App.ensureAuroraWallpaperStill = ensureAuroraWallpaperStill;
+  if (!auroraStillUrl) setTimeout(() => { ensureAuroraWallpaperStill(); }, 1600);
+
+  App.applyWallpaper = function (id, conv) {
+    if (!conv) return;
+    const w = readJsonSafe(WALL_KEY(id), { k: "aurora" });
+    const k = (w && w.k) ? String(w.k) : "aurora";
+    conv.dataset.wall = k;
+    if (k === "custom" && w && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || "")) {
+      conv.style.backgroundImage = `linear-gradient(180deg, rgba(6, 9, 18, 0.30) 0%, rgba(6, 9, 18, 0.48) 100%), url("${w.img}")`;
+      conv.style.backgroundSize = "cover";
+      conv.style.backgroundPosition = "center";
+      conv.style.backgroundRepeat = "no-repeat";
+    } else {
+      conv.style.backgroundImage = "";
+      conv.style.backgroundSize = "";
+      conv.style.backgroundPosition = "";
+      conv.style.backgroundRepeat = "";
+      if (k === "aurora") ensureAuroraWallpaperStill();
+    }
+    requestAnimationFrame(() => syncSeasonFx(id, conv));
+  };
+
+  function themePickerHtml(id) {
+    let cur = "aurora";
+    try { cur = localStorage.getItem("loka_chat_theme:" + id) || "aurora"; } catch (e) {}
+    return BUBBLE_THEMES.map(([k, name, bg]) => `<button type="button" class="theme-opt car-card ${k === cur ? "on" : ""}" data-action="set-theme" data-theme="${k}" data-chat="${esc(id)}">
+      <span class="pv"><i class="them">Hey!</i><i class="me" style="background:${bg};color:${k === "mono" ? "#000" : "#fff"}">Looks good</i></span><span>${esc(name)}</span></button>`).join("");
+  }
+  function wallPickerHtml(id) {
+    const w = readJsonSafe(WALL_KEY(id), { k: "aurora" });
+    const cur = (w && w.k) ? w.k : "aurora";
+    const customBg = (cur === "custom" && w && /^data:image\/(?:jpeg|png|webp);base64,/i.test(w.img || ""))
+      ? ` style="background-image:url('${w.img}');background-size:cover;background-position:center"`
+      : "";
+    return WALL_PRESETS.map(([k, name]) => `<button type="button" class="car-card ${k === cur ? "on" : ""}" data-action="set-wall" data-wall="${k}" data-chat="${esc(id)}">
+      <span class="pv wall-${k}"><i class="them">Hey</i><i class="me">Aurora</i></span><span>${esc(name)}</span></button>`).join("")
+      + `<label class="car-card ${cur === "custom" ? "on" : ""}"><span class="pv wall-custom up"${customBg}>+</span><span>Custom Photo</span><input type="file" accept="image/*" hidden data-v25-wallfile="${esc(id)}"></label>`;
+  }
+  function setChatWall(id, value) {
+    if (!writeJsonSafe(WALL_KEY(id), value)) return;
+    const conv = $("#conv");
+    if (conv) App.applyWallpaper(id, conv);
+    const row = $(".wall-car");
+    if (row) row.innerHTML = wallPickerHtml(id);
+  }
+  App.openChatCustomize = (id) => {
+    ensureAuroraWallpaperStill();
+    App.modal(`<h3>Wallpaper &amp; Chat Theme</h3>
+      <div class="sec-title"><h3>Bubble Theme</h3></div>
+      <div class="theme-grid car11" data-carbox="theme" data-noswipe>${themePickerHtml(id)}</div>
+      <div class="sec-title"><h3>Wallpaper</h3></div>
+      <div class="car11 wall-car" data-carbox="wall" data-noswipe>${wallPickerHtml(id)}</div>`, { cls: "sheet11", noFocus: true });
+  };
+  App.actions["set-wall"] = (el) => {
+    const cid = el && el.dataset && el.dataset.chat;
+    const wall = el && el.dataset && el.dataset.wall;
+    if (cid && wall) setChatWall(cid, { k: wall });
+  };
+  document.addEventListener("change", (e) => {
+    const inp = e.target;
+    const id = inp && inp.dataset && inp.dataset.v25Wallfile;
+    const file = id && inp.files && inp.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        setChatWall(id, { k: "custom", img: c.toDataURL("image/jpeg", 0.80) });
+      } catch (err) { toast("Couldn't save that wallpaper", "err"); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image", "err"); };
+    img.src = url;
+  });
   const readList = (k) => { try { const v = JSON.parse(localStorage.getItem(k) || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const isChatMuted = (id) => {
     try {

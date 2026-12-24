@@ -180,17 +180,93 @@ body:not([data-route="messages"]) .v25-fab, body.in-chat .v25-fab { display: non
 /* v25.4 #5: Reels sit fully above the measured bottom nav from frame 1 (no 100vh flash) */
 :root { --v25-nav-h: 58px; }
 
-/* Aurora Sky: default chat wallpaper (custom photos untouched) */
+/* Aurora Sky: default chat wallpaper (stopped video frame with 0ms JPG fallback; custom photos untouched) */
 .wall-aurora,
 .conv[data-wall="aurora"]:not([style*="background-image"]),
 .conv:not([data-wall]):not([style*="background-image"]) {
-  background-color: #090C14;
+  background-color: #060912;
   background-image:
-    linear-gradient(180deg, rgba(9, 12, 20, 0.56) 0%, rgba(9, 12, 20, 0.72) 100%),
-    url('assets/aurora-wallpaper.jpg');
+    linear-gradient(180deg, rgba(6, 9, 18, 0.44) 0%, rgba(6, 9, 18, 0.66) 100%),
+    var(--aurora-wall-img, url('assets/aurora-wallpaper.jpg'));
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+}
+.wall-winter,
+.conv[data-wall="winter"]:not([style*="background-image"]) {
+  background-color: #071224;
+  background-image:
+    radial-gradient(1px 1px at 14% 16%, rgba(224, 242, 254, 0.65) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 42% 9%, rgba(255, 255, 255, 0.55) 50%, transparent 100%),
+    radial-gradient(1px 1px at 78% 22%, rgba(186, 230, 253, 0.6) 50%, transparent 100%),
+    radial-gradient(1.2px 1.2px at 88% 42%, rgba(224, 242, 254, 0.45) 50%, transparent 100%),
+    radial-gradient(1px 1px at 26% 36%, rgba(255, 255, 255, 0.4) 50%, transparent 100%),
+    radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(14, 116, 144, 0.10) 42%, transparent 72%),
+    linear-gradient(180deg, #071124 0%, #0B1B36 52%, #070E1A 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.wall-monsoon,
+.conv[data-wall="monsoon"]:not([style*="background-image"]) {
+  background-color: #071015;
+  background-image:
+    radial-gradient(ellipse at 22% 18%, rgba(45, 212, 191, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse at 82% 28%, rgba(56, 189, 248, 0.12) 0%, transparent 52%),
+    radial-gradient(ellipse at 50% 82%, rgba(15, 118, 110, 0.16) 0%, transparent 60%),
+    linear-gradient(180deg, #0A131A 0%, #0D1C22 48%, #070D11 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.wall-autumn,
+.conv[data-wall="autumn"]:not([style*="background-image"]) {
+  background-color: #120B08;
+  background-image:
+    radial-gradient(ellipse at 80% 16%, rgba(245, 158, 11, 0.18) 0%, transparent 52%),
+    radial-gradient(ellipse at 20% 75%, rgba(220, 38, 38, 0.14) 0%, transparent 56%),
+    linear-gradient(180deg, #170E0A 0%, #24130D 52%, #0F0907 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.wall-spring,
+.conv[data-wall="spring"]:not([style*="background-image"]) {
+  background-color: #0D0B18;
+  background-image:
+    radial-gradient(1px 1px at 22% 18%, rgba(251, 207, 232, 0.5) 50%, transparent 100%),
+    radial-gradient(1px 1px at 74% 14%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+    radial-gradient(ellipse at 76% 18%, rgba(244, 114, 182, 0.17) 0%, transparent 54%),
+    radial-gradient(ellipse at 24% 80%, rgba(110, 231, 183, 0.12) 0%, transparent 56%),
+    linear-gradient(180deg, #0E0D1D 0%, #17132B 52%, #0A0913 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.wall-grid,
+.conv[data-wall="grid"]:not([style*="background-image"]) {
+  background-color: #090B10;
+  background-image:
+    radial-gradient(circle at center, rgba(148, 163, 184, 0.16) 1px, transparent 1px),
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 24px 24px;
+  background-position: 0 0, 0 0, 0 0;
+  background-repeat: repeat;
+}
+.wall-black,
+.conv[data-wall="black"]:not([style*="background-image"]) {
+  background-color: #000000;
+  background-image: none;
+}
+.wall-car .car-card .pv {
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  overflow: hidden;
+}
+.wall-car .car-card .pv .them {
+  background: rgba(21, 30, 48, 0.88);
+  color: #F8FAFC;
+}
+.wall-car .car-card .pv .me {
+  background: rgba(30, 45, 69, 0.94);
+  color: #F8FAFC;
+  border: 1px solid rgba(255, 255, 255, 0.10);
 }
 @media (max-width: 767px) {
   body[data-route="reels"] #reels { height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; max-height: calc(100dvh - var(--v25-nav-h) - env(safe-area-inset-bottom, 0px)) !important; overflow-y: scroll !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch; touch-action: pan-y; }

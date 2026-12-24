@@ -866,3 +866,36 @@ Files touched: `frontend/v23.js`, `frontend/v25.js`, `frontend/v27_orbs.js`, `fr
 - Restored the original music library entry from Git history with inline preview and direct song selection for Notes.
 - Reduced thought-cloud and viewer dimensions. Home now tucks Stories with the header using the existing gesture lock.
 - Updated the app shell version to `lokachat-v35-7`.
+
+## v37.0 (2026-12-24): Pen-Test Security Hardening & 8-Layer Aurora AI Architecture
+- **Pen-Test Security Hardening (`backend/main.py`, `backend/auth_2fa.py`, `backend/models.py`, `backend/config.py`, `backend/v26_live_engine.py`, `backend/v27_orbs_engine.py`, `backend/e2ee_safety.py`, `backend/notes_engine.py`, `backend/social.py`, `backend/migrations/v37_security_rls.sql`)**:
+  - **Strict JWT Algorithm Pinning**: Enforces `alg == "HS256"` header + `algorithms=["HS256"]` in `auth_2fa.decode_token` and rejects `alg: "none"` and mismatched JWK algorithms (`RS256->HS256` key confusion) in `_verify_supabase_jwt`.
+  - **Constant-Time Secret & Token Comparison**: Uses `hmac.compare_digest` across OTP hashes, TOTP codes, admin user ID allowlists (`is_admin_user`), and shared secret verification (`verify_shared_secret`).
+  - **Cryptographically Secure Randomness**: Replaced `random.*` calls across `main.py`, `v26_live_engine.py`, `v27_orbs_engine.py`, and `auth_2fa.new_totp_secret()` with `secrets` (`secrets.randbelow`, `secrets.token_urlsafe`, `secrets.token_bytes`).
+  - **Username Normalization & Bcrypt Guard**: Normalizes usernames with `unicodedata.normalize("NFKC", ...)` + strict ASCII `[a-z0-9_.]{3,30}` allowlist (blocking Unicode homoglyph cloning) and enforces `<= 72` UTF-8 bytes on all password schemas and `auth_2fa` password checks.
+  - **2FA / OTP Replay Protection & Lockout**: Immediately deletes OTP rows on first successful check with in-memory consumed-ID and single-use MFA `jti` tracking, plus per-user + per-IP rate limiting and 15-minute OTP lockout after `OTP_MAX_ATTEMPTS`.
+  - **ReDoS-Safe Regex & Trusted Proxy Rate Limiting**: Replaced potentially backtracking `EMAIL_RE` with a bounded non-overlapping pattern and updated `client_ip()` to trust only the rightmost proxy-appended `X-Forwarded-For` IP(s) (`TRUSTED_PROXY_HOPS`).
+  - **WebSocket Origin Validation & Security/Cache Headers**: Added `WebSocketOriginMiddleware` (blocks cross-site WebSocket upgrades not originating from allowed `https://*.vercel.app` / `localhost` / `ALLOWED_ORIGINS`) and `SecurityHeadersMiddleware` (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Cache-Control: no-store` on `/auth/*`, `/messages/*`, `/chats/*`, `/e2ee/*`, and authenticated requests).
+  - **Supabase RLS View Audit (`backend/migrations/v37_security_rls.sql`)**: Idempotent SQL migration setting `WITH (security_invoker = true)` on all custom Postgres views in `public`, enforcing RLS on `verification_requests`, and aligning the `users` username check constraint.
+- **8-Layer Production AI Architecture (`backend/aurora_ai.py`, `backend/ai_service.py`, `backend/ai_pipeline.py`, `backend/v31_media_engine.py`, `backend/main.py`, `frontend/v19_ai.js`)**:
+  - **Layer 1**: Clean async LLM client (`call_gemini_async`) with timeout + graceful fallback.
+  - **Layer 2**: Strict **Aurora AI** (by Morvex) system persona forbidding rival recommendations or hallucinated policies.
+  - **Layer 3**: Real RAG grounding using `video_chunks`, post metadata/comments, authorized chat context, and Aurora Help KB (`_AURORA_HELP_CHUNKS`) ranked by relevance (`rank_chunks`), answering `"I don't have that info."` when ungrounded.
+  - **Layer 4 & 5**: Read-only tools (`summarize_video`, `summarize_unread_chat`, `search_aurora_help`) strictly gated by `current_user["id"]` (`viewable_post`, `membership`, `ai_summaries_allowed`).
+  - **Layer 6**: Input prompt-injection/jailbreak scanner (`scan_input_guardrail`) + output secret/key/trace redaction (`sanitize_output_guardrail`).
+  - **Layer 7**: 10-minute bounded in-memory TTL response cache (`ai_cache`) + Smart Model Router (`fast` vs `strong`).
+  - **Layer 8**: Structured JSON telemetry (`lokachat.ai.telemetry`) logging `latency_ms`, `cache_hit`, `model_tier`, `guardrail_triggered`, and `status`.
+  - **Frontend & Service Worker**: Upgraded `frontend/v19_ai.js` with `App.auroraAi`, `App.askAurora`, and `#chat-q` integration; `frontend/service-worker.js` `VERSION` set to `"lokachat-v37-0"`.
+
+## v37.1 (2026-12-24): 16:9 Aurora Video-Inside-Text Launch Screen, Vector Seasonal Effects & Wallpaper Picker
+- **Fast Single-File `16:9` Aurora Video-Inside-Text Launch Screen (`frontend/index.html`, `frontend/app.js`, `frontend/auth.js`, `frontend/v28_clean.css`, `frontend/v32_screens.js`)**:
+  - Replaced the legacy splash with a single `assets/splash-aurora-16x9.mp4` (`autoplay muted loop playsinline`, `object-fit: cover; object-position: center`) for both mobile and desktop, fading in over `180ms` with a dark radial vignette (`transparent 40%, rgba(0,0,0,0.88) 85%, #000000 100%`) followed by a `220ms`-delayed `380ms cubic-bezier(0.22, 1, 0.36, 1)` `#000000` `mix-blend-mode: multiply` + solid `#FFFFFF` `Aurora` wordmark mask reveal and animated `...` dots underneath.
+  - Always runs `#splash` first on boot before `#auth` or `#app`, preloading/hydrating cached Chats, Stories, People/Contacts, Cosmetics, and initial Home Videos via `Promise.allSettled` with a snappy timeout cap, then fading `#splash` out over `240ms` and releasing the `<video>` element.
+  - Added `Animated launch screen` (`ON` by default, `localStorage` `aurora_splash_anim`) in Settings (`v32_screens.js` + `App.splashAnim` in `app.js`) to toggle between the video reveal and a minimal static `#000000` `Aurora ...` screen.
+- **Crisp Vector Shapes for Seasonal Chat Effects (`frontend/v25.js`)**:
+  - Upgraded `<canvas class="v25-season-fx">` behind chat bubbles from plain dots/ellipses to rotating 6-point vector snowflake crystals (Winter), sleek tapered diagonal raindrop streaks (Monsoon), sculpted amber/crimson vector maple leaves with center veins (Autumn), and delicate sakura blossom petals & curved spring leaves on a diagonal breeze (Spring).
+- **Default Aurora Still Frame Wallpaper & Seasonal/Grid Picker (`frontend/v25.js`, `frontend/v25.css`, `frontend/v28_clean.css`)**:
+  - Captures a `t = 1.8s` still frame from `assets/splash-aurora-16x9.mp4` once into `localStorage` (`loka_aurora_still_v1`) and an in-memory `blob:` URL (`--aurora-wall-img`, with `assets/aurora-wallpaper.jpg` as `0ms` fallback) for the default `Aurora Sky (Default)` chat wallpaper with a dark readability scrim.
+  - Added 8 selectable presets in `Wallpaper & Chat Theme`: `Aurora Sky (Default)`, `Winter Frost`, `Monsoon Night`, `Autumn Dusk`, `Spring Dawn`, `Minimal Grid`, `Pure OLED Black`, and `Custom Photo`.
+- **Service Worker & Verification**:
+  - Kept `splash-aurora-16x9.mp4` out of `SHELL` pre-cache (streamed lazily), bumped `VERSION` in `frontend/service-worker.js` to `"lokachat-v37-1"`, and syntax-checked `app.js`, `auth.js`, `v25.js`, `v32_screens.js`, and `service-worker.js` with `node --check`.

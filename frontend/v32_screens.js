@@ -205,6 +205,31 @@
   document.addEventListener("visibilitychange", () => { tickAt = Date.now(); });
 
   // ============================================================ settings: pages
+  const SPLASH_ANIM_KEY = "aurora_splash_anim";
+  const isSplashAnimOn = () => {
+    if (App.splashAnim && typeof App.splashAnim.isEnabled === "function") return App.splashAnim.isEnabled();
+    try { return localStorage.getItem(SPLASH_ANIM_KEY) !== "0"; } catch (e) { return true; }
+  };
+  const setSplashAnimOn = (on) => {
+    if (App.splashAnim && typeof App.splashAnim.setEnabled === "function") return App.splashAnim.setEnabled(on);
+    try { localStorage.setItem(SPLASH_ANIM_KEY, on ? "1" : "0"); } catch (e) {}
+    return isSplashAnimOn();
+  };
+  const splashAnimRow = () => {
+    const on = isSplashAnimOn();
+    return `<button type="button" class="v32-row" role="switch" aria-checked="${on}" data-action="v32-splash-tog">`
+      + `<span class="v32-ri">${ic("sparkle")}</span>`
+      + `<span class="v32-rl"><b>Animated launch screen</b><small>${on ? "Aurora northern lights video reveal at launch" : "Minimal static black Aurora launch screen"}</small></span>`
+      + `<span class="v32-sw"></span>`
+      + `</button>`;
+  };
+  App.actions["v32-splash-tog"] = (el) => {
+    const next = el.getAttribute("aria-checked") !== "true";
+    setSplashAnimOn(next);
+    paintNow();
+    toast(next ? "Animated launch screen enabled" : "Minimal static launch screen enabled");
+  };
+
   const appearanceHtml = () => (window.LokaMotion && window.LokaMotion.dayDialHtml)
     ? window.LokaMotion.dayDialHtml(false)
     : '<div class="v34-dial-slot" data-v34-dial-slot="card"></div>';
@@ -235,7 +260,7 @@
     content: () => ({ title: "Content preferences", body: sec("", [C("sensitive", "Sensitive content", [["less", "Less"], ["standard", "Standard"], ["more", "More"]], "standard"), T("suggest", "Suggested posts", "Show posts from accounts you don't follow", true), T("autoplay", "Autoplay on Home", "Play videos in your feed", true)].map(rowHtml).join("")) + note("Saved on this device.") }),
     counts: () => ({ title: "Like and share counts", body: sec("", [T("hide_counts", "Hide like and share counts", "Only you will see the totals on your posts", false), T("hide_counts_others", "Hide counts on other posts", "", false)].map(rowHtml).join("")) + note("Saved on this device.") }),
     downloading: () => ({ title: "Archiving and downloading", body: sec("", [T("dl_wifi", "Download over Wi-Fi only", "", false), C("dl_quality", "Download quality", [["auto", "Auto"], ["720", "720p"], ["480", "480p"]], "auto"), T("save_orig", "Keep a copy of stories in your archive", "", true)].map(rowHtml).join("")) + sec("", rowHtml(N("Downloads", "/lib/downloads", "Videos saved on this device", "download"))) }),
-    access: () => ({ title: "Accessibility", body: sec("Appearance", appearanceHtml(), "v34-appearance-sec") + sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
+    access: () => ({ title: "Accessibility", body: sec("Appearance", appearanceHtml() + splashAnimRow(), "v34-appearance-sec") + sec("", [T("a_motion", "Reduce motion", "Turn off most animations", false), T("a_large", "Larger text", "Increase text size across the app", false), T("a_contrast", "Higher contrast", "Make secondary text easier to read", false), T("a_captions", "Show captions by default", "", false)].map(rowHtml).join("")) }),
     language: () => ({ title: "Language and translations", body: sec("", [C("lang", "App language", [["en", "English"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"]], "en"), T("auto_translate", "Translate comments", "Show a translate option on comments", true)].map(rowHtml).join("")) + note("The app is shown in English for now. Your choice is saved on this device.") }),
     data: () => ({ title: "Data usage and media quality", body: sec("", [C("media_q", "Media quality", [["auto", "Auto"], ["high", "High"], ["saver", "Data saver"]], "auto"), T("upload_hq", "Upload at the highest quality", "", true), T("data_calls", "Use less data for calls", "", false)].map(rowHtml).join("")) + sec("Storage", rowHtml(A("Clear cached data", "v32-clear", "Frees up space. You stay signed in.", "", "trash"))) }),
     notifications: () => ({ title: "Notifications", body:
@@ -357,10 +382,10 @@
     const st = sfxState(), auto = st.auto || {};
     const modes = [
       ["auto", "Auto (Location & Date)", `Detected: ${(auto.meta && auto.meta.label) || "Seasonal"} · ${auto.tz || "Local"} (${auto.hemisphere || "Auto"})`],
-      ["winter", "Winter — Snowfall", "Soft drifting snow particles"],
-      ["spring", "Spring — Soft Wind", "Gentle breeze with sparse drifting leaves"],
-      ["monsoon", "Monsoon — Rain", "Sleek diagonal falling raindrops"],
-      ["autumn", "Autumn — Falling Leaves", "Warm amber & russet tumbling leaves"],
+      ["winter", "Winter — Snowfall", "Crisp rotating 6-point snowflake crystals"],
+      ["spring", "Spring — Soft Wind", "Delicate blossom petals & curved spring leaves"],
+      ["monsoon", "Monsoon — Rain", "Sleek tapered diagonal raindrops"],
+      ["autumn", "Autumn — Falling Leaves", "Warm amber & crimson tumbling maple leaves"],
     ];
     return {
       title: "Seasonal Chat Effects",
@@ -483,7 +508,7 @@
       + sec("Who can see your content", [R("Account privacy", "/settings/privacy", "lock", u.account_privacy === "private" ? "Private" : "Public"), R("Close friends", "/settings/closefriends", "friends", String(people("closefriends").length || "")), R("Blocked", "/settings/blocked", "ban"), R("Story, live and location", "/settings/storylive", "pin")].join(""))
       + sec("How others can interact with you", [R("Messages and story replies", "/settings/messages", "msg"), R("Tags and mentions", "/settings/tags", "at"), R("Comments", "/settings/comments", "comment"), R("Sharing", "/settings/sharing", "share"), R("Hidden Words", "/settings/words", "eyeoff")].join(""))
       + sec("What you see", [R("Favorites", "/settings/favorites", "star"), R("Muted accounts", "/settings/muted", "mute"), R("Content preferences", "/settings/content", "sliders"), R("Like and share counts", "/settings/counts", "heart", getP("hide_counts", false) ? "Hidden" : "")].join(""))
-      + sec("Appearance", appearanceHtml(), "v34-appearance-sec")
+      + sec("Appearance", appearanceHtml() + splashAnimRow(), "v34-appearance-sec")
       + sec("Your app and media", [R("Seasonal Chat Effects", "/settings/season", "sparkle", seasonSubLabel()), R("Archiving and downloading", "/settings/downloading", "download"), R("Accessibility", "/settings/access", "access"), R("Language and translations", "/settings/language", "globe"), R("Data usage and media quality", "/settings/data", "data")].join(""))
       + sec("More", rowHtml(N("Advanced settings", "/settings-classic", "Encryption keys, AI tools & restricted accounts", "shield")))
       + sec("Login", rowHtml(A("Add account", "open-switcher", "", "", "userplus")) + rowHtml(A("Log out", "logout", "", "", "logout", "danger")));
@@ -654,7 +679,7 @@
     return head("Get Aurora Premium") + `<div class="v32-body v32-prem">
       <section class="v32-hero"><h2>Watch, create and chat without limits.</h2><p>Aurora Premium removes ads, plays in the background and unlocks the full creator toolkit.</p>
         <button type="button" class="v32-cta" data-action="v32-getprem">${prem ? "You're subscribed" : "Get Aurora Premium"}</button><small>${esc(plan[1])} plan from ${esc(plan[2])} a month</small></section>
-      <div class="v32-plans" role="radiogroup" aria-label="Choose a plan">${PLANS.map(([id, n, price, d]) => `<button type="button" class="v32-plan ${id === PR.plan ? "on" : ""}" role="radio" aria-checked="${id === PR.plan}" data-action="v32-plan" data-k="${id}"><span class="v32-rd"></span><span class="v32-rl"><b>${esc(n)}</b><small>${esc(d)}</small></span><em>${esc(price)}<small>/month</small></em></button>`).join("")}</div>
+      <div class="v32-plans" role="radiogroup" aria-label="Choose a plan">${PLANS.map(([id, n, price, d]) => `<button type="button" class="v32-plan ${id === PR.plan ? "on" : ""}${id === "individual" ? " popular" : ""}" role="radio" aria-checked="${id === PR.plan}" data-action="v32-plan" data-k="${id}">${id === "individual" ? '<span class="v32-pop-badge">Most Popular</span>' : ""}<span class="v32-rd"></span><span class="v32-rl"><b>${esc(n)}</b><small>${esc(d)}</small></span><em>${esc(price)}<small>/month</small></em></button>`).join("")}</div>
       <div class="v32-sh"><h2>Everything you get</h2></div>
       <div class="v32-feats hscroll" data-noswipe>${FEATS.map(([i, t, d], n) => `<article class="v32-feat f${n}"><span>${ic(i, 26)}</span><b>${esc(t)}</b><p>${esc(d)}</p></article>`).join("")}</div>
       <div class="v32-sh"><h2>Compare memberships</h2></div>

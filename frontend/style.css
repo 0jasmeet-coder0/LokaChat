@@ -4,34 +4,37 @@
              cards · rings · clips · chat · you/vault · modals · utilities
    ===================================================================== */
 :root {
-  /* True Blue Aurora, golden ratio 61.8 canvas : 23.6 structure : 9.0 blue : 5.6 violet */
+  /* Golden-Ratio Aurora Palette on Pure #000000 OLED Black (137.5° & 0.382) */
   --bg-oled: #000000;
-  --bg-cosmic: #0E1422;
-  --surface-card: #151E30;
-  --surface-slate: #1E2D45;
+  --bg-cosmic: #0A0C10;
+  --surface-card: #111318;
+  --surface-slate: #1A1D24;
   --text-primary: #F8FAFC;
   --text-muted: #94A3B8;
   --border-hairline: rgba(148, 163, 184, 0.12);
-  --brand-blue: #0EA5E9;
-  --brand-ice: #38BDF8;
-  --accent-violet: #7C5CFF;
-  --accent-starlight: #60A5FA;
-  --loka-cyan: var(--brand-ice);
+  --brand-blue: #19B9E6;
+  --brand-ice: #19B9E6;
+  --aurora-mist: #88C2CF;
+  --aurora-deep: #094457;
+  --aurora-rose: #F23094;
+  --accent-violet: #F23094;
+  --accent-starlight: #88C2CF;
+  --loka-cyan: var(--brand-blue);
   --loka-blue: var(--brand-blue);
-  --loka-violet: var(--accent-violet);
-  --aurora-grad: linear-gradient(125deg, #2EE6A6 0%, #14C8D8 16%, #0EA5E9 45%, #2563EB 82%, #6D28D9 100%);
+  --loka-violet: var(--aurora-rose);
+  --aurora-grad: linear-gradient(135deg, #19B9E6 0%, #0E8DB8 60%, #094457 100%);
   --loka-grad-aurora: var(--aurora-grad);
-  --loka-focal: linear-gradient(135deg, #7C5CFF 0%, #60A5FA 100%);
-  --aurora-ring: var(--aurora-grad);
+  --loka-focal: linear-gradient(135deg, #F23094 0%, #C81E78 100%);
+  --aurora-ring: linear-gradient(135deg, #88C2CF 0%, #19B9E6 50%, #F23094 100%);
   --bg-base: var(--bg-oled);
   --bg-sidebar: var(--bg-cosmic);
   --bg-card: var(--surface-card);
   --bg-elevated: var(--surface-slate);
   --border-subtle: var(--border-hairline);
   --text-main: var(--text-primary);
-  --accent-blue: var(--brand-ice);
-  --accent-deep: var(--brand-blue);
-  --accent-pink: #FF3B6B;
+  --accent-blue: var(--brand-blue);
+  --accent-deep: var(--aurora-deep);
+  --accent-pink: var(--aurora-rose);
   --brand-gradient: var(--loka-grad-aurora);
   --ring-seen: #2A2F3A;
   --danger: #F87171;
@@ -50,9 +53,9 @@ body { overflow-x: hidden; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 input, textarea, select { font: inherit; color: var(--text-main); background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 11px 12px; width: 100%; }
-input:focus:not(:focus-visible), textarea:focus:not(:focus-visible), select:focus:not(:focus-visible) { outline: none; }
-input:focus-visible, textarea:focus-visible, select:focus-visible { border-color: var(--accent-blue); outline: 2px solid var(--accent-blue); outline-offset: 2px; }
-input:focus, textarea:focus, select:focus { border-color: var(--accent-blue); }
+input:focus, textarea:focus, select:focus, [contenteditable]:focus { outline: none !important; box-shadow: none !important; }
+body.using-keyboard :where(button, a, summary, [tabindex], [role="button"], [role="switch"]):focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }
+body.using-keyboard :where(input, textarea, select, [contenteditable]):focus-visible { outline: none !important; box-shadow: none !important; border-color: rgba(25, 185, 230, 0.45); }
 input::placeholder, textarea::placeholder { color: #64748B; }
 textarea { resize: vertical; min-height: 84px; }
 select option { background: var(--bg-card); }
@@ -78,11 +81,29 @@ h1, h2, h3 { margin: 0; font-weight: 700; }
 .wordmark { display: inline-flex; align-items: center; gap: 8px; font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-weight: 600; letter-spacing: -0.02em; font-size: 21px; white-space: nowrap; line-height: 1; }
 .wordmark .w1 { color: #FFFFFF; }
 .wordmark .w2 { background: var(--loka-grad-aurora); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
-.wordmark .w-au { font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-weight: 600; letter-spacing: -0.02em; line-height: 1; color: #FFFFFF; }
+.wordmark .w-au,
+#topbar .wordmark .w-au {
+  font-family: 'Outfit', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  color: #FFFFFF;
+  background: linear-gradient(110deg, #FFFFFF 35%, #88C2CF 48%, #19B9E6 52%, #FFFFFF 65%);
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: auroraWordmarkDrift 9s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+}
+@keyframes auroraWordmarkDrift {
+  0%, 52% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
 .wordmark.xl { font-size: clamp(32px, 8.5vw, 42px); gap: 12px; justify-content: center; }
 .brand-mark { display: block; width: 26px; height: 26px; object-fit: contain; flex: none; }
 #topbar .wordmark { gap: 0; font-size: 21px; color: #FFFFFF; }
-#topbar .wordmark .w-au { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; color: #FFFFFF; -webkit-text-fill-color: #FFFFFF; background: none; }
+#topbar .wordmark .w-au { font-size: 21px; }
 #topbar .brand-mark { display: none !important; }
 #splash .brand-mark, #auth .brand-mark, #setup .brand-mark, .wordmark.xl .brand-mark { width: 56px; height: 56px; object-fit: contain; }
 

@@ -34,8 +34,11 @@ class Settings:
     OTP_DEV_MODE = _bool("OTP_DEV_MODE", False)
     TOTP_ENC_KEY = os.getenv("TOTP_ENC_KEY", "")                   # optional Fernet key
 
-    # --- CORS ---
+    # --- CORS & Trusted Proxy ---
     ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+    TRUSTED_PROXY_HOPS = max(1, int(os.getenv("TRUSTED_PROXY_HOPS", "1") or "1"))
+    ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "").strip()
+    WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "").strip()
 
     # --- OTP delivery: email via SMTP (e.g. Gmail app password) ---
     SMTP_HOST = os.getenv("SMTP_HOST", "")

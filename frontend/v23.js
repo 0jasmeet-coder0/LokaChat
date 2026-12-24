@@ -89,16 +89,21 @@
     let s = 20261220;
     const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
     return Array.from({ length: count }, () => {
-      const y = Math.pow(rnd(), 2.3) * 86, near = 1 - y / 86;
-      const size = (0.9 + rnd() * 1.3 + near * 1.1).toFixed(2), bright = (0.38 + rnd() * 0.4 + near * 0.22).toFixed(2);
-      return `<i style="--x:${(rnd() * 100).toFixed(1)}%;--y:${y.toFixed(1)}%;--s:${size}px;--o:${Math.min(1, bright)};--d:${(2.6 + rnd() * 4.4).toFixed(1)}s;--dl:-${(rnd() * 7).toFixed(1)}s"></i>`;
+      const depth = Math.pow(rnd(), 2.5), near = 1 - depth;   // depth 0 = top of sky, 1 = just above the sheet
+      const hero = near > 0.8 && rnd() < 0.16;
+      const size = (0.7 + rnd() * 1.1 + near * 0.9 + (hero ? 1.1 : 0)).toFixed(2);
+      const bright = hero ? 1 : Math.min(1, 0.16 + near * near * 0.5 + rnd() * (0.18 + near * 0.3));
+      return `<i style="--x:${(rnd() * 100).toFixed(1)}%;--y:${(depth * 96).toFixed(1)}%;--s:${size}px;--o:${bright.toFixed(2)};--d:${(2.6 + rnd() * 4.4).toFixed(1)}s;--dl:-${(rnd() * 7).toFixed(1)}s"></i>`;
     }).join("");
   };
+  // v37: specular mirror-ball glints scattered across the upper stage
+  const glints = () => Array.from({ length: 16 }, (_, i) =>
+    `<i style="--x:${(i * 37 + 9) % 96}%;--y:${6 + (i * 23) % 50}%;--s:${7 + (i * 5) % 10}px;--dl:-${((i * 0.47) % 3).toFixed(2)}s"></i>`).join("");
   const VB_FX = {
-    disco: '<div class="v23-ball"><span class="v23-cord"></span><canvas width="100" height="100" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
+    disco: '<div class="v23-club"></div><div class="v23-glints">' + glints() + '</div><div class="v23-ball"><span class="v23-cord"></span><canvas width="100" height="100" aria-hidden="true"></canvas></div><div class="v23-light left"></div><div class="v23-light right"></div><div class="v23-sparks">' + particles("spark", 24) + '</div>',
     heart: '<div class="v23-spot"></div><div class="v23-fl-hearts">' + particles("heart", 18) + '</div><div class="v23-dust">' + particles("dust", 32) + '</div>',
     // Chill / Night stays pure code (no chill.mp4): aurora + starfield + one main comet and three small extra comets from varied sky positions / angles
-    chill: '<div class="v23-aurora"></div><div class="v23-stars">' + starField(96) + '</div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
+    chill: '<div class="v23-aurora"></div><div class="v23-stars">' + starField(150) + '</div><div class="v23-shoot"></div><div class="v23-shoot c2"></div><div class="v23-shoot c3"></div><div class="v23-shoot c4"></div>',
     fire: '<div class="v23-dusk"></div><div class="v23-embers">' + particles("ember", 46) + '</div>',
   };
   // Project latitude and longitude tiles onto the visible hemisphere.
@@ -1215,10 +1220,11 @@
       m.back.prepend(stage);
       if (VB_MP4[vb]) stopMp4 = mountVibeMp4($(".v23-fx", stage), vb);
       if (vb === "disco") stopBall = mountDiscoBall($(".v23-ball canvas", stage));
-      const particles = $$(".v23-fl-hearts, .v23-dust, .v23-sparks, .vb-fire .v23-dusk", stage);   // v36: embers stay in the BACK layer so they rise from behind the sheet
+      // v37: Fire embers get their own middle layer (above fire.mp4, BEHIND the sheet); other vibes keep particles in front
+      const particles = $$(".v23-fl-hearts, .v23-dust, .v23-sparks, .v23-embers", stage);
       if (particles.length) {
         front = document.createElement("div");
-        front.className = "v23-cinema-stage v23-particle-front vb-" + vb;
+        front.className = "v23-cinema-stage " + (vb === "fire" ? "v23-ember-layer" : "v23-particle-front") + " vb-" + vb;
         const fx = document.createElement("div");
         fx.className = "v23-fx vb-" + vb;
         particles.forEach((p) => fx.appendChild(p));

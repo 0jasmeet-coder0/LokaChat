@@ -8,14 +8,17 @@ straight from the browser to Supabase Storage / Realtime using the session JWT
 issued here (it is signed with the Supabase JWT secret so RLS applies).
 Run locally:  uvicorn main:app --reload
 """
+import hmac
+import ipaddress
 import logging
 import os
-import random
 import re
+import secrets
 import sys
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
+from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +37,7 @@ from database import first, public_url, remove_files, rows, table
 from models import (
     FORMAT_BY_TYPE, ChatCreate, FollowIn, GoogleIn, GoogleSetupIn, KeyIn, KeysIn, LikeIn, LoginIn, PostCreate, ProfileUpdate,
     ResendIn, SendIn, SignupIn, TwoFADisableIn, TwoFAVerifyIn, VerifyOtpIn, ViewIn, check_uuid, clean_username, contact_kind,
+    normalize_username_input,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -62,11 +66,94 @@ class StripApiPrefix:
         await self.inner(scope, receive, send)
 
 
+def _is_allowed_ws_origin(origin: str) -> bool:
+    """Validate WebSocket Origin against allowed Vercel/localhost/configured origins (anti-CSWSH)."""
+    if not origin:
+        return False
+    cleaned = origin.strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower()
+    if not host or scheme not in ("http", "https", "capacitor", "ionic"):
+        return False
+    for allowed in settings.ALLOWED_ORIGINS:
+        a = allowed.strip().rstrip("/")
+        if a and a != "*" and hmac.compare_digest(cleaned.lower(), a.lower()):
+            return True
+    if host in ("localhost", "127.0.0.1"):
+        return True
+    if scheme == "https" and (host == "vercel.app" or host.endswith(".vercel.app")):
+        return True
+    return False
+
+
+class WebSocketOriginMiddleware:
+    """Reject cross-site WebSocket upgrades with missing or untrusted Origin headers."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "websocket":
+            origin = ""
+            for k, v in scope.get("headers") or ():
+                if k.lower() == b"origin":
+                    origin = v.decode("latin-1").strip()
+                    break
+            if not _is_allowed_ws_origin(origin):
+                log.warning("Blocked WebSocket upgrade from disallowed origin")
+                await send({"type": "websocket.close", "code": 1008})
+                return
+        await self.inner(scope, receive, send)
+
+
+class SecurityHeadersMiddleware:
+    """Inject defensive security headers and strict no-store cache control on auth/messages responses."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.inner(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        has_auth = any(k.lower() == b"authorization" for k, _ in (scope.get("headers") or ()))
+        no_store = (
+            path.startswith(("/auth/", "/api/auth/", "/messages/", "/api/messages/", "/chats/", "/api/chats/", "/e2ee/", "/api/e2ee/"))
+            or path in ("/auth", "/api/auth", "/messages", "/api/messages", "/chats", "/api/chats")
+            or has_auth
+        )
+
+        async def send_wrapped(message):
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers") or ())
+                existing = {k.lower() for k, _ in headers}
+                defaults = [
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                ]
+                if no_store:
+                    headers = [(k, v) for k, v in headers if k.lower() not in (b"cache-control", b"pragma")]
+                    headers.append((b"cache-control", b"no-store"))
+                    headers.append((b"pragma", b"no-cache"))
+                for hk, hv in defaults:
+                    if hk not in existing:
+                        headers.append((hk, hv))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.inner(scope, receive, send_wrapped)
+
+
 app.add_middleware(StripApiPrefix)
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.ALLOWED_ORIGINS, allow_credentials=False,
     allow_methods=["*"], allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(WebSocketOriginMiddleware)
 bearer = HTTPBearer(auto_error=False)
 limiter = auth.limiter
 
@@ -92,10 +179,27 @@ def iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat()
 
 
+def _parse_ip(candidate: str) -> Optional[str]:
+    try:
+        return str(ipaddress.ip_address(candidate.strip()))
+    except ValueError:
+        return None
+
+
 def client_ip(request: Request) -> str:
+    """Resolve client IP safely by trusting only the rightmost proxy-appended X-Forwarded-For hop(s)."""
     fwd = request.headers.get("x-forwarded-for")
     if fwd:
-        return fwd.split(",")[0].strip()
+        ips = [ip for ip in (_parse_ip(part) for part in fwd.split(",")) if ip]
+        if ips:
+            hops = max(1, int(getattr(settings, "TRUSTED_PROXY_HOPS", 1) or 1))
+            idx = max(0, len(ips) - hops)
+            return ips[idx]
+    real_ip = request.headers.get("x-real-ip")
+    if real_ip:
+        parsed = _parse_ip(real_ip)
+        if parsed:
+            return parsed
     return request.client.host if request.client else "unknown"
 
 
@@ -148,6 +252,13 @@ def safe_count(tbl: str, col: str, uid: str) -> int:
         return 0
 
 
+def verify_shared_secret(provided: str, expected: str) -> bool:
+    """Constant-time shared secret comparison."""
+    if not provided or not expected:
+        return False
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
 def is_admin_user(u: Optional[dict]) -> bool:
     if not isinstance(u, dict):
         return False
@@ -155,7 +266,8 @@ def is_admin_user(u: Optional[dict]) -> bool:
         uid = str(u.get("id") or "").strip().lower()
         role = str(u.get("role") or "").strip().lower()
         admin_ids = getattr(settings, "ADMIN_USER_IDS", ()) or ()
-        return bool(u.get("is_admin") is True or role in ("admin", "owner") or (uid and uid in admin_ids))
+        in_allowlist = bool(uid and any(hmac.compare_digest(uid, aid) for aid in admin_ids))
+        return bool(u.get("is_admin") is True or role in ("admin", "owner") or in_allowlist)
     except Exception:
         log.exception("is_admin_user check failed")
         return False
@@ -230,12 +342,12 @@ def me_shape(u: dict) -> dict:
 
 
 def find_user(identifier: str) -> Optional[dict]:
-    ident = identifier.strip().lower().lstrip("@")
+    ident = normalize_username_input(identifier)
     for col in ("username", "email"):
         u = first(table("users").select("*").eq(col, ident))
         if u:
             return u
-    phone = re.sub(r"[\s\-()]", "", identifier.strip())
+    phone = re.sub(r"[\s\-()]", "", str(identifier or "").strip())
     return first(table("users").select("*").eq("phone", phone)) if phone else None
 
 
@@ -244,7 +356,7 @@ def get_user(user_id: str) -> Optional[dict]:
 
 
 def get_user_by_name(username: str) -> Optional[dict]:
-    return first(table("users").select("*").eq("username", username.strip().lower().lstrip("@")))
+    return first(table("users").select("*").eq("username", normalize_username_input(username)))
 
 
 def current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
@@ -471,10 +583,13 @@ def resend_otp(body: ResendIn, request: Request, bg: BackgroundTasks):
 @app.post("/auth/verify-otp")
 def verify_otp(body: VerifyOtpIn, request: Request):
     limiter.hit(f"otp:{client_ip(request)}", 30, 600)
+    claims = None
     if body.mfa_token:                                   # sign-in step 2 (email/SMS OTP)
         claims = auth.decode_token(body.mfa_token, "mfa")
         if claims.get("kind") != "otp":
             raise HTTPException(400, "This sign-in needs your authenticator code")
+        if auth.is_mfa_used(claims):
+            raise HTTPException(401, "Invalid or expired token")
         user, purpose = get_user(claims["sub"]), "login"
     elif body.identifier:                                # sign-up verification
         user, purpose = find_user(body.identifier), "signup"
@@ -482,8 +597,12 @@ def verify_otp(body: VerifyOtpIn, request: Request):
             user = None
     else:
         raise HTTPException(422, "identifier or mfa_token is required")
+    if user:
+        limiter.hit(f"otp-user:{user['id']}", 10, 600)
     if not user or not auth.check_otp(user["id"], purpose, body.code):
         raise HTTPException(400, "Invalid or expired code")
+    if claims:
+        auth.mark_mfa_used(claims)
     if purpose == "signup":
         table("users").update({"is_verified": True}).eq("id", user["id"]).execute()
         user["is_verified"] = True
@@ -494,7 +613,7 @@ def verify_otp(body: VerifyOtpIn, request: Request):
 @app.post("/auth/login")
 def login(body: LoginIn, request: Request, bg: BackgroundTasks):
     limiter.hit(f"login:{client_ip(request)}", 30, 600)
-    limiter.hit(f"login-id:{body.identifier.lower()}", 8, 600)
+    limiter.hit(f"login-id:{normalize_username_input(body.identifier)}", 8, 600)
     user = find_user(body.identifier)
     ok = auth.verify_password(body.password, user["password_hash"] if user else None)
     if not user or not ok:
@@ -838,7 +957,9 @@ def _verify_supabase_jwt(token: str, supabase_url: str, jwt_secret: str) -> tupl
         header = jwt.get_unverified_header(token)
     except JWTError:
         return None, "bad_header"
-    alg = str(header.get("alg") or "")
+    alg = str(header.get("alg") or "").strip()
+    if not alg or alg.lower() == "none":
+        return None, "unsupported_alg:none"
     kid = header.get("kid")
     claims = None
 
@@ -860,9 +981,14 @@ def _verify_supabase_jwt(token: str, supabase_url: str, jwt_secret: str) -> tupl
             if kid and not any(k.get("kid") == kid for k in keys):
                 keys = _get_jwks(supabase_url, force=True)
             want_kty = "EC" if alg.startswith("ES") else "RSA"
-            candidates = [k for k in keys if (not kid or k.get("kid") == kid) and (not k.get("kty") or k.get("kty") == want_kty)]
+            candidates = [
+                k for k in keys
+                if (not kid or k.get("kid") == kid)
+                and k.get("kty") == want_kty
+                and (not k.get("alg") or k.get("alg") == alg)
+            ]
             if not candidates and kid:
-                candidates = [k for k in keys if not k.get("kty") or k.get("kty") == want_kty]
+                candidates = [k for k in keys if k.get("kty") == want_kty and (not k.get("alg") or k.get("alg") == alg)]
             if not candidates:
                 return None, "no_jwks_key"
             last_err = None
@@ -1026,15 +1152,15 @@ def google_identity(access_token: str) -> dict:
 
 
 def suggest_username(seed: str) -> str:
-    base = re.sub(r"[^a-z0-9_.]+", "_", (seed or "").lower()).strip("_.")[:16]
+    base = re.sub(r"[^a-z0-9_.]+", "_", normalize_username_input(seed)).strip("_.")[:16]
     if len(base) < 3:
         base = (base + "user")[:16]
     for i in range(6):
-        cand = base if i == 0 else f"{base}{random.randint(10, 9999)}"
+        cand = base if i == 0 else f"{base}{10 + secrets.randbelow(9990)}"
         taken = first(table("users").select("id,is_verified").eq("username", cand))
         if not taken or not taken["is_verified"]:
             return cand
-    return f"user{random.randint(100000, 999999)}"
+    return f"user{100000 + secrets.randbelow(900000)}"
 
 
 def google_login(g: dict) -> Optional[dict]:
@@ -1071,7 +1197,7 @@ def google_create(g: dict) -> dict:
     email = g.get("email") or ""
     seed = email.split("@")[0] or g.get("name") or "user"
     for attempt in range(3):
-        name = suggest_username(seed) if attempt < 2 else f"user{random.randint(100000, 999999)}"
+        name = suggest_username(seed) if attempt < 2 else f"user{100000 + secrets.randbelow(900000)}"
         stale = first(table("users").select("id,is_verified").eq("username", name))
         if stale and not stale.get("is_verified"):
             table("users").delete().eq("id", stale.get("id")).execute()
@@ -1163,6 +1289,8 @@ def twofa_verify(body: TwoFAVerifyIn, request: Request, creds: Optional[HTTPAuth
         claims = auth.decode_token(body.mfa_token, "mfa")
         if claims.get("kind") != "totp":
             raise HTTPException(400, "This sign-in uses an email/SMS code")
+        if auth.is_mfa_used(claims):
+            raise HTTPException(401, "Invalid or expired token")
         user = get_user(claims["sub"])
         if not user or not user.get("totp_enabled") or not user.get("totp_secret"):
             raise HTTPException(400, "2FA is not enabled")
@@ -1170,6 +1298,7 @@ def twofa_verify(body: TwoFAVerifyIn, request: Request, creds: Optional[HTTPAuth
         step = auth.verify_totp(auth.decrypt_secret(user["totp_secret"]), body.code, user.get("totp_last_step") or 0)
         if step is None:
             raise HTTPException(400, "Invalid or expired code")
+        auth.mark_mfa_used(claims)
         table("users").update({"totp_last_step": step}).eq("id", user["id"]).execute()
         return session_for(user)
     user = current_user(creds)
@@ -1235,7 +1364,7 @@ def set_public_key(body: KeyIn, user: dict = Depends(current_user)):
 
 @app.post("/users/keys")
 def user_keys(body: KeysIn, user: dict = Depends(current_user)):
-    names = list({n.strip().lower().lstrip("@") for n in body.usernames})
+    names = list({normalize_username_input(n) for n in body.usernames if normalize_username_input(n)})
     found = rows(table("users").select("*").in_("username", names))
     return {"users": [pub(u, key=True) for u in found if u["is_verified"]]}
 
@@ -1563,6 +1692,12 @@ def inject_ads(items: list, ads: list, every: int) -> list:
     return out
 
 
+def _secure_shuffle(items: list) -> None:
+    for i in range(len(items) - 1, 0, -1):
+        j = secrets.randbelow(i + 1)
+        items[i], items[j] = items[j], items[i]
+
+
 def sponsored_pool(types: list, exclude_ids: set, n: int = 8) -> list:
     try:
         ads = rows(table("posts").select("*").eq("is_sponsored", True).eq("ad_placement", "feed").eq("visibility", "public").in_("type", types).order("created_at", desc=True).limit(40))
@@ -1570,7 +1705,7 @@ def sponsored_pool(types: list, exclude_ids: set, n: int = 8) -> list:
         log.exception("sponsored_pool failed")
         return []
     ads = [a for a in ads if a.get("id") not in exclude_ids]
-    random.shuffle(ads)
+    _secure_shuffle(ads)
     return ads[:n]
 
 
@@ -1797,8 +1932,8 @@ def list_chats(user: dict = Depends(current_user)):
 def create_chat(body: ChatCreate, user: dict = Depends(current_user)):
     me_id, names = user["id"], []
     for m in body.members:
-        n = m.username.strip().lower().lstrip("@")
-        if n != user["username"] and n not in names:
+        n = normalize_username_input(m.username)
+        if n and n != user["username"] and n not in names:
             names.append(n)
     if body.type == "channel":
         if not body.title.strip():
@@ -1834,7 +1969,7 @@ def create_chat(body: ChatCreate, user: dict = Depends(current_user)):
             raise HTTPException(403, deny)
     # v8: chat keys are no longer supplied at creation. The first device that opens the chat generates the epoch-1 key and
     # wraps it for every member device (POST /e2ee/chats/{id}/rotate); the placeholder below is unused.
-    keys = {m.username.strip().lower().lstrip("@"): m.wrapped_key for m in body.members}
+    keys = {normalize_username_input(m.username): m.wrapped_key for m in body.members}
     conv = rows(table("conversations").insert({
         "type": body.type, "title": body.title.strip(), "description": body.description.strip(),
         "creator_id": me_id, "direct_key": direct_key,
@@ -1959,6 +2094,13 @@ app.include_router(e2ee_safety.build_router(_helpers))
 import v25_engine  # noqa: E402  (v25: channel pictures, group stories, Deezer proxy)
 
 app.include_router(v25_engine.build_router(_helpers))
+
+try:  # v37: 8-layer Aurora AI orchestrator (/ai/aurora/chat, /ai/chat, /ai/aurora/help)
+    import aurora_ai  # noqa: E402
+
+    app.include_router(aurora_ai.build_router(_helpers))
+except Exception:
+    log.exception("v37 Aurora AI endpoints disabled")
 
 try:  # v12: Gemini-backed /ai/* endpoints. Optional: a failure here must never take sign-in down.
     import ai_service  # noqa: E402

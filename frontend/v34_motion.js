@@ -13,11 +13,19 @@
   const esc = App.esc || ((s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
   const Bus = window.LokaBus;
 
-  const EXIT_MS = 180;
+  const EXIT_MS = 160;
   const THEME_KEY = "loka_theme_mode";
   const reducedMotion = () => (document.body && document.body.classList.contains("v32-reduce"))
     || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const safeCall = (fn) => { try { return fn(); } catch (e) { return undefined; } };
+
+  // Keyboard-only focus outline state (never show bright focus box on touch typing)
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && document.body) document.body.classList.add("using-keyboard");
+  }, { capture: true, passive: true });
+  document.addEventListener("pointerdown", () => {
+    if (document.body) document.body.classList.remove("using-keyboard");
+  }, { capture: true, passive: true });
 
   // =====================================================================
   // 0. Last Trigger Coordinates (Origin-Aware Popups & Ink Wipe)
@@ -405,6 +413,11 @@
       void ind.offsetWidth;
       ind.style.transition = "";
       applyRect(next);
+      if (!isLine) {
+        ind.classList.remove("v34-pill-squish");
+        void ind.offsetWidth;
+        ind.classList.add("v34-pill-squish");
+      }
     } else {
       ind.style.transition = "none";
       applyRect(next);
@@ -518,9 +531,9 @@
     return `<svg viewBox="0 0 24 24" width="${w}" height="${h}" aria-hidden="true">
       <defs>
         <linearGradient id="${uid}_g" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stop-color="#38BDF8"/>
-          <stop offset="55%" stop-color="#A833FF"/>
-          <stop offset="100%" stop-color="#FF3B6B"/>
+          <stop offset="0%" stop-color="#19B9E6"/>
+          <stop offset="55%" stop-color="#88C2CF"/>
+          <stop offset="100%" stop-color="#F23094"/>
         </linearGradient>
         <clipPath id="${uid}_c">
           <path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>
@@ -629,7 +642,7 @@
     const gid = "v34ag_" + (++liquidSeq);
     const el = document.createElement("div");
     el.className = "v34-arc-heart";
-    el.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#FF3B6B"/></linearGradient></defs><path fill="url(#${gid})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#19B9E6"/><stop offset="100%" stop-color="#F23094"/></linearGradient></defs><path fill="url(#${gid})" d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>`;
     document.body.appendChild(el);
 
     const dur = 520;
@@ -672,11 +685,13 @@
         const y = pt ? pt.y : (r ? r.top + r.height / 2 : window.innerHeight / 2);
         if (el && el.classList && el.classList.contains("reel-stage")) {
           if (App.cancelReelTap) App.cancelReelTap(el);
+          flashOnce(el, "v34-anticipate", 150);
           spawnLiquidBurst(el, pt);
           App.toggleLike(el.dataset.id, "on");
           setTimeout(() => launchArcHeart(x, y, findHeartTarget(el)), 160);
           return;
         }
+        if (el) flashOnce(el, "v34-anticipate", 150);
         const res = origDblLike.apply(this, arguments);
         if (el) {
           setTimeout(() => launchArcHeart(x, y, findHeartTarget(el)), 160);
@@ -736,7 +751,10 @@
       const rep = e.target.closest(REPOST_ACT_SEL);
       if (rep) flashOnce(rep, "v34-repost-snap", 320);
       const sv = e.target.closest(SAVE_ACT_SEL);
-      if (sv) flashOnce(sv, "v34-save-snap", 360);
+      if (sv) {
+        flashOnce(sv, "v34-save-snap", 360);
+        spawnLikeMicroParticles(sv);
+      }
       if (e.target.closest("button, a, input, textarea, [data-nolock]")) return;
       const card = e.target.closest(CARD_TAP_SEL);
       if (card) flashOnce(card, "v34-card-expand", 220);
@@ -981,7 +999,7 @@
     const y0 = pt && typeof pt.y === "number" ? pt.y : 64;
     const layer = document.createElement("div");
     layer.className = "v34-confetti-layer";
-    const colors = ["#38BDF8", "#2EE6A6", "#7C5CFF", "#F472B6", "#FBBF24", "#FFFFFF"];
+    const colors = ["#19B9E6", "#88C2CF", "#F23094", "#22C55E", "#FFFFFF"];
     const count = 14;
     let html = "";
     for (let i = 0; i < count; i++) {
@@ -1009,7 +1027,7 @@
       $$(".v34-success-pill").forEach((n) => n.remove());
       const pill = document.createElement("div");
       pill.className = "v34-success-pill";
-      pill.innerHTML = `${INLINE_CHECK_SVG}<span>${esc(o.label)}</span>`;
+      pill.innerHTML = `<span class="v34-peak-badge">${INLINE_CHECK_SVG}</span><span>${esc(o.label)}</span>`;
       document.body.appendChild(pill);
       setTimeout(() => {
         if (!pill.isConnected) return;
@@ -1094,13 +1112,43 @@
 
   function triggerErrShake(target) {
     if (!target || reducedMotion()) return;
-    const host = target.closest(".v32-inp, .field, label, .composer, .wa-comp, .srch, .modal, form") || target;
+    const host = (target.closest && target.closest(".auth-card .ig-auth-main, .auth-card, .modal, form, .v32-inp, .field, .composer, .wa-comp, .srch")) || target;
     host.classList.remove("v34-err-shake");
     void host.offsetWidth;
     host.classList.add("v34-err-shake");
     clearTimeout(host._v34ShT);
     host._v34ShT = setTimeout(() => host.classList.remove("v34-err-shake"), 320);
   }
+  App.shakeError = triggerErrShake;
+
+  // Exaggerated error shake when auth login / OTP / 2FA fails
+  function hookAuthShake() {
+    if (App.auth && typeof App.auth.render === "function" && !App.auth.render._v34Shake) {
+      const origAuthRender = App.auth.render;
+      App.auth.render = function (error) {
+        const res = origAuthRender.apply(this, arguments);
+        if (error) {
+          requestAnimationFrame(() => {
+            const card = $("#auth .ig-auth-main") || $("#auth .auth-card");
+            if (card) triggerErrShake(card);
+          });
+        }
+        return res;
+      };
+      App.auth.render._v34Shake = true;
+    }
+    if (typeof App.fail === "function" && !App.fail._v34Shake) {
+      const origFail = App.fail;
+      App.fail = function () {
+        const res = origFail.apply(this, arguments);
+        const target = $(".modal-back:not(.v34-closing) .modal") || $("#auth .ig-auth-main") || $("#auth .auth-card");
+        if (target) triggerErrShake(target);
+        return res;
+      };
+      App.fail._v34Shake = true;
+    }
+  }
+  hookAuthShake();
 
   let activeBusyCtrl = null, activeBusyBtn = null;
   App.onUploadProgress = (frac, b) => {
@@ -1590,8 +1638,8 @@
     if (!root) return null;
     const stack = getToastStack(root);
     const msgText = String(opts.msg || "").trim();
-    const isSuccessToast = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story|Collection created|Playlist created|Equipped!?$)/i.test(msgText);
-    const isPostPublish = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story)/i.test(msgText);
+    const isPeakWin = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story|Note shared|Profile updated|Profile picture updated|Channel updated|Sticker pack created|Collection created|Playlist created|Equipped!?$)/i.test(msgText);
+    const isConfettiWin = !opts.err && /^(Published|Shared to feed|Reel shared|Added to your story|Profile updated|Profile picture updated|Channel updated|Sticker pack created)/i.test(msgText);
     const titleText = String(opts.title || (opts.err ? "Something went wrong" : "Aurora")).trim();
 
     const el = document.createElement("div");
@@ -1604,7 +1652,7 @@
         ? `<span class="v34-toast-th ${opts.reel ? "reel" : ""}">${opts.thumbHtml}</span>`
         : opts.err
           ? `<span class="v34-toast-err-ic" aria-hidden="true">${WARN_SVG}</span>`
-          : `<span class="v34-toast-dot" aria-hidden="true">${isSuccessToast ? INLINE_CHECK_SVG : BELL_SVG}</span>`;
+          : `<span class="v34-toast-dot${isPeakWin ? " v34-peak-badge" : ""}" aria-hidden="true">${isPeakWin ? INLINE_CHECK_SVG : BELL_SVG}</span>`;
     const act = opts.actionLabel ? `<button type="button" class="v34-toast-btn">${esc(opts.actionLabel)}</button>` : "";
     el.innerHTML = `${lead}<div class="v34-toast-msg"><strong class="v34-toast-title">${esc(titleText)}</strong><span class="v34-toast-body">${esc(msgText)}</span></div>${act}<span class="v34-toast-time">now</span>`;
 
@@ -1618,7 +1666,7 @@
     void el.offsetWidth;
     requestAnimationFrame(() => el.classList.remove("v34-toast-enter"));
 
-    if (isPostPublish) {
+    if (isConfettiWin) {
       setTimeout(() => spawnMicroConfetti({ x: (window.innerWidth || 360) / 2, y: 44 }), 60);
     }
 
@@ -1874,7 +1922,7 @@
     const html = document.documentElement;
     html.dataset.theme = theme;
     const tc = $('meta[name="theme-color"]');
-    if (tc) tc.setAttribute("content", theme === "light" ? "#F4F6FB" : "#0E1422");
+    if (tc) tc.setAttribute("content", theme === "light" ? "#F4F6FB" : "#000000");
     const cs = $('meta[name="color-scheme"]');
     if (cs) cs.setAttribute("content", theme);
   }
@@ -2819,8 +2867,19 @@
       sy = e.touches[0].clientY;
       active = false;
       lockedOut = false;
-      baseX = host.classList.contains("v34-swipe-open") ? -84 : 0;
+      // Interruptible motion: pick up from current animated translateX if touched mid-transition
+      let liveX = host.classList.contains("v34-swipe-open") ? -84 : 0;
+      try {
+        const m = getComputedStyle(body).transform;
+        if (m && m !== "none") {
+          const parsed = new DOMMatrix(m);
+          if (Number.isFinite(parsed.m41)) liveX = Math.max(-92, Math.min(0, parsed.m41));
+        }
+      } catch (err) {}
+      baseX = liveX;
       curX = baseX;
+      host.classList.add("v34-swiping");
+      body.style.transform = `translate3d(${baseX.toFixed(1)}px, 0, 0)`;
     }, { passive: true });
 
     host.addEventListener("touchmove", (e) => {
@@ -2828,7 +2887,12 @@
       const dx = e.touches[0].clientX - sx;
       const dy = e.touches[0].clientY - sy;
       if (!active) {
-        if (Math.abs(dy) > Math.abs(dx) + 4) { lockedOut = true; return; }
+        if (Math.abs(dy) > Math.abs(dx) + 4) {
+          lockedOut = true;
+          host.classList.remove("v34-swiping");
+          body.style.transform = host.classList.contains("v34-swipe-open") ? "translate3d(-84px, 0, 0)" : "";
+          return;
+        }
         if (dx > -10 && baseX === 0) return;
         if (Math.abs(dx) < 10) return;
         active = true;
@@ -2836,14 +2900,18 @@
         host.classList.add("v34-swiping");
       }
       curX = Math.max(-92, Math.min(0, baseX + dx));
+      host.classList.toggle("v34-swipe-ready", curX < -38);
       body.style.transform = `translate3d(${curX.toFixed(1)}px, 0, 0)`;
     }, { passive: true });
 
     const endTouch = () => {
       lockedOut = false;
-      if (!active) return;
+      host.classList.remove("v34-swiping", "v34-swipe-ready");
+      if (!active) {
+        body.style.transform = host.classList.contains("v34-swipe-open") ? "translate3d(-84px, 0, 0)" : "";
+        return;
+      }
       active = false;
-      host.classList.remove("v34-swiping");
       const open = curX < -38;
       host.classList.toggle("v34-swipe-open", open);
       body.style.transform = open ? "translate3d(-84px, 0, 0)" : "";
@@ -2874,6 +2942,7 @@
     if (!addedNodes.length) return;
     const work = () => {
       safeCall(hookCloseCtx);
+      safeCall(hookAuthShake);
       safeCall(scanModalOrigins);
       safeCall(interceptLegacySaveToast);
       safeCall(applyPendingSquash);
@@ -2885,6 +2954,10 @@
         safeCall(() => wireMediaImages(node));
         if (node.matches && node.matches("[data-drag-list]")) safeCall(() => wireDragList(node));
         else if (node.querySelector && node.querySelector("[data-drag-list]")) safeCall(scanDragLists);
+        if (node.matches && node.matches(".notice.err")) {
+          const authHost = node.closest("#auth .ig-auth-main, #auth .auth-card, .modal, form");
+          if (authHost) safeCall(() => triggerErrShake(authHost));
+        }
       }
     };
     if (Bus && typeof Bus.mute === "function") Bus.mute(work);
@@ -2937,6 +3010,84 @@
     syncDialControls();
     scanDragLists();
   }), { once: true });
+
+  // =====================================================================
+  // 15. Horizontal Rubber-Banding & Desktop 3D Solid Drawing Tilt
+  // =====================================================================
+  let rbEl = null, rbStartX = 0, rbStartY = 0, rbPull = 0, rbActive = false;
+  document.addEventListener("touchstart", (e) => {
+    if (reducedMotion() || e.touches.length !== 1) return;
+    const h = e.target.closest && e.target.closest(".hscroll, .v32-feats, .v18-strip");
+    if (!h || h.closest(".v34-swipe-host")) return;
+    rbEl = h;
+    rbStartX = e.touches[0].clientX;
+    rbStartY = e.touches[0].clientY;
+    rbPull = 0;
+    rbActive = false;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!rbEl || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - rbStartX;
+    const dy = e.touches[0].clientY - rbStartY;
+    if (!rbActive) {
+      if (Math.abs(dy) > Math.abs(dx) + 4) { rbEl = null; return; }
+      const atStart = rbEl.scrollLeft <= 1 && dx > 6;
+      const atEnd = rbEl.scrollLeft + rbEl.clientWidth >= rbEl.scrollWidth - 2 && dx < -6;
+      if (!atStart && !atEnd) return;
+      rbActive = true;
+      rbEl.style.transition = "none";
+    }
+    rbPull = Math.sign(dx) * Math.min(26, Math.pow(Math.abs(dx), 0.72));
+    rbEl.style.transform = `translate3d(${rbPull.toFixed(1)}px, 0, 0)`;
+  }, { passive: true });
+  const endRubber = () => {
+    if (!rbEl) return;
+    const el = rbEl;
+    rbEl = null;
+    if (rbActive) {
+      el.style.transition = "transform 210ms cubic-bezier(0.32, 0.72, 0, 1)";
+      el.style.transform = "translate3d(0, 0, 0)";
+      setTimeout(() => { if (el.isConnected) { el.style.transition = ""; el.style.transform = ""; } }, 220);
+    }
+    rbActive = false;
+  };
+  document.addEventListener("touchend", endRubber, { passive: true });
+  document.addEventListener("touchcancel", endRubber, { passive: true });
+
+  // Solid Drawing: subtle desktop hover 3D tilt on featured cards/covers
+  if (window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    let tiltCard = null, tiltRaf = 0, lastTiltEv = null;
+    const TILT_CARD_SEL = ".v32-hero, .v32-cover, .v32-feat";
+    document.addEventListener("pointermove", (e) => {
+      if (reducedMotion()) return;
+      const card = e.target.closest && e.target.closest(TILT_CARD_SEL);
+      if (tiltCard && tiltCard !== card) {
+        tiltCard.style.transform = "";
+        tiltCard = null;
+      }
+      if (!card) return;
+      tiltCard = card;
+      lastTiltEv = e;
+      if (tiltRaf) return;
+      tiltRaf = requestAnimationFrame(() => {
+        tiltRaf = 0;
+        if (!tiltCard || !tiltCard.isConnected || !lastTiltEv) return;
+        const r = tiltCard.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const nx = ((lastTiltEv.clientX - r.left) / r.width) - 0.5;
+        const ny = ((lastTiltEv.clientY - r.top) / r.height) - 0.5;
+        const rx = (-ny * 4).toFixed(2);
+        const ry = (nx * 4).toFixed(2);
+        tiltCard.style.transform = `perspective(900px) rotateX(${rx}deg) rotateY(${ry}deg) translateZ(0)`;
+      });
+    }, { passive: true });
+    document.addEventListener("pointerout", (e) => {
+      if (tiltCard && (!e.relatedTarget || !tiltCard.contains(e.relatedTarget))) {
+        tiltCard.style.transform = "";
+        tiltCard = null;
+      }
+    }, { passive: true });
+  }
 
   App.applyThemeWithInkWipe = applyThemeWithInkWipe;
   window.LokaTestSkyWipe = (theme) => runSkyPourWipe(theme);

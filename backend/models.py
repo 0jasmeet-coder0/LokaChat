@@ -1,21 +1,26 @@
 """Pydantic request schemas (validation happens before any endpoint code runs)."""
 import re
+import unicodedata
 import uuid
 from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,20}$")
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+USERNAME_MAX_LEN = 30
+USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,30}$")
+# Non-backtracking bounded email pattern (no nested/overlapping quantifiers)
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63})+$")
 PHONE_RE = re.compile(r"^\+?[0-9]{7,15}$")
 
 
 def normalize_contact(value: str) -> str:
-    v = value.strip()
-    if EMAIL_RE.match(v):
+    v = unicodedata.normalize("NFKC", str(value or "")).strip()
+    if len(v) > 254:
+        raise ValueError("Contact is too long")
+    if EMAIL_RE.fullmatch(v):
         return v.lower()
     p = re.sub(r"[\s\-()]", "", v)
-    if PHONE_RE.match(p):
+    if PHONE_RE.fullmatch(p):
         return p
     raise ValueError("Enter a valid email address or phone number")
 
@@ -37,10 +42,22 @@ CTA_LABELS = ("Watch", "Visit site", "Learn more")
 FORMAT_BY_TYPE = {"video": "video", "clip": "reel", "photo": "post", "community": "post", "story": "post"}
 
 
+def normalize_username_input(v: str) -> str:
+    """Normalize with NFKC + strip/lowercase/@ to prevent Unicode homoglyph cloning."""
+    return unicodedata.normalize("NFKC", str(v or "")).strip().lower().lstrip("@")
+
+
 def clean_username(v: str) -> str:
-    v = v.strip().lower().lstrip("@")
-    if not USERNAME_RE.match(v):
-        raise ValueError("Username must be 3-20 characters: letters, numbers, . or _")
+    v = normalize_username_input(v)
+    if len(v) > USERNAME_MAX_LEN or not v.isascii() or not USERNAME_RE.fullmatch(v):
+        raise ValueError("Username must be 3-30 ASCII characters: letters, numbers, . or _")
+    return v
+
+
+def check_password_bytes(v: str) -> str:
+    """Enforce bcrypt's 72-byte UTF-8 input ceiling."""
+    if len(str(v).encode("utf-8")) > 72:
+        raise ValueError("Password is too long (max 72 bytes)")
     return v
 
 
@@ -75,9 +92,7 @@ class SignupIn(BaseModel):
     @field_validator("password")
     @classmethod
     def _pw(cls, v: str) -> str:
-        if len(v.encode()) > 72:  # bcrypt limit
-            raise ValueError("Password is too long (max 72 bytes)")
-        return v
+        return check_password_bytes(v)
 
 
 class GoogleIn(BaseModel):
@@ -106,6 +121,11 @@ class LoginIn(BaseModel):
     identifier: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=1, max_length=72)
 
+    @field_validator("password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return check_password_bytes(v)
+
 
 class VerifyOtpIn(BaseModel):
     code: str = Code
@@ -126,6 +146,11 @@ class TwoFAVerifyIn(BaseModel):
 class TwoFADisableIn(BaseModel):
     password: str = Field(min_length=1, max_length=72)
     code: str = Code
+
+    @field_validator("password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return check_password_bytes(v)
 
 
 class FollowIn(BaseModel):

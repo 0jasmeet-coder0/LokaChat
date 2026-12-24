@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from models import (
     HEX_ID_RE, AddMembersIn, BackupIn, BlockIn, DeviceIn, FollowRequestIn, ReportIn, RotateIn, check_uuid,
+    normalize_username_input,
 )
 
 
@@ -175,7 +176,7 @@ def build_router(h):
         mem = h.membership(conv["id"], user)
         if mem["role"] not in ("owner", "admin"):
             raise HTTPException(403, "Only group admins can add members")
-        names = list({n.strip().lower().lstrip("@") for n in body.usernames})
+        names = list({normalize_username_input(n) for n in body.usernames if normalize_username_input(n)})
         people = {u["username"]: u for u in h.rows(h.table("users").select("*").in_("username", names))} if names else {}
         blocked = h.blocked_pairs(user["id"])
         existing = set(member_ids(conv["id"]))

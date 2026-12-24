@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from urllib.parse import urlparse
@@ -387,7 +388,9 @@ def build_router(h):
         return {"prompts": [{"id": k, "question": v} for k, v in PROMPTS.items()]}
 
     def mentions_in(text: str, author: dict) -> list:
-        names = list(dict.fromkeys(n.rstrip(".") for n in re.findall(r"(?<![\w.])@([a-z0-9_.]{3,20})", text.lower())))
+        names = list(dict.fromkeys(
+            n.rstrip(".") for n in re.findall(r"(?<![\w.])@([a-z0-9_.]{3,30})", unicodedata.normalize("NFKC", text).lower())
+        ))
         if not names:
             return []
         blocked = h.blocked_pairs(author["id"])
@@ -412,7 +415,7 @@ def build_router(h):
         question = PROMPTS.get(pid) or (body.prompt_question.strip() if pid else "")
         names, ids = [], []
         if body.audience_type == "custom_list":
-            wanted = [n.strip().lower().lstrip("@") for n in body.audience_usernames]
+            wanted = [unicodedata.normalize("NFKC", n).strip().lower().lstrip("@") for n in body.audience_usernames]
             followers = follower_ids(user["id"])
             for u in (h.rows(h.table("users").select("*").in_("username", wanted)) if wanted else []):
                 if u["id"] in followers:
