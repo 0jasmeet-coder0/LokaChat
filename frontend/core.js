@@ -48,11 +48,67 @@
   App.isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
   App.emptyBox = (ic, title, text, btn) => `<div class="empty">${App.icon(ic)}<h3>${esc(title)}</h3><p>${esc(text)}</p>${btn || ""}</div>`;
 
+  /** v38.0: Normalize Cloudinary delivery URLs with f_auto,q_auto. */
+  App.cdnUrl = (url) => {
+    if (!url || typeof url !== "string") return url;
+    if (!/^https?:\/\/res\.cloudinary\.com\/[^/]+\/(image|video)\/upload\//i.test(url)) return url;
+    if (/\/upload\/(?:[^/]*,)?f_auto\b/i.test(url)) return url;
+    return url.replace(/(\/(?:image|video)\/upload\/)/i, "$1f_auto,q_auto/");
+  };
+
+  /** v38.0: Client-side static JPG/PNG -> WebP converter (maxEdge 1600px, q 0.84); preserves animated GIFs untouched. */
+  App.toWebp = async (file, opts) => {
+    if (!file) return file;
+    const o = opts || {};
+    const maxEdge = o.maxEdge || 1600;
+    const quality = o.quality || 0.84;
+    if (App.isGifFile && App.isGifFile(file)) return file;
+    const t = String(file.type || "").toLowerCase();
+    if (t && !t.startsWith("image/") && !/\.(?:jpe?g|png|webp|bmp|heic)$/i.test(file.name || "")) return file;
+    if (t === "image/svg+xml" || /\.svg(?:$|\?)/i.test(file.name || "")) return file;
+    try {
+      const url = URL.createObjectURL(file);
+      let img;
+      try {
+        img = await new Promise((res, rej) => {
+          const i = new Image();
+          i.onload = () => res(i);
+          i.onerror = rej;
+          i.src = url;
+        });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      if (!w || !h) return file;
+      const scale = Math.min(1, maxEdge / Math.max(w, h));
+      if (t === "image/webp" && scale === 1 && !o.force) return file;
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(h * scale));
+      const cv = document.createElement("canvas");
+      cv.width = tw;
+      cv.height = th;
+      const ctx = cv.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, tw, th);
+      const blob = await new Promise((res) => cv.toBlob(res, "image/webp", quality));
+      if (!blob || !blob.size || (blob.type && blob.type !== "image/webp")) return file;
+      if (t === "image/webp" && scale === 1 && blob.size >= file.size) return file;
+      const base = (file.name || "image").replace(/\.[^.]+$/, "");
+      return new File([blob], base + ".webp", { type: "image/webp" });
+    } catch (_) {
+      return file;
+    }
+  };
+
   /** Avatar markup. ring: undefined = none, "new" = gradient ring, "seen" = muted ring. */
-  App.avatar = (user, size, ring, ringKey) => {
+  App.avatar = (user, size, ring, ringKey, opts) => {
     const u = user || {};
-    const inner = u.avatar_url
-      ? `<img src="${esc(u.avatar_url)}" alt="" loading="lazy">`
+    const src = u.avatar_url ? App.cdnUrl(u.avatar_url) : "";
+    const loading = opts && opts.eager ? "eager" : "lazy";
+    const inner = src
+      ? `<img src="${esc(src)}" alt="" loading="${loading}" decoding="async">`
       : esc((u.display_name || u.username || "?").trim().charAt(0).toUpperCase());
     const av = `<span class="avatar av-${size || "m"}">${inner}</span>`;
     return ring ? `<span class="ring ${ring === "seen" ? "seen" : ""}" ${ringKey ? `data-ring="${esc(ringKey)}"` : ""}>${av}</span>` : av;
@@ -66,6 +122,27 @@
     el.textContent = msg;
     App.$("#toast-root").appendChild(el);
     setTimeout(() => el.remove(), type === "err" ? 6000 : 2800);
+  };
+  App.toastRetry = (msg, onRetry) => {
+    const root = App.$("#toast-root");
+    if (!root) { App.toast(msg, "err"); return; }
+    const el = document.createElement("div");
+    el.className = "toast toast-act err";
+    el.innerHTML = `<span>${esc(msg || "Request timed out.")}</span><button type="button" class="toast-act-btn">Retry</button>`;
+    const timer = setTimeout(() => el.remove(), 6500);
+    el.querySelector(".toast-act-btn").addEventListener("click", () => {
+      clearTimeout(timer);
+      el.remove();
+      if (typeof onRetry === "function") onRetry();
+    });
+    root.appendChild(el);
+  };
+  App.skeletonCards = (count, kind) => {
+    const n = Math.max(1, Math.min(8, Number(count) || 3));
+    if (kind === "row") {
+      return Array.from({ length: n }, () => '<div class="loka-skel-row"><div class="loka-skel av"></div><div class="loka-skel-lines"><div class="loka-skel line w60"></div><div class="loka-skel line w40"></div></div></div>').join("");
+    }
+    return '<div class="loka-skel-grid">' + Array.from({ length: n }, () => '<div class="loka-skel-card"><div class="loka-skel media"></div><div class="loka-skel line w80"></div><div class="loka-skel line w50"></div></div>').join("") + "</div>";
   };
   App.isAdmin = (u) => {
     const user = u || (App.S && App.S.user);
@@ -125,13 +202,16 @@
       };
     }
     if (file.type && !file.type.startsWith("image/")) throw new Error("Profile photo must be an image");
-    const blob = App.cropImage ? await App.cropImage(file) : file;
-    if (!blob) return null;
-    if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+    const cropped = App.cropImage ? await App.cropImage(file) : file;
+    if (!cropped) return null;
+    const optimized = App.toWebp ? await App.toWebp(cropped, { maxEdge: 1600, quality: 0.84 }) : cropped;
+    if (optimized.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
+    const outMime = optimized.type || (cropped === file ? (file.type || "image/jpeg") : "image/webp");
+    const outExt = outMime === "image/webp" ? "webp" : (outMime === "image/png" ? "png" : "jpg");
     return {
-      file: blob,
-      contentType: blob === file ? (file.type || "image/jpeg") : "image/jpeg",
-      path: `${App.S.user.id}/${prefix || "avatar"}-${Date.now()}.jpg`,
+      file: optimized,
+      contentType: outMime,
+      path: `${App.S.user.id}/${prefix || "avatar"}-${Date.now()}.${outExt}`,
     };
   };
   /** Always shows a useful reason (DOMException messages are often empty, so the name is included). */
@@ -376,12 +456,106 @@
     }
     return p;
   };
+  // ---------- v38.0: deferred non-first-paint script loader ----------
+  const DEFERRED_FILES = {
+    live: "v26_live.js",
+    camera: "v30_camera.js",
+    admin: "admin.js",
+    screens: "v32_screens.js",
+  };
+  const DEFERRED_ORDER = ["live", "camera", "admin", "screens"];
+  const ROUTE_MODULE = {
+    admin: "admin",
+    settings: "screens",
+    "settings-classic": "screens",
+    premium: "screens",
+    lib: "screens",
+    saved: "screens",
+  };
+  const ACTION_MODULE = {
+    "v26-go-live": "live",
+    "add-story": "camera",
+    "create-type": "camera",
+    "admin-open": "admin",
+    "presence-set": "admin",
+    "open-settings": "screens",
+    "more-saved": "screens",
+    "v17-saved": "screens",
+    "v18-premium": "screens",
+  };
+  const loadedModules = (App._loadedModules = Object.create(null));
+  const modulePromises = Object.create(null);
+  let idleScheduled = false;
+
+  App.loadModule = (key) => {
+    const src = DEFERRED_FILES[key];
+    if (!src || loadedModules[key]) return Promise.resolve();
+    if (modulePromises[key]) return modulePromises[key];
+    modulePromises[key] = new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) {
+        if (existing.dataset.loaded === "1") { loadedModules[key] = true; resolve(); return; }
+        existing.addEventListener("load", () => { loadedModules[key] = true; resolve(); }, { once: true });
+        existing.addEventListener("error", () => reject(new Error("Failed to load " + src)), { once: true });
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = src;
+      s.async = false;
+      s.onload = () => { s.dataset.loaded = "1"; loadedModules[key] = true; resolve(); };
+      s.onerror = () => { delete modulePromises[key]; reject(new Error("Failed to load " + src)); };
+      document.body.appendChild(s);
+    });
+    return modulePromises[key];
+  };
+
+  App.scheduleDeferredModules = () => {
+    if (idleScheduled) return;
+    idleScheduled = true;
+    const ric = window.requestIdleCallback || ((fn) => setTimeout(fn, 900));
+    let idx = 0;
+    const step = () => {
+      if (idx >= DEFERRED_ORDER.length) return;
+      const key = DEFERRED_ORDER[idx++];
+      App.loadModule(key).catch(() => {}).finally(() => {
+        if (idx < DEFERRED_ORDER.length) ric(step, { timeout: 2500 });
+      });
+    };
+    ric(step, { timeout: 1800 });
+  };
+
+  function moduleForAction(el) {
+    const act = el && el.dataset && el.dataset.action;
+    if (!act) return "";
+    if (act === "home-tab" && el.dataset.tab === "live") return "live";
+    if (act === "v15-chip" && el.dataset.chip === "live") return "live";
+    return ACTION_MODULE[act] || "";
+  }
+
+  const stubOpenCamera = (...args) => App.loadModule("camera").then(() => (App.openCamera !== stubOpenCamera ? App.openCamera(...args) : undefined));
+  const stubOpenPremium = (...args) => App.loadModule("screens").then(() => (App.openPremium !== stubOpenPremium ? App.openPremium(...args) : undefined));
+  const stubOpenLiveHub = (...args) => App.loadModule("live").then(() => (App.openLiveHub !== stubOpenLiveHub ? App.openLiveHub(...args) : undefined));
+  const stubOpenLiveStream = (...args) => App.loadModule("live").then(() => (App.openLiveStream !== stubOpenLiveStream ? App.openLiveStream(...args) : undefined));
+  App.openCamera = stubOpenCamera;
+  App.openPremium = stubOpenPremium;
+  App.openLiveHub = stubOpenLiveHub;
+  App.openLiveStream = stubOpenLiveStream;
+
   App.route = async () => {
     if (!App.S.user) return;
     const parsed = App.parseHash();
+    const tok = ++renderToken;
+    const reqMod = ROUTE_MODULE[parsed.name];
+    if (reqMod && !loadedModules[reqMod] && !App.routes[parsed.name]) {
+      $$("#view > .pane").forEach((p) => { p.hidden = p.dataset.pane !== parsed.name; });
+      const lp = App.pane(parsed.name);
+      lp.hidden = false;
+      if (!lp.innerHTML) lp.innerHTML = App.skeletonCards(3, "row");
+      try { await App.loadModule(reqMod); } catch (e) { App.fail(e, "Couldn't load screen"); }
+      if (tok !== renderToken || !App.S.user) return;
+    }
     const name = App.routes[parsed.name] ? parsed.name : "home";
     const def = App.routes[name];
-    const tok = ++renderToken;
     App.leaveHooks.splice(0).forEach((h) => { try { h(); } catch (e) { /* ignore */ } });
     if (current && App.routes[current] && App.routes[current].hide) { try { App.routes[current].hide(); } catch (e) { /* ignore */ } }
     const prevPane = current && $(`#view > [data-pane="${current}"]`);
@@ -471,6 +645,15 @@
   document.addEventListener("click", (e) => {
     const el = e.target.closest("[data-action]");
     if (!el) return;
+    const mod = moduleForAction(el);
+    if (mod && !loadedModules[mod]) {
+      e.preventDefault();
+      App.loadModule(mod).then(() => {
+        const fn = App.actions[el.dataset.action];
+        if (fn) fn(el, e);
+      }).catch((err) => App.fail(err));
+      return;
+    }
     const fn = App.actions[el.dataset.action];
     if (fn) { e.preventDefault(); fn(el, e); }
   });

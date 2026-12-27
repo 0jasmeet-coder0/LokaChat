@@ -10,6 +10,13 @@ from pydantic import BaseModel, Field
 
 from database import public_url
 from models import check_uuid
+from redis_cache import cache
+
+try:
+    from http_pool import CircuitOpenError, safe_sync_request
+except ImportError:  # pragma: no cover
+    CircuitOpenError = RuntimeError
+    safe_sync_request = None
 
 log = logging.getLogger("lokachat")
 MANAGERS = ("owner", "admin")
@@ -141,10 +148,14 @@ def build_router(h):
                 counts[row["conversation_id"]] = counts.get(row["conversation_id"], 0) + 1
         except Exception:
             log.exception("member count lookup failed")
-        stories = []
+        stories_by_cid: dict[str, list] = {}
         try:
             stories = h.rows(h.table("channel_stories").select("*").in_("conversation_id", ids)
                              .gt("expires_at", h.iso(h.now())).order("created_at").limit(300))
+            for s in stories:
+                stories_by_cid.setdefault(s["conversation_id"], []).append({
+                    "id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"],
+                })
         except Exception:
             log.exception("channel_stories unavailable")
         out_items = []
@@ -162,8 +173,7 @@ def build_router(h):
                 "banner_id": conv_cos_value(c, ms, "banner_id"),
                 "can_manage": is_manager(c, mem_by_cid[c["id"]].get("role"), user["id"]),
                 "settings": ms,
-                "stories": [{"id": s["id"], "url": public_url(s["media_path"]), "mime": s["mime"], "created_at": s["created_at"]}
-                            for s in stories if s["conversation_id"] == c["id"]],
+                "stories": stories_by_cid.get(c["id"], []),
             })
         return {"cleared": cleared, "items": out_items}
 
@@ -304,7 +314,12 @@ def build_router(h):
             "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
         }
         try:
-            res = httpx.post(url, json=payload, headers={"x-goog-api-key": key}, timeout=35)
+            if safe_sync_request is not None:
+                res = safe_sync_request("gemini_image", "POST", url, json=payload, headers={"x-goog-api-key": key}, timeout=8.0)
+            else:
+                res = httpx.post(url, json=payload, headers={"x-goog-api-key": key}, timeout=8.0)
+        except CircuitOpenError:
+            raise HTTPException(503, "AI image service is temporarily busy")
         except httpx.HTTPError:
             raise HTTPException(502, "AI image service unreachable")
         if res.status_code >= 400:
@@ -367,19 +382,28 @@ def build_router(h):
     def deezer(mode: str = Query("foryou", pattern="^(foryou|trending)$"), user: dict = me):
         """Server-side proxy (Deezer sends no CORS headers). Preview links expire, so the app only uses these
         results as recommendations and swaps in the matching iTunes preview when a track is chosen."""
+        ck = f"music:deezer:{mode}"
+        cached = cache.get_json(ck)
+        if isinstance(cached, dict) and "tracks" in cached:
+            return cached
         url, params = ("https://api.deezer.com/chart/0/tracks", {"limit": 25}) if mode == "trending" \
             else ("https://api.deezer.com/search", {"q": "top hits", "limit": 25})
         try:
-            res = httpx.get(url, params=params, timeout=6)
+            if safe_sync_request is not None:
+                res = safe_sync_request("deezer", "GET", url, params=params, timeout=5.5)
+            else:
+                res = httpx.get(url, params=params, timeout=5.5)
             res.raise_for_status()
             data = res.json().get("data") or []
-        except (httpx.HTTPError, ValueError):
+        except (CircuitOpenError, httpx.HTTPError, ValueError):
             log.exception("deezer unavailable")
             raise HTTPException(502, "Recommendations are unavailable")
-        return {"tracks": [{
+        out = {"tracks": [{
             "title": t.get("title") or "", "artist": (t.get("artist") or {}).get("name") or "",
             "cover": (t.get("album") or {}).get("cover_medium") or "", "url": t.get("preview") or "",
             "dur": t.get("duration") or 0,
         } for t in data if t.get("preview") and t.get("title")]}
+        cache.set_json(ck, out, ttl=1800)
+        return out
 
     return r

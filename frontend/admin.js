@@ -3,7 +3,7 @@
   "use strict";
   const { S, $, $$, esc, icon, toast } = App;
   const api = window.LokaApi;
-  let heartbeat = null, refreshTimer = null, lastPing = 0, offset = 0, search = "", loading = false;
+  let heartbeat = null, refreshTimer = null, lastPing = 0, offset = 0, search = "", loading = false, searchAc = null;
   let tab = "users", vstatus = "pending", users = [], total = 0, summary = {}, verifs = null, pendingCount = 0;
 
   async function ping() {
@@ -47,6 +47,15 @@
   App.actions["admin-tab"] = (el) => { tab = el.dataset.k; if (tab === "reqs") loadVerifs(); else load(); };
   App.actions["admin-vtab"] = (el) => { vstatus = el.dataset.k; loadVerifs(); };
   App.forms["admin-search"] = async (_form, data) => { search = String(data.q || "").trim().slice(0, 40); offset = 0; await load(); };
+  const debAdminSearch = App.debounce((val) => {
+    search = String(val || "").trim().slice(0, 40);
+    offset = 0;
+    load();
+  }, 300);
+  document.addEventListener("input", (e) => {
+    const inp = e.target && e.target.closest && e.target.closest('[data-form="admin-search"] input[name="q"]');
+    if (inp) debAdminSearch(inp.value);
+  });
 
   App.actions["admin-verify"] = async (el) => {
     if (!el || el.disabled) return;
@@ -95,20 +104,31 @@
   }
   async function load(showError) {
     const box = $("#admin-page");
-    if (!box || !S.user || !S.user.is_admin || loading) return;
+    if (!box || !S.user || !S.user.is_admin) return;
+    if (searchAc) { try { searchAc.abort(); } catch (_) {} }
+    searchAc = new AbortController();
+    const sig = searchAc.signal;
     loading = true;
-    if (!box.querySelector(".admin-stats")) box.innerHTML = '<div class="spinner"></div>';
+    const hadInputFocus = document.activeElement && document.activeElement.matches && document.activeElement.matches('[data-form="admin-search"] input[name="q"]');
+    const selStart = hadInputFocus ? document.activeElement.selectionStart : null;
+    if (!box.querySelector(".admin-stats")) box.innerHTML = App.skeletonCards ? App.skeletonCards(4, "row") : '<div class="spinner"></div>';
     try {
       const params = new URLSearchParams({ offset: String(offset), limit: "50", q: search });
-      const result = await api.get("/admin/users?" + params.toString());
+      const result = await api.get("/admin/users?" + params.toString(), { signal: sig });
+      if (sig.aborted) return;
       total = Number(result.total || 0); summary = result.summary || {}; users = result.users || [];
       if (tab === "reqs" && verifs === null) await fetchVerifs();
       renderRoot();
+      if (hadInputFocus) {
+        const nextInp = box.querySelector('[data-form="admin-search"] input[name="q"]');
+        if (nextInp) { nextInp.focus(); if (typeof selStart === "number") try { nextInp.setSelectionRange(selStart, selStart); } catch (_) {} }
+      }
     } catch (e) {
+      if (e && e.name === "AbortError") return;
       if (e.status === 403) box.innerHTML = denied("The server denied access to this dashboard.");
       else if (showError || !box.querySelector(".admin-users")) box.innerHTML = denied(e.message || "Please try again.", true);
       else toast("Could not refresh the admin dashboard", "err");
-    } finally { loading = false; }
+    } finally { if (searchAc && searchAc.signal === sig) loading = false; }
   }
   async function fetchVerifs() {
     verifs = null;
@@ -143,20 +163,29 @@
     </article>`;
   }
 
+  function ensureSettingsEntry() {
+    const box = $("#set-page");
+    if (box && S.user && S.user.is_admin && !box.querySelector("[data-action='admin-open']")) {
+      const section = document.createElement("section"); section.className = "set-list admin-settings-entry";
+      section.innerHTML = '<button class="set-row" data-action="admin-open"><svg class="ic"><use href="#i-shield"/></svg><span class="grow"><b>Admin dashboard</b><small>Blue tick requests, users and account activity</small></span><span aria-hidden="true">›</span></button>';
+      box.appendChild(section);
+    }
+  }
   const settings = App.routes["settings-classic"] || App.routes.settings;
   if (settings && settings.show) {
     const original = settings.show;
     settings.show = async function (ctx) {
       const result = await original.call(this, ctx);
-      const box = $("#set-page");
-      if (box && S.user && S.user.is_admin && !box.querySelector("[data-action='admin-open']")) {
-        const section = document.createElement("section"); section.className = "set-list admin-settings-entry";
-        section.innerHTML = '<button class="set-row" data-action="admin-open"><svg class="ic"><use href="#i-shield"/></svg><span class="grow"><b>Admin dashboard</b><small>Blue tick requests, users and account activity</small></span><span aria-hidden="true">›</span></button>';
-        box.appendChild(section);
-      }
+      ensureSettingsEntry();
       return result;
     };
   }
+  if (window.LokaBus && window.LokaBus.onRoute) {
+    window.LokaBus.onRoute((routeName) => {
+      if (routeName === "settings" || routeName === "settings-classic") setTimeout(ensureSettingsEntry, 30);
+    });
+  }
+  ensureSettingsEntry();
   App.actions["admin-open"] = () => App.go("/admin");
   App.actions["presence-set"] = async (el) => {
     const mode = el.dataset.mode;
@@ -170,4 +199,6 @@
       toast("Chat presence updated");
     } catch (e) { el.disabled = false; App.fail(e); }
   };
+  // v38.0: When admin.js lazy-loads after enterApp(), start presence heartbeat if signed in.
+  if (S.user && App.presence) App.presence.start();
 })();

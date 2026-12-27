@@ -54,6 +54,11 @@ def build_router(h):
     def mark_needs_rotation(conversation_id: str) -> None:
         h.table("conversations").update({"needs_rotation": True}).eq("id", conversation_id).neq("type", "channel").execute()
 
+    def mark_needs_rotation_batch(conversation_ids: list) -> None:
+        cids = list(dict.fromkeys(c for c in conversation_ids if c))
+        if cids:
+            h.table("conversations").update({"needs_rotation": True}).in_("id", cids).neq("type", "channel").execute()
+
     def my_private_conversations(uid: str) -> list:
         return [m["conversation_id"] for m in h.rows(h.table("conversation_members").select("conversation_id").eq("user_id", uid))]
 
@@ -72,10 +77,10 @@ def build_router(h):
                 "created_at": h.iso(h.now()), "last_seen_at": h.iso(h.now()), "revoked_at": None,
             }, on_conflict="user_id,device_id").execute()
             h.table("users").update({"public_key": body.public_key}).eq("id", user["id"]).execute()  # keep the legacy single-key column in sync
+            h.invalidate_user_cache(uid=user["id"], username=user.get("username"))
             fresh = True
         if fresh:
-            for cid in my_private_conversations(user["id"]):
-                mark_needs_rotation(cid)
+            mark_needs_rotation_batch(my_private_conversations(user["id"]))
         return {"ok": True, "device_id": body.device_id, "new": fresh}
 
     @r.get("/e2ee/devices")
@@ -90,8 +95,7 @@ def build_router(h):
             raise HTTPException(404, "Device not found")
         h.table("device_keys").update({"revoked_at": h.iso(h.now())}).eq("user_id", user["id"]).eq("device_id", device_id).execute()
         h.table("key_wraps").delete().eq("user_id", user["id"]).eq("device_id", device_id).execute()
-        for cid in my_private_conversations(user["id"]):
-            mark_needs_rotation(cid)   # drop the revoked device from the next epoch
+        mark_needs_rotation_batch(my_private_conversations(user["id"]))   # drop the revoked device from the next epoch
         return {"revoked": True, "device_id": device_id}
 
     # ------------------------------------------------------------- key backup (opaque)
@@ -104,12 +108,14 @@ def build_router(h):
     def put_backup(body: BackupIn, user: dict = me):
         stamp = h.iso(h.now())
         h.table("users").update({"key_backup": body.backup, "key_backup_at": stamp}).eq("id", user["id"]).execute()
+        h.invalidate_user_cache(uid=user["id"], username=user.get("username"))
         return {"ok": True, "updated_at": stamp}
 
     @r.delete("/e2ee/backup")
     def delete_backup(user: dict = me):
         """v25.1: sync switched off - remove the sealed key blob."""
         h.table("users").update({"key_backup": None, "key_backup_at": None}).eq("id", user["id"]).execute()
+        h.invalidate_user_cache(uid=user["id"], username=user.get("username"))
         return {"ok": True}
 
     # ------------------------------------------------------------- per-chat key bundle
@@ -121,6 +127,11 @@ def build_router(h):
         mids = member_ids(conv["id"])
         people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", mids))} if mids else {}
         roles = {m["user_id"]: m["role"] for m in h.rows(h.table("conversation_members").select("*").eq("conversation_id", conv["id"]))}
+        devices_by_uid: dict[str, list] = {}
+        for d in active_devices(mids):
+            devices_by_uid.setdefault(d["user_id"], []).append({
+                "device_id": d["device_id"], "public_key": d["public_key"], "label": d.get("label") or ""
+            })
         members = []
         for mid in mids:
             u = people.get(mid)
@@ -128,8 +139,7 @@ def build_router(h):
                 continue
             members.append({"id": mid, "username": u["username"], "display_name": u["display_name"],
                             "role": roles.get(mid), "avatar_url": h.pub(u).get("avatar_url"),
-                            "devices": [{"device_id": d["device_id"], "public_key": d["public_key"], "label": d.get("label") or ""}
-                                        for d in active_devices([mid])]})
+                            "devices": devices_by_uid.get(mid, [])})
         my_wraps = [{"epoch": w["epoch"], "device_id": w["device_id"], "eph_pub": w["eph_pub"], "wrapped": w["wrapped"]}
                     for w in h.rows(h.table("key_wraps").select("*").eq("conversation_id", conv["id"]).eq("user_id", user["id"]))]
         return {"conversation_id": conv["id"], "type": conv["type"], "key_epoch": conv.get("key_epoch") or 0,
@@ -180,21 +190,35 @@ def build_router(h):
         people = {u["username"]: u for u in h.rows(h.table("users").select("*").in_("username", names))} if names else {}
         blocked = h.blocked_pairs(user["id"])
         existing = set(member_ids(conv["id"]))
+        candidates = [people[n] for n in names if people.get(n) and people[n]["is_verified"] and people[n]["id"] not in existing]
+        follower_policy_ids = [u["id"] for u in candidates if (u.get("who_can_message") or "everyone") == "followers"]
+        followed_targets: set[str] = set()
+        if follower_policy_ids:
+            followed_targets = {
+                row["following_id"]
+                for row in h.rows(
+                    h.table("follows").select("following_id")
+                    .eq("follower_id", user["id"])
+                    .in_("following_id", follower_policy_ids)
+                )
+            }
+        new_rows = []
         added = []
-        for n in names:
-            u = people.get(n)
-            if not u or not u["is_verified"] or u["id"] in existing:
-                continue
+        for u in candidates:
+            n = u["username"]
             if u["id"] in blocked:
                 raise HTTPException(403, f"You can't add @{n}")
-            deny = h.dm_denied(user, u)
-            if deny:
-                raise HTTPException(403, deny)
-            h.table("conversation_members").insert({"conversation_id": conv["id"], "user_id": u["id"], "role": "member",
-                                                    "wrapped_by": user["id"], "wrapped_key": "e2ee"}).execute()
+            policy = u.get("who_can_message") or "everyone"
+            if policy == "nobody":
+                raise HTTPException(403, f"@{n} isn't accepting new messages")
+            if policy == "followers" and u["id"] not in followed_targets:
+                raise HTTPException(403, f"Only followers of @{n} can message them. Follow them first.")
+            new_rows.append({"conversation_id": conv["id"], "user_id": u["id"], "role": "member",
+                             "wrapped_by": user["id"], "wrapped_key": "e2ee"})
             existing.add(u["id"])
-            added.append(u["username"])
-        if added:
+            added.append(n)
+        if new_rows:
+            h.table("conversation_members").insert(new_rows).execute()
             mark_needs_rotation(conv["id"])   # new members only get the next epoch (no history)
         return {"added": added, "needs_rotation": bool(added)}
 

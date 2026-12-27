@@ -1434,4 +1434,5 @@
     cm.appendChild(btn);
   }
   App.actions["v26-go-live"] = () => { App.closeMenus && App.closeMenus(); openGoLiveScreen(); };
+  if (S.route === "home" && S.homeTab === "live") renderHomeLiveFeed();
 })();

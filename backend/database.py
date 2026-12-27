@@ -33,6 +33,11 @@ def set_db(client: Any) -> None:
     """Swap the client (used by the test-suite)."""
     global _client
     _client = client
+    try:
+        from redis_cache import cache
+        cache.reset_backend()
+    except Exception:
+        pass
 
 
 def table(name: str):

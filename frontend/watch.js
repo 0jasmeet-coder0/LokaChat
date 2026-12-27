@@ -1129,7 +1129,7 @@
   const disliked = new Set((() => { try { return JSON.parse(localStorage.getItem("loka_disliked") || "[]"); } catch (e) { return []; } })());
   const upNext = (cur) => {
     const pool = (App.cacheGet("feed:recommended") || []).filter((x) => x.id !== cur.id && x.type !== "community");
-    return pool.map((x) => `<div class="next-item" data-action="open-post" data-id="${esc(x.id)}"><div class="thumb">${App.postThumb(x) ? `<img src="${esc(App.postThumb(x))}" alt="" loading="lazy">` : ""}${x.duration ? `<span class="dur">${App.dur(x.duration)}</span>` : ""}</div>
+    return pool.map((x) => `<div class="next-item" data-action="open-post" data-id="${esc(x.id)}"><div class="thumb">${App.postThumb(x) ? `<img src="${esc(App.postThumb(x))}" alt="" loading="lazy" decoding="async">` : ""}${x.duration ? `<span class="dur">${App.dur(x.duration)}</span>` : ""}</div>
       <div class="grow"><div class="vtitle">${esc(x.title)}</div><div class="muted small">${esc(x.author.display_name)}<br>${icon("eye", "p1-eye")} ${App.num(x.views)} · ${App.timeAgo(x.created_at)}</div></div></div>`).join("")
       || `<p class="muted small">Nothing else to watch yet.</p>`;
   };
@@ -1165,7 +1165,7 @@
       }
       if ("IntersectionObserver" in window) { stageIO = new IntersectionObserver((es) => { if (player) player.dock(!es[0].isIntersecting); }, { threshold: 0.05 }); stageIO.observe(stage); }
     }
-    else if (p.media_url) { stage.innerHTML = `<img class="w-img" src="${esc(p.media_url)}" alt="${esc(p.title)}" data-dbl="like-post" data-id="${esc(p.id)}">`; api.post("/posts/view", { post_id: p.id, count: true }).catch(() => {}); }
+    else if (p.media_url) { stage.innerHTML = `<img class="w-img" src="${esc(App.cdnUrl ? App.cdnUrl(p.media_url) : p.media_url)}" alt="${esc(p.title)}" loading="eager" decoding="async" fetchpriority="high" data-dbl="like-post" data-id="${esc(p.id)}">`; api.post("/posts/view", { post_id: p.id, count: true }).catch(() => {}); }
     if (App.layoutWatch1) App.layoutWatch1(pane, p);          // page1.js: preview box + description sheet
     else App.mountComments($("#w-comments", pane), p.id);
     if (vid && player) {

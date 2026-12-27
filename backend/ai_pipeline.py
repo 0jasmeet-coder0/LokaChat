@@ -33,6 +33,13 @@ from aurora_ai import (
 )
 from database import get_db, public_url
 from models import check_uuid
+from redis_cache import cache
+
+try:
+    from http_pool import CircuitOpenError, safe_sync_request
+except ImportError:  # pragma: no cover
+    CircuitOpenError = RuntimeError
+    safe_sync_request = None
 
 log = logging.getLogger("lokachat.ai19")
 
@@ -58,8 +65,14 @@ def _key() -> str:
 
 def _call(method: str, url: str, **kw) -> httpx.Response:
     headers = {"x-goog-api-key": _key(), **kw.pop("headers", {})}
+    req_timeout = kw.pop("timeout", 8.0)
     try:
-        res = httpx.request(method, url, headers=headers, timeout=kw.pop("timeout", 60), **kw)
+        if safe_sync_request is not None:
+            res = safe_sync_request("gemini", method, url, headers=headers, timeout=req_timeout, **kw)
+        else:
+            res = httpx.request(method, url, headers=headers, timeout=req_timeout, **kw)
+    except CircuitOpenError:
+        raise HTTPException(503, "AI service is temporarily busy. Try again shortly.")
     except httpx.HTTPError:
         raise HTTPException(502, "The AI service couldn't be reached. Try again.")
     if res.status_code >= 400:
@@ -117,41 +130,12 @@ def mmss(sec: int) -> str:
 
 # ---------------------------------------------------------------- session store (per user, per video)
 class Sessions:
-    def __init__(self):
-        self._mem: dict = {}
-        self._lock = threading.Lock()
-        self._redis = None
-        url = os.getenv("REDIS_URL", "").strip()
-        if url:
-            try:
-                import redis
-                self._redis = redis.Redis.from_url(url, decode_responses=True, socket_timeout=3)
-            except Exception:
-                log.exception("Redis unavailable; using the in-memory session store")
-
     def get(self, key: str) -> list:
-        if self._redis:
-            try:
-                return json.loads(self._redis.get(key) or "[]")
-            except Exception:
-                log.warning("Redis read failed")
-        with self._lock:
-            item = self._mem.get(key)
-            return list(item[1]) if item and item[0] > time.time() else []
+        val = cache.get_json(key)
+        return list(val) if isinstance(val, list) else []
 
     def put(self, key: str, turns: list) -> None:
-        turns = turns[-6:]
-        if self._redis:
-            try:
-                self._redis.setex(key, SESSION_TTL, json.dumps(turns))
-                return
-            except Exception:
-                log.warning("Redis write failed")
-        with self._lock:
-            now = time.time()
-            for k in [k for k, v in self._mem.items() if v[0] <= now]:
-                del self._mem[k]
-            self._mem[key] = (now + SESSION_TTL, turns)
+        cache.set_json(key, turns[-6:], ttl=SESSION_TTL)
 
 
 sessions = Sessions()
@@ -390,6 +374,11 @@ def build_router(h) -> APIRouter:
     def recommended(limit: int = 30, user: dict = me):
         h.limiter.hit(f"feed19:{user['id']}", 60, 60)
         limit = max(1, min(limit, 60))
+        # Cache recommended feed per user for 90s to avoid redundant vector RPC + scoring on quick tab switches
+        ck_rec = f"feed:rec:{user['id']}:{limit}"
+        cached_rec = cache.get_json(ck_rec)
+        if isinstance(cached_rec, dict) and "posts" in cached_rec:
+            return cached_rec
         try:
             organic = recommend(user, limit)
         except HTTPException:
@@ -400,7 +389,9 @@ def build_router(h) -> APIRouter:
         if not organic:
             raise HTTPException(503, "Not enough data for recommendations yet")
         ads = h.filter_visible(h.sponsored_pool(["video", "photo", "clip"], {p["id"] for p in organic}), user)
-        return {"posts": h.shape_posts(h.inject_ads(organic, ads, 6), user)}
+        out = {"posts": h.shape_posts(h.inject_ads(organic, ads, 6), user)}
+        cache.set_json(ck_rec, out, ttl=90)
+        return out
 
     # ------------------------------------------------------------ 3. timestamp-aware RAG
     @r.post("/ai/video-chat")

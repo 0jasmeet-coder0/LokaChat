@@ -754,7 +754,7 @@
         <div class="tabs hscroll" id="msg-tabs">${["chats", "stories", "channels"].map((t) => `<button data-action="msg-tab" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</div>
         <div class="chat-scroll" id="chat-scroll"></div></div>
         <div class="conv" id="conv"></div></div>`;
-      $("#chat-q", pane).addEventListener("input", App.debounce((e) => { chatQuery = e.target.value.trim(); paintList(); }, 200));
+      $("#chat-q", pane).addEventListener("input", App.debounce((e) => { chatQuery = e.target.value.trim(); paintList(); }, 300));
     },
     async show(ctx) {
       const id = ctx.query.get("chat") || ctx.args[0] || null;
@@ -827,8 +827,9 @@
   /** Validates a track coming from the network (notes, messages): only https Apple preview/artwork hosts are playable. */
   const safeTrack = (t) => (t && t.title && okHost(t.url) ? { title: String(t.title).slice(0, 80), artist: String(t.artist || "").slice(0, 80), url: t.url, cover: t.cover && okHost(t.cover) ? t.cover : "", ...(Number(t.len) > 0 ? { start: Math.max(0, Math.min(3600, Number(t.start) || 0)), len: Math.max(3, Math.min(600, Number(t.len))) } : {}) } : null);
   App.safeTrack = safeTrack;
-  async function itunesSearch(q) {
-    const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q));
+  async function itunesSearch(q, opts) {
+    const o = opts || {};
+    const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q), o.signal ? { signal: o.signal } : undefined);
     if (!res.ok) throw new Error("Music search failed (" + res.status + ")");
     const { results } = await res.json();
     return (results || []).filter((r) => r.previewUrl).map((r) => safeTrack({ title: r.trackName, artist: r.artistName, url: r.previewUrl, cover: (r.artworkUrl100 || "").replace("100x100", "200x200") })).filter(Boolean);
@@ -847,18 +848,21 @@
   /** Search box + results. onPick(track) is called when a result's action button is pressed. */
   function wireTrackSearch(root, actionLabel, onPick) {
     const input = $(".trk-q", root), list = $(".trk-list", root);
-    let results = [], seq = 0;
+    let results = [], seq = 0, trkAc = null;
     const paint = () => {
       list.innerHTML = results.length ? results.map((t, i) => `<div class="trk-row" data-i="${i}">${coverHtml(t)}<div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div></div>
         <button type="button" class="btn sm" data-trk="play" aria-label="Preview">${icon("play")}</button><button type="button" class="btn sm primary" data-trk="pick">${esc(actionLabel)}</button></div>`).join("") : '<p class="muted small center" style="padding:14px 0">No songs found.</p>';
     };
     input.addEventListener("input", App.debounce(async () => {
       const q = input.value.trim(), my = ++seq;
+      if (trkAc) { try { trkAc.abort(); } catch (_) {} trkAc = null; }
       if (q.length < 2) { list.innerHTML = '<p class="muted small">Search for a song to add a 30-second preview.</p>'; return; }
+      trkAc = new AbortController();
+      const sig = trkAc.signal;
       list.innerHTML = '<div class="spinner"></div>';
-      try { const r = await itunesSearch(q); if (my !== seq) return; results = r; paint(); }
-      catch (e) { if (my === seq) list.innerHTML = `<p class="muted small center" style="padding:14px 0">${esc(App.errText(e))}</p>`; }
-    }, 350));
+      try { const r = await itunesSearch(q, { signal: sig }); if (my !== seq || sig.aborted) return; results = r; paint(); }
+      catch (e) { if (my === seq && (!e || e.name !== "AbortError")) list.innerHTML = `<p class="muted small center" style="padding:14px 0">${esc(App.errText(e))}</p>`; }
+    }, 300));
     list.addEventListener("click", (e) => {
       const b = e.target.closest("[data-trk]"), row = e.target.closest(".trk-row");
       if (!b || !row) return;
@@ -1146,7 +1150,7 @@
         if (qInp) {
           qInp.focus();
           qInp.setSelectionRange(qInp.value.length, qInp.value.length);
-          qInp.addEventListener("input", (e) => { memQuery = e.target.value; renderTabBody(drawer); });
+          qInp.addEventListener("input", App.debounce((e) => { memQuery = e.target.value; renderTabBody(drawer); }, 300));
         }
         return;
       }
@@ -1365,15 +1369,20 @@
       results = (r.users || []).filter((u) => !existing.has(u.username) && u.username !== S.user.username);
       paint();
     }).catch(() => paint());
+    let addAc = null;
     qInp.addEventListener("input", App.debounce(async () => {
       const q = qInp.value.trim();
+      if (addAc) { try { addAc.abort(); } catch (_) {} addAc = null; }
       if (q.length < 2) return;
+      addAc = new AbortController();
+      const sig = addAc.signal;
       try {
-        const r = await api.get("/users/search?q=" + encodeURIComponent(q));
+        const r = await api.get("/users/search?q=" + encodeURIComponent(q), { signal: sig });
+        if (sig.aborted) return;
         results = (r.users || []).filter((u) => !u.is_me && !existing.has(u.username));
         paint();
       } catch (e) { /* ignore */ }
-    }, 250));
+    }, 300));
     listBox.addEventListener("click", (e) => {
       const row = e.target.closest("[data-u]"); if (!row) return;
       const u = row.dataset.u;
@@ -1780,7 +1789,7 @@
       const q = e.target.value.trim().toLowerCase();
       const found = q ? list.filter((x) => x.payload && x.payload.k === "text" && (x.payload.t || "").toLowerCase().includes(q)).slice(-30).reverse() : [];
       hits.innerHTML = found.map((x) => `<div class="user-row" data-hit="${esc(x.id)}"><div class="grow">${esc(x.payload.t.slice(0, 120))}<div class="muted small">${App.timeAgo(x.created_at)}</div></div></div>`).join("") || (q ? '<p class="muted small">No matches.</p>' : "");
-    }, 150));
+    }, 300));
     hits.addEventListener("click", (e) => { const r = e.target.closest("[data-hit]"); if (!r) return; m.close(); App.closeDrawers(); App.actions["m-jump"]({ dataset: { mid: r.dataset.hit } }); });
   };
   App.actions["set-theme"] = (el) => {
@@ -1818,12 +1827,15 @@
         : App.emptyBox("clips", "No stories right now", "Stories from people you follow appear here for 24 hours.", `<button class="btn primary" data-action="add-story">Add yours</button>`));
     }
   }
-  let peopleSeq = 0;
+  let peopleSeq = 0, peopleAc = null;
   async function searchPeople(q) {
     const my = ++peopleSeq;
+    if (peopleAc) { try { peopleAc.abort(); } catch (_) {} peopleAc = null; }
+    peopleAc = new AbortController();
+    const sig = peopleAc.signal;
     try {
-      const { users } = await api.get("/users/search?q=" + encodeURIComponent(q));
-      const box = $("#chat-people"); if (!box || my !== peopleSeq) return;
+      const { users } = await api.get("/users/search?q=" + encodeURIComponent(q), { signal: sig });
+      const box = $("#chat-people"); if (!box || my !== peopleSeq || sig.aborted) return;
       box.innerHTML = users.length ? `<div class="muted small" style="padding:10px 10px 4px">People</div>` + users.filter((u) => !u.is_me).map((u) => `<div class="chat-item" data-action="dm" data-user="${esc(u.username)}">${avatar(u, "m")}<div class="grow"><b>${esc(u.display_name)}</b><div class="muted small">@${esc(u.username)}</div></div><span class="btn sm">Message</span></div>`).join("") : "";
     } catch (e) { /* ignore */ }
   }
@@ -2129,12 +2141,13 @@
   const resolveItemUrl = (item, m) => (item && (item._localUrl || (item.p ? (attCache.get(item.p) || (!m.encrypted ? api.publicUrl(item.p) : "")) : (item.u || "")))) || "";
   const mediaTag = (k, url, pl, opts) => {
     const o = opts || {};
-    if (k === "image") return `<img class="att-img" src="${esc(url)}" alt="${esc((pl && pl.n) || "Photo")}" loading="lazy">`;
+    const src = url && App.cdnUrl ? App.cdnUrl(url) : url;
+    if (k === "image") return `<img class="att-img" src="${esc(src)}" alt="${esc((pl && pl.n) || "Photo")}" loading="lazy" decoding="async">`;
     if (k === "video") {
-      if (o.inFrame) return `<video class="att-vid" src="${esc(url)}#t=0.1" playsinline preload="metadata" muted></video>`;
-      return `<video class="att-vid" src="${esc(url)}" controls playsinline preload="metadata"></video>`;
+      if (o.inFrame) return `<video class="att-vid" src="${esc(src)}#t=0.1" playsinline preload="metadata" muted></video>`;
+      return `<video class="att-vid" src="${esc(src)}" controls playsinline preload="metadata"></video>`;
     }
-    return `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc((pl && pl.n) || "Music clip")}${App.audioChip(url, { label: pl && pl.d ? App.dur(pl.d) : "" })}</div>`;
+    return `<div class="att-aud">${k === "voice" ? icon("mic") + " Voice message" : icon("music") + " " + esc((pl && pl.n) || "Music clip")}${App.audioChip(src, { label: pl && pl.d ? App.dur(pl.d) : "" })}</div>`;
   };
   const attHtml = (m) => {
     const pl = m.payload;
@@ -2145,13 +2158,14 @@
   const mediaFrameHtml = (item, m, opts) => {
     const o = opts || {};
     const kind = item.k === "video" ? "video" : item.k === "gif" ? "gif" : "image";
-    const url = resolveItemUrl(item, m);
+    const rawUrl = resolveItemUrl(item, m);
+    const url = rawUrl && App.cdnUrl ? App.cdnUrl(rawUrl) : rawUrl;
     const hasAudio = kind === "gif" && !!(item.has_audio && item.mp4_url);
     const inner = url
       ? (kind === "gif"
         ? (hasAudio
           ? `<video class="att-img gif wa-gif-vid" src="${esc(item.mp4_url)}" autoplay loop muted playsinline preload="metadata"></video>`
-          : `<img class="att-img gif" src="${esc(url)}" alt="${esc(item.t || "GIF")}" loading="lazy">`)
+          : `<img class="att-img gif" src="${esc(url)}" alt="${esc(item.t || "GIF")}" loading="lazy" decoding="async">`)
         : mediaTag(kind, url, item, { inFrame: true }))
       : `<div class="att wa-att-box" data-path="${esc(item.p || "")}" data-kind="${esc(kind)}" data-frame="1"><span class="att-load">${icon(kind === "video" ? "play" : "image")}</span></div>`;
     const isHdMedia = kind === "video" || !!(item.hd || item.quality === "hd");
@@ -2197,11 +2211,11 @@
   // v9: compact shared cards - reels 9:16, videos 16:9, with the creator header when known
   function shareCard(pl) {
     const reel = pl.fmt === "reel" || pl.ty === "clip", post = S.postCache.get(pl.pid), a = (post && post.author) || {};
-    const https = (u) => (/^https:\/\//.test(u || "") ? u : "");
+    const https = (u) => (/^https:\/\//.test(u || "") ? (App.cdnUrl ? App.cdnUrl(u) : u) : "");
     const au = pl.au || a.username, av = https(pl.av || a.avatar_url), th = https(pl.th);
     return `<div class="m-share ${reel ? "m-reel" : "m-video"}" data-action="open-shared" data-pid="${esc(pl.pid || "")}" data-fmt="${esc(pl.fmt || "")}" data-ty="${esc(pl.ty || "")}">
       ${au ? `<span class="ms-h">${avatar({ username: au, avatar_url: av }, "xs")}<b>@${esc(au)}</b></span>` : ""}
-      <span class="ms-media">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : ""}<i class="ms-play">${icon("play")}</i></span>
+      <span class="ms-media">${th ? `<img src="${esc(th)}" alt="" loading="lazy" decoding="async">` : ""}<i class="ms-play">${icon("play")}</i></span>
       <b class="ms-t">${esc(pl.t || "Shared post")}</b><span class="muted small">Open in ${reel ? "Reels" : "Theater"} player</span></div>`;
   }
 
@@ -3202,7 +3216,7 @@
       pkState.cat = "";
       $$("#pk-cats .pk-cat-pill, #picker .pk-mood-chip", p).forEach((b) => b.classList.remove("on"));
       paintPickerGrid(input.value);
-    }, isGifTab ? 350 : 200));
+    }, 300));
     const gridEl = $("#pk-grid", p);
     if (gridEl && isGifTab) {
       gridEl.addEventListener("scroll", () => {
@@ -3232,12 +3246,12 @@
   function klipyGifBtnHtml(g, term) {
     const thumb = g.preview_url || g.sm_url || g.xs_url || g.url || "";
     const send = g.url || g.md_url || g.hd_url || thumb;
-    return `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(send)}" data-t="${esc(g.title || "GIF")}" data-slug="${esc(g.slug || "")}" data-mp4="${esc(g.mp4_url || "")}" data-has-audio="${g.has_audio ? "1" : ""}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(g.title || "GIF")}" loading="lazy"></button>`;
+    return `<button type="button" class="gifc" data-action="pk-gif" data-u="${esc(send)}" data-t="${esc(g.title || "GIF")}" data-slug="${esc(g.slug || "")}" data-mp4="${esc(g.mp4_url || "")}" data-has-audio="${g.has_audio ? "1" : ""}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(g.title || "GIF")}" loading="lazy" decoding="async"></button>`;
   }
   function klipyStkBtnHtml(s, term) {
     const thumb = s.preview_url || s.sm_url || s.xs_url || s.url || "";
     const send = s.url || s.md_url || s.hd_url || thumb;
-    return `<button type="button" class="v31-stk-cell klipy-stk-cutout" data-action="pk-gif" data-stk="1" data-u="${esc(send)}" data-t="${esc(s.title || "Sticker")}" data-slug="${esc(s.slug || "")}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(s.title || "Sticker")}" loading="lazy"></button>`;
+    return `<button type="button" class="v31-stk-cell klipy-stk-cutout" data-action="pk-gif" data-stk="1" data-u="${esc(send)}" data-t="${esc(s.title || "Sticker")}" data-slug="${esc(s.slug || "")}" data-q="${esc(term || "")}"><img src="${esc(thumb)}" alt="${esc(s.title || "Sticker")}" loading="lazy" decoding="async"></button>`;
   }
   async function paintPickerGrid(q, opts) {
     const p = $("#picker"), grid = $("#pk-grid"); if (!p || !grid) return;
@@ -3265,6 +3279,7 @@
     const kind = isKlipyStk ? "stickers" : "gifs";
     const term = q || pkState.cat || (isKlipyStk && pkState.mood ? (PICKER_MOODS.find((x) => x[0] === pkState.mood)?.[1] || pkState.mood) : "");
     if (!append) {
+      if (pkState.ac) { try { pkState.ac.abort(); } catch (_) {} pkState.ac = null; }
       pkState.seq += 1;
       pkState.page = 1;
       pkState.hasNext = false;
@@ -3276,13 +3291,15 @@
     }
     const mySeq = pkState.seq;
     const reqPage = append ? pkState.page + 1 : 1;
+    pkState.ac = new AbortController();
+    const pkSig = pkState.ac.signal;
     pkState.loading = true;
     try {
       if (klipy) {
         const res = isKlipyStk
-          ? await klipy.stickersSearch(term, reqPage, 24)
-          : await klipy.gifsSearch(term, reqPage, 24);
-        if ($("#pk-grid") !== grid || mySeq !== pkState.seq || (p.dataset.tab || "") !== tab) return;
+          ? await klipy.stickersSearch(term, reqPage, 24, { signal: pkSig })
+          : await klipy.gifsSearch(term, reqPage, 24, { signal: pkSig });
+        if ($("#pk-grid") !== grid || mySeq !== pkState.seq || (p.dataset.tab || "") !== tab || pkSig.aborted) return;
         const items = (res && res.items) || [];
         pkState.page = reqPage;
         pkState.hasNext = !!(res && res.has_next);
@@ -3307,6 +3324,7 @@
         return;
       }
     } catch (e) {
+      if (e && e.name === "AbortError") return;
       if (!append && $("#pk-grid") === grid) {
         grid.className = "pk-grid v31-stk-grid";
         grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))}</p>`;
@@ -3795,8 +3813,8 @@
       canvas.toBlob((blob) => {
         m.close();
         if (!blob) return;
-        sendFile(chat, new File([blob], "camera_" + Date.now() + ".jpg", { type: "image/jpeg" }), "image");
-      }, "image/jpeg", 0.9);
+        sendFile(chat, new File([blob], "camera_" + Date.now() + ".webp", { type: "image/webp" }), "image");
+      }, "image/webp", 0.84);
     });
   }
 
@@ -3845,13 +3863,13 @@
           <div class="grow"><b class="ellipsis">${esc(u.display_name || u.username)}</b><span class="muted small">@${esc(u.username)}</span></div>
           <span class="btn sm primary">Send</span>
         </button>`).join("") || '<p class="muted small" style="padding:12px">No contacts found.</p>'}</div>`, { cls: "sheet11", noFocus: true });
-    $("#loka-cnt-q", m.el).addEventListener("input", (e) => {
+    $("#loka-cnt-q", m.el).addEventListener("input", App.debounce((e) => {
       const q = e.target.value.toLowerCase();
       $$("[data-pick-cnt]", m.el).forEach((row) => {
         const ok = !q || row.dataset.pickCnt.toLowerCase().includes(q) || row.dataset.pickDn.toLowerCase().includes(q);
         row.hidden = !ok;
       });
-    });
+    }, 300));
     m.el.addEventListener("click", (e) => {
       const row = e.target.closest("[data-pick-cnt]"); if (!row) return;
       const u = row.dataset.pickCnt, dn = row.dataset.pickDn;
@@ -4056,8 +4074,12 @@
     });
     if (!valid.length) return;
     if (valid.length === 1) { sendFile(chat, valid[0], null, 0, caption, o); return; }
-    const items = await Promise.all(valid.map(async (file) => {
-      const k = file.type.startsWith("video/") ? "video" : file.type === "image/gif" ? "gif" : "image";
+    const items = await Promise.all(valid.map(async (rawFile) => {
+      const isGif = App.isGifFile ? App.isGifFile(rawFile) : rawFile.type === "image/gif";
+      const file = (!isGif && rawFile.type.startsWith("image/") && App.toWebp)
+        ? await App.toWebp(rawFile, { maxEdge: 1600, quality: 0.84 })
+        : rawFile;
+      const k = file.type.startsWith("video/") ? "video" : isGif ? "gif" : "image";
       const d = k === "video" ? await probeVideoDur(file) : 0;
       const _localUrl = URL.createObjectURL(file);
       rememberRecentMedia(_localUrl, k, file.name || (k === "video" ? "Video" : "Photo"), { d, folder: o.folder || (k === "video" ? "Videos" : "Recents"), file });
@@ -4067,11 +4089,15 @@
     clearReply();
     sendPayload(chat, payload);
   }
-  async function sendFile(chat, file, forceKind, dur, caption, opts) {
+  async function sendFile(chat, rawFile, forceKind, dur, caption, opts) {
     const o = opts || {};
-    if (file.size > MAX_ATT) { toast("Attachments can be up to 25 MB", "err"); return; }
-    const kind = forceKind || (file.type === "image/gif" ? "gif" : file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "doc");
-    if (kind === "doc") { sendDocFile(chat, file); return; }
+    if (rawFile.size > MAX_ATT) { toast("Attachments can be up to 25 MB", "err"); return; }
+    const isGif = App.isGifFile ? App.isGifFile(rawFile) : rawFile.type === "image/gif";
+    const kind = forceKind || (isGif ? "gif" : rawFile.type.startsWith("image/") ? "image" : rawFile.type.startsWith("video/") ? "video" : rawFile.type.startsWith("audio/") ? "audio" : "doc");
+    if (kind === "doc") { sendDocFile(chat, rawFile); return; }
+    const file = (kind === "image" && !isGif && App.toWebp)
+      ? await App.toWebp(rawFile, { maxEdge: 1600, quality: 0.84 })
+      : rawFile;
     const resolvedDur = dur || (kind === "video" ? await probeVideoDur(file) : 0);
     const localUrl = URL.createObjectURL(file);
     if (kind === "image" || kind === "video" || kind === "gif") {

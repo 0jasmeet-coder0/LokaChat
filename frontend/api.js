@@ -22,8 +22,15 @@
   const apiRoot = () => (isNative() && !/^https?:\/\//i.test(cfg.API_URL || "") ? (cfg.MOBILE_API_URL || "") : (cfg.API_URL || ""));
   const base = () => apiRoot().replace(/\/+$/, "");
 
+  const DEFAULT_TIMEOUT_MS = 8000;
+  const UPLOAD_TIMEOUT_MS = 25000;
+
   class ApiError extends Error {
-    constructor(message, status) { super(message); this.status = status; }
+    constructor(message, status, opts) {
+      super(message);
+      this.status = status;
+      this.isTimeout = !!(opts && opts.timeout);
+    }
   }
 
   function errMessage(data, status) {
@@ -38,16 +45,40 @@
     return status === 429 ? "Too many attempts. Please wait a moment." : `Request failed (${status})`;
   }
 
-  async function request(method, path, body, { auth = true, silent = false } = {}) {
+  async function request(method, path, body, { auth = true, silent = false, timeoutMs, signal } = {}) {
     const headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (auth && token) headers.Authorization = "Bearer " + token;
+    const ms = typeof timeoutMs === "number"
+      ? timeoutMs
+      : (path && path.indexOf("/media/") !== -1 ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
+    const ac = new AbortController();
+    let timedOut = false;
+    const onExtAbort = () => { try { ac.abort(signal.reason); } catch (e) { ac.abort(); } };
+    if (signal) {
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      signal.addEventListener("abort", onExtAbort, { once: true });
+    }
+    const timer = ms > 0 ? setTimeout(() => { timedOut = true; ac.abort(); }, ms) : 0;
     let res;
     try {
-      res = await fetch(base() + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+      res = await fetch(base() + path, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: ac.signal,
+      });
     } catch (e) {
+      if (timer) clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onExtAbort);
+      if (e && e.name === "AbortError") {
+        if (timedOut) throw new ApiError("Request timed out — tap Retry to try again.", 408, { timeout: true });
+        throw e;
+      }
       throw new ApiError("Can't reach the server. Check your connection and try again.", 0);
     }
+    if (timer) clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onExtAbort);
     let data = null;
     try { data = await res.json(); } catch (e) { /* empty body */ }
     if (!res.ok) {
@@ -61,10 +92,16 @@
   /** v11: is the stored session still valid? Only a real 401 counts as dead - a network/server hiccup keeps the user signed in. */
   async function verifySession() {
     if (!token) return false;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), DEFAULT_TIMEOUT_MS);
     try {
-      const res = await fetch(base() + "/auth/me", { headers: { Authorization: "Bearer " + token } });
+      const res = await fetch(base() + "/auth/me", {
+        headers: { Authorization: "Bearer " + token },
+        signal: ac.signal,
+      });
       return res.status !== 401;
     } catch (e) { return true; }
+    finally { clearTimeout(timer); }
   }
 
   // ---------- supabase client ----------
@@ -108,11 +145,20 @@
 
   async function upload(path, file, contentType) {
     if (!sb) throw new ApiError("Storage is not configured", 0);
-    const { error } = await sb.storage.from(BUCKET).upload(path, file, {
+    let timer = 0;
+    const uploadPromise = sb.storage.from(BUCKET).upload(path, file, {
       contentType: contentType || file.type || "application/octet-stream", upsert: false, cacheControl: "3600",
     });
-    if (error) throw new ApiError(error.message || "Upload failed", 0);
-    return path;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new ApiError("Upload timed out — check your connection and try again.", 408, { timeout: true })), UPLOAD_TIMEOUT_MS);
+    });
+    try {
+      const { error } = await Promise.race([uploadPromise, timeoutPromise]);
+      if (error) throw new ApiError(error.message || "Upload failed", 0);
+      return path;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
   async function removeFiles(paths) {
     const list = paths.filter(Boolean);
@@ -181,18 +227,92 @@
 
   buildClient();
 
+  // v38.0: Ring-buffered client error capture + batched beacon flush
+  const ERROR_BUF = [];
+  const MAX_ERROR_BUF = 20;
+  const SEEN_ERRORS = new Map();
+  let errorFlushTimer = 0;
+
+  function captureClientError(entry) {
+    try {
+      const msg = String(entry && entry.message || "Unknown error").slice(0, 400);
+      if (!msg || msg.indexOf("/client-errors") !== -1 || msg === "AbortError" || msg.indexOf("The user aborted a request") !== -1) return;
+      const key = msg + "|" + (entry.source || "") + "|" + (entry.line || 0);
+      const now = Date.now();
+      const prev = SEEN_ERRORS.get(key) || 0;
+      if (now - prev < 30000) return;
+      SEEN_ERRORS.set(key, now);
+      if (SEEN_ERRORS.size > 60) SEEN_ERRORS.clear();
+      ERROR_BUF.push({
+        kind: entry.kind || "error",
+        message: msg,
+        source: String(entry.source || "").slice(0, 180),
+        line: Number(entry.line || 0),
+        col: Number(entry.col || 0),
+        stack: String(entry.stack || "").slice(0, 600),
+        route: String(location.hash || "#/").slice(0, 120),
+        ts: now,
+      });
+      if (ERROR_BUF.length > MAX_ERROR_BUF) ERROR_BUF.shift();
+      try { sessionStorage.setItem("loka_client_errors_v1", JSON.stringify(ERROR_BUF.slice(-10))); } catch (_) {}
+      if (!errorFlushTimer) {
+        errorFlushTimer = setTimeout(() => { errorFlushTimer = 0; flushClientErrors(); }, 4000);
+      }
+    } catch (_) {}
+  }
+
+  function flushClientErrors() {
+    if (!ERROR_BUF.length) return;
+    const batch = ERROR_BUF.splice(0, ERROR_BUF.length);
+    try {
+      const url = base() + "/client-errors";
+      const payload = JSON.stringify({ errors: batch, ts: Date.now() });
+      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+        const blob = new Blob([payload], { type: "application/json" });
+        navigator.sendBeacon(url, blob);
+      }
+    } catch (_) {}
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("error", (ev) => {
+      const err = ev && ev.error;
+      captureClientError({
+        kind: "error",
+        message: (err && err.message) || (ev && ev.message) || "Script error",
+        source: (ev && ev.filename) || "",
+        line: (ev && ev.lineno) || 0,
+        col: (ev && ev.colno) || 0,
+        stack: (err && err.stack) || "",
+      });
+    });
+    window.addEventListener("unhandledrejection", (ev) => {
+      const r = ev && ev.reason;
+      if (r && r.name === "AbortError") return;
+      captureClientError({
+        kind: "unhandledrejection",
+        message: (r && (r.message || String(r))) || "Unhandled promise rejection",
+        stack: (r && r.stack) || "",
+      });
+    });
+    window.addEventListener("pagehide", flushClientErrors);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushClientErrors(); });
+  }
+
   window.LokaApi = {
     room, insertMessage,
     configured, ApiError, request, setToken, upload, removeFiles, publicUrl, subscribe, unsubscribe, verifySession,
+    reportError: captureClientError,
+    getClientErrors: () => ERROR_BUF.slice(),
     hasToken: () => !!token,
     getToken: () => token,   // v7: the account switcher stores each account's session token
     apiRoot,
     isNative,
     onUnauthorized: (fn) => { onUnauthorized = fn; },
-    get: (p) => request("GET", p),
+    get: (p, o) => request("GET", p, undefined, o),
     post: (p, b, o) => request("POST", p, b === undefined ? {} : b, o),
-    patch: (p, b) => request("PATCH", p, b),
-    put: (p, b) => request("PUT", p, b),
-    del: (p) => request("DELETE", p),
+    patch: (p, b, o) => request("PATCH", p, b, o),
+    put: (p, b, o) => request("PUT", p, b, o),
+    del: (p, o) => request("DELETE", p, undefined, o),
   };
 })();

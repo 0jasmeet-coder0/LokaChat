@@ -124,8 +124,9 @@
   const inReels = (p, dm) => (dm.reelsAdd || []).includes(p.id) || (isReel(p) && !(dm.reelsHide || []).includes(p.id));
   const downloads = () => read("loka_downloads:" + uid(), []);
   const thumb = (p) => {
-    const t = App.postThumb ? App.postThumb(p) : "";
-    if (t) return `<img src="${esc(t)}" alt="" loading="lazy">`;
+    const raw = App.postThumb ? App.postThumb(p) : "";
+    const t = raw && App.cdnUrl ? App.cdnUrl(raw) : raw;
+    if (t) return `<img src="${esc(t)}" alt="" loading="lazy" decoding="async">`;
     if (p && p.media_url && (p.type === "video" || isReel(p))) return `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata" playsinline></video>`;
     return "";
   };
@@ -278,19 +279,24 @@
   App.actions["v32-ppl-add"] = (el) => { const u = LASTRES[el.dataset.u]; if (!u) return; const key = el.dataset.key, l = people(key).filter((x) => x.username !== u.username); l.push({ username: u.username, display_name: u.display_name, avatar_url: u.avatar_url || "" }); setP("ppl_" + key, l); paintNow(); };
   App.actions["v32-ppl-rm"] = (el) => { setP("ppl_" + el.dataset.key, people(el.dataset.key).filter((x) => x.username !== el.dataset.u)); paintNow(); };
   const deb = App.debounce || ((f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; });
+  let psearchAc = null;
   const psearch = deb(async (inp) => {
     const key = inp.dataset.v32Ps, rawQ = inp.value, q = (App.normQuery ? App.normQuery(rawQ) : rawQ.trim()), box = $("[data-v32-res]", $("#v32-set"));
     if (!box) return;
+    if (psearchAc) { try { psearchAc.abort(); } catch (_) {} }
     if (q.length < 2) { box.innerHTML = ""; return; }
+    psearchAc = new AbortController();
+    const sig = psearchAc.signal;
     try {
-      const r = await api.get("/users/search?q=" + encodeURIComponent(q)), have = new Set(people(key).map((u) => u.username));
+      const r = await api.get("/users/search?q=" + encodeURIComponent(q), { signal: sig }), have = new Set(people(key).map((u) => u.username));
+      if (sig.aborted) return;
       LASTRES = {}; (r.users || []).filter((u) => !u.is_me).forEach((u) => { LASTRES[u.username] = u; });
       const hits = Object.values(LASTRES);
       box.innerHTML = hits.length
         ? sec("Results", hits.map((u) => `<div class="v32-row static"><span class="v32-ri">${avatar(u, "s")}</span><span class="v32-rl"><b>${esc(u.display_name || u.username)}</b><small>@${esc(u.username)}</small></span>${have.has(u.username) ? '<small class="v32-done">Added</small>' : `<button type="button" class="v32-mini on" data-action="v32-ppl-add" data-key="${key}" data-u="${esc(u.username)}">Add</button>`}</div>`).join(""))
         : (App.emptyTeach ? App.emptyTeach({ icon: "users", title: `No one matched "${rawQ.trim()}"`, text: "Check spelling or try searching by first name or @handle.", target: `[data-v32-ps="${key}"]` }) : empty("search", "No results", "Try a different name."));
-    } catch (e) { box.innerHTML = ""; }
-  }, 280);
+    } catch (e) { if (!e || e.name !== "AbortError") box.innerHTML = ""; }
+  }, 300);
 
   // ---- blocked
   let BLK = null, blkFetched = false;
@@ -544,9 +550,10 @@
       oldEmpty.remove();
     }
   }
+  const hubSearchDeb = deb((v) => filterHub(v), 300);
   document.addEventListener("input", (e) => {
     const t = e.target; if (!t || !t.matches) return;
-    if (t.matches("[data-v32-q]")) filterHub(t.value);
+    if (t.matches("[data-v32-q]")) hubSearchDeb(t.value);
     else if (t.matches("[data-v32-ps]")) psearch(t);
   });
 

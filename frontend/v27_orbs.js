@@ -2140,11 +2140,12 @@
       render();
 
       if (searchIn) {
-        searchIn.addEventListener("input", () => {
-          searchQ = searchIn.value || "";
+        const debLk = App.debounce ? App.debounce((val) => {
+          searchQ = val || "";
           pageLimit = 48;
           render();
-        });
+        }, 300) : (val) => { searchQ = val || ""; pageLimit = 48; render(); };
+        searchIn.addEventListener("input", () => debLk(searchIn.value));
       }
 
       body.addEventListener("click", async (e) => {

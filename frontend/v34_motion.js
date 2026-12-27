@@ -2537,18 +2537,21 @@
       renderOpts(local);
       if (q.length < 3 || typeof fetch !== "function") return;
       const my = ++seq;
+      if (inp._locAc) { try { inp._locAc.abort(); } catch (_) {} }
+      inp._locAc = new AbortController();
+      const sig = inp._locAc.signal;
       try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } });
-        if (!res.ok || my !== seq || document.activeElement !== inp) return;
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" }, signal: sig });
+        if (!res.ok || my !== seq || sig.aborted || document.activeElement !== inp) return;
         const rows = await res.json();
-        if (!Array.isArray(rows) || my !== seq || document.activeElement !== inp) return;
+        if (!Array.isArray(rows) || my !== seq || sig.aborted || document.activeElement !== inp) return;
         const remote = rows.map((r) => String(r.display_name || "").split(",").slice(0, 3).map((s) => s.trim()).filter(Boolean).join(", ")).filter(Boolean);
         const merged = Array.from(new Set(local.concat(remote)));
         renderOpts(merged);
-      } catch (e) { /* offline or blocked: local fuzzy matches already shown */ }
+      } catch (e) { /* offline, aborted, or blocked: local fuzzy matches already shown */ }
     };
 
-    const debRun = App.debounce ? App.debounce(runLookup, 240) : runLookup;
+    const debRun = App.debounce ? App.debounce(runLookup, 300) : runLookup;
     inp.addEventListener("input", debRun);
     inp.addEventListener("focus", () => { if (inp.value.trim().length >= 2) runLookup(); });
     menu.addEventListener("pointerdown", (e) => {

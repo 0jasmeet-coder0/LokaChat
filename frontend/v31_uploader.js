@@ -269,14 +269,19 @@
   }
 
   async function compressImageIfNeeded(file, mediaType) {
-    if (mediaType === "sticker" || !file.type || !file.type.startsWith("image/")) return file;
-    if (file.type === "image/gif" || file.size <= 3.5 * 1024 * 1024) return file;
+    if (!file || !file.type || !file.type.startsWith("image/")) return file;
+    if (file.type === "image/gif" || (App.isGifFile && App.isGifFile(file))) return file;
+    if (mediaType === "sticker" && file.type === "image/webp" && file.size <= 512 * 1024) return file;
+    if (App.toWebp) {
+      const converted = await App.toWebp(file, { maxEdge: 1600, quality: 0.84 });
+      if (converted) return converted;
+    }
     return new Promise((resolve) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
         URL.revokeObjectURL(url);
-        const maxSide = 1440;
+        const maxSide = 1600;
         const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -286,15 +291,13 @@
         const ctx = c.getContext("2d");
         if (!ctx) return resolve(file);
         ctx.drawImage(img, 0, 0, w, h);
-        const outType = file.type === "image/png" ? "image/png" : "image/jpeg";
         c.toBlob((blob) => {
-          if (blob && blob.size > 0 && blob.size < file.size) {
-            const ext = outType === "image/png" ? "png" : "jpg";
-            resolve(new File([blob], (file.name || "image").replace(/\.[^.]+$/, "") + "." + ext, { type: outType }));
+          if (blob && blob.size > 0 && blob.type === "image/webp" && (file.type !== "image/webp" || scale < 1 || blob.size < file.size)) {
+            resolve(new File([blob], (file.name || "image").replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" }));
           } else {
             resolve(file);
           }
-        }, outType, 0.85);
+        }, "image/webp", 0.84);
       };
       img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
       img.src = url;
@@ -305,6 +308,7 @@
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", url, true);
+      xhr.timeout = 25000;
       if (contentType) xhr.setRequestHeader("Content-Type", contentType);
       xhr.upload.onprogress = (ev) => {
         if (!ev.lengthComputable) return;
@@ -322,6 +326,7 @@
         else reject(new Error(`Direct upload failed (${xhr.status})`));
       };
       xhr.onerror = () => reject(new Error("Network error during direct upload"));
+      xhr.ontimeout = () => reject(new Error("Upload timed out — please check your connection and try again"));
       xhr.onabort = () => reject(new Error("Upload aborted"));
       xhr.send(file);
     });
@@ -342,6 +347,7 @@
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", presign.upload_url, true);
+      xhr.timeout = 25000;
       xhr.upload.onprogress = (ev) => {
         if (!ev.lengthComputable) return;
         const frac = ev.loaded / Math.max(1, ev.total);
@@ -373,6 +379,7 @@
         resolve(url);
       };
       xhr.onerror = () => reject(new Error("Network error during Cloudinary upload"));
+      xhr.ontimeout = () => reject(new Error("Upload timed out — please check your connection and try again"));
       xhr.onabort = () => reject(new Error("Upload aborted"));
       xhr.send(form);
     });
@@ -438,21 +445,22 @@
     }
 
     emitProgress(onProgress, 96, { stage: "confirming", message: "Saving metadata..." });
+    const deliveryUrl = App.cdnUrl ? App.cdnUrl(confirmedPublicUrl) : confirmedPublicUrl;
     const confirmed = await api.post("/media/confirm", {
       media_type: kind,
       storage_provider: presign.provider,
       object_key: presign.object_key,
-      public_url: confirmedPublicUrl,
+      public_url: deliveryUrl,
       bytes: readyFile.size,
       duration_sec: durationSec,
-    });
+    }, { timeoutMs: 25000 });
 
     emitProgress(onProgress, 100, { stage: "done", message: "Complete" });
     return {
       asset: confirmed && confirmed.asset ? confirmed.asset : null,
       provider: presign.provider,
       object_key: presign.object_key,
-      public_url: confirmedPublicUrl,
+      public_url: deliveryUrl,
       bytes: readyFile.size,
       duration_sec: durationSec,
       content_type: finalMime,
@@ -722,12 +730,13 @@
         return { items: [], page, per_page: perPage, has_next: false };
       }
     },
-    async gifsSearch(q, page = 1, perPage = 24) {
+    async gifsSearch(q, page = 1, perPage = 24, opts) {
       const term = (q || "").trim();
       if (!term) return klipyApi.gifsTrending(page, perPage);
       try {
-        return await api.get(`/klipy/gifs/search?q=${encodeURIComponent(term)}&page=${page}&per_page=${perPage}`);
+        return await api.get(`/klipy/gifs/search?q=${encodeURIComponent(term)}&page=${page}&per_page=${perPage}`, opts);
       } catch (e) {
+        if (e && e.name === "AbortError") throw e;
         return { items: [], page, per_page: perPage, has_next: false };
       }
     },
@@ -762,12 +771,13 @@
         return { items: [], page, per_page: perPage, has_next: false };
       }
     },
-    async stickersSearch(q, page = 1, perPage = 24) {
+    async stickersSearch(q, page = 1, perPage = 24, opts) {
       const term = (q || "").trim();
       if (!term) return klipyApi.stickersTrending(page, perPage);
       try {
-        return await api.get(`/klipy/stickers/search?q=${encodeURIComponent(term)}&page=${page}&per_page=${perPage}`);
+        return await api.get(`/klipy/stickers/search?q=${encodeURIComponent(term)}&page=${page}&per_page=${perPage}`, opts);
       } catch (e) {
+        if (e && e.name === "AbortError") throw e;
         return { items: [], page, per_page: perPage, has_next: false };
       }
     },
@@ -871,19 +881,20 @@
 
   const stickerApi = {
     explore: (q = "", limit = 30) => api.get(`/stickers/explore?q=${encodeURIComponent(q)}&limit=${limit}`),
-    search: async (q = "", limit = 30, page = 1) => {
+    search: async (q = "", limit = 30, page = 1, opts) => {
       const term = String(q || "").trim();
       const ck = `${term.toLowerCase()}|${limit}|${page}`;
       if (searchCache.has(ck)) return searchCache.get(ck);
       let res = null;
       try {
-        res = await api.get(`/stickers/search?q=${encodeURIComponent(term)}&limit=${limit}&page=${page}`);
+        res = await api.get(`/stickers/search?q=${encodeURIComponent(term)}&limit=${limit}&page=${page}`, opts);
       } catch (e) {
+        if (e && e.name === "AbortError") throw e;
         res = { query: term, stickers: [], packs: [] };
       }
       const list = Array.isArray(res && res.stickers) ? res.stickers.slice() : [];
       if (list.length < 10) {
-        const kRes = await klipyApi.stickersSearch(term, page, Math.max(12, limit - list.length));
+        const kRes = await klipyApi.stickersSearch(term, page, Math.max(12, limit - list.length), opts);
         const seen = new Set(list.map((s) => s.image_url));
         ((kRes && kRes.items) || []).forEach((s) => {
           const u = s.url || s.md_url || s.preview_url;
@@ -1578,37 +1589,47 @@
         <div class="wa-srch-sec"><h4>More stickers</h4><div class="wa-srch-stk-grid" id="wa-srch-more"><div class="spinner" style="grid-column:1/-1"></div></div></div>
       `;
 
-      const [kRes, stRes] = await Promise.all([
-        klipyApi.stickersSearch(term, 1, 24),
-        stickerApi.search(term, 24),
-      ]);
-      if (!el.isConnected || mySeq !== seq || mode !== "sticker") return;
-      const moreEl = $("#wa-srch-more", bodyEl);
-      if (moreEl) {
-        hasMore = !!(kRes && kRes.has_next);
-        let moreHtml = "";
-        ((kRes && kRes.items) || []).forEach((s) => {
-          const u = s.url || s.image_url;
-          if (!u || seen.has(u)) return;
-          seen.add(u);
-          moreHtml += klipyStkTileHtml(s);
-        });
-        ((stRes && stRes.stickers) || []).forEach((s) => {
-          if (!s || !s.image_url || seen.has(s.image_url)) return;
-          seen.add(s.image_url);
-          moreHtml += `<button type="button" class="wa-srch-stk" data-srch-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || "Sticker")}" data-pt="${esc(s.pack_title || "Stickers")}"><img src="${esc(s.image_url)}" alt="" loading="lazy"></button>`;
-        });
-        moreEl.innerHTML = moreHtml
-          || (myHits.length ? "" : (App.emptyTeach ? `<div style="grid-column:1/-1">${App.emptyTeach({ icon: "sticker", title: `No stickers matched "${String(rawTerm).trim()}"`, text: "Search ignores punctuation and handles typos. Try:", chips: ["Happy", "Love", "Haha", "Sad", "Wow"], target: "#wa-srch-q" })}</div>` : `<p class="muted small" style="grid-column:1/-1;padding:18px;text-align:center">No stickers found for "${esc(term)}".</p>`));
+      try {
+        const [kRes, stRes] = await Promise.all([
+          klipyApi.stickersSearch(term, 1, 24, { signal: searchSig }),
+          stickerApi.search(term, 24, 1, { signal: searchSig }),
+        ]);
+        if (!el.isConnected || mySeq !== seq || mode !== "sticker" || (searchSig && searchSig.aborted)) return;
+        const moreEl = $("#wa-srch-more", bodyEl);
+        if (moreEl) {
+          hasMore = !!(kRes && kRes.has_next);
+          let moreHtml = "";
+          ((kRes && kRes.items) || []).forEach((s) => {
+            const u = s.url || s.image_url;
+            if (!u || seen.has(u)) return;
+            seen.add(u);
+            moreHtml += klipyStkTileHtml(s);
+          });
+          ((stRes && stRes.stickers) || []).forEach((s) => {
+            if (!s || !s.image_url || seen.has(s.image_url)) return;
+            seen.add(s.image_url);
+            moreHtml += `<button type="button" class="wa-srch-stk" data-srch-send-stk data-u="${esc(s.image_url)}" data-t="${esc(s.emoji_tag || "Sticker")}" data-pt="${esc(s.pack_title || "Stickers")}"><img src="${esc(s.image_url)}" alt="" loading="lazy" decoding="async"></button>`;
+          });
+          moreEl.innerHTML = moreHtml
+            || (myHits.length ? "" : (App.emptyTeach ? `<div style="grid-column:1/-1">${App.emptyTeach({ icon: "sticker", title: `No stickers matched "${String(rawTerm).trim()}"`, text: "Search ignores punctuation and handles typos. Try:", chips: ["Happy", "Love", "Haha", "Sad", "Wow"], target: "#wa-srch-q" })}</div>` : `<p class="muted small" style="grid-column:1/-1;padding:18px;text-align:center">No stickers found for "${esc(term)}".</p>`));
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
       }
     };
 
-    let debounceT = 0;
+    let debounceT = 0, searchAc = null, searchSig = null;
+    const triggerSearch = () => {
+      if (searchAc) { try { searchAc.abort(); } catch (_) {} }
+      searchAc = new AbortController();
+      searchSig = searchAc.signal;
+      runSearch();
+    };
     qInp.addEventListener("input", () => {
       srchCat = "";
       el.querySelectorAll("[data-srch-cat]").forEach((b) => b.classList.remove("on"));
       clearTimeout(debounceT);
-      debounceT = setTimeout(runSearch, 350);
+      debounceT = setTimeout(triggerSearch, 300);
     });
     bodyEl.addEventListener("scroll", () => {
       if (bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 240) loadMore();

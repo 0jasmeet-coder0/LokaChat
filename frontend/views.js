@@ -129,14 +129,14 @@
     // 1. Your Story + Unwatched Stories first
     if (withAdd) {
       html += `<div class="story-item story-own" ${mine ? `data-action="open-story" data-id="${esc(S.user.id)}"` : 'data-action="add-story"'}>
-        <span class="story-av-wrap"><span class="story-add">${avatar(S.user, "l", mine ? (groupSeen(mine) ? "seen" : "new") : null, mine ? S.user.id : null)}
+        <span class="story-av-wrap"><span class="story-add">${avatar(S.user, "l", mine ? (groupSeen(mine) ? "seen" : "new") : null, mine ? S.user.id : null, { eager: true })}
         <span class="plus" data-action="add-story" aria-label="Add to story">${STORY_PLUS_SVG}</span></span></span><span class="nm ellipsis">Your story</span></div>`;
     } else if (mine) {
-      html += `<div class="story-item ${groupSeen(mine) ? "story-seen" : ""}" data-action="open-story" data-id="${esc(S.user.id)}"><span class="story-av-wrap">${avatar(S.user, "l", groupSeen(mine) ? "seen" : "new", S.user.id)}</span>
+      html += `<div class="story-item ${groupSeen(mine) ? "story-seen" : ""}" data-action="open-story" data-id="${esc(S.user.id)}"><span class="story-av-wrap">${avatar(S.user, "l", groupSeen(mine) ? "seen" : "new", S.user.id, { eager: true })}</span>
         <span class="nm ellipsis">Your story</span></div>`;
     }
-    unseen.forEach((g) => {
-      html += `<div class="story-item" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "new", g.author.id)}</span>
+    unseen.forEach((g, idx) => {
+      html += `<div class="story-item" data-action="open-story" data-id="${esc(g.author.id)}"><span class="story-av-wrap">${avatar(g.author, "l", "new", g.author.id, { eager: idx < 4 })}</span>
         <span class="nm ellipsis">${esc(handleOf(g.author))}${App.verifiedBadge(g.author)}</span></div>`;
     });
 
@@ -238,13 +238,16 @@
   // ============================================================ cards
   const kindIcon = (p) => (p.type === "photo" ? "image" : p.type === "clip" ? "clips" : "play");
   const kindLabel = (p) => (p.type === "photo" ? "Photo" : p.type === "clip" ? "Reel" : "Video");
-  App.postThumb = (p) => p.poster_url || (p.type === "photo" || p.type === "community" ? p.media_url : "") || "";
+  App.postThumb = (p) => {
+    const raw = p.poster_url || (p.type === "photo" || p.type === "community" ? p.media_url : "") || "";
+    return raw && App.cdnUrl ? App.cdnUrl(raw) : raw;
+  };
 
   function vcard(p) {
     if (p.type === "community") return ccard(p);
     const thumb = App.postThumb(p);
     return `<article class="vcard" data-action="open-post" data-id="${esc(p.id)}">
-      <div class="thumb" ${isVideo(p) ? `data-prev="${esc(p.media_url)}"` : ""}>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : ""}
+      <div class="thumb" ${isVideo(p) ? `data-prev="${esc(p.media_url)}"` : ""}>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async">` : ""}
         ${App.sponsBadge(p)}<span class="kind">${icon(kindIcon(p))}${kindLabel(p)}</span>
         ${p.duration ? `<span class="dur">${App.dur(p.duration)}</span>` : ""}</div>
       <div class="vmeta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
@@ -264,7 +267,7 @@
         <div class="grow"><b>${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</b><div class="muted small">@${esc(p.author.username)} · ${App.timeAgo(p.created_at)}</div></div></div>
       ${p.title ? `<h3 class="c-title">${esc(p.title)}</h3>` : ""}
       ${p.caption ? `<p class="c-text">${esc(p.caption)}</p>` : ""}
-      ${p.media_url ? `<img class="c-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}
+      ${p.media_url ? `<img class="c-img" src="${esc(App.cdnUrl ? App.cdnUrl(p.media_url) : p.media_url)}" alt="" loading="lazy" decoding="async">` : ""}
       <div class="row c-actions">${likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}">${icon("comment")}<span class="n" data-ccount="${esc(p.id)}">${App.num(p.comments)}</span></button>
         <button class="chip-btn" data-action="share" data-id="${esc(p.id)}">${icon("share")}</button><span class="grow"></span>${saveBtn(p)}
         ${p.author.id === S.user.id ? `<button class="chip-btn" data-action="delete-post" data-id="${esc(p.id)}" aria-label="Delete">${icon("trash")}</button>` : ""}</div></article>`;
@@ -303,13 +306,11 @@
 
   async function syncServerSave(p, wantSaved) {
     if (!!p.saved === !!wantSaved) return !!p.saved;
+    const prevSaved = !!p.saved;
+    const sc = App.cacheGet("feed:saved");
+    const prevSc = Array.isArray(sc) ? sc.slice() : null;
     p.saved = !!wantSaved;
     paintSaveBtns(p.id, p.saved);
-    let r = await api.post("/posts/save", { post_id: p.id });
-    if (!!r.saved !== !!wantSaved) r = await api.post("/posts/save", { post_id: p.id });
-    p.saved = !!r.saved;
-    paintSaveBtns(p.id, p.saved);
-    const sc = App.cacheGet("feed:saved");
     if (Array.isArray(sc)) {
       const idx = sc.findIndex((x) => x.id === p.id);
       if (p.saved && idx < 0) sc.unshift(p);
@@ -318,7 +319,23 @@
       App.cacheDrop("feed:saved");
     }
     if (App.refreshYou) App.refreshYou();
-    return p.saved;
+    try {
+      let r = await api.post("/posts/save", { post_id: p.id });
+      if (!!r.saved !== !!wantSaved) r = await api.post("/posts/save", { post_id: p.id });
+      p.saved = !!r.saved;
+      paintSaveBtns(p.id, p.saved);
+      if (App.refreshYou) App.refreshYou();
+      return p.saved;
+    } catch (e) {
+      p.saved = prevSaved;
+      paintSaveBtns(p.id, prevSaved);
+      if (prevSc && Array.isArray(App.cacheGet("feed:saved"))) {
+        const curSc = App.cacheGet("feed:saved");
+        curSc.splice(0, curSc.length, ...prevSc);
+      }
+      if (App.refreshYou) App.refreshYou();
+      throw e;
+    }
   }
 
   let saveToastEl = null, saveToastTimer = 0;
@@ -517,25 +534,74 @@
     if (isReelPost(p)) dm.reelsHide = dm.reelsHide.filter((id) => id !== p.id);
     else dm.laterHide = dm.laterHide.filter((id) => id !== p.id);
     setDefMeta(dm);
+    showSavedToast(p);
     try {
       await syncServerSave(p, true);
-      showSavedToast(p);
     } catch (e) {
-      p.saved = false;
-      paintSaveBtns(p.id, false);
+      hideSavedToast();
       fail(e, "Couldn't save");
     }
   };
   App.actions["delete-post"] = async (el) => {
-    if (!(await confirmBox("Delete this post?", "It will be removed permanently.", "Delete", true))) return;
-    await App.busy(el, async () => {
-      await api.del("/posts/" + el.dataset.id);
-      S.postCache.delete(el.dataset.id);
-      App.cacheDrop("feed:", "stories", "mine:", "profile:", "history");
-      App.closeAllModals(); App.closeDrawers();
-      toast("Deleted");
-      if (S.route === "watch") App.go("/home"); else { if (App.paintFeed) App.paintFeed(); if (App.refreshYou) App.refreshYou(); }
+    const id = el.dataset.id;
+    const snapPost = S.postCache.get(id);
+    const cacheKeys = ["feed:recommended", "feed:following", "feed:clips", "feed:community", "feed:saved", "feed:liked", "feed:liked_reels", "mine:all", "explore"];
+    const cacheSnap = [];
+    cacheKeys.forEach((ck) => {
+      const arr = App.cacheGet(ck);
+      if (!Array.isArray(arr)) return;
+      const idx = arr.findIndex((x) => x && x.id === id);
+      if (idx >= 0) {
+        cacheSnap.push({ ck, idx, item: arr[idx] });
+        arr.splice(idx, 1);
+      }
     });
+    S.postCache.delete(id);
+    App.closeAllModals(); App.closeDrawers();
+    const cards = Array.from(document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`)).filter((n) => n.matches(".ccard, .vcard, .p1-card, .p1-reel, .next-item"));
+    cards.forEach((c) => {
+      if (App.collapseAndRemove) c._v34Restorer = App.collapseAndRemove(c, { keepDom: true });
+      else c.hidden = true;
+    });
+    if (S.route === "watch") App.go("/home");
+    else if (App.refreshYou) App.refreshYou();
+
+    const restore = () => {
+      if (snapPost) S.postCache.set(id, snapPost);
+      cacheSnap.forEach(({ ck, idx, item }) => {
+        const arr = App.cacheGet(ck);
+        if (Array.isArray(arr) && !arr.some((x) => x && x.id === id)) arr.splice(Math.min(idx, arr.length), 0, item);
+      });
+      cards.forEach((c) => { c.hidden = false; c.classList.remove("v34-collapse"); c.style.height = ""; c.style.opacity = ""; });
+      if (App.paintFeed) App.paintFeed(true);
+      if (App.paintPage1) App.paintPage1(true);
+      if (App.refreshYou) App.refreshYou();
+    };
+
+    let undone = false;
+    const commitTimer = setTimeout(async () => {
+      if (undone) return;
+      try {
+        await api.del("/posts/" + encodeURIComponent(id));
+        App.cacheDrop("stories", "mine:", "profile:", "history");
+        cards.forEach((c) => c.remove());
+      } catch (e) {
+        restore();
+        fail(e, "Couldn't delete");
+      }
+    }, 5000);
+
+    if (App.toastUndo) {
+      App.toastUndo("Post deleted", () => {
+        undone = true;
+        clearTimeout(commitTimer);
+        restore();
+        toast("Post restored");
+      }, 5000);
+    } else {
+      clearTimeout(commitTimer);
+      api.del("/posts/" + encodeURIComponent(id)).catch((e) => { restore(); fail(e, "Couldn't delete"); });
+    }
   };
 
   // ---------- hover-to-preview (muted live preview inside the thumbnail) ----------
@@ -641,7 +707,7 @@
     }
     if (!posts) {
       if ($(".p1-feed, .grid, .community, .x-feed", box)) return;
-      box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = '<div class="spinner"></div>'; return;
+      box.dataset.tab = ""; box._p1Sig = ""; box.innerHTML = App.skeletonCards ? App.skeletonCards(4, "grid") : '<div class="spinner"></div>'; return;
     }
     const sig = `${tab}|${App.cacheFetchedAt ? App.cacheFetchedAt("feed:" + tab) : ""}|${posts.length}|${posts[0] ? posts[0].id : ""}`;
     if (!forcePaint && box.dataset.tab === tab && box._renderedSig === sig && $(".p1-feed, .grid, .community, .x-feed", box)) return;

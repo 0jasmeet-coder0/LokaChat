@@ -84,45 +84,45 @@
   };
 
   // ============================================================ feed
-  const adCard = (p) => `<article class="p1-ad x-ad">
+  const adCard = (p, eager) => `<article class="p1-ad x-ad">
     <div class="p1-media" data-action="open-post" data-id="${esc(p.id)}">${isVid(p)
-      ? `<video data-auto src="${esc(p.media_url)}" poster="${esc(p.poster_url || "")}" muted loop playsinline preload="metadata"></video>`
-      : `<img src="${esc(App.postThumb(p))}" alt="">`}<div class="vp-cc"></div></div>
+      ? `<video data-auto src="${esc(p.media_url)}" poster="${esc(App.cdnUrl ? App.cdnUrl(p.poster_url || "") : (p.poster_url || ""))}" muted loop playsinline preload="metadata"></video>`
+      : `<img src="${esc(App.postThumb(p))}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async"${eager ? ' fetchpriority="high"' : ""}>`}<div class="vp-cc"></div></div>
     ${isVid(p) ? pills() : ""}
-    <div class="p1-foot">${avatar(p.author, "s")}<div class="grow"><b class="ellipsis">${esc(p.title || p.caption || "Sponsored")}</b>
+    <div class="p1-foot">${avatar(p.author, "s", null, null, { eager })}<div class="grow"><b class="ellipsis">${esc(p.title || p.caption || "Sponsored")}</b>
       <div class="muted small ellipsis">Sponsored · ${esc(p.author.display_name)}</div></div>${App.adCta(p)}</div></article>`;
 
   function pills() {
     return `<div class="p1-pills"><button type="button" data-action="p1-mute" aria-label="Unmute">${icon("mute")}</button><button type="button" data-p="cc" data-action="p1-cc" aria-label="Captions">CC</button></div>`;
   }
 
-  const videoCard = (p) => `<article class="p1-card x-ad">
+  const videoCard = (p, eager) => `<article class="p1-card x-ad">
     <div class="p1-media" data-action="open-post" data-id="${esc(p.id)}">${isVid(p)
-      ? `<video data-auto ${p.poster_url ? `poster="${esc(p.poster_url)}" preload="none"` : 'preload="metadata"'} src="${esc(p.media_url)}" muted loop playsinline></video>`
-      : `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">`}<div class="vp-cc"></div>
+      ? `<video data-auto ${p.poster_url ? `poster="${esc(App.cdnUrl ? App.cdnUrl(p.poster_url) : p.poster_url)}" preload="none"` : 'preload="metadata"'} src="${esc(p.media_url)}" muted loop playsinline></video>`
+      : `<img src="${esc(App.postThumb(p))}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async">`}<div class="vp-cc"></div>
       ${p.duration ? `<span class="p1-dur">${App.dur(p.duration)}</span>` : ""}</div>
     ${isVid(p) ? pills() : ""}
-    <div class="p1-meta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s")}</span>
+    <div class="p1-meta"><span data-action="open-profile" data-user="${esc(p.author.username)}">${avatar(p.author, "s", null, null, { eager })}</span>
       <div class="grow" data-action="open-post" data-id="${esc(p.id)}"><b>${esc(p.title || p.caption || "Untitled")}</b>
         <div class="muted small p1-line"><span class="ellipsis">${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</span>${eyeViews(p.views)}<span>${App.timeAgo(p.created_at)}</span></div></div>
       <div class="p1-acts">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button>
         ${App.saveBtn(p)}<button class="chip-btn" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="More">${icon("more")}</button></div></div></article>`;
 
   const V_DOTS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5.5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="18.5" r="1.75"/></svg>';
-  const reelCard = (p) => `<div class="p1-reel" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata"></video>`}
+  const reelCard = (p, idx, eager) => `<div class="p1-reel" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="${eager && idx < 2 ? "eager" : "lazy"}" decoding="async">` : `<video src="${esc(p.media_url)}#t=0.1" muted preload="metadata"></video>`}
     <button type="button" class="p1-dots" data-action="p1-reel-menu" data-id="${esc(p.id)}" aria-label="Reel options">${V_DOTS}</button>
     <div class="p1-reel-meta"><b>${esc(p.title || p.caption || "")}</b></div></div>`;
 
   /** Takes up to `want` reels off the list. */
-  function reelShelf(list, want = 4) {
+  function reelShelf(list, want = 4, eager = false) {
     const n = Math.min(want, list.length);
     if (n < 2) return "";
     return `<section class="p1-shelf"><div class="p1-shelf-h">${icon("clips")}<b class="grow">Reels</b><button type="button" class="p1-dots" data-action="p1-shelf-menu" aria-label="Reels options">${icon("more")}</button></div>
-      <div class="p1-reels">${list.splice(0, n).map(reelCard).join("")}</div></section>`;
+      <div class="p1-reels">${list.splice(0, n).map((p, i) => reelCard(p, i, eager)).join("")}</div></section>`;
   }
 
   const communitySlide = (p) => `<article class="x-comm card" data-dbl="like-post" data-id="${esc(p.id)}"><div class="row">${avatar(p.author, "s")}<b class="grow">${esc(p.author.display_name)}${App.verifiedBadge(p.author)}</b></div>
-    ${p.title ? `<b>${esc(p.title)}</b>` : ""}${p.caption ? `<p class="x-text">${esc(p.caption)}</p>` : ""}${p.media_url ? `<img class="x-img" src="${esc(p.media_url)}" alt="" loading="lazy">` : ""}
+    ${p.title ? `<b>${esc(p.title)}</b>` : ""}${p.caption ? `<p class="x-text">${esc(p.caption)}</p>` : ""}${p.media_url ? `<img class="x-img" src="${esc(App.cdnUrl ? App.cdnUrl(p.media_url) : p.media_url)}" alt="" loading="lazy" decoding="async">` : ""}
     <div class="row">${App.likeBtn(p)}<button class="chip-btn" data-action="comments" data-id="${esc(p.id)}" aria-label="Comments">${icon("comment")}</button></div></article>`;
 
   const reelFillRequested = new WeakSet();
@@ -181,18 +181,18 @@
     if (!ads.length && reels.length < 2 && !comm.length && !videos.length) { box._p1Sig = ""; return; }   // keep the empty state
     App.remember(ads.concat(reels, comm, videos));
 
-    let html = ads.length ? adCard(ads.shift()) : "";
+    let html = ads.length ? adCard(ads.shift(), true) : "";
     html += document.getElementById("v28-ad-slot") ? '<div class="v28-ad-slot home-ad-slot" data-placement="home"></div>' : '<div id="v28-ad-slot" class="v28-ad-slot home-ad-slot" data-placement="home"></div>';
     if (tab === "live") html += '<p class="muted center p1-note">No one is live right now. Here is what to watch meanwhile.</p>';
-    html += reelShelf(reels, 4);
+    html += reelShelf(reels, 4, true);
     const tunes = [];
     main.concat(clips).forEach((p) => { const t = App.parseMusic(p.music); if (t && t.url && !tunes.some((x) => x.url === t.url)) tunes.push(t); });
     if (tunes.length) html += `<section class="p1-box"><h3 class="x-h">${icon("music")}Music</h3><div class="x-carousel hscroll">${tunes.slice(0, 6).map((t) => `<div class="x-tune"><b class="ellipsis">${esc(t.title)}</b><span class="muted small ellipsis">${esc(t.artist || "")}</span>${App.audioChip(t.url, { start: t.start, len: t.len })}</div>`).join("")}</div></section>`;
     if (comm.length) html += `<section class="p1-box"><h3 class="x-h">${icon("users")}Communities</h3><div class="x-carousel hscroll">${comm.map(communitySlide).join("")}</div></section>`;
     for (let i = 0, block = 0; i < videos.length; i += 3, block++) {
-      html += `<div class="p1-grid">${videos.slice(i, i + 3).map(videoCard).join("")}</div>`;
-      if (block % 2 === 0 && !fewer) html += reelShelf(reels, 4);
-      else if (ads.length) html += adCard(ads.shift());
+      html += `<div class="p1-grid">${videos.slice(i, i + 3).map((v, vi) => videoCard(v, block === 0 && vi === 0)).join("")}</div>`;
+      if (block % 2 === 0 && !fewer) html += reelShelf(reels, 4, false);
+      else if (ads.length) html += adCard(ads.shift(), false);
     }
     box.innerHTML = `<div class="p1-feed">${html}</div>`;
     watch(box);

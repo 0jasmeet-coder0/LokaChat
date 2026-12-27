@@ -445,14 +445,15 @@
   const art = (t) => {
     let h = 0; for (const c of String(t.title)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const d = DUOS[h % DUOS.length], bg = `background:linear-gradient(135deg,${d[0]},${d[1]})`;
-    return t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" style="${bg}">` : `<span class="v21-art" style="${bg}">${esc(String(t.title).charAt(0).toUpperCase())}</span>`;
+    return t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy" decoding="async" style="${bg}">` : `<span class="v21-art" style="${bg}">${esc(String(t.title).charAt(0).toUpperCase())}</span>`;
   };
   const cache = new Map();
-  async function search(q) {
+  async function search(q, opts) {
     if (cache.has(q)) return cache.get(q);
+    const o = opts || {};
     const make = (t, dur) => { const s = App.safeTrack(t); return s && Object.assign(s, { dur }); };
     // v25: iTunes Search API, 300x300 artwork, 30 s .m4a previews
-    const r = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=25&term=" + encodeURIComponent(q));
+    const r = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=25&term=" + encodeURIComponent(q), o.signal ? { signal: o.signal } : undefined);
     if (!r.ok) throw new Error("Song search failed");
     const out = ((await r.json()).results || []).filter((x) => x.previewUrl).map((x) => make({ title: x.trackName, artist: x.artistName, url: x.previewUrl, cover: String(x.artworkUrl100 || "").replace("100x100", "300x300") }, (x.trackTimeMillis || 0) / 1000)).filter(Boolean);
     if (out.length) cache.set(q, out);
@@ -486,7 +487,7 @@
   App.musicLibrary = (opts) => {
     opts = opts || {};
     const canClip = opts.clip !== false;
-    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = CLIP, dur = CLIP, m = null, drag = false, grab = 0, quickTimer = 0;
+    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = CLIP, dur = CLIP, m = null, drag = false, grab = 0, quickTimer = 0, searchAc = null;
     const saved = (url) => (App.cacheGet("audios") || []).some((a) => a.url === url);
     const play = () => { App.stopChip(); App.playClip({ url: sel.url, start, len: canClip || opts.quickPick ? len : 0 }); };
     const paint = () => {
@@ -500,10 +501,13 @@
     };
     const load = async () => {
       const my = ++seq, box = $(".lib10-list", m.el); if (!box) return;
+      if (searchAc) { try { searchAc.abort(); } catch (_) {} searchAc = null; }
+      searchAc = new AbortController();
+      const sig = searchAc.signal;
       $$("[data-tab10]", m.el).forEach((b) => b.classList.toggle("on", !query && b.dataset.tab10 === tab));
       box.innerHTML = '<div class="spinner"></div>';
-      try { const r = query.length >= 2 ? await search(query) : await tracksFor(tab); if (my === seq) { list = r; paint(); } }
-      catch (e) { if (my === seq) box.innerHTML = `<p class="muted small center">${esc(App.errText(e))}</p>`; }
+      try { const r = query.length >= 2 ? await search(query, { signal: sig }) : await tracksFor(tab); if (my === seq && !sig.aborted) { list = r; paint(); } }
+      catch (e) { if (my === seq && (!e || e.name !== "AbortError")) box.innerHTML = `<p class="muted small center">${esc(App.errText(e))}</p>`; }
     };
     m = modal(`<div class="lib10-body"><h3>${esc(opts.title || "Music")}</h3><input class="lib10-q" type="search" placeholder="Search songs or artists" autocomplete="off">
       <div class="lib10-tabs">${TABS.map(([k, l]) => `<button type="button" data-tab10="${k}">${l}</button>`).join("")}</div><div class="lib10-list"></div>
@@ -596,7 +600,7 @@
       }
     });
     $(".lib10-q", m.el).addEventListener("input", () => $$(".lib10-list img", m.el).forEach((im) => im.removeAttribute("src")));
-    $(".lib10-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); load(); }, 350));
+    $(".lib10-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); load(); }, 300));
     App.loadAudios().then(paint).catch(() => {});
     load();
     return m;

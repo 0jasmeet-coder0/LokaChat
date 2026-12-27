@@ -1066,9 +1066,12 @@
         toast(ef.id === "normal" ? "Effect removed" : `Applied ${ef.name}`);
       }
     });
-    $("[data-ef-search]", root).addEventListener("input", (e) => {
-      searchQ = e.target.value || "";
+    const debEfSearch = App.debounce ? App.debounce((val) => {
+      searchQ = val || "";
       renderRestyleGrid();
+    }, 300) : (val) => { searchQ = val || ""; renderRestyleGrid(); };
+    $("[data-ef-search]", root).addEventListener("input", (e) => {
+      debEfSearch(e.target.value || "");
     });
     settingsBack.addEventListener("click", (e) => { if (e.target === settingsBack) settingsBack.hidden = true; });
 
@@ -1092,12 +1095,17 @@
       const cap = (reviewCap.value || "").trim();
       const postType = mode === "REEL" ? "clip" : mode === "POST" ? (captured.isVideo ? "video" : "photo") : "story";
       const vis = mode === "POST" || mode === "REEL" ? "public" : "followers";
-      const mime = captured.mime || (captured.isVideo ? "video/webm" : "image/jpeg");
-      const ext = captured.isVideo ? (mime.includes("mp4") ? "mp4" : "webm") : (mime.includes("png") ? "png" : "jpg");
+      let uploadBlob = captured.blob;
+      let mime = captured.mime || (captured.isVideo ? "video/webm" : "image/jpeg");
+      if (!captured.isVideo && uploadBlob && !(App.isGifFile && App.isGifFile(uploadBlob)) && App.toWebp) {
+        uploadBlob = await App.toWebp(uploadBlob, { maxEdge: 1600, quality: 0.84 });
+        if (uploadBlob && uploadBlob.type) mime = uploadBlob.type;
+      }
+      const ext = captured.isVideo ? (mime.includes("mp4") ? "mp4" : "webm") : (mime.includes("webp") ? "webp" : (mime.includes("png") ? "png" : "jpg"));
       toast(mode === "INSTANTS" ? "Sending Instant..." : mode === "POST" ? "Sharing post..." : "Adding to your story...");
       try {
         const path = `${S.user.id}/${crypto.randomUUID()}/media.${ext}`;
-        await api.upload(path, captured.blob, mime);
+        await api.upload(path, uploadBlob, mime);
         await api.post("/posts/create", {
           type: postType,
           title: mode === "POST" ? (cap.slice(0, 80) || "New photo") : mode === "REEL" ? (cap.slice(0, 80) || "New reel") : "",

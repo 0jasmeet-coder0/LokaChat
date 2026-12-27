@@ -16,12 +16,19 @@ from datetime import datetime, timezone
 from typing import Any, List, Literal, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from config import settings
 from database import get_db, public_url as sb_public_url
 from models import check_uuid
+from redis_cache import cache
+
+try:
+    from http_pool import CircuitOpenError, safe_sync_request
+except ImportError:  # pragma: no cover
+    CircuitOpenError = RuntimeError
+    safe_sync_request = None
 
 try:
     import httpx
@@ -519,13 +526,14 @@ def build_router(h) -> APIRouter:
     # 2. Cost-Controlled On-Demand AI Guardrails (8-Layer Stack)
     # ================================================================
     @r.post("/ai/on-demand")
-    async def ai_on_demand(body: AiOnDemandIn, user: dict = me):
+    async def ai_on_demand(body: AiOnDemandIn, bg: BackgroundTasks, user: dict = me):
         t0 = time.monotonic()
         if scan_input_guardrail and body.question:
             blocked, trig = scan_input_guardrail(body.question)
             if blocked:
                 if log_ai_telemetry:
-                    log_ai_telemetry(
+                    bg.add_task(
+                        log_ai_telemetry,
                         route="/ai/on-demand", tool=body.feature_type,
                         latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
                         model_tier="none", guardrail_triggered=trig, status="blocked",
@@ -537,13 +545,14 @@ def build_router(h) -> APIRouter:
         if author.get("ai_summaries_allowed") is False:
             raise HTTPException(403, "The creator turned AI off for this video")
 
-        # 1a. Check 10-min in-memory TTL cache first — 0 DB/LLM calls
+        # 1a. Check 10-min TTL cache first — 0 DB/LLM calls
         mem_key = aurora_ttl_cache.make_key("ai_on_demand", post["id"], body.feature_type) if aurora_ttl_cache else ""
         if aurora_ttl_cache and mem_key:
             m_hit, m_val = aurora_ttl_cache.get(mem_key)
             if m_hit and isinstance(m_val, dict):
                 if log_ai_telemetry:
-                    log_ai_telemetry(
+                    bg.add_task(
+                        log_ai_telemetry,
                         route="/ai/on-demand", tool=body.feature_type,
                         latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
                         model_tier="none", status="ok",
@@ -568,7 +577,8 @@ def build_router(h) -> APIRouter:
             if aurora_ttl_cache and mem_key:
                 aurora_ttl_cache.set(mem_key, res_obj)
             if log_ai_telemetry:
-                log_ai_telemetry(
+                bg.add_task(
+                    log_ai_telemetry,
                     route="/ai/on-demand", tool=body.feature_type,
                     latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=True,
                     model_tier="none", status="ok",
@@ -724,7 +734,8 @@ def build_router(h) -> APIRouter:
         if aurora_ttl_cache and mem_key:
             aurora_ttl_cache.set(mem_key, {**res_out, "cached": True})
         if log_ai_telemetry:
-            log_ai_telemetry(
+            bg.add_task(
+                log_ai_telemetry,
                 route="/ai/on-demand", tool=body.feature_type,
                 latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
                 model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
@@ -734,19 +745,23 @@ def build_router(h) -> APIRouter:
     # ================================================================
     # 3. Shared WhatsApp-Style Sticker Packs + Stipop / Tenor Search
     # ================================================================
-    _sticker_cache: dict[str, tuple[float, Any]] = {}
-    _STICKER_CACHE_TTL = 300.0
+    _STICKER_CACHE_TTL = 300
 
     def _stk_cache_get(key: str):
-        hit = _sticker_cache.get(key)
-        if hit and (time.time() - hit[0]) < _STICKER_CACHE_TTL:
-            return hit[1]
-        return None
+        return cache.get_json(f"stk:{key}")
 
-    def _stk_cache_set(key: str, val: Any) -> None:
-        if len(_sticker_cache) > 120:
-            _sticker_cache.clear()
-        _sticker_cache[key] = (time.time(), val)
+    def _stk_cache_set(key: str, val: Any, ttl: int = _STICKER_CACHE_TTL) -> None:
+        cache.set_json(f"stk:{key}", val, ttl=ttl)
+
+    def _http_get(service: str, url: str, *, timeout: float = 5.5, **kwargs: Any):
+        if safe_sync_request is not None:
+            return safe_sync_request(service, "GET", url, timeout=timeout, **kwargs)
+        return httpx.get(url, timeout=timeout, **kwargs)
+
+    def _http_post(service: str, url: str, *, timeout: float = 5.0, **kwargs: Any):
+        if safe_sync_request is not None:
+            return safe_sync_request(service, "POST", url, timeout=timeout, **kwargs)
+        return httpx.post(url, timeout=timeout, **kwargs)
 
     def _stipop_key() -> str:
         return os.getenv("STIPOP_API_KEY", "").strip()
@@ -852,7 +867,7 @@ def build_router(h) -> APIRouter:
             if cached is not None:
                 return cached
             try:
-                res = httpx.get(f"{base}/categories", params={"customer_id": uid, "content_filter": "medium"}, timeout=5.0)
+                res = _http_get("klipy", f"{base}/categories", params={"customer_id": uid, "content_filter": "medium"}, timeout=5.0)
                 if res.status_code != 200:
                     return {"categories": [], "configured": True}
                 body = res.json() or {}
@@ -879,9 +894,9 @@ def build_router(h) -> APIRouter:
         if action == "recent":
             params = {"customer_id": uid, "page": page_num, "per_page": per, "content_filter": "medium"}
             try:
-                res = httpx.get(f"{base}/recent/{uid}", params=params, timeout=5.0)
+                res = _http_get("klipy", f"{base}/recent/{uid}", params=params, timeout=5.0)
                 if res.status_code == 404:
-                    res = httpx.get(f"{base}/recent", params=params, timeout=5.0)
+                    res = _http_get("klipy", f"{base}/recent", params=params, timeout=5.0)
                 if res.status_code != 200:
                     return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
                 raw_rows, has_next, cur_page = _klipy_extract_list(res.json() or {})
@@ -901,7 +916,7 @@ def build_router(h) -> APIRouter:
         if term:
             params["q"] = term
         try:
-            res = httpx.get(endpoint, params=params, timeout=5.5)
+            res = _http_get("klipy", endpoint, params=params, timeout=5.5)
             if res.status_code != 200:
                 return {"items": [], "page": page_num, "per_page": per, "has_next": False, "configured": True}
             raw_rows, has_next, cur_page = _klipy_extract_list(res.json() or {})
@@ -925,7 +940,7 @@ def build_router(h) -> APIRouter:
         if q:
             body["q"] = q.strip()[:120]
         try:
-            res = httpx.post(url, json=body, timeout=4.0)
+            res = _http_post("klipy", url, json=body, timeout=5.0)
             return {"ok": res.status_code < 400, "slug": clean_slug, "configured": True}
         except Exception:
             return {"ok": False, "slug": clean_slug, "configured": True}
@@ -948,7 +963,7 @@ def build_router(h) -> APIRouter:
             }
             if q:
                 params["q"] = q
-            res = httpx.get(endpoint, headers={"apikey": api_key}, params=params, timeout=4.5)
+            res = _http_get("stipop", endpoint, headers={"apikey": api_key}, params=params, timeout=5.0)
             if res.status_code != 200:
                 return []
             body = (res.json() or {}).get("body") or {}
@@ -991,7 +1006,7 @@ def build_router(h) -> APIRouter:
             }
             if q:
                 params["q"] = q
-            res = httpx.get(endpoint, headers={"apikey": api_key}, params=params, timeout=4.5)
+            res = _http_get("stipop", endpoint, headers={"apikey": api_key}, params=params, timeout=5.0)
             if res.status_code != 200:
                 return []
             body = (res.json() or {}).get("body") or {}
@@ -1061,7 +1076,7 @@ def build_router(h) -> APIRouter:
                 }
                 if term:
                     params["q"] = term
-                res = httpx.get(url, params=params, timeout=4.0)
+                res = _http_get("tenor", url, params=params, timeout=5.0)
                 if res.status_code == 200:
                     for item in (res.json() or {}).get("results") or []:
                         mf = item.get("media_formats") or {}
@@ -1088,7 +1103,7 @@ def build_router(h) -> APIRouter:
                 }
                 if term:
                     v1_params["q"] = term
-                res = httpx.get(v1_url, params=v1_params, timeout=3.5)
+                res = _http_get("tenor", v1_url, params=v1_params, timeout=5.0)
                 if res.status_code == 200:
                     for item in (res.json() or {}).get("results") or []:
                         media_list = item.get("media") or []
@@ -1113,12 +1128,15 @@ def build_router(h) -> APIRouter:
 
     def _supabase_search_stickers(q: str, viewer_id: str, limit: int = 30) -> tuple[list[dict], list[dict]]:
         term = (q or "").strip().lower()
-        qb = T("sticker_packs").select("*").eq("is_public", True)
-        try:
-            packs = h.rows(qb.order("is_default", desc=True).order("install_count", desc=True).order("created_at", desc=True).limit(40))
-        except Exception:
-            packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).limit(40))
-        hydrated = _hydrate_packs(packs, viewer_id)
+        hydrated = _stk_cache_get(f"sb:packs:{viewer_id}")
+        if hydrated is None:
+            qb = T("sticker_packs").select("*").eq("is_public", True)
+            try:
+                packs = h.rows(qb.order("is_default", desc=True).order("install_count", desc=True).order("created_at", desc=True).limit(40))
+            except Exception:
+                packs = h.rows(qb.order("install_count", desc=True).order("created_at", desc=True).limit(40))
+            hydrated = _hydrate_packs(packs, viewer_id)
+            _stk_cache_set(f"sb:packs:{viewer_id}", hydrated, ttl=300)
         matched_packs: list[dict] = []
         matched_stickers: list[dict] = []
         seen_urls: set[str] = set()
@@ -1253,11 +1271,12 @@ def build_router(h) -> APIRouter:
         if cached is not None:
             return {"pack": cached}
         try:
-            res = httpx.get(
+            res = _http_get(
+                "stipop",
                 f"https://messenger.stipop.io/v1/package/{clean_id}",
                 headers={"apikey": api_key},
                 params={"userId": str(user["id"])},
-                timeout=4.5,
+                timeout=5.0,
             )
             if res.status_code != 200:
                 raise HTTPException(404, "Sticker pack not found")
@@ -1358,6 +1377,7 @@ def build_router(h) -> APIRouter:
         ).execute()
 
         hydrated = _hydrate_packs([pack], user["id"])
+        cache.delete_prefix("stk:sb:packs:")
         return {"pack": hydrated[0]}
 
     @r.post("/stickers/install/{pack_id}")
@@ -1399,6 +1419,7 @@ def build_router(h) -> APIRouter:
             installed_now = True
 
         fresh_pack = h.first(T("sticker_packs").select("*").eq("id", pid)) or {**pack, "install_count": cur_count}
+        cache.delete_prefix("stk:sb:packs:")
         return {
             "installed": installed_now,
             "pack_id": pid,
@@ -1423,8 +1444,10 @@ def build_router(h) -> APIRouter:
         return _klipy_fetch("gifs", "recent", user["id"], page=page, per_page=per_page)
 
     @r.post("/klipy/gifs/share/{slug}")
-    def klipy_gifs_share(slug: str, q: str = "", user: dict = me):
-        return _klipy_share("gifs", slug, user["id"], q=q)
+    def klipy_gifs_share(slug: str, bg: BackgroundTasks, q: str = "", user: dict = me):
+        clean_slug = re.sub(r"[^a-zA-Z0-9_.-]+", "", (slug or "").strip())[:160]
+        bg.add_task(_klipy_share, "gifs", clean_slug, user["id"], q)
+        return {"ok": True, "queued": True, "slug": clean_slug, "configured": bool(_klipy_key())}
 
     @r.get("/klipy/stickers/trending")
     def klipy_stickers_trending(page: int = 1, per_page: int = 24, user: dict = me):
@@ -1443,7 +1466,9 @@ def build_router(h) -> APIRouter:
         return _klipy_fetch("stickers", "recent", user["id"], page=page, per_page=per_page)
 
     @r.post("/klipy/stickers/share/{slug}")
-    def klipy_stickers_share(slug: str, q: str = "", user: dict = me):
-        return _klipy_share("stickers", slug, user["id"], q=q)
+    def klipy_stickers_share(slug: str, bg: BackgroundTasks, q: str = "", user: dict = me):
+        clean_slug = re.sub(r"[^a-zA-Z0-9_.-]+", "", (slug or "").strip())[:160]
+        bg.add_task(_klipy_share, "stickers", clean_slug, user["id"], q)
+        return {"ok": True, "queued": True, "slug": clean_slug, "configured": bool(_klipy_key())}
 
     return r

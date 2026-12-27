@@ -449,9 +449,10 @@
       new MutationObserver(() => { sync(); if (S.msgTab === "channels") syncChannels(); }).observe(src, { childList: true, subtree: true });
       new MutationObserver(decorateNotes).observe(notes, { childList: true });
     }
+    const debChatChSync = App.debounce(() => { if (S.msgTab === "channels") syncChannels(); }, 300);
     $("#chat-q", pane).addEventListener("input", () => {
       view = "main";
-      if (S.msgTab === "channels") syncChannels();
+      debChatChSync();
     });
 
     // v35.1: Smoothly tuck ONLY the Notes row (keeping header, search bar and the Messages|Channels|Requests row visible)
@@ -584,13 +585,17 @@
           ${group ? `<span class="v17-check ${picked.has(u.username) ? "on" : ""}">${picked.has(u.username) ? icon("check") : ""}</span>` : query ? "" : `<button type="button" class="v17-x" data-action="v17-dismiss" data-user="${esc(u.username)}" aria-label="Dismiss">${icon("close")}</button>`}</div>`).join("")
           || '<div class="v17-empty">No people found.</div>');
     };
+    let composeAc = null;
     $("[data-to]", m.el).addEventListener("input", App.debounce(async (e) => {
       const raw = e.target.value;
       query = App.normQuery ? App.normQuery(raw) : raw.trim(); const my = ++seq;
+      if (composeAc) { try { composeAc.abort(); } catch (_) {} composeAc = null; }
       if (query.length < 2) { query = ""; paint(); return; }
-      try { const r = await api.get("/users/search?q=" + encodeURIComponent(query)); if (my !== seq) return; found = r.users.filter((u) => !u.is_me); paint(); }
-      catch (er) { fail(er); }
-    }, 250));
+      composeAc = new AbortController();
+      const sig = composeAc.signal;
+      try { const r = await api.get("/users/search?q=" + encodeURIComponent(query), { signal: sig }); if (my !== seq || sig.aborted) return; found = r.users.filter((u) => !u.is_me); paint(); }
+      catch (er) { if (!er || er.name !== "AbortError") fail(er); }
+    }, 300));
     m.el.addEventListener("click", async (e) => {
       if (e.target.closest("[data-action]")) return;          // back and dismiss are handled globally
       const t = e.target.closest("[data-v17]"); if (!t) return;

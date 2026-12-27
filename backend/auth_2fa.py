@@ -22,26 +22,57 @@ from passlib.context import CryptContext
 from config import settings
 from database import first, table
 from models import contact_kind
+from redis_cache import cache
+
+try:
+    from http_pool import safe_sync_request
+except ImportError:  # pragma: no cover
+    safe_sync_request = None
 
 log = logging.getLogger("lokachat.auth")
-_pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+try:
+    import argon2  # noqa: F401
+    _HAS_ARGON2 = True
+except ImportError:
+    _HAS_ARGON2 = False
+
+_PWD_SCHEMES = ["argon2", "bcrypt"] if _HAS_ARGON2 else ["bcrypt"]
+_pwd = CryptContext(schemes=_PWD_SCHEMES, deprecated="auto")
 _DUMMY_HASH = _pwd.hash("lokachat-dummy-password")  # equalises timing for unknown users
+OTP_CACHE_TTL_SECONDS = 300
 
 
 # ---------------------------------------------------------------- passwords
 def hash_password(password: str) -> str:
-    if len(str(password).encode("utf-8")) > 72:
+    raw = str(password or "")
+    if len(raw.encode("utf-8")) > 72:
         raise HTTPException(422, "Password is too long (max 72 bytes)")
-    return _pwd.hash(password)
+    return _pwd.hash(raw)
+
+
+def verify_and_upgrade_password(password: str, hashed: Optional[str]) -> tuple[bool, Optional[str]]:
+    """Verify password and return (ok, upgraded_hash_if_deprecated_scheme)."""
+    raw = str(password or "")
+    if not hashed:
+        _pwd.verify("lokachat-invalid-length", _DUMMY_HASH)
+        return False, None
+    is_bcrypt = str(hashed).startswith(("$2a$", "$2b$", "$2y$"))
+    if is_bcrypt and len(raw.encode("utf-8")) > 72:
+        _pwd.verify("lokachat-invalid-length", _DUMMY_HASH)
+        return False, None
+    try:
+        ok, new_hash = _pwd.verify_and_update(raw, hashed)
+        return bool(ok), (new_hash if ok and new_hash else None)
+    except Exception:
+        log.warning("Password verification failed due to malformed hash")
+        _pwd.verify("lokachat-invalid-length", _DUMMY_HASH)
+        return False, None
 
 
 def verify_password(password: str, hashed: Optional[str]) -> bool:
-    raw = str(password or "")
-    if len(raw.encode("utf-8")) > 72:
-        _pwd.verify("lokachat-invalid-length", _DUMMY_HASH)
-        return False
-    ok = _pwd.verify(raw, hashed or _DUMMY_HASH)
-    return bool(hashed) and ok
+    ok, _ = verify_and_upgrade_password(password, hashed)
+    return ok
 
 
 # --------------------------------------------------------------------- JWTs
@@ -111,6 +142,8 @@ def is_mfa_used(claims: dict) -> bool:
     jti = str((claims or {}).get("jti") or "")
     if not jti:
         return False
+    if cache.is_mfa_jti_used(jti):
+        return True
     now_m = time.monotonic()
     with _SEC_LOCK:
         exp = _USED_MFA_JTIS.get(jti)
@@ -121,6 +154,7 @@ def mark_mfa_used(claims: dict) -> None:
     jti = str((claims or {}).get("jti") or "")
     if not jti:
         return
+    cache.mark_mfa_jti_used(jti, ttl=600)
     now_m = time.monotonic()
     with _SEC_LOCK:
         _prune_exp_map(_USED_MFA_JTIS, now_m)
@@ -132,26 +166,57 @@ def _otp_hash(user_id: str, purpose: str, code: str) -> str:
 
 
 def issue_otp(user_id: str, purpose: str) -> str:
-    """Create a fresh 6-digit code (replacing any previous one); only a keyed hash is stored."""
+    """Create a fresh 6-digit code (TTL = 300s in Redis/RAM); only a keyed hash is stored."""
+    if cache.is_otp_locked(user_id, purpose):
+        raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
     now_m = time.monotonic()
     with _SEC_LOCK:
         until = _OTP_LOCKOUTS.get((user_id, purpose), 0.0)
         if until > now_m:
             raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
     code = f"{secrets.randbelow(10 ** 6):06d}"
-    table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
-    table("otp_codes").insert({
-        "user_id": user_id, "purpose": purpose, "code_hash": _otp_hash(user_id, purpose, code),
-        "expires_at": (_now() + timedelta(minutes=settings.OTP_TTL_MINUTES)).isoformat(), "attempts": 0,
-    }).execute()
+    code_hash = _otp_hash(user_id, purpose, code)
+    cache.store_otp(user_id, purpose, code_hash, ttl=OTP_CACHE_TTL_SECONDS)
+    try:
+        table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
+        table("otp_codes").insert({
+            "user_id": user_id, "purpose": purpose, "code_hash": code_hash,
+            "expires_at": (_now() + timedelta(seconds=OTP_CACHE_TTL_SECONDS)).isoformat(), "attempts": 0,
+        }).execute()
+    except Exception:
+        log.warning("otp_codes DB sync skipped for %s/%s; Redis/RAM OTP active", user_id, purpose)
     return code
 
 
 def check_otp(user_id: str, purpose: str, code: str) -> bool:
+    if cache.is_otp_locked(user_id, purpose):
+        raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
     now_m = time.monotonic()
     with _SEC_LOCK:
         if _OTP_LOCKOUTS.get((user_id, purpose), 0.0) > now_m:
             raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
+    expected_hash = _otp_hash(user_id, purpose, str(code))
+    had_cached_entry = cache.get(f"otp:{purpose}:{user_id}") is not None
+    matched, locked = cache.verify_and_consume_otp(
+        user_id, purpose, expected_hash, max_attempts=settings.OTP_MAX_ATTEMPTS, ttl=OTP_CACHE_TTL_SECONDS
+    )
+    if locked:
+        with _SEC_LOCK:
+            _prune_exp_map(_OTP_LOCKOUTS, now_m)
+            _OTP_LOCKOUTS[(user_id, purpose)] = now_m + _OTP_LOCKOUT_SECONDS
+        raise HTTPException(429, "Too many failed verification attempts. Please wait 15 minutes and try again.")
+    if matched:
+        with _SEC_LOCK:
+            _OTP_LOCKOUTS.pop((user_id, purpose), None)
+        try:
+            table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
+        except Exception:
+            pass
+        return True
+    if had_cached_entry:
+        return False
+
+    # DB fallback only when cache had no entry (e.g. cold RAM restart)
     row = first(table("otp_codes").select("*").eq("user_id", user_id).eq("purpose", purpose).order("created_at", desc=True))
     if not row:
         return False
@@ -160,11 +225,12 @@ def check_otp(user_id: str, purpose: str, code: str) -> bool:
     if expired or int(row.get("attempts") or 0) >= settings.OTP_MAX_ATTEMPTS:
         table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
         if int(row.get("attempts") or 0) >= settings.OTP_MAX_ATTEMPTS:
+            cache.set(f"otp:lock:{purpose}:{user_id}", "1", ttl=_OTP_LOCKOUT_SECONDS)
             with _SEC_LOCK:
                 _prune_exp_map(_OTP_LOCKOUTS, now_m)
                 _OTP_LOCKOUTS[(user_id, purpose)] = now_m + _OTP_LOCKOUT_SECONDS
         return False
-    if hmac.compare_digest(str(row["code_hash"]), _otp_hash(user_id, purpose, str(code))):
+    if hmac.compare_digest(str(row["code_hash"]), expected_hash):
         with _SEC_LOCK:
             if rid and _CONSUMED_OTP_IDS.get(rid, 0.0) > now_m:
                 return False
@@ -178,6 +244,7 @@ def check_otp(user_id: str, purpose: str, code: str) -> bool:
     next_attempts = int(row.get("attempts") or 0) + 1
     if next_attempts >= settings.OTP_MAX_ATTEMPTS:
         table("otp_codes").delete().eq("user_id", user_id).eq("purpose", purpose).execute()
+        cache.set(f"otp:lock:{purpose}:{user_id}", "1", ttl=_OTP_LOCKOUT_SECONDS)
         with _SEC_LOCK:
             _prune_exp_map(_OTP_LOCKOUTS, now_m)
             _OTP_LOCKOUTS[(user_id, purpose)] = now_m + _OTP_LOCKOUT_SECONDS
@@ -220,10 +287,14 @@ def deliver_otp(contact: str, code: str, purpose: str) -> None:
                 s.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
                 s.send_message(msg)
         elif channel == "sms":
-            import httpx
-            httpx.post(f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_SID}/Messages.json",
-                       auth=(settings.TWILIO_SID, settings.TWILIO_TOKEN),
-                       data={"To": contact, "From": settings.TWILIO_FROM, "Body": text}, timeout=15).raise_for_status()
+            sms_url = f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_SID}/Messages.json"
+            sms_kw = {"auth": (settings.TWILIO_SID, settings.TWILIO_TOKEN),
+                      "data": {"To": contact, "From": settings.TWILIO_FROM, "Body": text}}
+            if safe_sync_request is not None:
+                safe_sync_request("twilio", "POST", sms_url, timeout=8.0, **sms_kw).raise_for_status()
+            else:
+                import httpx
+                httpx.post(sms_url, timeout=8, **sms_kw).raise_for_status()
         elif settings.OTP_DEV_MODE:
             log.warning("[DEV] %s OTP for %s: %s", purpose, contact, code)
         else:
@@ -277,29 +348,28 @@ def verify_totp(secret: str, code: str, last_step: int = 0) -> Optional[int]:
 
 # ------------------------------------------------------------- rate limiting
 class RateLimiter:
-    """Small in-memory sliding-window limiter (fine for a single Koyeb instance)."""
+    """Sliding-window rate limiter backed by DualRedisCache (Upstash / Redis / RAM fallback)."""
 
     def __init__(self) -> None:
         self._hits = defaultdict(deque)
         self._lock = threading.Lock()
 
+    def check(self, key: str, limit: int, window: int) -> tuple[bool, int, int]:
+        return cache.sliding_window_hit(key, limit, window)
+
     def hit(self, key: str, limit: int, window: int) -> None:
-        now = time.monotonic()
-        with self._lock:
-            if len(self._hits) > 4096:
-                stale = [k for k, dq in self._hits.items() if not dq or now - dq[-1] > 3600]
-                for k in stale:
-                    del self._hits[k]
-            q = self._hits[key]
-            while q and now - q[0] > window:
-                q.popleft()
-            if len(q) >= limit:
-                raise HTTPException(429, "Too many attempts. Please wait a few minutes and try again.")
-            q.append(now)
+        allowed, _remaining, retry_after = cache.sliding_window_hit(key, limit, window)
+        if not allowed:
+            raise HTTPException(
+                429,
+                "Too many attempts. Please wait a few minutes and try again.",
+                headers={"Retry-After": str(retry_after)},
+            )
 
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
+        cache.delete_prefix("rl:")
 
 
 limiter = RateLimiter()

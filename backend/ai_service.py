@@ -3,14 +3,18 @@
 The API key (GEMINI_API_KEY) only ever lives in the backend environment. Chat plaintext sent to
 /ai/summarize-chat is forwarded to Gemini and never stored, cached, or logged.
 """
+import hashlib
+import hmac
 import json
 import logging
 import os
 import time
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from config import settings
 
 from aurora_ai import (
     NO_INFO_REPLY,
@@ -94,7 +98,7 @@ def build_router(h) -> APIRouter:
     me = Depends(h.current_user)
 
     @r.post("/ai/enhance-upload")
-    async def enhance_upload(body: EnhanceIn, user: dict = me):
+    async def enhance_upload(body: EnhanceIn, bg: BackgroundTasks, user: dict = me):
         t0 = time.monotonic()
         if (user.get("profile_type") or "private") not in ("creator", "business"):
             raise HTTPException(403, "Switch to a Creator or Business profile to use AI upload tools")
@@ -104,7 +108,8 @@ def build_router(h) -> APIRouter:
         for fld in (body.title, body.caption, body.context):
             blocked, trig = scan_input_guardrail(fld)
             if blocked:
-                log_ai_telemetry(
+                bg.add_task(
+                    log_ai_telemetry,
                     route="/ai/enhance-upload", tool="enhance_upload",
                     latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
                     model_tier="none", guardrail_triggered=trig, status="blocked",
@@ -142,7 +147,8 @@ def build_router(h) -> APIRouter:
         out, out_trig = sanitize_structured_payload(out)
         titles = [str(t)[:100] for t in (out.get("titles") or [])][:3]
         tags = [("#" + str(t).lstrip("#").replace(" ", ""))[:40] for t in (out.get("hashtags") or [])][:10]
-        log_ai_telemetry(
+        bg.add_task(
+            log_ai_telemetry,
             route="/ai/enhance-upload", tool="enhance_upload",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
             model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",
@@ -150,7 +156,7 @@ def build_router(h) -> APIRouter:
         return {"titles": titles, "description": str(out.get("description") or "")[:1000], "hashtags": tags}
 
     @r.post("/ai/video-summary")
-    async def video_summary(body: SummaryIn, user: dict = me):
+    async def video_summary(body: SummaryIn, bg: BackgroundTasks, user: dict = me):
         t0 = time.monotonic()
         h.limiter.hit(f"ai-sum:{user['id']}", 30, 3600)
         post = require_post_access(h, body.post_id, user, require_ai_enabled=True)
@@ -220,7 +226,8 @@ def build_router(h) -> APIRouter:
             except Exception:
                 log.exception("video_summaries cache write failed for post %s", post.get("id"))
             ai_cache.set(ck, summary)
-        log_ai_telemetry(
+        bg.add_task(
+            log_ai_telemetry,
             route="/ai/video-summary", tool="summarize_video",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
             model_tier=tier, model_id=used_model, guardrail_triggered=out_trig,
@@ -229,7 +236,7 @@ def build_router(h) -> APIRouter:
         return {"summary": summary, "cached": False}
 
     @r.post("/ai/summarize-chat")
-    async def summarize_chat(body: SummarizeChatIn, user: dict = me):
+    async def summarize_chat(body: SummarizeChatIn, bg: BackgroundTasks, user: dict = me):
         # Plaintext arrives over HTTPS from the member's own device. It is forwarded to Gemini and dropped:
         # never stored, never cached, never logged.
         t0 = time.monotonic()
@@ -277,7 +284,8 @@ def build_router(h) -> APIRouter:
             fallback_used = True
             raw = "\n".join(f"- {ln[:160]}" for ln in str(tool_res.get("context") or "").splitlines()[:5] if ln.strip()) or f"- {NO_INFO_REPLY}"
         summary, out_trig = sanitize_output_guardrail(raw)
-        log_ai_telemetry(
+        bg.add_task(
+            log_ai_telemetry,
             route="/ai/summarize-chat", tool="summarize_unread_chat",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
             model_tier=tier, model_id=used_model, guardrail_triggered=out_trig,
@@ -296,16 +304,34 @@ def build_router(h) -> APIRouter:
         return {"cleared": len(ids)}
 
     @r.post("/ai/business-webhook")
-    async def business_webhook(body: WebhookIn, user: dict = me):
+    async def business_webhook(body: WebhookIn, request: Request, bg: BackgroundTasks, user: dict = me):
         """Step 4 scaffold (Comment-to-DM / Business Inbox). Only returns a SUGGESTED reply; nothing is sent yet.
-        Guards: Business profile + ai_auto_reply on, hourly cap, keyword filters and quiet-mode respected."""
+        Guards: optional/enforced HMAC-SHA256 signature verification, Business profile + ai_auto_reply on,
+        hourly cap, keyword filters and quiet-mode respected."""
         t0 = time.monotonic()
+        sig = (
+            request.headers.get("x-aurora-signature")
+            or request.headers.get("x-webhook-signature")
+            or request.headers.get("x-hub-signature-256")
+            or ""
+        ).strip()
+        require_hmac = os.getenv("REQUIRE_WEBHOOK_HMAC", "").strip().lower() in ("1", "true", "yes")
+        if sig or require_hmac:
+            secret = settings.WEBHOOK_SECRET
+            if not secret:
+                raise HTTPException(503, "Webhook signing secret is not configured")
+            raw_bytes = await request.body()
+            expected_hex = hmac.new(secret.encode("utf-8"), raw_bytes, hashlib.sha256).hexdigest()
+            provided_hex = sig[7:].strip() if sig.lower().startswith("sha256=") else sig
+            if not provided_hex or not hmac.compare_digest(provided_hex.lower(), expected_hex.lower()):
+                raise HTTPException(401, "Invalid webhook signature")
         if (user.get("profile_type") or "private") != "business" or not user.get("ai_auto_reply"):
             raise HTTPException(403, "Auto-reply is off for this account")
         h.limiter.hit(f"ai-hook:{user['id']}", 30, 3600)
         blocked_inp, trig = scan_input_guardrail(body.text)
         if blocked_inp:
-            log_ai_telemetry(
+            bg.add_task(
+                log_ai_telemetry,
                 route="/ai/business-webhook", tool="business_webhook",
                 latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
                 model_tier="none", guardrail_triggered=trig, status="blocked",
@@ -336,7 +362,8 @@ def build_router(h) -> APIRouter:
             log.exception("business_webhook unexpected error")
             return {"reply": None, "skipped": "service_unavailable"}
         reply, out_trig = sanitize_output_guardrail(raw)
-        log_ai_telemetry(
+        bg.add_task(
+            log_ai_telemetry,
             route="/ai/business-webhook", tool="business_webhook",
             latency_ms=int((time.monotonic() - t0) * 1000), cache_hit=False,
             model_tier=tier, model_id=used_model, guardrail_triggered=out_trig, status="ok",

@@ -156,10 +156,18 @@ def build_router(h) -> APIRouter:
             changes["creator_milestone_badge"] = True
         h.table("users").update(changes).eq("id", user["id"]).execute()
         if to != "personal" and user.get("account_privacy") == "private":     # going public approves waiting requests
-            for req in h.rows(h.table("follow_requests").select("*").eq("target_id", user["id"])):
-                h.table("follows").upsert({"follower_id": req["requester_id"], "following_id": user["id"]},
-                                          on_conflict="follower_id,following_id").execute()
-            h.table("follow_requests").delete().eq("target_id", user["id"]).execute()
+            reqs = h.rows(h.table("follow_requests").select("requester_id").eq("target_id", user["id"]))
+            if reqs:
+                h.table("follows").upsert(
+                    [{"follower_id": req["requester_id"], "following_id": user["id"]} for req in reqs],
+                    on_conflict="follower_id,following_id",
+                ).execute()
+                h.table("follow_requests").delete().eq("target_id", user["id"]).execute()
+        try:
+            from redis_cache import cache
+            cache.delete(f"user:id:{user['id']}", f"user:name:{user.get('username') or ''}")
+        except Exception:
+            pass
         return h.me_shape(h.get_user(user["id"]))
 
     # ------------------------------------------------------------ memberships

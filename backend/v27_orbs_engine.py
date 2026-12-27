@@ -26,6 +26,8 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from redis_cache import cache
+
 log = logging.getLogger("v27")
 
 # ------------------------------------------------------------------ starter free cosmetics
@@ -391,6 +393,7 @@ def build_router(h) -> APIRouter:
 
     def _touch_cosmetics(uid: str) -> None:
         _cosmetics_updated_at[uid] = _iso(_now())
+        cache.delete(f"cosmetics:user:{uid}", f"user:id:{uid}")
 
     def _select_user_cosmetics(apply_filter):
         cols_base = "id,username,avatar_decor_id,note_decor_id,banner_id,premium_until"
@@ -502,11 +505,29 @@ def build_router(h) -> APIRouter:
         if not ids and not unames_lower:
             return {"users": {}}
 
-        matched_rows: list[dict] = []
+        out = {}
+        seen_ids: set[str] = set()
+        missing_ids: list[str] = []
         if ids:
+            cached_list = cache.mget_json([f"cosmetics:user:{i}" for i in ids])
+            for req_id, c_shape in zip(ids, cached_list):
+                if isinstance(c_shape, dict) and c_shape.get("id"):
+                    seen_ids.add(req_id)
+                    out[req_id] = c_shape
+                    uname_c = c_shape.get("username") or ""
+                    if uname_c:
+                        out[uname_c] = c_shape
+                        low_c = uname_c.lower()
+                        if low_c != uname_c:
+                            out[low_c] = c_shape
+                else:
+                    missing_ids.append(req_id)
+
+        matched_rows: list[dict] = []
+        if missing_ids:
             try:
-                for i in range(0, len(ids), 100):
-                    chunk = ids[i:i + 100]
+                for i in range(0, len(missing_ids), 100):
+                    chunk = missing_ids[i:i + 100]
                     matched_rows.extend(_select_user_cosmetics(lambda q, c=chunk: q.in_("id", c)))
             except Exception:
                 log.exception("cosmetics_batch id lookup failed")
@@ -529,8 +550,6 @@ def build_router(h) -> APIRouter:
                     if uval in wanted_lower:
                         matched_rows.append(r)
 
-        out = {}
-        seen_ids: set[str] = set()
         fallback_ts = _iso(_now())
         for r in matched_rows:
             uid = r.get("id")
@@ -550,6 +569,7 @@ def build_router(h) -> APIRouter:
                 "premium": _premium_active(r),
                 "updated_at": r.get("updated_at") or _cosmetics_updated_at.get(uid) or fallback_ts,
             }
+            cache.set_json(f"cosmetics:user:{uid}", shape, ttl=300)
             out[uid] = shape
             if uname:
                 out[uname] = shape
@@ -647,6 +667,7 @@ def build_router(h) -> APIRouter:
         meta = {"conversation_id": cid, "to": rid, "note": body.note}
         ledger(uid, "chat_transfer_sent", -use_e, -use_p, 0, cid, meta)
         ledger(rid, "chat_transfer_received", use_e, use_p, 0, cid, {**meta, "from": uid})
+        cache.delete(f"user:id:{uid}", f"user:id:{rid}")
         return {"ok": True, "amount": body.amount, "wallet": wallet_shape(after)}
 
     return router

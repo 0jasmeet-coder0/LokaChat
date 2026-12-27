@@ -393,7 +393,8 @@
     }
   };
   App.actions["v34-hist-clr"] = () => { histQuery = ""; const inp = $(".v29-hq"); if (inp) inp.value = ""; searchHistory(); };
-  document.addEventListener("input", (e) => { if (e.target.matches(".v29-hq")) { histQuery = e.target.value; searchHistory(); } });
+  const debHistSearch = App.debounce((v) => { histQuery = v; searchHistory(); }, 300);
+  document.addEventListener("input", (e) => { if (e.target.matches(".v29-hq")) debHistSearch(e.target.value); });
   const dayLabel = (d) => {
     const mid = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((mid(new Date()) - mid(d)) / 86400000);
@@ -725,7 +726,7 @@
     const premBox = $("[data-pfp-prem]", m.el);
     const galInp = $('[data-pfp-file="gallery"]', m.el);
     const camInp = $('[data-pfp-file="camera"]', m.el);
-    let seq = 0, busyPick = false, gifOffset = 0, gifHasMore = false, gifLoading = false;
+    let seq = 0, busyPick = false, gifOffset = 0, gifHasMore = false, gifLoading = false, gifAc = null;
     const seenGifs = new Set();
 
     const setTab = (tab) => {
@@ -762,15 +763,18 @@
         gifOffset = 0;
         gifHasMore = false;
         seenGifs.clear();
+        if (gifAc) { try { gifAc.abort(); } catch (_) {} gifAc = null; }
         grid.innerHTML = '<div class="spinner" style="grid-column:1/-1"></div>';
       }
+      gifAc = new AbortController();
+      const gifSig = gifAc.signal;
       gifLoading = true;
       try {
         const url = `https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&offset=${gifOffset}&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: gifSig });
         if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
         const payload = await res.json();
-        if (my !== seq || !m.el.isConnected) return;
+        if (my !== seq || !m.el.isConnected || gifSig.aborted) return;
         const data = Array.isArray(payload.data) ? payload.data : [];
         const pag = payload.pagination || {};
         const step = typeof pag.count === "number" && pag.count > 0 ? pag.count : data.length;
@@ -788,7 +792,7 @@
         const cardsHtml = list.map((g) => {
           const full = (g.images.fixed_height && g.images.fixed_height.url) || (g.images.downsized_medium && g.images.downsized_medium.url) || g.images.original.url;
           const thumbUrl = (g.images.fixed_height_small && g.images.fixed_height_small.url) || full;
-          return `<button type="button" class="v18-pfp-gif" data-gif-url="${esc(full)}" aria-label="${esc(g.title || "GIF")}"><img src="${esc(thumbUrl)}" alt="" loading="lazy"></button>`;
+          return `<button type="button" class="v18-pfp-gif" data-gif-url="${esc(full)}" aria-label="${esc(g.title || "GIF")}"><img src="${esc(thumbUrl)}" alt="" loading="lazy" decoding="async"></button>`;
         }).join("");
         if (append) {
           const old = $("[data-pfp-more]", grid);
@@ -801,6 +805,7 @@
         }
         syncMoreBtn();
       } catch (err) {
+        if (err && err.name === "AbortError") return;
         if (my === seq) {
           if (append) {
             const moreBtn = $("[data-pfp-more]", grid);
@@ -828,7 +833,7 @@
       }
     };
 
-    qInp.addEventListener("input", App.debounce(() => loadGifs(false), 280));
+    qInp.addEventListener("input", App.debounce(() => loadGifs(false), 300));
     galInp.addEventListener("change", () => { const f = galInp.files && galInp.files[0]; galInp.value = ""; handlePhoto(f); });
     camInp.addEventListener("change", () => { const f = camInp.files && camInp.files[0]; camInp.value = ""; handlePhoto(f); });
 

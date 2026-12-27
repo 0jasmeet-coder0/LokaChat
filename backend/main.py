@@ -8,24 +8,31 @@ straight from the browser to Supabase Storage / Realtime using the session JWT
 issued here (it is signed with the Supabase JWT secret so RLS applies).
 Run locally:  uvicorn main:app --reload
 """
+import hashlib
 import hmac
 import ipaddress
+import json
 import logging
 import os
 import re
 import secrets
 import sys
+import threading
 import time
+import uuid
+from collections import deque
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal, Optional
 from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwk, jwt
 from pydantic import BaseModel
+from starlette.middleware.gzip import GZipMiddleware
 
 # Make sibling modules (config, database, models, auth_2fa) importable however the runtime sets cwd.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,17 +40,33 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import auth_2fa as auth  # noqa: E402
 import platform_engine  # noqa: E402  (v20)
 from config import settings
-from database import first, public_url, remove_files, rows, table
+from database import first, get_db, public_url, remove_files, rows, table
+from http_pool import all_breaker_states, close_clients, safe_sync_request
 from models import (
     FORMAT_BY_TYPE, ChatCreate, FollowIn, GoogleIn, GoogleSetupIn, KeyIn, KeysIn, LikeIn, LoginIn, PostCreate, ProfileUpdate,
     ResendIn, SendIn, SignupIn, TwoFADisableIn, TwoFAVerifyIn, VerifyOtpIn, ViewIn, check_uuid, clean_username, contact_kind,
     normalize_username_input,
 )
+from redis_cache import cache
+
+try:
+    from brotli_asgi import BrotliMiddleware
+except ImportError:
+    BrotliMiddleware = None
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("lokachat")
 
-app = FastAPI(title="LokaChat API", version="3.0.0")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        await close_clients()
+
+
+app = FastAPI(title="LokaChat API", version="3.1.0", lifespan=_lifespan)
 if hasattr(app, "_native_telemetry"):  # guard against the telemetry get_logger() TypeError seen on Vercel
     app._native_telemetry = None
 
@@ -147,13 +170,304 @@ class SecurityHeadersMiddleware:
         await self.inner(scope, receive, send_wrapped)
 
 
-app.add_middleware(StripApiPrefix)
+# ---------------------------------------------------------------- Observability, Feature Flags, Rate Limits & Idempotency
+class _LatencyTracker:
+    """Thread-safe rolling p50 / p95 API latency tracker."""
+
+    def __init__(self, max_samples: int = 2048) -> None:
+        self._samples: deque[float] = deque(maxlen=max_samples)
+        self._lock = threading.Lock()
+
+    def record(self, duration_ms: float) -> None:
+        with self._lock:
+            self._samples.append(max(0.0, float(duration_ms)))
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            vals = sorted(self._samples)
+        n = len(vals)
+        if n == 0:
+            return {"samples": 0, "p50_ms": 0.0, "p95_ms": 0.0}
+        p50 = vals[min(n - 1, int(0.50 * (n - 1)))]
+        p95 = vals[min(n - 1, int(0.95 * (n - 1)))]
+        return {"samples": n, "p50_ms": round(p50, 2), "p95_ms": round(p95, 2)}
+
+
+_LATENCY_TRACKER = _LatencyTracker()
+_REQ_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{4,64}$")
+_IDEM_KEY_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_DEFAULT_FLAGS = {
+    "ai_enabled": True,
+    "ai_video_chat": True,
+    "ai_summaries": True,
+    "live_streaming": True,
+    "sticker_search": True,
+    "klipy_enabled": True,
+    "stipop_enabled": True,
+    "notes_music": True,
+    "cosmetics_shop": True,
+    "push_fanout": True,
+    "read_only_mode": False,
+}
+
+
+def feature_flags() -> dict[str, bool]:
+    flags = dict(_DEFAULT_FLAGS)
+    for k in list(flags):
+        env_name = f"FF_{k.upper()}"
+        raw = os.getenv(env_name)
+        if raw is not None and raw.strip() != "":
+            flags[k] = raw.strip().lower() in ("1", "true", "yes", "on")
+    raw_json = os.getenv("FEATURE_FLAGS_JSON", "").strip()
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if k in flags and isinstance(v, bool):
+                        flags[k] = v
+        except ValueError:
+            pass
+    return flags
+
+
+def _ip_from_scope(scope: dict) -> str:
+    headers = dict((k.lower(), v) for k, v in (scope.get("headers") or ()))
+    fwd = headers.get(b"x-forwarded-for", b"").decode("latin-1")
+    if fwd:
+        ips = [ip for ip in (_parse_ip(part) for part in fwd.split(",")) if ip]
+        if ips:
+            hops = max(1, int(getattr(settings, "TRUSTED_PROXY_HOPS", 1) or 1))
+            return ips[max(0, len(ips) - hops)]
+    real_ip = headers.get(b"x-real-ip", b"").decode("latin-1")
+    if real_ip:
+        parsed = _parse_ip(real_ip)
+        if parsed:
+            return parsed
+    client = scope.get("client")
+    return client[0] if client else "unknown"
+
+
+def _actor_from_scope(scope: dict, ip: str) -> str:
+    for k, v in scope.get("headers") or ():
+        if k.lower() == b"authorization":
+            raw = v.decode("latin-1").strip()
+            if raw.lower().startswith("bearer "):
+                tok = raw[7:].strip()
+                if tok and settings.SUPABASE_JWT_SECRET:
+                    try:
+                        claims = jwt.decode(tok, settings.SUPABASE_JWT_SECRET, algorithms=["HS256"], audience="authenticated")
+                        sub = str(claims.get("sub") or "").strip()
+                        if sub:
+                            return f"u:{sub}"
+                    except JWTError:
+                        pass
+            break
+    return f"ip:{ip}"
+
+
+def _is_idempotent_route(method: str, path: str) -> bool:
+    if method != "POST":
+        return False
+    if path in (
+        "/chats/send", "/messages", "/posts/create", "/posts",
+        "/verification/apply", "/v27/wallet/transfer", "/v27/shop/equip", "/v27/premium/toggle",
+    ):
+        return True
+    if path.startswith("/admin/verifications/") and path.endswith("/decide"):
+        return True
+    if path.startswith("/admin/users/") and path.endswith("/verify"):
+        return True
+    if path.startswith("/v26/live/") and path.endswith(("/gift", "/cheer", "/sub", "/gift-sub", "/redeem")):
+        return True
+    return False
+
+
+class ObservabilityAndRateLimitMiddleware:
+    """Structured JSON logging with X-Request-Id, p50/p95 tracking, feature flags,
+    sliding-window route rate limits, and Redis Idempotency-Key deduplication."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.inner(scope, receive, send)
+            return
+
+        t0 = time.perf_counter()
+        method = str(scope.get("method") or "GET").upper()
+        path = str(scope.get("path") or "/")
+        norm_path = (path[4:] or "/") if (path == "/api" or path.startswith("/api/")) else path
+        headers = {k.lower(): v.decode("latin-1") for k, v in (scope.get("headers") or ())}
+
+        req_id_raw = (headers.get(b"x-request-id") or "").strip()
+        req_id = req_id_raw if _REQ_ID_RE.match(req_id_raw) else uuid.uuid4().hex[:16]
+        ip = _ip_from_scope(scope)
+
+        async def _send_json(status_code: int, payload: dict, extra_headers: Optional[list[tuple[bytes, bytes]]] = None):
+            body_bytes = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+            dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+            _LATENCY_TRACKER.record(dur_ms)
+            resp_headers = [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body_bytes)).encode("ascii")),
+                (b"x-request-id", req_id.encode("ascii")),
+                (b"x-response-time-ms", str(dur_ms).encode("ascii")),
+            ]
+            if extra_headers:
+                resp_headers.extend(extra_headers)
+            await send({"type": "http.response.start", "status": status_code, "headers": resp_headers})
+            await send({"type": "http.response.body", "body": body_bytes, "more_body": False})
+            log.info(json.dumps({
+                "event": "http_request", "request_id": req_id, "method": method,
+                "path": norm_path, "status": status_code, "duration_ms": dur_ms, "ip": ip,
+            }, separators=(",", ":")))
+
+        # 1. Feature flag gates
+        flags = feature_flags()
+        if flags.get("read_only_mode") and method in ("POST", "PUT", "PATCH", "DELETE") and not norm_path.startswith(("/auth/", "/health")):
+            await _send_json(503, {"detail": "Aurora is temporarily in read-only maintenance mode."})
+            return
+        if not flags.get("ai_enabled") and norm_path.startswith("/ai/"):
+            await _send_json(503, {"detail": "Aurora AI is temporarily disabled."})
+            return
+        if not flags.get("live_streaming") and norm_path.startswith("/v26/live/"):
+            await _send_json(503, {"detail": "Live streaming is temporarily disabled."})
+            return
+
+        # 2. Sliding-window route rate limits (/auth/*, /messages, /posts, /ai/*)
+        actor = _actor_from_scope(scope, ip)
+        rl_rule: Optional[tuple[str, int, int]] = None
+        if norm_path.startswith("/auth/"):
+            rl_rule = (f"mw:auth:ip:{ip}", 60, 60)
+        elif norm_path == "/chats/send" or norm_path.startswith("/messages") or norm_path == "/chats/create":
+            rl_rule = (f"mw:msg:{actor}", 120, 60)
+        elif norm_path.startswith("/posts"):
+            rl_rule = (f"mw:posts:{actor}", 180, 60)
+        elif norm_path.startswith("/ai/"):
+            rl_rule = (f"mw:ai:{actor}", 60, 60)
+
+        if rl_rule is not None:
+            rkey, rlimit, rwin = rl_rule
+            allowed, remaining, retry_after = cache.sliding_window_hit(rkey, rlimit, rwin)
+            if not allowed:
+                await _send_json(
+                    429,
+                    {"detail": "Too many requests. Please slow down."},
+                    extra_headers=[
+                        (b"retry-after", str(retry_after).encode("ascii")),
+                        (b"x-ratelimit-limit", str(rlimit).encode("ascii")),
+                        (b"x-ratelimit-remaining", b"0"),
+                    ],
+                )
+                return
+
+        # 3. Idempotency-Key deduplication (10m TTL in Redis)
+        idem_raw = (headers.get(b"idempotency-key") or "").strip()
+        idem_cache_key = ""
+        idem_lock_key = ""
+        if idem_raw and _is_idempotent_route(method, norm_path) and _IDEM_KEY_RE.match(idem_raw):
+            idem_digest = hashlib.sha256(f"{actor}:{method}:{norm_path}:{idem_raw}".encode("utf-8")).hexdigest()[:32]
+            idem_cache_key = f"idem:resp:{idem_digest}"
+            idem_lock_key = f"idem:lock:{idem_digest}"
+            cached_resp = cache.get_json(idem_cache_key)
+            if isinstance(cached_resp, dict) and "status" in cached_resp and "body" in cached_resp:
+                body_b = str(cached_resp["body"]).encode("utf-8")
+                dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+                _LATENCY_TRACKER.record(dur_ms)
+                await send({
+                    "type": "http.response.start",
+                    "status": int(cached_resp["status"]),
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(body_b)).encode("ascii")),
+                        (b"x-request-id", req_id.encode("ascii")),
+                        (b"x-idempotent-replay", b"true"),
+                    ],
+                })
+                await send({"type": "http.response.body", "body": body_b, "more_body": False})
+                return
+            if not cache.setnx(idem_lock_key, "1", ttl=30):
+                await _send_json(409, {"detail": "Duplicate request with this Idempotency-Key is already in progress."})
+                return
+
+        resp_status = 500
+        resp_chunks: list[bytes] = []
+        resp_start_msg: Optional[dict] = None
+        is_json_resp = False
+
+        async def send_wrapped(message):
+            nonlocal resp_status, resp_start_msg, is_json_resp
+            mtype = message.get("type")
+            if mtype == "http.response.start":
+                resp_status = int(message.get("status") or 200)
+                dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+                _LATENCY_TRACKER.record(dur_ms)
+                raw_hdrs = list(message.get("headers") or ())
+                existing = {k.lower() for k, _ in raw_hdrs}
+                if b"x-request-id" not in existing:
+                    raw_hdrs.append((b"x-request-id", req_id.encode("ascii")))
+                if b"x-response-time-ms" not in existing:
+                    raw_hdrs.append((b"x-response-time-ms", str(dur_ms).encode("ascii")))
+                for hk, hv in raw_hdrs:
+                    if hk.lower() == b"content-type" and b"application/json" in hv.lower():
+                        is_json_resp = True
+                        break
+                msg_copy = {**message, "headers": raw_hdrs}
+                if idem_cache_key and is_json_resp and 200 <= resp_status < 300:
+                    resp_start_msg = msg_copy
+                    return
+                await send(msg_copy)
+            elif mtype == "http.response.body":
+                if resp_start_msg is not None:
+                    resp_chunks.append(message.get("body") or b"")
+                    if not message.get("more_body", False):
+                        full_body = b"".join(resp_chunks)
+                        if len(full_body) <= 262_144:
+                            try:
+                                cache.set_json(
+                                    idem_cache_key,
+                                    {"status": resp_status, "body": full_body.decode("utf-8")},
+                                    ttl=600,
+                                )
+                            except Exception:
+                                pass
+                        cache.delete(idem_lock_key)
+                        await send(resp_start_msg)
+                        await send({**message, "body": full_body})
+                    return
+                await send(message)
+            else:
+                await send(message)
+
+        try:
+            await self.inner(scope, receive, send_wrapped)
+        except Exception:
+            if idem_lock_key:
+                cache.delete(idem_lock_key)
+            raise
+        finally:
+            if idem_lock_key and (resp_start_msg is None or resp_status >= 300):
+                cache.delete(idem_lock_key)
+            dur_ms = round((time.perf_counter() - t0) * 1000, 2)
+            log.info(json.dumps({
+                "event": "http_request", "request_id": req_id, "method": method,
+                "path": norm_path, "status": resp_status, "duration_ms": dur_ms, "ip": ip,
+            }, separators=(",", ":")))
+
+
+app.add_middleware(ObservabilityAndRateLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+if BrotliMiddleware is not None:
+    app.add_middleware(BrotliMiddleware, minimum_size=500)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware, allow_origins=settings.ALLOWED_ORIGINS, allow_credentials=False,
     allow_methods=["*"], allow_headers=["*"],
 )
-app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(WebSocketOriginMiddleware)
+app.add_middleware(StripApiPrefix)
 bearer = HTTPBearer(auto_error=False)
 limiter = auth.limiter
 
@@ -245,11 +559,23 @@ def count(query_rows: list) -> int:
 
 def safe_count(tbl: str, col: str, uid: str) -> int:
     """A profile counter must never break sign-in: log the problem and show 0."""
+    ck = f"cnt:{tbl}:{col}:{uid}"
+    cached = cache.get_json(ck)
+    if isinstance(cached, int):
+        return cached
     try:
-        return count(rows(table(tbl).select(col).eq(col, uid)))
+        res = table(tbl).select(col, count="exact", head=True).eq(col, uid).execute()
+        val = int(res.count) if getattr(res, "count", None) is not None else len(res.data or [])
+        cache.set_json(ck, val, ttl=60)
+        return val
     except Exception:
-        log.exception("count failed for %s.%s", tbl, col)
-        return 0
+        try:
+            val = count(rows(table(tbl).select(col).eq(col, uid)))
+            cache.set_json(ck, val, ttl=60)
+            return val
+        except Exception:
+            log.exception("count failed for %s.%s", tbl, col)
+            return 0
 
 
 def verify_shared_secret(provided: str, expected: str) -> bool:
@@ -341,8 +667,23 @@ def me_shape(u: dict) -> dict:
     return d
 
 
+def invalidate_user_cache(uid: Optional[str] = None, username: Optional[str] = None) -> None:
+    keys = []
+    if uid:
+        keys.extend([f"user:id:{uid}", f"cosmetics:user:{uid}", f"presence:user:{uid}"])
+        cache.delete_prefix(f"suggested_people:{uid}:")
+    if username:
+        keys.append(f"user:name:{normalize_username_input(username)}")
+    if keys:
+        cache.delete(*keys)
+
+
 def find_user(identifier: str) -> Optional[dict]:
     ident = normalize_username_input(identifier)
+    if "@" in ident:
+        u = first(table("users").select("*").eq("email", ident))
+        if u:
+            return u
     for col in ("username", "email"):
         u = first(table("users").select("*").eq(col, ident))
         if u:
@@ -352,11 +693,28 @@ def find_user(identifier: str) -> Optional[dict]:
 
 
 def get_user(user_id: str) -> Optional[dict]:
-    return first(table("users").select("*").eq("id", user_id))
+    ck = f"user:id:{user_id}"
+    cached = cache.get_json(ck)
+    if isinstance(cached, dict) and cached.get("id"):
+        return cached
+    u = first(table("users").select("*").eq("id", user_id))
+    if u:
+        cache.set_json(ck, u, ttl=120)
+    return u
 
 
 def get_user_by_name(username: str) -> Optional[dict]:
-    return first(table("users").select("*").eq("username", normalize_username_input(username)))
+    norm = normalize_username_input(username)
+    ck = f"user:name:{norm}"
+    cached = cache.get_json(ck)
+    if isinstance(cached, dict) and cached.get("id"):
+        return cached
+    u = first(table("users").select("*").eq("username", norm))
+    if u:
+        cache.set_json(ck, u, ttl=120)
+        if u.get("id"):
+            cache.set_json(f"user:id:{u['id']}", u, ttl=120)
+    return u
 
 
 def current_user(creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
@@ -379,11 +737,14 @@ def admin_user(user: dict = Depends(current_user)) -> dict:
     return user
 
 
-def presence_view(target: dict, viewer: dict) -> dict:
+def presence_view(target: dict, viewer: dict, cached_presence: Optional[dict] = None) -> dict:
     """Apply the target's sharing mode; admins can see real online/offline activity."""
-    stamp = target.get("last_seen_at")
-    online = False
-    if stamp:
+    cp = cached_presence if cached_presence is not None else (
+        cache.get_json(f"presence:user:{target['id']}") if target.get("id") else None
+    )
+    stamp = (cp.get("last_seen_at") if isinstance(cp, dict) and cp.get("last_seen_at") else None) or target.get("last_seen_at")
+    online = bool(isinstance(cp, dict) and cp.get("online"))
+    if not online and stamp:
         try:
             seen = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
             if seen.tzinfo is None:
@@ -401,8 +762,40 @@ def presence_view(target: dict, viewer: dict) -> dict:
     return {"presence_status": "online" if online else "offline", "presence_last_seen": stamp}
 
 
-def session_for(user: dict) -> dict:
-    return {"token": auth.create_session_token(user), "expires_in": settings.SESSION_TTL_HOURS * 3600, "user": me_shape(user)}
+def set_auth_cookie(response: Response, token: str, ttl_seconds: int) -> None:
+    """Set HttpOnly; Secure; SameSite=Lax session cookie when cookie auth is enabled."""
+    response.set_cookie(
+        key="aurora_session",
+        value=token,
+        max_age=ttl_seconds,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+
+
+def clear_auth_cookie(response: Response) -> None:
+    response.delete_cookie(key="aurora_session", path="/", httponly=True, secure=True, samesite="lax")
+
+
+def verify_webhook_hmac(raw_body: bytes, provided_signature: str, secret: str) -> bool:
+    """Constant-time HMAC-SHA256 webhook signature verification."""
+    if not secret or not provided_signature:
+        return False
+    sig = provided_signature.strip()
+    if sig.lower().startswith("sha256="):
+        sig = sig[7:].strip()
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig.lower(), expected.lower())
+
+
+def session_for(user: dict, response: Optional[Response] = None) -> dict:
+    tok = auth.create_session_token(user)
+    ttl = settings.SESSION_TTL_HOURS * 3600
+    if response is not None and os.getenv("AUTH_COOKIE_ENABLED", "").strip().lower() in ("1", "true", "yes"):
+        set_auth_cookie(response, tok, ttl)
+    return {"token": tok, "expires_in": ttl, "user": me_shape(user)}
 
 
 def send_otp_to(user: dict, purpose: str, bg: BackgroundTasks) -> dict:
@@ -509,11 +902,66 @@ def valid_path(path: Optional[str], user: dict) -> Optional[str]:
     return path
 
 
-# ================================================================== health
+# ================================================================== health & config
 @app.get("/")
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "lokachat-api", "version": app.version}
+    cache_status = cache.ping()
+    db_configured = bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_KEY)
+    db_status: dict[str, Any] = {"ok": True, "status": "unconfigured"}
+    http_status = 200
+    if db_configured:
+        try:
+            rows(table("users").select("id").limit(1))
+            db_status = {"ok": True, "status": "ok"}
+        except Exception as exc:
+            log.error("Health DB check failed: %s", error_tag(exc))
+            db_status = {"ok": False, "status": error_tag(exc)}
+            http_status = 503
+    if not cache_status.get("ok"):
+        log.warning("Health cache ping degraded: %s", cache_status)
+    payload = {
+        "status": "ok" if http_status == 200 else "degraded",
+        "service": "lokachat-api",
+        "version": app.version,
+        "db": db_status,
+        "cache": cache_status,
+        "latency": _LATENCY_TRACKER.snapshot(),
+        "circuits": all_breaker_states(),
+    }
+    if http_status != 200:
+        return JSONResponse(payload, status_code=http_status)
+    return payload
+
+
+@app.get("/config/flags")
+def config_flags():
+    flags = feature_flags()
+    return {"flags": flags, "read_only": flags.get("read_only_mode", False), "version": app.version}
+
+
+@app.post("/webhooks/ingest")
+async def webhooks_ingest(request: Request):
+    """Generic HMAC-SHA256 verified webhook receiver."""
+    secret = settings.WEBHOOK_SECRET
+    if not secret:
+        raise HTTPException(503, "Webhook signing secret is not configured")
+    raw = await request.body()
+    sig = (
+        request.headers.get("x-aurora-signature")
+        or request.headers.get("x-webhook-signature")
+        or request.headers.get("x-hub-signature-256")
+        or ""
+    )
+    if not verify_webhook_hmac(raw, sig, secret):
+        raise HTTPException(401, "Invalid webhook signature")
+    try:
+        event = json.loads(raw.decode("utf-8")) if raw else {}
+    except ValueError:
+        raise HTTPException(400, "Invalid JSON payload")
+    event_type = str(event.get("event") or event.get("type") or "unknown")[:64]
+    log.info("Verified webhook received: event=%s", event_type)
+    return {"ok": True, "accepted": True, "event": event_type}
 
 
 @app.get("/health/db")
@@ -581,7 +1029,7 @@ def resend_otp(body: ResendIn, request: Request, bg: BackgroundTasks):
 
 
 @app.post("/auth/verify-otp")
-def verify_otp(body: VerifyOtpIn, request: Request):
+def verify_otp(body: VerifyOtpIn, request: Request, response: Response):
     limiter.hit(f"otp:{client_ip(request)}", 30, 600)
     claims = None
     if body.mfa_token:                                   # sign-in step 2 (email/SMS OTP)
@@ -606,23 +1054,46 @@ def verify_otp(body: VerifyOtpIn, request: Request):
     if purpose == "signup":
         table("users").update({"is_verified": True}).eq("id", user["id"]).execute()
         user["is_verified"] = True
-    return session_for(user)
+        invalidate_user_cache(uid=user["id"], username=user.get("username"))
+    return session_for(user, response)
 
 
 # ================================================================ auth: login
+def _upgrade_password_hash(user_id: str, new_hash: str) -> None:
+    try:
+        table("users").update({"password_hash": new_hash}).eq("id", user_id).execute()
+        invalidate_user_cache(uid=user_id)
+    except Exception:
+        log.warning("Password hash upgrade skipped for user %s", user_id)
+
+
 @app.post("/auth/login")
-def login(body: LoginIn, request: Request, bg: BackgroundTasks):
+def login(body: LoginIn, request: Request, bg: BackgroundTasks, response: Response):
     limiter.hit(f"login:{client_ip(request)}", 30, 600)
     limiter.hit(f"login-id:{normalize_username_input(body.identifier)}", 8, 600)
     user = find_user(body.identifier)
-    ok = auth.verify_password(body.password, user["password_hash"] if user else None)
+    ok, upgraded_hash = auth.verify_and_upgrade_password(body.password, user["password_hash"] if user else None)
     if not user or not ok:
         raise HTTPException(401, "Incorrect username or password")
+    if upgraded_hash:
+        bg.add_task(_upgrade_password_hash, user["id"], upgraded_hash)
     if not user["is_verified"]:
         return {"step": "verify_signup", "identifier": user["username"], **send_otp_to(user, "signup", bg)}
     if user.get("totp_enabled"):
         return {"step": "totp", "mfa_token": auth.create_mfa_token(user, "totp")}
     return {"step": "otp", "mfa_token": auth.create_mfa_token(user, "otp"), **send_otp_to(user, "login", bg)}
+
+
+@app.post("/auth/logout")
+def logout(response: Response, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
+    clear_auth_cookie(response)
+    if creds:
+        try:
+            claims = auth.decode_token(creds.credentials, "session")
+            invalidate_user_cache(uid=claims.get("sub"), username=claims.get("username"))
+        except HTTPException:
+            pass
+    return {"ok": True}
 
 
 def e2ee_wrap_secret(user_id: str) -> str:
@@ -642,28 +1113,28 @@ class PresenceModeIn(BaseModel):
     presence_mode: Optional[Literal["online", "dnd", "offline"]] = None
 
 
+def _flush_presence_db(user_id: str, stamp: str) -> None:
+    try:
+        table("users").update({"last_seen_at": stamp}).eq("id", user_id).execute()
+    except Exception:
+        log.warning("presence DB update skipped for %s", user_id)
+
+
 @app.post("/users/presence")
-def update_presence(body: Optional[PresenceModeIn] = None, user: dict = Depends(current_user)):
-    """Record a visible-session heartbeat, or update presence_mode when provided."""
+def update_presence(bg: BackgroundTasks, body: Optional[PresenceModeIn] = None, user: dict = Depends(current_user)):
+    """Record a visible-session heartbeat in Redis, or update presence_mode when provided."""
     if body is not None and body.presence_mode is not None:
         table("users").update({"presence_mode": body.presence_mode}).eq("id", user["id"]).execute()
+        invalidate_user_cache(uid=user["id"], username=user.get("username"))
         return {
             "ok": True,
             "presence_mode": body.presence_mode,
             "presence_status": "dnd" if body.presence_mode == "dnd" else ("offline" if body.presence_mode == "offline" else "online"),
         }
-    previous = user.get("last_seen_at")
-    if previous:
-        try:
-            seen = datetime.fromisoformat(str(previous).replace("Z", "+00:00"))
-            if seen.tzinfo is None:
-                seen = seen.replace(tzinfo=timezone.utc)
-            if (now() - seen).total_seconds() < 45:
-                return {"ok": True, "last_seen_at": previous}
-        except (TypeError, ValueError):
-            pass
     stamp = iso(now())
-    table("users").update({"last_seen_at": stamp}).eq("id", user["id"]).execute()
+    cache.set_presence(user["id"], ttl=120, last_seen_iso=stamp)
+    if cache.setnx(f"presence:db_sync:{user['id']}", "1", ttl=60):
+        bg.add_task(_flush_presence_db, user["id"], stamp)
     return {"ok": True, "last_seen_at": stamp}
 
 
@@ -674,6 +1145,7 @@ def set_presence_mode(body: PresenceModeIn, user: dict = Depends(current_user)):
     if body.presence_mode is None:
         raise HTTPException(422, "presence_mode is required")
     table("users").update({"presence_mode": body.presence_mode}).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {
         "ok": True,
         "presence_mode": body.presence_mode,
@@ -701,7 +1173,8 @@ def chat_presence(user_ids: str = Query("", max_length=5000), user: dict = Depen
     if not allowed:
         return {"presence": {}}
     people = rows(table("users").select("id,presence_mode,last_seen_at").in_("id", allowed))
-    return {"presence": {person["id"]: presence_view(person, user) for person in people}}
+    cached_map = cache.get_presence_batch([p["id"] for p in people])
+    return {"presence": {person["id"]: presence_view(person, user, cached_map.get(person["id"])) for person in people}}
 
 
 @app.get("/admin/users")
@@ -808,7 +1281,7 @@ def verification_apply(body: VerificationApplyIn, user: dict = Depends(current_u
 
 @app.get("/admin/verifications")
 def admin_verifications(status: str = Query("pending", max_length=20), _admin: dict = Depends(admin_user)):
-    """Admin-only listing of Blue Tick applications with applicant profile + follower count."""
+    """Admin-only listing of Blue Tick applications with applicant profile + batched follower counts."""
     query = table("verification_requests").select("*")
     wanted = (status or "").strip().lower()
     if wanted and wanted != "all":
@@ -819,17 +1292,27 @@ def admin_verifications(status: str = Query("pending", max_length=20), _admin: d
         raise HTTPException(400, f"Verification requests are not available yet ({error_tag(exc)})")
     uids = list({r["user_id"] for r in reqs if r.get("user_id")})
     people = {u["id"]: u for u in rows(table("users").select("*").in_("id", uids))} if uids else {}
+    follower_counts: dict[str, int] = {}
+    if uids:
+        try:
+            for f in rows(table("follows").select("following_id").in_("following_id", uids)):
+                fid = f.get("following_id")
+                if fid:
+                    follower_counts[fid] = follower_counts.get(fid, 0) + 1
+        except Exception:
+            log.exception("Batched follower count failed in admin_verifications")
     out = []
     for r in reqs:
-        u = people.get(r.get("user_id")) or {}
+        ruid = r.get("user_id")
+        u = people.get(ruid) or {}
         out.append({
-            "id": r.get("id"), "user_id": r.get("user_id"),
+            "id": r.get("id"), "user_id": ruid,
             "username": r.get("username") or u.get("username") or "",
             "full_name": r.get("full_name") or "", "category": r.get("category") or "",
             "reason": r.get("reason") or "", "proof_link": r.get("proof_link") or "",
             "status": r.get("status") or "pending", "created_at": r.get("created_at"),
             "user": pub(u) if u else None,
-            "followers": safe_count("follows", "following_id", r.get("user_id")) if r.get("user_id") else 0,
+            "followers": follower_counts.get(ruid, 0) if ruid else 0,
         })
     return {"requests": out}
 
@@ -845,6 +1328,7 @@ def admin_decide_verification(req_id: str, body: VerificationDecideIn, admin: di
     if body.action == "approve":
         try:
             table("users").update({"is_official": True}).eq("id", req["user_id"]).execute()
+            invalidate_user_cache(uid=req["user_id"], username=req.get("username"))
         except Exception as exc:
             raise HTTPException(400, f"Users table is not ready for the Blue Tick ({error_tag(exc)})")
     table("verification_requests").update({"status": "approved" if body.action == "approve" else "rejected",
@@ -856,10 +1340,12 @@ def admin_decide_verification(req_id: str, body: VerificationDecideIn, admin: di
 def admin_verify_user(target_user_id: str, body: VerifyToggleIn, _admin: dict = Depends(admin_user)):
     """Owner/admin 1-tap manual grant or revoke of the Blue Tick on ANY user."""
     uid = check_uuid(target_user_id)
-    if not get_user(uid):
+    target = get_user(uid)
+    if not target:
         raise HTTPException(404, "User not found")
     try:
         table("users").update({"is_official": bool(body.is_verified)}).eq("id", uid).execute()
+        invalidate_user_cache(uid=uid, username=target.get("username"))
     except Exception as exc:
         raise HTTPException(400, f"Users table is not ready for the Blue Tick ({error_tag(exc)})")
     return {"ok": True, "is_official": bool(body.is_verified), "is_verified": bool(body.is_verified)}
@@ -876,6 +1362,7 @@ def e2ee_sync(body: SyncIn, user: dict = Depends(current_user)):
     value = (None if current == "off" else current) if body.enabled else "off"
     if value != current:
         table("users").update({"key_backup": value}).eq("id", user["id"]).execute()
+        invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"key_backup": value}
 
 
@@ -925,7 +1412,7 @@ def _get_jwks(supabase_url: str, force: bool = False) -> list:
     ):
         return _JWKS_CACHE["keys"]
     try:
-        r = httpx.get(f"{supabase_url}/auth/v1/.well-known/jwks.json", timeout=6)
+        r = safe_sync_request("supabase_auth", "GET", f"{supabase_url}/auth/v1/.well-known/jwks.json", timeout=6.0)
         if r.status_code == 200:
             keys = r.json().get("keys") or []
             if isinstance(keys, list) and keys:
@@ -933,7 +1420,7 @@ def _get_jwks(supabase_url: str, force: bool = False) -> list:
                 _JWKS_CACHE["keys"] = keys
                 _JWKS_CACHE["at"] = now_ts
                 return keys
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError, Exception):
         log.warning("Couldn't fetch Supabase JWKS")
     return _JWKS_CACHE["keys"] if _JWKS_CACHE["url"] == supabase_url else []
 
@@ -1035,8 +1522,8 @@ def _fetch_supabase_user(token: str, supabase_url: str, service_key: str, anon_k
         if key:
             headers["apikey"] = key
         try:
-            r = httpx.get(f"{supabase_url}/auth/v1/user", timeout=10, headers=headers)
-        except httpx.HTTPError:
+            r = safe_sync_request("supabase_auth", "GET", f"{supabase_url}/auth/v1/user", timeout=7.5, headers=headers)
+        except Exception:
             had_net_err = True
             continue
         if r.status_code == 200:
@@ -1058,12 +1545,14 @@ def _fetch_admin_user(uid: str, supabase_url: str, service_key: str) -> tuple[Op
     if not (supabase_url and service_key and uid):
         return None, None
     try:
-        r = httpx.get(
+        r = safe_sync_request(
+            "supabase_auth",
+            "GET",
             f"{supabase_url}/auth/v1/admin/users/{uid}",
-            timeout=8,
+            timeout=7.5,
             headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
         )
-    except httpx.HTTPError:
+    except Exception:
         return None, None
     if r.status_code == 200:
         try:
@@ -1163,7 +1652,7 @@ def suggest_username(seed: str) -> str:
     return f"user{100000 + secrets.randbelow(900000)}"
 
 
-def google_login(g: dict) -> Optional[dict]:
+def google_login(g: dict, response: Optional[Response] = None) -> Optional[dict]:
     """Sign in an existing user: matched by Google id, else by verified email (which links the Google id to that account).
     Returns None for a brand-new person (they still have to pick a @username). 2FA stays enforced."""
     sub = g.get("sub")
@@ -1185,14 +1674,15 @@ def google_login(g: dict) -> Optional[dict]:
                 log.exception("Failed to link Google account for user %s", user.get("id"))
                 table("users").update({"google_sub": sub}).eq("id", user.get("id")).execute()
                 user = {**user, "google_sub": sub}
+            invalidate_user_cache(uid=user.get("id"), username=user.get("username"))
     if not user:
         return None
     if user.get("totp_enabled"):
         return {"step": "totp", "mfa_token": auth.create_mfa_token(user, "totp")}
-    return session_for(user)
+    return session_for(user, response)
 
 
-def google_create(g: dict) -> dict:
+def google_create(g: dict, response: Optional[Response] = None) -> dict:
     """v25.6: first Google sign-in creates the account straight away with a generated @username."""
     email = g.get("email") or ""
     seed = email.split("@")[0] or g.get("name") or "user"
@@ -1208,10 +1698,10 @@ def google_create(g: dict) -> dict:
             created = rows(table("users").insert(fields))
             if not created:
                 raise RuntimeError("User insert returned no rows")
-            return session_for(created[0])
+            return session_for(created[0], response)
         except Exception as exc:
             log.exception("google_create attempt %s failed for %s: %s", attempt + 1, email, exc)
-            res = google_login(g)              # a parallel request may have created it
+            res = google_login(g, response)              # a parallel request may have created it
             if res:
                 return res
             if attempt == 2:
@@ -1219,13 +1709,13 @@ def google_create(g: dict) -> dict:
 
 
 @app.post("/auth/google")
-def google_auth(body: GoogleIn, request: Request):
+def google_auth(body: GoogleIn, request: Request, response: Response):
     """Returns a session ({token, user}) or {step:'totp', mfa_token}."""
     try:
         limiter.hit(f"google:{client_ip(request)}", 30, 600)
         g = google_identity(body.access_token)
-        res = google_login(g)
-        return res or google_create(g)
+        res = google_login(g, response)
+        return res or google_create(g, response)
     except HTTPException:
         raise
     except Exception as exc:
@@ -1234,12 +1724,12 @@ def google_auth(body: GoogleIn, request: Request):
 
 
 @app.post("/auth/google/complete")
-def google_complete(body: GoogleSetupIn, request: Request):
+def google_complete(body: GoogleSetupIn, request: Request, response: Response):
     """Finish Google onboarding: create the account with the chosen @username + display name."""
     limiter.hit(f"google-setup:{client_ip(request)}", 20, 600)
     c = auth.decode_token(body.setup_token, "gsetup")
     g = {"sub": str(c["sub"]), "email": str(c["email"]), "name": c.get("name") or "", "picture": safe_google_avatar(c.get("picture"))}
-    res = google_login(g)                      # already onboarded (double submit / retry) -> just sign in
+    res = google_login(g, response)                      # already onboarded (double submit / retry) -> just sign in
     if res:
         return res
     taken = first(table("users").select("*").eq("username", body.username))
@@ -1256,7 +1746,7 @@ def google_complete(body: GoogleSetupIn, request: Request):
         if first(table("users").select("id").eq("username", body.username)):      # lost a race for the username
             raise HTTPException(409, "That username is taken")
         raise
-    return session_for(user)
+    return session_for(user, response)
 
 
 @app.get("/auth/username-available")
@@ -1278,11 +1768,12 @@ def twofa_setup(user: dict = Depends(current_user)):
         raise HTTPException(409, "2FA is already enabled")
     secret = auth.new_totp_secret()
     table("users").update({"totp_pending_secret": auth.encrypt_secret(secret)}).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"secret": secret, "otpauth_uri": auth.totp_uri(secret, user["username"])}
 
 
 @app.post("/auth/2fa/verify")
-def twofa_verify(body: TwoFAVerifyIn, request: Request, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
+def twofa_verify(body: TwoFAVerifyIn, request: Request, response: Response, creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer)):
     """With mfa_token: finish sign-in. With a session token: confirm and enable 2FA."""
     limiter.hit(f"2fa:{client_ip(request)}", 30, 600)
     if body.mfa_token:
@@ -1300,7 +1791,8 @@ def twofa_verify(body: TwoFAVerifyIn, request: Request, creds: Optional[HTTPAuth
             raise HTTPException(400, "Invalid or expired code")
         auth.mark_mfa_used(claims)
         table("users").update({"totp_last_step": step}).eq("id", user["id"]).execute()
-        return session_for(user)
+        invalidate_user_cache(uid=user["id"], username=user.get("username"))
+        return session_for(user, response)
     user = current_user(creds)
     if not user.get("totp_pending_secret"):
         raise HTTPException(400, "Start 2FA setup first")
@@ -1311,6 +1803,7 @@ def twofa_verify(body: TwoFAVerifyIn, request: Request, creds: Optional[HTTPAuth
         raise HTTPException(400, "Invalid code - check your authenticator app and try again")
     table("users").update({"totp_secret": user["totp_pending_secret"], "totp_pending_secret": None,
                            "totp_enabled": True, "totp_last_step": step}).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"enabled": True}
 
 
@@ -1324,6 +1817,7 @@ def twofa_disable(body: TwoFADisableIn, user: dict = Depends(current_user)):
     if auth.verify_totp(auth.decrypt_secret(user["totp_secret"]), body.code, user.get("totp_last_step") or 0) is None:
         raise HTTPException(400, "Invalid or expired code")
     table("users").update({"totp_enabled": False, "totp_secret": None, "totp_pending_secret": None}).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"enabled": False}
 
 
@@ -1344,10 +1838,15 @@ def update_me(body: ProfileUpdate, user: dict = Depends(current_user)):
     if changes:
         table("users").update(changes).eq("id", user["id"]).execute()
         if changes.get("account_privacy") == "public" and user.get("account_privacy") == "private":
-            # going public approves everyone who was waiting for a follow-request answer
-            for req in rows(table("follow_requests").select("*").eq("target_id", user["id"])):
-                table("follows").upsert({"follower_id": req["requester_id"], "following_id": user["id"]}, on_conflict="follower_id,following_id").execute()
-            table("follow_requests").delete().eq("target_id", user["id"]).execute()
+            # going public approves everyone who was waiting for a follow-request answer (single batched upsert)
+            reqs = rows(table("follow_requests").select("requester_id").eq("target_id", user["id"]))
+            if reqs:
+                table("follows").upsert(
+                    [{"follower_id": req["requester_id"], "following_id": user["id"]} for req in reqs],
+                    on_conflict="follower_id,following_id",
+                ).execute()
+                table("follow_requests").delete().eq("target_id", user["id"]).execute()
+        invalidate_user_cache(uid=user["id"], username=user.get("username"))
         user = {**user, **changes}
     return me_shape(user)
 
@@ -1359,6 +1858,7 @@ def set_public_key(body: KeyIn, user: dict = Depends(current_user)):
     if body.key_backup:
         changes["key_backup"] = body.key_backup
     table("users").update(changes).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"ok": True}
 
 
@@ -1369,20 +1869,50 @@ def user_keys(body: KeysIn, user: dict = Depends(current_user)):
     return {"users": [pub(u, key=True) for u in found if u["is_verified"]]}
 
 
+def _clean_search_term(q: str) -> str:
+    return re.sub(r"[%_,().*\\]+", " ", (q or "").strip()).strip()
+
+
 @app.get("/users/search")
-def search_users(q: str = Query("", max_length=40), user: dict = Depends(current_user)):
-    q = re.sub(r"[%,]", "", q.strip())
-    if len(q) < 2:
-        return {"users": []}
-    found = {}
-    for col in ("username", "display_name"):
-        for u in rows(table("users").select("*").ilike(col, f"%{q}%").limit(15)):
-            if u["is_verified"]:
+def search_users(
+    q: str = Query("", max_length=40),
+    limit: int = Query(15, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    user: dict = Depends(current_user),
+):
+    term = _clean_search_term(q)
+    if len(term) < 2:
+        return {"users": [], "has_more": False}
+    found: dict[str, dict] = {}
+    try:
+        for u in rows(get_db().rpc("search_users_fuzzy", {"p_query": term, "p_limit": limit, "p_offset": offset})):
+            if u.get("id"):
                 found[u["id"]] = u
+    except Exception:
+        found = {}
+    if not found:
+        try:
+            res = rows(
+                table("users")
+                .select("*")
+                .eq("is_verified", True)
+                .or_(f"username.ilike.%{term}%,display_name.ilike.%{term}%")
+                .range(offset, offset + limit - 1)
+            )
+            for u in res:
+                found[u["id"]] = u
+        except Exception:
+            for col in ("username", "display_name"):
+                for u in rows(table("users").select("*").ilike(col, f"%{term}%").range(offset, offset + limit - 1)):
+                    if u.get("is_verified"):
+                        found[u["id"]] = u
     followed = set(following_ids(user["id"]))
     hidden = blocked_pairs(user["id"])     # v8: blocked users never show up in search
-    return {"users": [{**pub(u), "is_following": u["id"] in followed, "is_me": u["id"] == user["id"], "is_private": u.get("account_privacy") == "private"}
-                      for u in found.values() if u["id"] not in hidden][:15]}
+    results = [
+        {**pub(u), "is_following": u["id"] in followed, "is_me": u["id"] == user["id"], "is_private": u.get("account_privacy") == "private"}
+        for u in found.values() if u["id"] not in hidden
+    ][:limit]
+    return {"users": results, "has_more": len(found) >= limit, "offset": offset, "limit": limit}
 
 
 @app.get("/users/following")
@@ -1392,14 +1922,30 @@ def list_following(user: dict = Depends(current_user)):
 
 
 @app.get("/users/notifications")
-def notifications(user: dict = Depends(current_user)):
-    """Follows + likes + comments on my posts, with an unread count since notifs_seen_at."""
+def notifications(
+    before: Optional[str] = None,
+    limit: int = Query(40, ge=1, le=100),
+    user: dict = Depends(current_user),
+):
+    """Follows + likes + comments on my posts, with cursor pagination and unread count."""
     uid = user["id"]
-    fol = rows(table("follows").select("*").eq("following_id", uid).order("created_at", desc=True).limit(30))
-    mine = rows(table("posts").select("*").eq("author_id", uid).neq("type", "story").order("created_at", desc=True).limit(100))
+    fol_q = table("follows").select("follower_id,created_at").eq("following_id", uid)
+    if before:
+        fol_q = fol_q.lt("created_at", before)
+    fol = rows(fol_q.order("created_at", desc=True).limit(limit))
+    mine = rows(table("posts").select("id,type,title,caption,poster_path,media_path").eq("author_id", uid).neq("type", "story").order("created_at", desc=True).limit(100))
     pmap = {p["id"]: p for p in mine}
-    likes = rows(table("post_likes").select("*").in_("post_id", list(pmap)).neq("user_id", uid).order("created_at", desc=True).limit(40)) if pmap else []
-    coms = rows(table("comments").select("*").in_("post_id", list(pmap)).neq("author_id", uid).order("created_at", desc=True).limit(40)) if pmap else []
+    likes = []
+    coms = []
+    if pmap:
+        pids = list(pmap)
+        lk_q = table("post_likes").select("post_id,user_id,created_at").in_("post_id", pids).neq("user_id", uid)
+        cm_q = table("comments").select("post_id,author_id,body,created_at").in_("post_id", pids).neq("author_id", uid)
+        if before:
+            lk_q = lk_q.lt("created_at", before)
+            cm_q = cm_q.lt("created_at", before)
+        likes = rows(lk_q.order("created_at", desc=True).limit(limit))
+        coms = rows(cm_q.order("created_at", desc=True).limit(limit))
     ids = list({f["follower_id"] for f in fol} | {x["user_id"] for x in likes} | {c["author_id"] for c in coms})
     people = {u["id"]: u for u in rows(table("users").select("*").in_("id", ids))} if ids else {}
 
@@ -1413,15 +1959,18 @@ def notifications(user: dict = Depends(current_user)):
     items += [{"type": "comment", "user": pub(people[c["author_id"]]), "post": brief(pmap[c["post_id"]]), "text": c["body"][:120], "at": c["created_at"]}
               for c in coms if c["author_id"] in people]
     items.sort(key=lambda i: i["at"], reverse=True)
-    items = items[:40]
+    has_more = len(items) > limit
+    items = items[:limit]
     seen = user.get("notifs_seen_at") or user.get("created_at")
     unread = sum(1 for i in items if seen and parse_ts(i["at"]) > parse_ts(seen))
-    return {"items": items, "unread": unread}
+    next_cursor = items[-1]["at"] if has_more and items else None
+    return {"items": items, "unread": unread, "next_cursor": next_cursor, "has_more": has_more}
 
 
 @app.post("/users/notifications/seen")
 def notifications_seen(user: dict = Depends(current_user)):
     table("users").update({"notifs_seen_at": iso(now())}).eq("id", user["id"]).execute()
+    invalidate_user_cache(uid=user["id"], username=user.get("username"))
     return {"ok": True}
 
 
@@ -1439,8 +1988,8 @@ def user_profile(username: str, user: dict = Depends(current_user)):
     locked = tid != uid and (i_blocked or (private and not is_following))
     requested = bool(locked and not i_blocked and first(table("follow_requests").select("*").eq("requester_id", uid).eq("target_id", tid)))
     return {**pub(target), **presence_view(target, user),
-            "followers": count(rows(table("follows").select("follower_id").eq("following_id", tid))),
-            "following": count(rows(table("follows").select("following_id").eq("follower_id", tid))),
+            "followers": safe_count("follows", "following_id", tid),
+            "following": safe_count("follows", "follower_id", tid),
             "is_following": is_following, "is_me": tid == uid,
             "is_private": private, "locked": bool(locked), "follow_requested": requested, "is_blocked": bool(i_blocked),
             "can_message": tid != uid and not i_blocked and dm_denied(user, target) is None}
@@ -1467,8 +2016,13 @@ def follow(body: FollowIn, user: dict = Depends(current_user)):
     else:
         table("follows").delete().eq("follower_id", user["id"]).eq("following_id", target["id"]).execute()
         table("follow_requests").delete().eq("requester_id", user["id"]).eq("target_id", target["id"]).execute()
+    cache.delete(
+        f"cnt:follows:following_id:{target['id']}",
+        f"cnt:follows:follower_id:{user['id']}",
+    )
+    cache.delete_prefix(f"suggested_people:{user['id']}:")
     return {"following": body.follow and not requested, "requested": requested,
-            "followers": count(rows(table("follows").select("follower_id").eq("following_id", target["id"])))}
+            "followers": safe_count("follows", "following_id", target["id"])}
 
 
 # ================================================================== posts
@@ -1494,7 +2048,7 @@ def can_view(post: dict, user: dict, followed: set) -> bool:
     return basic_view(post, user, followed) and bool(filter_visible([post], user, followed))
 
 
-def shape_posts(posts: list, user: dict) -> list:
+def shape_posts(posts: list, user: dict, followed=None) -> list:
     if not posts:
         return []
     post_ids = [p["id"] for p in posts if p.get("id")]
@@ -1516,7 +2070,8 @@ def shape_posts(posts: list, user: dict) -> list:
         saved = set()
 
     try:
-        social_ids = list(set(following_ids(user["id"])) | {user["id"]})
+        f_list = following_ids(user["id"]) if followed is None else followed
+        social_ids = list(set(f_list) | {user["id"]})
     except Exception:
         social_ids = [user["id"]]
     try:
@@ -1638,6 +2193,9 @@ def create_post(body: PostCreate, user: dict = Depends(current_user)):
             raise HTTPException(403, "Only Creator and Business accounts can post for members")
         row["access_level"] = body.access_level
     created = rows(table("posts").insert(row))[0]
+    cache.delete_prefix("feed:win:")
+    cache.delete_prefix(f"feed:rec:{user['id']}:")
+    cache.delete(f"cnt:posts:author_id:{user['id']}")
     return shape_posts([created], user)[0]
 
 
@@ -1714,13 +2272,17 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
          q: str = Query("", max_length=60), username: str = Query("", max_length=40),
          before: Optional[str] = None, limit: int = Query(30, ge=1, le=60), user: dict = Depends(current_user)):
     uid, followed = user["id"], following_ids(user["id"])
+    q_clean = _clean_search_term(q)
 
     def base():
         qb = table("posts").select("*")
         if before:
             qb = qb.lt("created_at", before)
-        if q.strip():
-            qb = qb.ilike("title", f"%{re.sub('[%,]', '', q.strip())}%")
+        if q_clean:
+            try:
+                qb = qb.or_(f"title.ilike.%{q_clean}%,caption.ilike.%{q_clean}%")
+            except Exception:
+                qb = qb.ilike("title", f"%{q_clean}%")
         return qb
 
     found: list = []
@@ -1728,22 +2290,40 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
         # v6: engagement-ranked. Pull a recent window of organic posts, rank it, keep the best `limit`,
         # then weave Sponsored posts in (Home grid: every 6 posts, Reels: every 5 reels).
         kinds = {"recommended": ["video", "photo"], "clips": ["clip"], "explore": ["video", "clip", "photo"]}[tab]
-        try:
-            window = rows(base().eq("visibility", "public").eq("is_sponsored", False).in_("type", kinds).order("created_at", desc=True).limit(max(limit * 3, 90)))
-        except Exception:
-            log.exception("feed primary window failed for tab=%s; trying without is_sponsored filter", tab)
+        win_limit = max(limit * 3, 90)
+        window: list = []
+        if q_clean and not before:
             try:
-                window = rows(base().eq("visibility", "public").in_("type", kinds).order("created_at", desc=True).limit(max(limit * 3, 90)))
+                window = rows(get_db().rpc("search_posts_fuzzy", {
+                    "p_query": q_clean, "p_types": kinds, "p_limit": win_limit, "p_offset": 0,
+                }))
             except Exception:
-                log.exception("feed fallback window failed for tab=%s", tab)
                 window = []
+        if not window:
+            win_ck = f"feed:win:{tab}:{before or 'top'}:{win_limit}" if not q_clean else ""
+            cached_win = cache.get_json(win_ck) if win_ck else None
+            if isinstance(cached_win, list):
+                window = cached_win
+            else:
+                try:
+                    window = rows(base().eq("visibility", "public").eq("is_sponsored", False).in_("type", kinds).order("created_at", desc=True).limit(win_limit))
+                except Exception:
+                    log.exception("feed primary window failed for tab=%s; trying without is_sponsored filter", tab)
+                    try:
+                        window = rows(base().eq("visibility", "public").in_("type", kinds).order("created_at", desc=True).limit(win_limit))
+                    except Exception:
+                        log.exception("feed fallback window failed for tab=%s", tab)
+                        window = []
+                if win_ck and window:
+                    cache.set_json(win_ck, window, ttl=60)
         organic = rank_posts(filter_visible(window, user, set(followed)))[:limit]
+        next_cursor = organic[-1].get("created_at") if len(organic) == limit else None
         if tab == "explore":
-            return {"posts": shape_posts(organic, user)}
+            return {"posts": shape_posts(organic, user, followed), "next_cursor": next_cursor}
         ads = filter_visible(sponsored_pool(["video", "photo", "clip"] if tab == "recommended" else ["clip"], {p["id"] for p in organic}), user, set(followed))
-        if q.strip() or user.get("is_platform_premium"):
+        if q_clean or user.get("is_platform_premium"):
             ads = []                                   # searches show only real matches
-        return {"posts": shape_posts(inject_ads(organic, ads, 6 if tab == "recommended" else 5), user)}
+        return {"posts": shape_posts(inject_ads(organic, ads, 6 if tab == "recommended" else 5), user, followed), "next_cursor": next_cursor}
     elif tab in ("liked", "liked_reels"):
         try:
             lids = [r["post_id"] for r in rows(table("post_likes").select("post_id").eq("user_id", uid).order("created_at", desc=True).limit(150))]
@@ -1801,7 +2381,9 @@ def feed(tab: Literal["recommended", "following", "clips", "stories", "mine", "u
             found = []
     found = filter_visible(found, user, set(followed))      # v8: blocks + private accounts, enforced on the server
     found.sort(key=lambda p: p.get("created_at") or "", reverse=True)
-    return {"posts": shape_posts(found[:limit], user)}
+    page_items = found[:limit]
+    next_cursor = page_items[-1].get("created_at") if len(page_items) == limit else None
+    return {"posts": shape_posts(page_items, user, followed), "next_cursor": next_cursor}
 
 
 def viewable_post(post_id: str, user: dict) -> dict:
@@ -1811,31 +2393,58 @@ def viewable_post(post_id: str, user: dict) -> dict:
     return post
 
 
+def _sync_post_like_count(post_id: str, total: int) -> None:
+    try:
+        table("posts").update({"likes": total}).eq("id", post_id).execute()
+    except Exception:
+        log.warning("Failed to persist post like count for %s", post_id)
+
+
 @app.post("/posts/like")
-def like(body: LikeIn, user: dict = Depends(current_user)):
+def like(body: LikeIn, bg: BackgroundTasks, user: dict = Depends(current_user)):
     post = viewable_post(body.post_id, user)
     existing = first(table("post_likes").select("*").eq("post_id", post["id"]).eq("user_id", user["id"]))
     if existing:
         table("post_likes").delete().eq("post_id", post["id"]).eq("user_id", user["id"]).execute()
+        cache.decr(f"post:likes:burst:{post['id']}", 1, ttl=300)
     else:
         table("post_likes").insert({"post_id": post["id"], "user_id": user["id"]}).execute()
+        cache.incr(f"post:likes:burst:{post['id']}", 1, ttl=300)
     total = max(0, (post.get("likes") or 0) + (-1 if existing else 1))
-    table("posts").update({"likes": total}).eq("id", post["id"]).execute()
+    bg.add_task(_sync_post_like_count, post["id"], total)
     return {"liked": not existing, "likes": total}
 
 
+def _persist_watch_and_view(user_id: str, post_id: str, watched_iso: str, position: float, duration: float, count_view: bool, next_views: int) -> None:
+    try:
+        table("watch_history").upsert({
+            "user_id": user_id, "post_id": post_id, "watched_at": watched_iso,
+            "position": position, "duration": duration,
+        }, on_conflict="user_id,post_id").execute()
+        if count_view:
+            table("posts").update({"views": next_views}).eq("id", post_id).execute()
+    except Exception:
+        log.warning("Failed background watch/view persistence for post %s", post_id)
+
+
 @app.post("/posts/view")
-def view(body: ViewIn, user: dict = Depends(current_user)):
-    """Log a watch (and resume position) into watch_history; optionally count a view."""
+def view(body: ViewIn, bg: BackgroundTasks, user: dict = Depends(current_user)):
+    """Log a watch (and resume position) via BackgroundTasks; buffer view bursts in Redis."""
     post = viewable_post(body.post_id, user)
-    table("watch_history").upsert({
-        "user_id": user["id"], "post_id": post["id"], "watched_at": iso(now()),
-        "position": body.position, "duration": body.duration or post.get("duration") or 0,
-    }, on_conflict="user_id,post_id").execute()
     views = post.get("views") or 0
     if body.count:
         views += 1
-        table("posts").update({"views": views}).eq("id", post["id"]).execute()
+        cache.incr(f"post:views:burst:{post['id']}", 1, ttl=300)
+    bg.add_task(
+        _persist_watch_and_view,
+        user["id"],
+        post["id"],
+        iso(now()),
+        body.position,
+        body.duration or post.get("duration") or 0,
+        body.count,
+        views,
+    )
     return {"views": views}
 
 
@@ -1859,6 +2468,9 @@ def delete_post(post_id: str, user: dict = Depends(current_user)):
         raise HTTPException(404, "Post not found")
     table("posts").delete().eq("id", post["id"]).execute()
     remove_files([post.get("media_path"), post.get("poster_path")])
+    cache.delete_prefix("feed:win:")
+    cache.delete_prefix(f"feed:rec:{user['id']}:")
+    cache.delete(f"cnt:posts:author_id:{user['id']}")
     return {"deleted": True}
 
 
@@ -1877,39 +2489,98 @@ def membership(conv_id: str, user: dict) -> dict:
 
 
 @app.get("/chats")
-def list_chats(user: dict = Depends(current_user)):
-    mine = rows(table("conversation_members").select("*").eq("user_id", user["id"]))
+def list_chats(
+    limit: int = Query(30, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: dict = Depends(current_user),
+):
+    uid = user["id"]
+    mine = rows(table("conversation_members").select("*").eq("user_id", uid))
     if not mine:
-        return {"chats": []}
-    ids = [m["conversation_id"] for m in mine]
-    convs = {c["id"]: c for c in rows(table("conversations").select("*").in_("id", ids))}
+        return {"chats": [], "has_more": False}
+    all_ids = [m["conversation_id"] for m in mine]
+    convs = {c["id"]: c for c in rows(table("conversations").select("*").in_("id", all_ids))}
+    mine_sorted = sorted(
+        (m for m in mine if m["conversation_id"] in convs),
+        key=lambda m: (convs[m["conversation_id"]].get("last_message_at") or convs[m["conversation_id"]]["created_at"] or ""),
+        reverse=True,
+    )
+    page_mine = mine_sorted[offset:offset + limit]
+    ids = [m["conversation_id"] for m in page_mine]
+    if not ids:
+        return {"chats": [], "has_more": False}
+
     members = rows(table("conversation_members").select("*").in_("conversation_id", ids))
-    uids = list({m["user_id"] for m in members} | {m["wrapped_by"] for m in mine if m.get("wrapped_by")})
-    people = {u["id"]: u for u in rows(table("users").select("*").in_("id", uids))}
-    followed = set(following_ids(user["id"]))
+    members_by_cid: dict[str, list] = {}
+    for x in members:
+        members_by_cid.setdefault(x["conversation_id"], []).append(x)
+
+    uids = list({m["user_id"] for m in members} | {m["wrapped_by"] for m in page_mine if m.get("wrapped_by")})
+    people = {u["id"]: u for u in rows(table("users").select("*").in_("id", uids))} if uids else {}
+    presence_map = cache.get_presence_batch(uids)
+    followed = set(following_ids(uid))
+
+    # Batched latest message per conversation (1 DB trip via RPC, or 1 batched .in_ fallback)
+    last_msg_by_cid: dict[str, dict] = {}
+    try:
+        for msg in rows(get_db().rpc("get_latest_messages", {"p_conv_ids": ids})):
+            last_msg_by_cid[msg["conversation_id"]] = msg
+    except Exception:
+        try:
+            recent_msgs = rows(
+                table("messages")
+                .select("*")
+                .in_("conversation_id", ids)
+                .order("created_at", desc=True)
+                .limit(max(len(ids) * 4, 200))
+            )
+            for msg in recent_msgs:
+                last_msg_by_cid.setdefault(msg["conversation_id"], msg)
+        except Exception:
+            log.exception("batched latest messages lookup failed")
+
+    # Batched check for whether caller has sent any message in candidate direct-request chats
+    direct_req_candidates = []
+    for m in page_mine:
+        c = convs[m["conversation_id"]]
+        cm = members_by_cid.get(c["id"], [])
+        if c["type"] == "direct" and last_msg_by_cid.get(c["id"]) and c.get("creator_id") != uid and not any(x["user_id"] in followed for x in cm):
+            direct_req_candidates.append(c["id"])
+    answered_cids: set[str] = set()
+    if direct_req_candidates:
+        try:
+            answered_cids = {
+                r["conversation_id"]
+                for r in rows(
+                    table("messages")
+                    .select("conversation_id")
+                    .in_("conversation_id", direct_req_candidates)
+                    .eq("sender_id", uid)
+                    .limit(max(len(direct_req_candidates) * 2, 100))
+                )
+            }
+        except Exception:
+            log.exception("batched message request check failed")
+
     last_rx: dict = {}  # v17: newest reaction by someone else to one of MY messages, per chat
     try:
-        rxs = [x for x in rows(table("message_reactions").select("*").in_("conversation_id", ids).neq("user_id", user["id"])
+        rxs = [x for x in rows(table("message_reactions").select("*").in_("conversation_id", ids).neq("user_id", uid)
                                .order("updated_at", desc=True).limit(100)) if x.get("emoji")]
         if rxs:
-            my_msgs = {r["id"] for r in rows(table("messages").select("id").in_("id", [x["message_id"] for x in rxs]).eq("sender_id", user["id"]))}
+            my_msgs = {r["id"] for r in rows(table("messages").select("id").in_("id", [x["message_id"] for x in rxs]).eq("sender_id", uid))}
             for x in rxs:
                 if x["message_id"] in my_msgs:
                     last_rx.setdefault(x["conversation_id"], {"emoji": x["emoji"], "at": x["updated_at"]})
     except Exception:
         log.exception("latest reactions unavailable")
+
     out = []
-    for m in mine:
-        c = convs.get(m["conversation_id"])
-        if not c:
-            continue
-        cm = [x for x in members if x["conversation_id"] == c["id"]]
+    for m in page_mine:
+        c = convs[m["conversation_id"]]
+        cm = members_by_cid.get(c["id"], [])
         shown = [x for x in cm if c["type"] != "channel" or x["role"] == "owner"]
-        last = first(table("messages").select("*").eq("conversation_id", c["id"]).order("created_at", desc=True))
-        # v17: message request = a direct chat someone I don't follow started, which I haven't answered
-        is_request = bool(c["type"] == "direct" and last and c.get("creator_id") != user["id"]
-                          and not any(x["user_id"] in followed for x in cm)
-                          and not first(table("messages").select("id").eq("conversation_id", c["id"]).eq("sender_id", user["id"])))
+        last = last_msg_by_cid.get(c["id"])
+        is_request = bool(c["id"] in direct_req_candidates and c["id"] not in answered_cids)
         c_set = c.get("settings") if isinstance(c.get("settings"), dict) else {}
         out.append({
             "is_request": is_request, "last_reaction": last_rx.get(c["id"]),
@@ -1921,11 +2592,14 @@ def list_chats(user: dict = Depends(current_user)):
             "pinned_message_id": c.get("pinned_message_id"), "key_epoch": c.get("key_epoch") or 0,
             "needs_rotation": bool(c.get("needs_rotation")), "my_role": m["role"], "wrapped_key": m.get("wrapped_key"),
             "wrapped_by": pub(people.get(m.get("wrapped_by")), key=True), "member_count": len(cm),
-            "members": [{**pub(people[x["user_id"]], key=True), **presence_view(people[x["user_id"]], user), "role": x["role"]} for x in shown if x["user_id"] in people],
+            "members": [
+                {**pub(people[x["user_id"]], key=True), **presence_view(people[x["user_id"]], user, presence_map.get(x["user_id"])), "role": x["role"]}
+                for x in shown if x["user_id"] in people
+            ],
             "last_message": shape_message(last) if last else None,
         })
     out.sort(key=lambda c: c["last_message_at"], reverse=True)
-    return {"chats": out}
+    return {"chats": out, "has_more": (offset + limit) < len(mine_sorted), "total": len(mine_sorted)}
 
 
 @app.post("/chats/create")
@@ -1963,10 +2637,22 @@ def create_chat(body: ChatCreate, user: dict = Depends(current_user)):
         if existing:
             return {"id": existing["id"], "existing": True}
 
+    # Batched 'who can message me' policy check (no N+1)
+    follower_policy_ids = [people[n]["id"] for n in names if (people[n].get("who_can_message") or "everyone") == "followers"]
+    followed_targets: set[str] = set()
+    if follower_policy_ids:
+        followed_targets = {
+            r["following_id"]
+            for r in rows(table("follows").select("following_id").eq("follower_id", me_id).in_("following_id", follower_policy_ids))
+        }
     for n in names:                                    # v8: honour each person's 'who can message me' setting
-        deny = dm_denied(user, people[n])
-        if deny:
-            raise HTTPException(403, deny)
+        target = people[n]
+        policy = target.get("who_can_message") or "everyone"
+        if policy == "nobody":
+            raise HTTPException(403, f"@{target['username']} isn't accepting new messages")
+        if policy == "followers" and target["id"] not in followed_targets:
+            raise HTTPException(403, f"Only followers of @{target['username']} can message them. Follow them first.")
+
     # v8: chat keys are no longer supplied at creation. The first device that opens the chat generates the epoch-1 key and
     # wraps it for every member device (POST /e2ee/chats/{id}/rotate); the placeholder below is unused.
     keys = {normalize_username_input(m.username): m.wrapped_key for m in body.members}
@@ -1975,9 +2661,10 @@ def create_chat(body: ChatCreate, user: dict = Depends(current_user)):
         "creator_id": me_id, "direct_key": direct_key,
     }))[0]
     base = {"conversation_id": conv["id"], "wrapped_by": me_id}
-    table("conversation_members").insert({**base, "user_id": me_id, "role": "owner", "wrapped_key": body.my_wrapped_key or "e2ee"}).execute()
+    member_rows = [{**base, "user_id": me_id, "role": "owner", "wrapped_key": body.my_wrapped_key or "e2ee"}]
     for n in names:
-        table("conversation_members").insert({**base, "user_id": people[n]["id"], "role": "member", "wrapped_key": keys.get(n) or "e2ee"}).execute()
+        member_rows.append({**base, "user_id": people[n]["id"], "role": "member", "wrapped_key": keys.get(n) or "e2ee"})
+    table("conversation_members").insert(member_rows).execute()
     return {"id": conv["id"], "existing": False}
 
 
@@ -1997,8 +2684,15 @@ def chat_messages(conversation_id: str, before: Optional[str] = None, limit: int
     return {"messages": [{**shape_message(m), "reactions": reacts.get(m["id"], [])} for m in reversed(msgs)]}
 
 
+def _touch_conv_last_message(conv_id: str, created_at: str) -> None:
+    try:
+        table("conversations").update({"last_message_at": created_at}).eq("id", conv_id).execute()
+    except Exception:
+        log.warning("Failed background last_message_at update for %s", conv_id)
+
+
 @app.post("/chats/send")
-def send_message(body: SendIn, request: Request, user: dict = Depends(current_user)):
+def send_message(body: SendIn, request: Request, bg: BackgroundTasks, user: dict = Depends(current_user)):
     limiter.hit(f"send:{user['id']}", 60, 60)
     mem = membership(body.conversation_id, user)
     conv = first(table("conversations").select("*").eq("id", body.conversation_id))
@@ -2027,7 +2721,7 @@ def send_message(body: SendIn, request: Request, user: dict = Depends(current_us
         "conversation_id": conv["id"], "sender_id": user["id"], "ciphertext": body.ciphertext, "iv": iv, "encrypted": encrypted,
         "key_epoch": 0 if conv["type"] == "channel" else body.key_epoch,
     }))[0]
-    table("conversations").update({"last_message_at": msg["created_at"]}).eq("id", conv["id"]).execute()
+    bg.add_task(_touch_conv_last_message, conv["id"], msg["created_at"])
     return shape_message(msg)
 
 
@@ -2079,6 +2773,7 @@ _helpers = SimpleNamespace(
     current_user=current_user, pub=pub, rows=rows, first=first, table=table, now=now, iso=iso, limiter=limiter,
     following_ids=following_ids, viewable_post=viewable_post, shape_posts=shape_posts, membership=membership, valid_path=valid_path,
     blocked_pairs=blocked_pairs, get_user=get_user, get_user_by_name=get_user_by_name, dm_denied=dm_denied,
+    invalidate_user_cache=invalidate_user_cache,
     parse_ts=parse_ts, filter_visible=filter_visible, private_ids=private_ids, me_shape=me_shape,
     is_admin=is_admin_user, is_premium=is_premium_user,
     sponsored_pool=sponsored_pool, inject_ads=inject_ads, rank_posts=rank_posts, refresh_interest=lambda uid: None,

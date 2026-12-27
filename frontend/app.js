@@ -199,6 +199,7 @@
       App.loadNotes ? App.loadNotes().catch(() => {}) : Promise.resolve(),
     ]);
     App.startNotifPolling();
+    requestAnimationFrame(() => { if (App.scheduleDeferredModules) App.scheduleDeferredModules(); });
   }
 
   /** Tear the signed-in session down (state, caches, realtime, DOM) without touching the saved-accounts list. */

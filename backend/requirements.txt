@@ -1,9 +1,11 @@
 fastapi==0.115.6
 starlette==0.41.3
 uvicorn[standard]
+brotli-asgi
 supabase
 pyotp
 passlib[bcrypt]
+argon2-cffi
 bcrypt==4.0.1            # passlib 1.7.x is incompatible with bcrypt >= 5
 python-jose[cryptography]
 cryptography

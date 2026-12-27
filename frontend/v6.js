@@ -197,10 +197,10 @@
   /** Music Library & Search. opts: { title, onPick(track with start/len), clip:true }. */
   App.musicLibrary = (opts) => {
     opts = opts || {};
-    let chip = "Trending", list = [], seq = 0, pv = null, pvI = -1, query = "", autoTried = false;
+    let chip = "Trending", list = [], seq = 0, pv = null, pvI = -1, query = "", autoTried = false, searchAc = null;
     const stop = () => { if (pv) { try { pv.pause(); } catch (e) { /* ignore */ } pv = null; } pvI = -1; };
     let m;
-    const cover = (t) => (t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : icon("music"));
+    const cover = (t) => (t.cover ? `<img src="${esc(App.cdnUrl ? App.cdnUrl(t.cover) : t.cover)}" alt="" loading="lazy" decoding="async">` : icon("music"));
     const paint = () => {
       const box = $(".lib-list", m.el); if (!box) return;
       $$("img", box).forEach((im) => im.removeAttribute("src"));
@@ -215,21 +215,24 @@
     };
     const load = async () => {
       const my = ++seq, box = $(".lib-list", m.el); if (!box) return;
-      box.innerHTML = '<div class="spinner"></div>';
+      if (searchAc) { try { searchAc.abort(); } catch (_) {} searchAc = null; }
+      searchAc = new AbortController();
+      const sig = searchAc.signal;
+      box.innerHTML = App.skeletonCards ? App.skeletonCards(4, "row") : '<div class="spinner"></div>';
       try {
         let r;
-        if (query.length >= 2) r = await App.itunesSearch(query);
+        if (query.length >= 2) r = await App.itunesSearch(query, { signal: sig });
         else if (chip === "Saved") r = ((await App.loadAudios()) || []).map((a) => App.safeTrack(a)).filter(Boolean);
         else r = await trending(chip);
-        if (my !== seq) return;
+        if (my !== seq || sig.aborted) return;
         list = r; stop(); paint();
         if (!autoTried && list.length) { autoTried = true; const pb = $('[data-mb="play"]', box); if (pb) setTimeout(() => pb.click(), 220); }   // v8: auto-play the first track
-      } catch (e) { if (my === seq) box.innerHTML = `<p class="muted small center" style="padding:18px 0">${esc(App.errText(e))}</p>`; }
+      } catch (e) { if (my === seq && (!e || e.name !== "AbortError")) box.innerHTML = `<p class="muted small center" style="padding:18px 0">${esc(App.errText(e))}</p>`; }
     };
     const chips = () => Object.keys(TRENDING).concat(["Saved"]).map((c) => `<button type="button" data-chip="${esc(c)}" class="${c === chip && query.length < 2 ? "on" : ""}">${c === "Saved" ? "♥ Saved" : esc(c)}</button>`).join("");
     m = modal(`<h3>${esc(opts.title || "Music")}</h3><div id="lib-main"><div class="lib-top"><input class="lib-q" type="search" placeholder="Search songs or artists" autocomplete="off"></div>
-      <div class="lib-chips">${chips()}</div><div class="lib-list"></div></div><div id="lib-clip" hidden></div>`, { cls: "wide stack2 note-win", noFocus: true, onClose: () => { stop(); const c = $("#lib-clip", m.el); if (c && c._stop) c._stop(); } });
-    $(".lib-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); $(".lib-chips", m.el).innerHTML = chips(); load(); }, 350));
+      <div class="lib-chips">${chips()}</div><div class="lib-list"></div></div><div id="lib-clip" hidden></div>`, { cls: "wide stack2 note-win", noFocus: true, onClose: () => { stop(); if (searchAc) try { searchAc.abort(); } catch (_) {} const c = $("#lib-clip", m.el); if (c && c._stop) c._stop(); } });
+    $(".lib-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); $(".lib-chips", m.el).innerHTML = chips(); load(); }, 300));
     $(".lib-chips", m.el).addEventListener("click", (e) => { const b = e.target.closest("[data-chip]"); if (!b) return; chip = b.dataset.chip; query = ""; $(".lib-q", m.el).value = ""; $(".lib-chips", m.el).innerHTML = chips(); load(); });
     $(".lib-list", m.el).addEventListener("click", (e) => {
       const b = e.target.closest("[data-mb]"), row = e.target.closest(".mlib-row"); if (!b || !row) return;
@@ -297,7 +300,7 @@
     return frameAt(v, t, 720, true);
   }
   const RATIOS = { "1:1": 1, "4:5": 0.8, "16:9": 16 / 9 };
-  /** Center-crops an image to the chosen aspect and returns a JPEG Blob (null when no crop is needed). */
+  /** Center-crops an image to the chosen aspect and returns a WebP Blob (null when no crop is needed). */
   function bakeImage(url, info, crop) {
     const ar = RATIOS[crop]; if (!ar || !info.w) return Promise.resolve(null);
     return new Promise((resolve) => {
@@ -305,10 +308,10 @@
       i.onload = () => {
         let sw = i.naturalWidth, sh = i.naturalHeight;
         if (sw / sh > ar) sw = Math.round(sh * ar); else sh = Math.round(sw / ar);
-        const sx = Math.round((i.naturalWidth - sw) / 2), sy = Math.round((i.naturalHeight - sh) / 2), k = Math.min(1, 1600 / sw);
+        const sx = Math.round((i.naturalWidth - sw) / 2), sy = Math.round((i.naturalHeight - sh) / 2), k = Math.min(1, 1600 / Math.max(sw, sh));
         const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
         c.getContext("2d").drawImage(i, sx, sy, sw, sh, 0, 0, c.width, c.height);
-        c.toBlob((b) => resolve(b), "image/jpeg", 0.9);
+        c.toBlob((b) => resolve(b), "image/webp", 0.84);
       };
       i.onerror = () => resolve(null);
       i.src = url;
@@ -495,9 +498,17 @@
       step(8, "Preparing...");
       const id = crypto.randomUUID(), base = `${S.user.id}/${id}`;
       let blob = f, mime = f ? f.type || "application/octet-stream" : null, mediaPath = null, posterPath = null, duration = st.info ? st.info.duration : 0;
-      if (f && st.info && !st.info.isVideo && st.crop !== "orig") { const b = await bakeImage(st.url, st.info, st.crop); if (b) { blob = b; mime = "image/jpeg"; } }
+      if (f && st.info && !st.info.isVideo && !(App.isGifFile && App.isGifFile(f))) {
+        if (st.crop !== "orig") {
+          const b = await bakeImage(st.url, st.info, st.crop);
+          if (b) { blob = b; mime = b.type || "image/webp"; }
+        } else if (App.toWebp) {
+          blob = await App.toWebp(f, { maxEdge: 1600, quality: 0.84 });
+          if (blob && blob.type) mime = blob.type;
+        }
+      }
       if (f) {
-        const ext = blob === f ? extOf(f) : "jpg";
+        const ext = blob === f ? extOf(f) : (mime === "image/webp" ? "webp" : "jpg");
         step(20, "Uploading...");
         mediaPath = `${base}/media.${ext}`;
         await api.upload(mediaPath, blob, mime); uploaded.push(mediaPath);
@@ -519,7 +530,8 @@
       post = await api.post("/posts/create", body);
       if (st.story && f && ["video", "clip", "photo"].includes(kind)) {
         step(80, "Adding to your story...");
-        const sPath = `${S.user.id}/${crypto.randomUUID()}/story.${blob === f ? extOf(f) : "jpg"}`;
+        const sExt = blob === f ? extOf(f) : (mime === "image/webp" ? "webp" : "jpg");
+        const sPath = `${S.user.id}/${crypto.randomUUID()}/story.${sExt}`;
         await api.upload(sPath, blob, mime);
         try { storyPost = await api.post("/posts/create", { type: "story", title: "", caption: title, visibility: "followers", media_path: sPath, mime, music, duration: body.duration, size: body.size }); }
         catch (e) { api.removeFiles([sPath]); toast("Posted, but the story copy failed: " + App.errText(e), "err"); }
@@ -561,12 +573,16 @@
   };
 
   // ============================================================ Search: explore grid + filters (single owner)
-  const ex = { f: "all", q: "", users: [], posts: [], audios: [], seq: 0 };
-  const exTile = (p) => `<div class="ex-tile t-${p.type === "clip" ? "clip" : p.type === "photo" ? "photo" : "video"}" data-action="open-post" data-id="${esc(p.id)}">${App.postThumb(p) ? `<img src="${esc(App.postThumb(p))}" alt="" loading="lazy">` : ""}
+  const ex = { f: "all", q: "", users: [], posts: [], audios: [], seq: 0, ac: null };
+  const exTile = (p) => {
+    const t = App.postThumb(p);
+    const src = t && App.cdnUrl ? App.cdnUrl(t) : t;
+    return `<div class="ex-tile t-${p.type === "clip" ? "clip" : p.type === "photo" ? "photo" : "video"}" data-action="open-post" data-id="${esc(p.id)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ""}
     <span class="gk">${icon(p.type === "clip" ? "clips" : p.type === "photo" ? "image" : "play")}</span><span class="gv">${icon("eye")}${App.num(p.views)}</span></div>`;
+  };
   const filterPosts = (posts) => posts.filter((p) => ex.f === "reels" ? p.type === "clip" : ex.f === "videos" ? p.type !== "clip" : true);
   const userRows = (users) => `<div class="list-card card">${users.map((x) => `<div class="user-row" data-action="open-profile" data-user="${esc(x.username)}">${avatar(x, "m")}<div class="grow"><b>${esc(x.display_name)}</b><div class="muted small">@${esc(x.username)}</div></div>${App.followBtn(x)}</div>`).join("")}</div>`;
-  const audioRows = (list) => `<div class="aud-list">${list.map((t) => `<div class="aud-row card"><span class="cv">${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : ""}</span><div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { label: "30s" })}</div>
+  const audioRows = (list) => `<div class="aud-list">${list.map((t) => `<div class="aud-row card"><span class="cv">${t.cover ? `<img src="${esc(App.cdnUrl ? App.cdnUrl(t.cover) : t.cover)}" alt="" loading="lazy" decoding="async">` : ""}</span><div class="grow"><b class="ellipsis" style="display:block">${esc(t.title)}</b><div class="muted small ellipsis">${esc(t.artist)}</div>${App.audioChip(t.url, { label: "30s" })}</div>
     <button type="button" class="icon-btn mlib-heart ${isSaved(t.url) ? "on acc" : ""}" data-action="aud-save" data-title="${esc(t.title)}" data-artist="${esc(t.artist)}" data-url="${esc(t.url)}" data-cover="${esc(t.cover || "")}" aria-label="Save audio">${icon("heart")}</button></div>`).join("")}</div>`;
   function paintExplore() {
     const box = $("#results"); if (!box) return;
@@ -575,7 +591,7 @@
       if (ex.f === "users") { box.innerHTML = App.emptyTeach ? App.emptyTeach({ icon: "users", title: "Find people", text: "Search by display name or @username — typos and punctuation are handled automatically.", chips: ["creator", "music", "art"], target: "#q" }) : App.emptyBox("users", "Find people", "Type a name or @username to search."); return; }
       if (ex.f === "audios") { box.innerHTML = App.emptyTeach ? App.emptyTeach({ icon: "search", title: "Find music", text: "Search songs and artists to preview 30s clips and save them.", chips: ["Lofi", "Pop", "Chill", "Hindi"], target: "#q" }) : App.emptyBox("music", "Find music", "Search songs and artists to preview and save them."); return; }
       const posts = App.cacheGet("explore");
-      if (!posts) { box.innerHTML = '<div class="spinner"></div>'; return; }
+      if (!posts) { box.innerHTML = App.skeletonCards ? App.skeletonCards(6, "grid") : '<div class="spinner"></div>'; return; }
       const list = posts.filter((p) => p.type === "clip");   // v8: Search shows a Reels-only 9:16 grid
       box.innerHTML = list.length ? `<div class="explore">${list.map(exTile).join("")}</div>` : App.emptyBox("clips", "No reels yet", "Reels will show up here as people post them.");
       return;
@@ -595,19 +611,27 @@
   }
   async function runSearch() {
     const q = ex.q, my = ++ex.seq;
+    if (ex.ac) { try { ex.ac.abort(); } catch (_) {} ex.ac = null; }
     if (q.length < 2) { paintExplore(); return; }
+    const ac = new AbortController();
+    ex.ac = ac;
+    const sig = ac.signal;
     const want = (k) => ex.f === "all" || ex.f === k;
     try {
       const [u, p, a] = await Promise.all([
-        want("users") ? api.get("/users/search?q=" + encodeURIComponent(q)) : { users: [] },
-        ex.f === "all" || ex.f === "reels" || ex.f === "videos" ? api.get("/posts/feed?tab=explore&limit=40&q=" + encodeURIComponent(q)) : { posts: [] },
-        want("audios") ? App.itunesSearch(q).catch(() => []) : [],
+        want("users") ? api.get("/users/search?q=" + encodeURIComponent(q), { signal: sig }) : { users: [] },
+        ex.f === "all" || ex.f === "reels" || ex.f === "videos" ? api.get("/posts/feed?tab=explore&limit=40&q=" + encodeURIComponent(q), { signal: sig }) : { posts: [] },
+        want("audios") ? App.itunesSearch(q, { signal: sig }).catch(() => []) : [],
       ]);
-      if (my !== ex.seq) return;
+      if (my !== ex.seq || sig.aborted) return;
       App.remember(p.posts);
       Object.assign(ex, { users: u.users, posts: p.posts, audios: a });
       paintExplore();
-    } catch (e) { fail(e); }
+    } catch (e) {
+      if (e && e.name === "AbortError") return;
+      if (e && e.isTimeout && App.toastRetry) App.toastRetry(e.message, runSearch);
+      else fail(e);
+    }
   }
   App.routes.search = {
     mount(pane) {
@@ -615,7 +639,7 @@
         <div class="v17-searchrow"><input id="q" type="search" placeholder="Search" autocomplete="off"><button type="button" class="v17-icbtn" data-action="v17-saved" aria-label="Saved collections">${icon("bookmark")}</button></div>
         <div class="ex-filters hscroll" id="ex-filters">${[["all", "All"], ["users", "Users"], ["reels", "Reels"], ["audios", "Audio"]].map(([k, l]) => `<button data-action="ex-filter" data-f="${k}" class="${k === ex.f ? "on" : ""}">${l}</button>`).join("")}</div>
         <div id="results"></div></div>`;
-      $("#q", pane).addEventListener("input", App.debounce((e) => { ex.rawQ = e.target.value; ex.q = App.normQuery ? App.normQuery(e.target.value) : e.target.value.trim(); runSearch(); }, 280));
+      $("#q", pane).addEventListener("input", App.debounce((e) => { ex.rawQ = e.target.value; ex.q = App.normQuery ? App.normQuery(e.target.value) : e.target.value.trim(); runSearch(); }, 300));
     },
     show(ctx) {
       paintExplore();
@@ -771,20 +795,26 @@
     host.innerHTML = `<input type="search" class="gp-q" placeholder="${key ? "Search GIFs" : "Search stickers"}" autocomplete="off" style="width:100%;margin-bottom:8px"><div class="pk-grid ${key ? "gifgrid" : "stkgrid"}"></div>`;
     const grid = $(".pk-grid", host), q = $(".gp-q", host);
     const stickers = (term) => (App.STICKERS || []).filter(([, k]) => !term || k.includes(term)).map(([e, k]) => `<button type="button" class="stk" data-st="${esc(e)}" title="${esc(k)}">${e}</button>`).join("") || '<p class="muted small">Nothing found</p>';
-    let seq = 0;
+    let seq = 0, ac = null;
     const load = async () => {
       const term = q.value.trim().toLowerCase(), my = ++seq;
+      if (ac) { try { ac.abort(); } catch (_) {} ac = null; }
       if (!key) { grid.innerHTML = stickers(term); return; }
+      ac = new AbortController();
+      const sig = ac.signal;
       grid.innerHTML = '<div class="spinner"></div>';
       try {
-        const res = await fetch(`https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`);
+        const res = await fetch(`https://api.giphy.com/v1/gifs/${term ? "search" : "trending"}?api_key=${encodeURIComponent(key)}&limit=24&rating=g${term ? "&q=" + encodeURIComponent(term) : ""}`, { signal: sig });
         if (!res.ok) throw new Error("GIF search failed (" + res.status + ")");
         const { data } = await res.json();
-        if (my !== seq) return;
-        grid.innerHTML = data.map((g) => `<button type="button" class="gifc" data-u="${esc(g.images.fixed_height.url)}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
-      } catch (e) { if (my === seq) { grid.className = "pk-grid stkgrid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))} - showing stickers instead.</p>` + stickers(term); } }
+        if (my !== seq || sig.aborted) return;
+        grid.innerHTML = data.map((g) => `<button type="button" class="gifc" data-u="${esc(g.images.fixed_height.url)}"><img src="${esc(g.images.fixed_height_small.url)}" alt="" loading="lazy" decoding="async"></button>`).join("") || '<p class="muted small">No GIFs found</p>';
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        if (my === seq) { grid.className = "pk-grid stkgrid"; grid.innerHTML = `<p class="muted small" style="grid-column:1/-1">${esc(App.errText(e))} - showing stickers instead.</p>` + stickers(term); }
+      }
     };
-    q.addEventListener("input", App.debounce(load, 250));
+    q.addEventListener("input", App.debounce(load, 300));
     grid.addEventListener("click", (e) => {
       const s = e.target.closest("[data-st]"), g = e.target.closest("[data-u]");
       if (s) onPick("sticker:" + s.dataset.st); else if (g) onPick(g.dataset.u);

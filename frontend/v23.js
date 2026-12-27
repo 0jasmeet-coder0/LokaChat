@@ -1342,9 +1342,14 @@
     const filter = () => { const t = q.value.trim().toLowerCase(); cards.forEach((c) => { c.hidden = !!t && !c._t.includes(t); }); };
     S.chats.filter((c) => c.type === "direct").forEach((c) => add(c.members.find((u) => u.id !== S.user.id)));
     api.get("/users/following").then((r) => r.users.forEach(add)).catch(() => {});
+    let shareAc = null;
     q.addEventListener("input", App.debounce(async () => {
-      filter(); const t = q.value.trim().toLowerCase(); if (t.length < 2) return;
-      try { const r = await api.get("/users/search?q=" + encodeURIComponent(t)); if (q.value.trim().toLowerCase() === t) r.users.filter((u) => !u.is_me).forEach(add); } catch (e) { /* local matches only */ }
+      filter(); const t = q.value.trim().toLowerCase();
+      if (shareAc) { try { shareAc.abort(); } catch (_) {} shareAc = null; }
+      if (t.length < 2) return;
+      shareAc = new AbortController();
+      const sig = shareAc.signal;
+      try { const r = await api.get("/users/search?q=" + encodeURIComponent(t), { signal: sig }); if (!sig.aborted && q.value.trim().toLowerCase() === t) r.users.filter((u) => !u.is_me).forEach(add); } catch (e) { /* local matches only */ }
     }, 300));
     const sync = () => { sendbox.hidden = !picked.size; idle.hidden = !!picked.size; };
     /** v24: "New group" screen: Name group (optional), Search, Suggested list, bottom Send to group. */
@@ -1366,9 +1371,14 @@
       };
       const filter = () => { const t = gq.value.trim().toLowerCase(); rows.forEach((r) => { r.hidden = !!t && !r._t.includes(t); }); };
       people.forEach(addRow);
+      let grpAc = null;
       gq.addEventListener("input", App.debounce(async () => {
-        filter(); const t = gq.value.trim().toLowerCase(); if (t.length < 2) return;
-        try { const r = await api.get("/users/search?q=" + encodeURIComponent(t)); if (gq.value.trim().toLowerCase() === t) { r.users.filter((u) => !u.is_me).forEach(addRow); filter(); } } catch (e) { /* local matches only */ }
+        filter(); const t = gq.value.trim().toLowerCase();
+        if (grpAc) { try { grpAc.abort(); } catch (_) {} grpAc = null; }
+        if (t.length < 2) return;
+        grpAc = new AbortController();
+        const sig = grpAc.signal;
+        try { const r = await api.get("/users/search?q=" + encodeURIComponent(t), { signal: sig }); if (!sig.aborted && gq.value.trim().toLowerCase() === t) { r.users.filter((u) => !u.is_me).forEach(addRow); filter(); } } catch (e) { /* local matches only */ }
       }, 300));
       let sent = false;
       g.el.addEventListener("click", (e) => {

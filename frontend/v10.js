@@ -115,11 +115,12 @@
   /** v11: full-length sources. Audius (free streaming, no key, whole songs) is tried first, then the
    *  iTunes Search API (30 s previews) as a fallback, so a search always returns something playable. */
   let audiusOk = true;
-  async function audiusSearch(q) {
+  async function audiusSearch(q, opts) {
     if (!audiusOk) throw new Error("audius off");
+    const o = opts || {};
     let res;
-    try { res = await fetch("https://api.audius.co/v1/tracks/search?app_name=LokaChat&limit=14&query=" + encodeURIComponent(q)); }
-    catch (e) { audiusOk = false; throw e; }
+    try { res = await fetch("https://api.audius.co/v1/tracks/search?app_name=LokaChat&limit=14&query=" + encodeURIComponent(q), o.signal ? { signal: o.signal } : undefined); }
+    catch (e) { if (!e || e.name !== "AbortError") audiusOk = false; throw e; }
     if (!res.ok) throw new Error("search failed");
     const data = (await res.json()).data || [];
     return data.map((r) => {
@@ -131,8 +132,9 @@
       return t && Object.assign(t, { dur: Number(r.duration) || 0 });   // full track length (e.g. 188 s)
     }).filter(Boolean);
   }
-  async function itunesTracks(q) {
-    const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q));
+  async function itunesTracks(q, opts) {
+    const o = opts || {};
+    const res = await fetch("https://itunes.apple.com/search?media=music&entity=song&limit=12&term=" + encodeURIComponent(q), o.signal ? { signal: o.signal } : undefined);
     if (!res.ok) throw new Error("search failed");
     return (await res.json()).results.map((r) => {
       const t = App.safeTrack({ title: r.trackName, artist: r.artistName, url: r.previewUrl, cover: r.artworkUrl100 });
@@ -140,11 +142,14 @@
     }).filter(Boolean);
   }
   /** Multi-source full-length search: Audius -> iTunes. */
-  async function search(q) {
+  async function search(q, opts) {
     if (cache.has(q)) return cache.get(q);
     let out = [];
-    try { out = await audiusSearch(q); } catch (e) { out = []; }
-    if (!out.length) { try { out = await itunesTracks(q); } catch (e) { out = await App.itunesSearch(q); } }
+    try { out = await audiusSearch(q, opts); } catch (e) { if (e && e.name === "AbortError") throw e; out = []; }
+    if (!out.length) {
+      try { out = await itunesTracks(q, opts); }
+      catch (e) { if (e && e.name === "AbortError") throw e; out = await App.itunesSearch(q, opts); }
+    }
     if (out.length) cache.set(q, out);
     return out;
   }
@@ -175,7 +180,7 @@
   App.musicLibrary = (opts) => {
     opts = opts || {};
     const canClip = opts.clip !== false;
-    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = 15, m = null;
+    let tab = "foryou", list = [], query = "", seq = 0, sel = null, start = 0, len = 15, m = null, searchAc = null;
     const saved = (url) => (App.cacheGet("audios") || []).some((a) => a.url === url);
     const play = () => { App.stopChip(); App.playClip({ url: sel.url, start, len: $(".lib10-wave", m.el).hidden ? 0 : len }); };
 
@@ -189,13 +194,16 @@
     };
     const load = async () => {
       const my = ++seq, box = $(".lib10-list", m.el); if (!box) return;
+      if (searchAc) { try { searchAc.abort(); } catch (_) {} searchAc = null; }
+      searchAc = new AbortController();
+      const sig = searchAc.signal;
       $$("[data-tab10]", m.el).forEach((b) => b.classList.toggle("on", !query && b.dataset.tab10 === tab));
       box.innerHTML = '<div class="spinner"></div>';
       try {
-        const r = query.length >= 2 ? await search(query) : await tracksFor(tab);
-        if (my !== seq) return;
+        const r = query.length >= 2 ? await search(query, { signal: sig }) : await tracksFor(tab);
+        if (my !== seq || sig.aborted) return;
         list = r; paint();
-      } catch (e) { if (my === seq) box.innerHTML = `<p class="muted small center">${esc(App.errText(e))}</p>`; }
+      } catch (e) { if (my === seq && (!e || e.name !== "AbortError")) box.innerHTML = `<p class="muted small center">${esc(App.errText(e))}</p>`; }
     };
 
     m = modal(`<div class="lib10-body"><h3>${esc(opts.title || "Music")}</h3>
@@ -278,7 +286,7 @@
         App.stopClip(); m.close(); if (opts.onPick) opts.onPick(picked);
       }
     });
-    $(".lib10-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); load(); }, 350));
+    $(".lib10-q", m.el).addEventListener("input", App.debounce((e) => { query = e.target.value.trim(); load(); }, 300));
     App.loadAudios().then(paint).catch(() => {});
     load();
     return m;

@@ -26,6 +26,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from models import check_uuid
+from redis_cache import cache
+
+try:
+    from http_pool import breaker as _breaker, get_async_client as _get_async_client, get_sync_client as _get_sync_client
+except ImportError:  # pragma: no cover
+    _breaker = None
+    _get_async_client = None
+    _get_sync_client = None
 
 log = logging.getLogger("lokachat.aurora_ai")
 telemetry_log = logging.getLogger("lokachat.ai.telemetry")
@@ -81,10 +89,17 @@ _RIVAL_RE = re.compile(
 
 _SENSITIVE_ENV_KEYS = (
     "GEMINI_API_KEY",
+    "GEMINI_API_KEY_FALLBACK",
+    "GEMINI_SECONDARY_KEY",
+    "GOOGLE_API_KEY",
     "SUPABASE_SERVICE_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
     "SUPABASE_JWT_SECRET",
     "KLIPY_API_KEY",
+    "STIPOP_API_KEY",
+    "TENOR_API_KEY",
+    "UPSTASH_REDIS_REST_TOKEN",
+    "REDIS_URL",
     "TOTP_ENC_KEY",
     "R2_SECRET_ACCESS_KEY",
     "B2_APP_KEY",
@@ -160,7 +175,7 @@ def sanitize_structured_payload(obj: Any) -> tuple[Any, Optional[str]]:
 # Layer 7: In-Memory TTL Cache + Smart Model Router
 # ==============================================================================
 class _AIResponseCache:
-    """Bounded, thread-safe in-memory TTL cache (default 10 minutes)."""
+    """Bounded, thread-safe TTL cache backed by DualRedisCache (10 minutes default)."""
 
     def __init__(self, ttl_seconds: int = DEFAULT_CACHE_TTL_SEC, max_entries: int = 512) -> None:
         self._ttl = ttl_seconds
@@ -173,20 +188,24 @@ class _AIResponseCache:
         return f"{namespace}:{hashlib.sha256(raw.encode('utf-8')).hexdigest()}"
 
     def get(self, key: str) -> tuple[bool, Any]:
+        val = cache.get_json(f"ai:{key}")
+        if val is not None:
+            return True, val
         now_m = time.monotonic()
         with self._lock:
             item = self._store.get(key)
             if not item:
                 return False, None
-            exp, val = item
+            exp, local_val = item
             if exp <= now_m:
                 del self._store[key]
                 return False, None
-            return True, val
+            return True, local_val
 
     def set(self, key: str, value: Any, ttl_seconds: Optional[int] = None) -> None:
-        now_m = time.monotonic()
         ttl = ttl_seconds if ttl_seconds is not None else self._ttl
+        cache.set_json(f"ai:{key}", value, ttl=ttl)
+        now_m = time.monotonic()
         with self._lock:
             if len(self._store) >= self._max:
                 expired = [k for k, (exp, _) in self._store.items() if exp <= now_m]
@@ -198,11 +217,12 @@ class _AIResponseCache:
             self._store[key] = (now_m + ttl, value)
 
     def clear_prefix(self, prefix: str) -> int:
+        removed = cache.delete_prefix(f"ai:{prefix}")
         with self._lock:
             keys = [k for k in self._store if k.startswith(prefix)]
             for k in keys:
                 del self._store[k]
-            return len(keys)
+            return max(removed, len(keys))
 
 
 ai_cache = _AIResponseCache()
@@ -361,19 +381,25 @@ async def call_gemini_async(
     max_tokens: int = 900,
     parts: Optional[list] = None,
     temperature: float = 0.4,
-    timeout: int = 30,
+    timeout: int = 8,
     model_id: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Async Gemini call with model & key fallback (returns (text, used_model_id))."""
+    """Async Gemini call with pooled client, circuit breaker, model & key fallback."""
     keys = _candidate_keys()
     if not keys:
         raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
+    cb = _breaker("gemini") if _breaker else None
+    if cb is not None and not cb.allow():
+        raise HTTPException(503, "AI service is temporarily recovering. Try again shortly.")
     candidates = _candidate_models(model_id)
     body = _build_gemini_body(prompt, system, schema, max_tokens, parts, temperature)
+    req_timeout = min(max(float(timeout), 3.0), 8.0) if not parts else float(timeout)
 
     last_exc: Optional[HTTPException] = None
     saw_rate_limit = False
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    client = _get_async_client() if _get_async_client is not None else httpx.AsyncClient(timeout=req_timeout)
+    owns_client = _get_async_client is None
+    try:
         for key in keys:
             for m in candidates:
                 try:
@@ -381,9 +407,12 @@ async def call_gemini_async(
                         GEMINI_URL.format(model=m),
                         json=body,
                         headers={"x-goog-api-key": key},
+                        timeout=req_timeout,
                     )
                 except httpx.HTTPError:
                     log.exception("Gemini async transport error on model=%s", m)
+                    if cb is not None:
+                        cb.record_failure()
                     last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
                     continue
                 if res.status_code == 429:
@@ -391,16 +420,25 @@ async def call_gemini_async(
                     log.warning("Gemini HTTP 429 rate-limit on model=%s; trying fallback", m)
                     last_exc = HTTPException(429, "AI is busy right now. Try again in a moment.")
                     continue
+                if res.status_code >= 500:
+                    if cb is not None:
+                        cb.record_failure()
                 if res.status_code >= 400:
                     log.warning("Gemini HTTP %s on model=%s", res.status_code, m)
                     last_exc = HTTPException(502, "The AI service returned an error.")
                     continue
                 try:
-                    return _extract_gemini_text(res), m
+                    out = _extract_gemini_text(res), m
+                    if cb is not None:
+                        cb.record_success()
+                    return out
                 except HTTPException as exc:
                     log.warning("Gemini empty/unparseable payload on model=%s", m)
                     last_exc = exc
                     continue
+    finally:
+        if owns_client:
+            await client.aclose()
     if saw_rate_limit and (last_exc is None or last_exc.status_code == 429):
         raise HTTPException(429, "AI is busy right now. Try again in a moment.")
     raise last_exc or HTTPException(502, "The AI service couldn't be reached. Try again.")
@@ -413,29 +451,36 @@ def call_gemini_sync(
     max_tokens: int = 900,
     parts: Optional[list] = None,
     temperature: float = 0.4,
-    timeout: int = 60,
+    timeout: int = 8,
     model_id: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Sync Gemini call with model & key fallback (for sync pipeline workers)."""
+    """Sync Gemini call with pooled client, circuit breaker, model & key fallback."""
     keys = _candidate_keys()
     if not keys:
         raise HTTPException(503, "AI is not configured on the server (GEMINI_API_KEY missing)")
+    cb = _breaker("gemini") if _breaker else None
+    if cb is not None and not cb.allow():
+        raise HTTPException(503, "AI service is temporarily recovering. Try again shortly.")
     candidates = _candidate_models(model_id)
     body = _build_gemini_body(prompt, system, schema, max_tokens, parts, temperature)
+    req_timeout = min(max(float(timeout), 3.0), 8.0) if not parts else float(timeout)
+    client = _get_sync_client() if _get_sync_client is not None else httpx
 
     last_exc: Optional[HTTPException] = None
     saw_rate_limit = False
     for key in keys:
         for m in candidates:
             try:
-                res = httpx.post(
+                res = client.post(
                     GEMINI_URL.format(model=m),
                     json=body,
                     headers={"x-goog-api-key": key},
-                    timeout=timeout,
+                    timeout=req_timeout,
                 )
             except httpx.HTTPError:
                 log.exception("Gemini sync transport error on model=%s", m)
+                if cb is not None:
+                    cb.record_failure()
                 last_exc = HTTPException(502, "The AI service couldn't be reached. Try again.")
                 continue
             if res.status_code == 429:
@@ -443,12 +488,17 @@ def call_gemini_sync(
                 log.warning("Gemini HTTP 429 rate-limit on model=%s; trying fallback", m)
                 last_exc = HTTPException(429, "AI is busy right now. Try again in a moment.")
                 continue
+            if res.status_code >= 500 and cb is not None:
+                cb.record_failure()
             if res.status_code >= 400:
                 log.warning("Gemini HTTP %s on model=%s", res.status_code, m)
                 last_exc = HTTPException(502, "The AI service returned an error.")
                 continue
             try:
-                return _extract_gemini_text(res), m
+                out = _extract_gemini_text(res), m
+                if cb is not None:
+                    cb.record_success()
+                return out
             except HTTPException as exc:
                 log.warning("Gemini empty/unparseable payload on model=%s", m)
                 last_exc = exc

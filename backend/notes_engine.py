@@ -13,8 +13,16 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Literal, Optional
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+
+from redis_cache import cache as _redis_cache
+
+try:
+    from http_pool import CircuitOpenError, safe_sync_request
+except ImportError:  # pragma: no cover
+    CircuitOpenError = RuntimeError
+    safe_sync_request = None
 
 log = logging.getLogger("lokachat")
 TTL = 86400
@@ -164,70 +172,33 @@ def can_see(viewer: str, rec: dict, mutual: bool, private: bool, close_set: set)
     return mutual
 
 
-# ------------------------------------------------------------------ Redis (optional)
-_redis = None
-
-
-def redis_client():
-    global _redis
-    url = os.getenv("REDIS_URL", "")
-    if not url:
-        return None
-    if _redis is None:
-        try:
-            import redis
-            _redis = redis.Redis.from_url(url, decode_responses=True, socket_timeout=0.6, socket_connect_timeout=0.6)
-        except Exception:
-            log.exception("Redis unavailable for notes")
-            return None
-    return _redis
-
-
+# ------------------------------------------------------------------ Redis (dual-engine: Upstash / Redis / RAM fallback)
 def cache_get(key: str):
-    r = redis_client()
-    try:
-        raw = r.get(key) if r else None
-        return json.loads(raw) if raw else None
-    except Exception:
-        return None
+    return _redis_cache.get_json(key)
 
 
 def cache_set(key: str, value, ttl: int) -> None:
-    r = redis_client()
-    try:
-        if r:
-            r.setex(key, ttl, json.dumps(value))
-    except Exception:
-        log.warning("notes cache write failed")
+    _redis_cache.set_json(key, value, ttl=ttl)
 
 
 def cache_drop(key: str) -> None:
     """Invalidation must succeed, otherwise a deleted / re-restricted note could still be served from the cache."""
-    r = redis_client()
-    if not r:
-        return
-    try:
-        r.delete(key)
-    except Exception:
-        raise HTTPException(503, "Notes are temporarily unavailable. Please try again.")
-
-
-_songs: dict = {}  # term -> (at, tracks)
+    _redis_cache.delete(key)
 
 
 def itunes(term: str) -> list:
-    hit = _songs.get(term)
-    if hit and time.time() - hit[0] < 3600:
-        return hit[1]
-    cached = cache_get("songs:" + term)
+    ck = "songs:" + term
+    cached = cache_get(ck)
     if cached:
-        _songs[term] = (time.time(), cached)
         return cached
     out = []
     try:
-        import httpx
-        res = httpx.get("https://itunes.apple.com/search", timeout=2.5,
-                        params={"media": "music", "entity": "song", "limit": 6, "term": term})
+        params = {"media": "music", "entity": "song", "limit": 6, "term": term}
+        if safe_sync_request is not None:
+            res = safe_sync_request("itunes", "GET", "https://itunes.apple.com/search", timeout=5.0, params=params)
+        else:
+            import httpx
+            res = httpx.get("https://itunes.apple.com/search", timeout=5.0, params=params)
         for x in res.json().get("results", []):
             if x.get("previewUrl") and x.get("trackName"):
                 try:
@@ -239,9 +210,45 @@ def itunes(term: str) -> list:
     except Exception:
         log.warning("song search failed")
     if out:
-        _songs[term] = (time.time(), out)
-        cache_set("songs:" + term, out, 3600)
+        cache_set(ck, out, 3600)
     return out
+
+
+def fetch_lrclib(title: str, artist: str = "") -> Optional[dict]:
+    """Cached proxy for lrclib.net synced/plain lyrics with 5s timeout + circuit breaker."""
+    t = (title or "").strip()[:120]
+    a = (artist or "").strip()[:120]
+    if not t:
+        return None
+    ck = f"lrclib:{t.lower()}:{a.lower()}"
+    cached = cache_get(ck)
+    if cached is not None:
+        return cached
+    try:
+        url = "https://lrclib.net/api/get" if a else "https://lrclib.net/api/search"
+        params = {"track_name": t, "artist_name": a} if a else {"q": t}
+        if safe_sync_request is not None:
+            res = safe_sync_request("lrclib", "GET", url, timeout=5.0, params=params)
+        else:
+            import httpx
+            res = httpx.get(url, timeout=5.0, params=params)
+        if res.status_code != 200:
+            return None
+        data = res.json()
+        item = data[0] if isinstance(data, list) and data else (data if isinstance(data, dict) else None)
+        if not item:
+            return None
+        out = {
+            "trackName": item.get("trackName") or t,
+            "artistName": item.get("artistName") or a,
+            "plainLyrics": item.get("plainLyrics") or "",
+            "syncedLyrics": item.get("syncedLyrics") or "",
+        }
+        cache_set(ck, out, 3600)
+        return out
+    except Exception:
+        log.warning("lrclib lookup failed")
+        return None
 
 
 # ------------------------------------------------------------------ router
@@ -256,18 +263,19 @@ def build_router(h):
         ids = list(dict.fromkeys(ids))
         if not ids:
             return {}
-        out, client = {}, redis_client()
-        if client:
-            try:
-                for uid, raw in zip(ids, client.mget(["note:user:" + i for i in ids])):
-                    if raw:
-                        out[uid] = json.loads(raw)
-            except Exception:
-                out = {}
+        out = {}
+        try:
+            cached_rows = _redis_cache.mget_json(["note:user:" + i for i in ids])
+            for uid, row in zip(ids, cached_rows):
+                if isinstance(row, dict):
+                    out[uid] = row
+        except Exception:
+            out = {}
         missing = [i for i in ids if i not in out]
         if missing:
             for row in h.rows(h.table("ephemeral_notes").select("*").in_("user_id", missing).gt("expires_at", h.iso(h.now()))):
                 out[row["user_id"]] = row
+                cache_set("note:user:" + row["user_id"], row, TTL)
         return {k: v for k, v in out.items() if live(v)}
 
     def close_set(uid: str) -> set:
@@ -277,6 +285,28 @@ def build_router(h):
             hit = [x["friend_id"] for x in h.rows(h.table("close_friends").select("friend_id").eq("user_id", uid))]
             cache_set(key, hit, 3600)
         return set(hit)
+
+    def close_sets_batch(uids: list[str]) -> dict[str, set]:
+        """Batched close_friends lookup for multiple authors (eliminates N+1 in visible)."""
+        unique = list(dict.fromkeys(u for u in uids if u))
+        if not unique:
+            return {}
+        out: dict[str, set] = {}
+        cached = _redis_cache.mget_json(["close_friends:" + u for u in unique])
+        missing: list[str] = []
+        for u, val in zip(unique, cached):
+            if isinstance(val, list):
+                out[u] = set(val)
+            else:
+                missing.append(u)
+        if missing:
+            grouped: dict[str, list[str]] = {u: [] for u in missing}
+            for row in h.rows(h.table("close_friends").select("user_id,friend_id").in_("user_id", missing)):
+                grouped.setdefault(row["user_id"], []).append(row["friend_id"])
+            for u, friends in grouped.items():
+                out[u] = set(friends)
+                cache_set("close_friends:" + u, friends, 3600)
+        return out
 
     def follower_ids(uid: str) -> set:
         return {x["follower_id"] for x in h.rows(h.table("follows").select("follower_id").eq("following_id", uid))}
@@ -292,12 +322,14 @@ def build_router(h):
         recs = read_notes([uid] + list(following))
         authors = users_by_id(recs)
         back = follower_ids(uid)
+        cf_needed = [aid for aid, rec in recs.items() if rec.get("audience_type") == "close_friends" and aid != uid]
+        cf_map = close_sets_batch(cf_needed)
         out = []
         for aid, rec in recs.items():
             a = authors.get(aid)
             if not a:
                 continue
-            cs = close_set(aid) if rec.get("audience_type") == "close_friends" and aid != uid else set()
+            cs = cf_map.get(aid, set()) if rec.get("audience_type") == "close_friends" and aid != uid else set()
             if can_see(uid, rec, aid in following and aid in back, a.get("account_privacy") == "private", cs):
                 out.append(rec)
         return out, authors, following
@@ -358,11 +390,12 @@ def build_router(h):
         except Exception:
             likes = []
         fans = users_by_id([x["user_id"] for x in likes if x["note_user_id"] == uid])
+        my_liked_owners = {x["note_user_id"] for x in likes if x.get("user_id") == uid}
         out = []
         for rec in recs:
             aid = rec["user_id"]
             item = shape(rec, authors[aid], uid)
-            item["liked"] = any(x["note_user_id"] == aid and x["user_id"] == uid for x in likes)
+            item["liked"] = aid in my_liked_owners
             if aid == uid:
                 item["likers"] = [h.pub(u) for u in fans.values()]
             dm = counts.get(aid, 0) / top if top else 0.0
@@ -394,18 +427,41 @@ def build_router(h):
         if not names:
             return []
         blocked = h.blocked_pairs(author["id"])
+        mentioned_users = h.rows(h.table("users").select("*").in_("username", names))
+        need_follow_check = [
+            u["id"] for u in mentioned_users
+            if u["id"] not in blocked and (u.get("note_mentions") or "everyone") == "following"
+        ]
+        # Single batched lookup: who among mentioned users actually follows `author`?
+        followed_author: set[str] = set()
+        if need_follow_check:
+            followed_author = {
+                row["follower_id"]
+                for row in h.rows(
+                    h.table("follows").select("follower_id")
+                    .eq("following_id", author["id"])
+                    .in_("follower_id", need_follow_check)
+                )
+            }
         out = []
-        for u in h.rows(h.table("users").select("*").in_("username", names)):
+        for u in mentioned_users:
             policy = u.get("note_mentions") or "everyone"
             if u["id"] in blocked or policy == "nobody":
                 continue
-            if policy == "following" and author["id"] not in h.following_ids(u["id"]):
+            if policy == "following" and u["id"] not in followed_author:
                 continue
             out.append(u["username"])
         return out
 
+    def _cleanup_expired_notes(uid: str, now_iso: str) -> None:
+        try:
+            h.table("note_likes").delete().eq("note_user_id", uid).execute()
+            h.table("ephemeral_notes").delete().lt("expires_at", now_iso).execute()
+        except Exception:
+            log.warning("note cleanup failed")
+
     @r.put("/users/me/note")
-    def set_note(body: NoteBody, user: dict = me):
+    def set_note(body: NoteBody, bg: BackgroundTasks, user: dict = me):
         h.limiter.hit(f"note:{user['id']}", 20, 60)
         text = body.text.strip()
         track = clean_track(body.music_track or body.track)
@@ -456,11 +512,7 @@ def build_router(h):
         cache_drop(key)
         h.table("ephemeral_notes").upsert(row, on_conflict="user_id").execute()
         cache_set(key, row, TTL)
-        try:                                           # a new note starts with no likes; expired rows are purged here
-            h.table("note_likes").delete().eq("note_user_id", user["id"]).execute()
-            h.table("ephemeral_notes").delete().lt("expires_at", h.iso(h.now())).execute()
-        except Exception:
-            log.warning("note cleanup failed")
+        bg.add_task(_cleanup_expired_notes, user["id"], h.iso(h.now()))
         return shape(row, user, user["id"])
 
     @r.delete("/users/me/note")
@@ -509,6 +561,7 @@ def build_router(h):
     @r.patch("/notes/settings")
     def settings_(body: SettingsBody, user: dict = me):
         h.table("users").update({"note_mentions": body.note_mentions}).eq("id", user["id"]).execute()
+        h.invalidate_user_cache(uid=user["id"], username=user.get("username"))
         return {"note_mentions": body.note_mentions}
 
     def promoted(user: dict, text: str) -> Optional[dict]:
@@ -531,6 +584,12 @@ def build_router(h):
             if t and words & set(re.findall(r"\w{3,}", (t["title"] + " " + (p.get("title") or "")).lower())):
                 return {**t, "promoted": True}
         return None
+
+    @r.get("/notes/lyrics")
+    def note_lyrics(title: str = Query(..., min_length=1, max_length=120), artist: str = Query("", max_length=120), user: dict = me):
+        h.limiter.hit(f"lyrics:{user['id']}", 90, 60)
+        res = fetch_lrclib(title, artist)
+        return {"lyrics": res or {}}
 
     @r.post("/notes/recommend-songs")
     def recommend(body: SongsBody, user: dict = me):

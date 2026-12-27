@@ -861,7 +861,20 @@ def build_router(h):
             targets = [who["id"]]
         else:
             pool = [v for v in present(sid) if v not in (uid, hid)]
-            pool = [v for v in pool if not (sub_of(v, hid) and int(sub_of(v, hid)["tier"]) >= body.tier)]
+            if pool:
+                now_ts = h.now()
+                subs_by_v = {
+                    row["viewer_id"]: row
+                    for row in R(T("channel_subs").select("viewer_id,tier,expires_at").eq("creator_id", hid).in_("viewer_id", pool))
+                }
+                eligible = []
+                for v in pool:
+                    sub = subs_by_v.get(v)
+                    exp = dt(sub.get("expires_at")) if sub else None
+                    active_sub = bool(sub and exp and exp > now_ts)
+                    if not (active_sub and int(sub.get("tier") or 0) >= body.tier):
+                        eligible.append(v)
+                pool = eligible
             for i in range(len(pool) - 1, 0, -1):
                 j = secrets.randbelow(i + 1)
                 pool[i], pool[j] = pool[j], pool[i]
@@ -874,7 +887,8 @@ def build_router(h):
         earn(hid, cost, sid, "gift_sub")
         for t in targets:
             grant_sub(t, hid, body.tier, uid)
-        names = [mini(user_by_id(t)) for t in targets[:5]]
+        target_users = {u["id"]: u for u in R(T("users").select("*").in_("id", targets[:5]))} if targets[:5] else {}
+        names = [mini(target_users.get(t)) for t in targets[:5]]
         who_name = user.get("display_name") or user["username"]
         ev = contribute(s, "gift_sub", cost, {"tier": body.tier, "count": len(targets), "to": names,
                                               "text": f"{who_name} gifted {len(targets)} Tier {body.tier} sub{'s' if len(targets) != 1 else ''}"}, user)

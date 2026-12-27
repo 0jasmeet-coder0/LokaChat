@@ -6,12 +6,16 @@ main.py calls `social.build_router(helpers)` once at the bottom of the file.
 import json
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from database import get_db
 from models import (
     AudioIn, CommentIn, CommentLikeIn, EditMessageIn, NoteIn, NoteLikeIn, PinCommentIn, PinMessageIn, ReactIn, RepostIn, SaveIn, check_uuid,
     normalize_username_input,
 )
+from redis_cache import cache
 
 
 def vid(value: str) -> str:
@@ -46,9 +50,18 @@ def build_router(h):
                  "author": h.pub(authors.get(c["author_id"]))} for c in cs]
 
     @r.get("/posts/{post_id}/comments")
-    def list_comments(post_id: str, user: dict = me):
+    def list_comments(
+        post_id: str,
+        before: Optional[str] = None,
+        offset: int = Query(0, ge=0),
+        limit: int = Query(50, ge=1, le=200),
+        user: dict = me,
+    ):
         post = h.viewable_post(vid(post_id), user)
-        cs = h.rows(h.table("comments").select("*").eq("post_id", post["id"]).order("created_at", desc=True).limit(300))
+        qb = h.table("comments").select("*").eq("post_id", post["id"])
+        if before:
+            qb = qb.lt("created_at", before)
+        cs = h.rows(qb.order("created_at", desc=True).range(offset, offset + limit - 1))
         pinned = post.get("pinned_comment_id")
         shaped = shape_comments(cs, user, pinned)
         hearted = {x["comment_id"] for x in h.rows(h.table("comment_likes").select("comment_id").eq("user_id", post["author_id"])
@@ -56,7 +69,8 @@ def build_router(h):
         for c in shaped:
             c["creator_liked"] = c["id"] in hearted      # Creator Heart badge
         shaped.sort(key=lambda c: not c["pinned"])        # pinned comment first (stable: newest-first otherwise)
-        return {"comments": shaped, "pinned_comment_id": pinned}
+        next_cursor = cs[-1]["created_at"] if len(cs) == limit else None
+        return {"comments": shaped, "pinned_comment_id": pinned, "next_cursor": next_cursor, "has_more": len(cs) == limit}
 
     @r.post("/posts/comment")
     def add_comment(body: CommentIn, user: dict = me):
@@ -281,23 +295,53 @@ def build_router(h):
         h.table("conversations").update({"pinned_message_id": body.message_id}).eq("id", body.conversation_id).execute()
         return {"conversation_id": body.conversation_id, "pinned_message_id": body.message_id}
 
-    # ------------------------------------------------- v17: people to follow (friends of people I follow)
+    # ------------------------------------------------- v17: people to follow (2-hop mutual graph cached 10m in Redis)
     @r.get("/people/suggested")
-    def suggested_people(user: dict = me):
-        mine = set(h.following_ids(user["id"]))
-        skip = mine | h.blocked_pairs(user["id"]) | {user["id"]}
-        counts: dict = {}
-        for f in (h.rows(h.table("follows").select("following_id").in_("follower_id", list(mine)).limit(1000)) if mine else []):
-            if f["following_id"] not in skip:
-                counts[f["following_id"]] = counts.get(f["following_id"], 0) + 1
-        top = sorted(counts, key=counts.get, reverse=True)[:30]
-        people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", top))} if top else {}
-        out = [{**h.pub(people[i]), "mutuals": counts[i]} for i in top if i in people and people[i]["is_verified"]]
-        if len(out) < 15:                       # v22: top up with the newest verified accounts
+    def suggested_people(limit: int = Query(30, ge=1, le=50), user: dict = me):
+        uid = user["id"]
+        ck = f"suggested_people:{uid}:{limit}"
+        cached = cache.get_json(ck)
+        if isinstance(cached, dict) and "users" in cached:
+            return cached
+
+        out: list = []
+        seen_ids: set[str] = {uid}
+        try:
+            rpc_rows = h.rows(get_db().rpc("get_suggested_accounts", {"p_user_id": uid, "p_limit": limit}))
+            for r_row in rpc_rows:
+                rid = r_row.get("id")
+                if rid and rid not in seen_ids:
+                    seen_ids.add(rid)
+                    out.append({**h.pub(r_row), "mutuals": int(r_row.get("mutuals") or 0)})
+        except Exception:
+            out = []
+
+        if not out:
+            mine = set(h.following_ids(uid))
+            skip = mine | h.blocked_pairs(uid) | {uid}
+            seen_ids.update(skip)
+            counts: dict = {}
+            for f in (h.rows(h.table("follows").select("following_id").in_("follower_id", list(mine)).limit(1000)) if mine else []):
+                if f["following_id"] not in skip:
+                    counts[f["following_id"]] = counts.get(f["following_id"], 0) + 1
+            top = sorted(counts, key=counts.get, reverse=True)[:limit]
+            people = {u["id"]: u for u in h.rows(h.table("users").select("*").in_("id", top))} if top else {}
+            for i in top:
+                if i in people and people[i]["is_verified"]:
+                    seen_ids.add(i)
+                    out.append({**h.pub(people[i]), "mutuals": counts[i]})
+        else:
+            seen_ids.update(h.following_ids(uid))
+            seen_ids.update(h.blocked_pairs(uid))
+
+        if len(out) < min(15, limit):                       # v22: top up with the newest verified accounts
             for u in h.rows(h.table("users").select("*").eq("is_verified", True).order("created_at", desc=True).limit(60)):
-                if u["id"] not in skip and u["id"] not in counts and len(out) < 30:
+                if u["id"] not in seen_ids and len(out) < limit:
+                    seen_ids.add(u["id"])
                     out.append({**h.pub(u), "mutuals": 0})
-        return {"users": out}
+        res = {"users": out[:limit]}
+        cache.set_json(ck, res, ttl=600)
+        return res
 
     # ------------------------------------------------- Saved Audios + GIF favourites (v6)
     @r.get("/audios")

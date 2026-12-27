@@ -555,7 +555,7 @@
           ctx.fillStyle = "#000"; ctx.fillRect(0, 0, N, N);
           ctx.drawImage(img, r.dx, r.dy, r.w, r.h);
         },
-        onSave: () => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't crop the image"))), "image/jpeg", 0.9)),
+        onSave: () => new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't crop the image"))), "image/webp", 0.84)),
       }).then(resolve, reject);
     };
     img.src = url;
@@ -934,7 +934,7 @@
     if (!bar) { bar = document.createElement("div"); bar.id = "v25-stories"; bar.className = "v25-stories hscroll"; bar.dataset.noswipe = ""; list.before(bar); }
     if (bar.dataset.key !== key) {
       bar.dataset.key = key;
-      bar.innerHTML = live.map((c) => `<button type="button" data-c="${esc(c.id)}"><span class="v25-ring">${c.avatar_url ? `<img class="v25-pic" src="${esc(c.avatar_url)}" alt="">` : svg('<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>')}</span><small>${esc(c.title)}</small></button>`).join("");
+      bar.innerHTML = live.map((c) => `<button type="button" data-c="${esc(c.id)}"><span class="v25-ring">${c.avatar_url ? `<img class="v25-pic" src="${esc(App.cdnUrl ? App.cdnUrl(c.avatar_url) : c.avatar_url)}" alt="" loading="lazy" decoding="async">` : svg('<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>')}</span><small>${esc(c.title)}</small></button>`).join("");
       bar.onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) openStories(meta.get(b.dataset.c)); };
     }
     if (bar.hidden !== !live.length) bar.hidden = !live.length;
@@ -944,8 +944,11 @@
     try {
       let blob = file;
       if (!story) { blob = await App.cropImage(file); if (!blob) return; }
+      if (!(App.isGifFile && App.isGifFile(blob)) && (!blob.type || blob.type.startsWith("image/")) && App.toWebp) {
+        blob = await App.toWebp(blob, { maxEdge: 1600, quality: 0.84 });
+      }
       if (blob.size > 25 * 1024 * 1024) throw new Error("Files can be up to 25 MB");
-      const mime = blob.type || "image/jpeg", ext = (mime.split("/")[1] || "jpg").replace(/[^a-z0-9]/g, "").slice(0, 5);
+      const mime = blob.type || "image/webp", ext = mime === "image/webp" ? "webp" : (mime.split("/")[1] || "jpg").replace(/[^a-z0-9]/g, "").slice(0, 5);
       const path = `${S.user.id}/channel-${Date.now()}.${ext}`;
       await api.upload(path, blob, mime);
       if (story) await api.post(`/v25/channels/${id}/stories`, { path, mime });
